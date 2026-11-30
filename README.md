@@ -1,24 +1,23 @@
 # Koji
 
+[Getting started](doc/getting-started.md) | [Documentation](doc/README.md) | [Contributing](CONTRIBUTING.md)
+
 > [!WARNING]
-> Koji is in an early stage of development — expect breaking changes and unfinished features. It's not ready for production use.
+> Koji is in an early stage of development: expect breaking changes and unfinished features. It's not ready for production use.
 
-**Koji** is a strongly and statically typed programming language designed to be simple, readable, and powerful.
-
-> Built for developers who want to move fast, without sacrificing safety or performance.
+**Koji** is a strongly and statically typed programming language designed to be simple, readable, and safe.
 
 ---
 
 ## Why Koji?
 
-Koji was created with the belief that a programming language can be simple and **readable** without compromising security and performance.
+Koji was created with the belief that a programming language can be simple and **readable** without compromising safety and performance.
 
 Key principles:
 
--   **Strong, static, and clear typing**: Ensures fewer bugs and easier maintenance with a type system that guides developers.
--   **Consistent and readable syntax**: Makes code easier to write and understand, reducing cognitive load for developers.
--   **Native execution with real performance**: Delivers fast, efficient execution without relying on an external runtime.
--   **Built for production, not just experimentation**: Focuses on real-world use cases and stability.
+-   **Strong, static, and clear typing**: Missing values and failures are part of the types, so the compiler won't let you forget them. Bugs that would show up in production show up while you write.
+-   **Consistent and readable syntax**: Changes are always visible and all code follows one style, so code written by someone else reads as easily as your own.
+-   **Native execution with real performance**: Programs are single native executables, with no runtime to install and no garbage collector pausing them.
 
 The goal is to provide a language that any developer can quickly learn and use confidently in real-world applications.
 
@@ -34,18 +33,6 @@ build/kojic run examples/hello.kj
 ```
 
 The [Getting Started](doc/getting-started.md) guide walks through your first program and every command; [CHANGELOG.md](CHANGELOG.md) says what each version brings. For Visual Studio Code, install the extension [Koji](https://marketplace.visualstudio.com/items?itemName=koji-language.koji) (also on [Open VSX](https://open-vsx.org/extension/koji-language/koji)).
-
----
-
-## Documentation
-
-Access the documentation [here](doc/README.md).
-
----
-
-## Roadmap
-
-For upcoming features and long-term goals, see the [roadmap](doc/roadmap.md).
 
 ---
 
