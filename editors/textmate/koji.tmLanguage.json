@@ -107,20 +107,33 @@
             ]
         },
         "templates": {
-            "name": "string.template.koji",
+            "comment": "Only the text of a template is a string (its quotes, its characters, its escapes): the code of its `${...}` is outside the scope of the string, so that every theme colors it as the code around the template.",
             "begin": "`",
             "end": "`",
+            "beginCaptures": { "0": { "name": "string.template.koji punctuation.definition.string.begin.koji" } },
+            "endCaptures": { "0": { "name": "string.template.koji punctuation.definition.string.end.koji" } },
             "patterns": [
-                { "include": "#escapes" },
+                { "name": "string.template.koji", "match": "(?:[^`$\\\\]|\\$(?!\\{))+" },
+                { "name": "string.template.koji constant.character.escape.koji", "match": "\\\\." },
                 {
+                    "comment": "The code of `${...}`, embedded.",
                     "name": "meta.interpolation.koji",
+                    "contentName": "meta.embedded.line.koji",
                     "begin": "\\$\\{",
                     "end": "\\}",
-                    "beginCaptures": { "0": { "name": "punctuation.definition.interpolation.begin.koji" } },
-                    "endCaptures": { "0": { "name": "punctuation.definition.interpolation.end.koji" } },
-                    "patterns": [{ "include": "#code" }]
+                    "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.koji" } },
+                    "endCaptures": { "0": { "name": "punctuation.section.embedded.end.koji" } },
+                    "patterns": [{ "include": "#blocks" }, { "include": "#code" }]
                 }
             ]
+        },
+        "blocks": {
+            "comment": "Braces inside an interpolation (the block of a function), so that their `}` does not end it.",
+            "begin": "\\{",
+            "end": "\\}",
+            "beginCaptures": { "0": { "name": "punctuation.section.block.begin.koji" } },
+            "endCaptures": { "0": { "name": "punctuation.section.block.end.koji" } },
+            "patterns": [{ "include": "#blocks" }, { "include": "#code" }]
         },
         "numbers": {
             "patterns": [
