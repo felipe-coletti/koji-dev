@@ -314,11 +314,11 @@ function Native.runtimeCode(mut self): Export[] {
     // The state of the allocator (koji:memory): its lists, its region, its cache of large blocks.
     immut heap = self.data.length()
 
-    for word in range(112) {
+    for word in range(128) {
         self.dataWord(0)
     }
 
-    exported.push({ name: 'koji_heap', at: heap, size: 896, section: 3 })
+    exported.push({ name: 'koji_heap', at: heap, size: 1024, section: 3 })
     immut off = self.data.length()
     self.dataWord(0)
     exported.push({ name: 'koji_pool_off', at: off, size: 8, section: 3 })

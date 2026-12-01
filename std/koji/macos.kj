@@ -4,7 +4,7 @@
 // (koji:posix), with the numbers of a BSD.
 
 import { SocketNumbers } from 'koji:sockets'
-import { posixPagesFree, posixPagesNew, posixClose, posixDirectoryNames, posixDnsMessage, posixNanoseconds, posixOptionOn, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
+import { posixPagesFree, posixPagesNew, posixPagesRelease, posixClose, posixDirectoryNames, posixDnsMessage, posixNanoseconds, posixOptionOn, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
 import { Address, CInt, nullAddress, read, write } from 'koji:unsafe'
 
 extern function kqueue(): CInt
@@ -26,6 +26,14 @@ export function pagesNew(size: int): Address {
 export function pagesFree(block: Address, size: int) {
     posixPagesFree(block, size)
 }
+
+// The memory of pages given back to the system, their addresses kept (MADV_FREE: the system takes them back when it needs them); nothing to do
+// before they are used again.
+export function pagesRelease(block: Address, size: int) {
+    posixPagesRelease(block, size, 5)
+}
+
+export function pagesReuse(block: Address, size: int) {}
 
 // macOS has no mremap: the allocator copies.
 export function pagesResize(block: Address, size: int, newSize: int): Address {

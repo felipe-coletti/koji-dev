@@ -1974,12 +1974,34 @@ for i in range(5000) {
 }
 
 print(words.length(), words[4999].length())
+
+// Phases of texts of one size, dropped, then of another: the pages of one class serve the next.
+mut kept = 0
+
+for size in [100, 200, 400, 100] {
+    mut texts: string[] = []
+
+    for i in range(3000) {
+        mut text = ''
+
+        for _ in range(size / 10) {
+            text += '0123456789'
+        }
+
+        texts.push(text)
+    }
+
+    kept += texts[2999].length()
+}
+
+print(kept)
 ---- output
 211409 abcdefghij a
 50000 0
 50010 49999
 50010 99998
 5000 196
+800
 ==== bytes_of_every_size
 ---- source
 // The functions of bytes of the runtime at every size from 0 to 40: equality and order of texts

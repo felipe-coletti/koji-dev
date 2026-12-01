@@ -3,8 +3,9 @@
 ## Unreleased
 
 -   The memory of programs comes from an allocator of Koji's own (`koji:memory`), over pages of the
-    system, rather than from `malloc` of the C library: as fast as glibc's on the benchmarks, with
-    fewer faults of pages. The functions of bytes (copying, comparing, finding) are Koji's too, rather
+    system, rather than from `malloc` of the C library: as fast as glibc's on the benchmarks, the
+    memory a program gives back in blocks of one size serving blocks of another, and given back to
+    the system when it is not needed. The functions of bytes (copying, comparing, finding) are Koji's too, rather
     than `memcpy` and the others of the C library. Steps towards the C library only where the system
     asks for it (see `doc/internals.md`).
 -   A function of the runtime is called without an adapter when there is nothing to convert:
