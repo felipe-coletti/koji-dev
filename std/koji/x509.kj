@@ -23,9 +23,9 @@ import { verifyPkcs1, verifyPss } from 'koji:rsa'
 import { verify } from 'koji:ecc'
 import { rootCount, roots } from 'koji:roots'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
-extern function memcmp(a: Address, b: Address, size: CSize): CInt
-extern function strlen(text: Address): CSize
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+extern function compareBytes(a: Address, b: Address, size: CSize): int from 'koji_bytes_compare'
+extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function getenv(name: Address): Address
 extern function fopen(path: Address, mode: Address): Address
 extern function fread(target: Address, size: CSize, count: CSize, file: Address): CSize
@@ -140,7 +140,7 @@ function hexValue(text: string, at: int): int {
 
 // Whether two runs of bytes are the same.
 function sameBytes(a: Address, aStart: int, aSize: int, b: Address, bStart: int, bSize: int): boolean {
-    return aSize == bSize and memcmp(offset(a, aStart), offset(b, bStart), aSize) == 0
+    return aSize == bSize and compareBytes(offset(a, aStart), offset(b, bStart), aSize) == 0
 }
 
 // The bytes of a positive INTEGER without its leading zero: where they start (its size is then
@@ -442,8 +442,8 @@ function verifyEcdsa(key: PublicKey, hashed: Address, length: int, signature: Ad
         write(fixed, i, byte(0))
     }
 
-    memcpy(offset(fixed, coordinate - (r.end - rStart)), offset(signature, rStart), r.end - rStart)
-    memcpy(offset(fixed, 2 * coordinate - (s.end - sStart)), offset(signature, sStart), s.end - sStart)
+    moveBytes(offset(fixed, coordinate - (r.end - rStart)), offset(signature, rStart), r.end - rStart)
+    moveBytes(offset(fixed, 2 * coordinate - (s.end - sStart)), offset(signature, sStart), s.end - sStart)
     immut good = verify(key.curve, hashed, length, fixed, offset(fixed, coordinate), offset(key.bytes, key.aStart), key.aSize)
     free(fixed)
     return good
@@ -1352,7 +1352,7 @@ function find(text: Address, at: int, size: int, part: string): int {
     mut i = at
 
     while (i + length <= size) {
-        if (memcmp(offset(text, i), bytes, length) == 0) { return i }
+        if (compareBytes(offset(text, i), bytes, length) == 0) { return i }
 
         i += 1
     }
@@ -1364,14 +1364,14 @@ function find(text: Address, at: int, size: int, part: string): int {
 function cString(text: string): Address {
     immut size = stringSize(text)
     immut out = allocate(size + 1)
-    memcpy(out, stringBytes(text), size)
+    moveBytes(out, stringBytes(text), size)
     write(out, size, byte(0))
     return out
 }
 
 // The text of a C string.
 function textOfC(text: Address): string {
-    return newString(text, strlen(text))
+    return newString(text, textLength(text))
 }
 
 // The contents of the file at `path` (a C string): where (to free) and how many bytes, or a null
@@ -1685,7 +1685,7 @@ function chainOf(bytes: Address, size: int): Certificate[] {
         }
 
         immut copy = allocate(e.end - at)
-        memcpy(copy, offset(bytes, at), e.end - at)
+        moveBytes(copy, offset(bytes, at), e.end - at)
         chain.push(certificateOf(copy, e.end - at))
         at = e.end
     }

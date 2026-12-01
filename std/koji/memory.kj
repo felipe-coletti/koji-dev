@@ -30,7 +30,7 @@
 import { Address, CSize, Never, allocate, distance, free, isNull, nullAddress, offset, read, resize, valgrind, write } from 'koji:unsafe'
 import { pagesFree, pagesNew, pagesResize } from 'koji:os'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function getenv(name: Address): Address
 extern function abort(): Never
 // The heads of the lists, and whether the pool is off (koji:prelude).
@@ -332,7 +332,7 @@ extern function koji_heap_resize(block: Address, size: CSize): Address {
     }
 
     immut grown = koji_heap_allocate(size)
-    memcpy(grown, block, if (size < asked) { size } else { asked })
+    moveBytes(grown, block, if (size < asked) { size } else { asked })
     koji_heap_free(block)
     return grown
 }
@@ -426,7 +426,7 @@ extern function koji_pool_resize(block: Address, words: CSize, newWords: CSize):
     if (words == newWords) { return block }
 
     immut grown = koji_pool_take_block(newWords)
-    memcpy(grown, block, (if (words < newWords) { words } else { newWords }) * 8)
+    moveBytes(grown, block, (if (words < newWords) { words } else { newWords }) * 8)
     give(block, words)
     return grown
 }

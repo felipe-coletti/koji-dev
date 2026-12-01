@@ -8,7 +8,7 @@
 
 import { Address, CSize, U128, allocate, free, lowWord, offset, read, wide, wordProduct, write } from 'koji:unsafe'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 
 export type Modulus = {
     count: int
@@ -211,7 +211,7 @@ export function multiply(m: Modulus, out: Address, a: Address, b: Address, t: Ad
 function reduceOnce(m: Modulus, out: Address, t: Address) {
     immut count = m.count
     immut difference = m.difference
-    memcpy(difference, t, count * 8)
+    moveBytes(difference, t, count * 8)
     immut borrow = subtractInPlace(difference, m.limbs, count)
     // t >= p when the top limb (0 or 1) covers the borrow; t is kept when it does not.
     immut keep = borrow & (limb(t, count) ^ 1)
@@ -222,7 +222,7 @@ function reduceOnce(m: Modulus, out: Address, t: Address) {
 export function addModulo(m: Modulus, out: Address, a: Address, b: Address) {
     immut count = m.count
     immut sum = m.sum
-    memcpy(sum, a, count * 8)
+    moveBytes(sum, a, count * 8)
     setLimb(sum, count, addInPlace(sum, b, count))
     reduceOnce(m, out, sum)
 }
@@ -230,7 +230,7 @@ export function addModulo(m: Modulus, out: Address, a: Address, b: Address) {
 export function subtractModulo(m: Modulus, out: Address, a: Address, b: Address) {
     immut count = m.count
     immut difference = m.sum
-    memcpy(difference, a, count * 8)
+    moveBytes(difference, a, count * 8)
     immut borrow = subtractInPlace(difference, b, count)
     // Below zero: p added back (the mask keeps p or makes it zero).
     immut mask = 0 - borrow
@@ -284,7 +284,7 @@ export function power(m: Modulus, out: Address, base: Address, exponent: Address
         }
     }
 
-    memcpy(out, result, count * 8)
+    moveBytes(out, result, count * 8)
     free(result)
 }
 
@@ -292,7 +292,7 @@ export function power(m: Modulus, out: Address, base: Address, exponent: Address
 export function invertModulo(m: Modulus, out: Address, a: Address, t: Address) {
     immut count = m.count
     immut exponent = zeroNumber(count)
-    memcpy(exponent, m.limbs, count * 8)
+    moveBytes(exponent, m.limbs, count * 8)
     immut two = zeroNumber(count)
     setLimb(two, 0, 2)
     subtractInPlace(exponent, two, count)

@@ -1980,6 +1980,43 @@ print(words.length(), words[4999].length())
 50010 49999
 50010 99998
 5000 196
+==== bytes_of_every_size
+---- source
+// The functions of bytes of the runtime at every size from 0 to 40: equality and order of texts
+// that differ at each place, a byte found at each place, texts copied, lists that move their
+// items over themselves.
+mut failures = 0
+immut base = 'abcdefghijklmnopqrstuvwxyz0123456789ABCD'
+
+for size in range(41) {
+    immut text = base[0..size]
+
+    if (text != base[0..size] or text + 'x' == text + 'y') { failures += 1 }
+
+    for at in range(size) {
+        immut changed = text[0..at] + '~' + text[at + 1..]
+
+        if (changed == text or not (text < changed) or not (changed > text)) { failures += 1 }
+
+        if (text.indexOf(text[at..at + 1]) != Some(at)) { failures += 1 }
+
+        if (changed.indexOf('~') != Some(at) or text.indexOf('~') != None or changed.split('~').length() != 2) { failures += 1 }
+    }
+}
+
+mut items: int[] = []
+
+for i in range(40) {
+    items.insert(0, i)
+}
+
+for i in range(20) {
+    items.removeAt(0)
+}
+
+print(failures, items.length(), items[0], items[19])
+---- output
+0 20 19 0
 ==== floor_ceil_and_round_of_floats_at_their_edges
 ---- source
 import math

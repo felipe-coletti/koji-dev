@@ -7,7 +7,7 @@
 
 import { Address, CSize, U128, allocate, free, lowWord, offset, read, wide, wordProduct, write } from 'koji:unsafe'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 
 // 2^51 - 1.
 immut mask = 0x7FFFFFFFFFFFF
@@ -223,7 +223,7 @@ function carryFull(h: Address, fold: boolean) {
 // curve25519-donna).
 function pack(out: Address, a: Address) {
     immut h = newElement()
-    memcpy(h, a, 40)
+    moveBytes(h, a, 40)
     // Between 0 and 2^255 - 1, carried.
     carryFull(h, true)
     carryFull(h, true)
@@ -258,7 +258,7 @@ function pack(out: Address, a: Address) {
 // `out` (32 bytes): the ladder of RFC 7748.
 export function x25519(out: Address, scalar: Address, point: Address) {
     immut k = allocate(32)
-    memcpy(k, scalar, 32)
+    moveBytes(k, scalar, 32)
     write(k, 31, byte((byteAt(scalar, 31) & 127) | 64))
     write(k, 0, byte(byteAt(scalar, 0) & 248))
     immut x1 = newElement()
@@ -268,7 +268,7 @@ export function x25519(out: Address, scalar: Address, point: Address) {
     immut x3 = newElement()
     immut z3 = newElement()
     setLimb(x2, 0, 1)
-    memcpy(x3, x1, 40)
+    moveBytes(x3, x1, 40)
     setLimb(z3, 0, 1)
     immut a = newElement()
     immut aa = newElement()

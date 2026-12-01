@@ -6,8 +6,8 @@
 
 import { Address, CInt, CSize, allocate, free, offset, read, write } from 'koji:unsafe'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
-extern function memset(target: Address, value: CInt, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
 
 immut mask32 = 0xFFFFFFFF
 immut mask26 = 0x3FFFFFF
@@ -83,7 +83,7 @@ function block(key: Address, counter: int, nonce: Address, out: Address, state: 
         write(state, (13 + i) * 8, le32(nonce, i * 4))
     }
 
-    memcpy(work, state, 128)
+    moveBytes(work, state, 128)
     mut round = 0
 
     while (round < 10) {
@@ -158,8 +158,8 @@ export function poly1305(key: Address, data: Address, size: int, out: Address) {
         mut high = 1 << 24
 
         if (size - at < 16) {
-            memset(last, 0, 16)
-            memcpy(last, piece, size - at)
+            setBytes(last, 0, 16)
+            moveBytes(last, piece, size - at)
             putByte(last, size - at, 1)
             piece = last
             high = 0
@@ -249,9 +249,9 @@ function tag(key: Address, nonce: Address, aad: Address, aadSize: int, cipher: A
     immut cipherPadded = (size + 15) / 16 * 16
     immut total = aadPadded + cipherPadded + 16
     immut text = allocate(total)
-    memset(text, 0, total)
-    memcpy(text, aad, aadSize)
-    memcpy(offset(text, aadPadded), cipher, size)
+    setBytes(text, 0, total)
+    moveBytes(text, aad, aadSize)
+    moveBytes(offset(text, aadPadded), cipher, size)
 
     for i in range(8) {
         putByte(text, aadPadded + cipherPadded + i, aadSize >> (8 * i))

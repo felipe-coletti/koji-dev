@@ -23,9 +23,8 @@ extern function koji_element_release(element: Address, slot: Address)
 extern function koji_element_repr(element: Address, slot: Address): string
 extern function koji_element_equal(element: Address, a: Address, b: Address): boolean
 extern function koji_element_hash(element: Address, slot: Address): int
-extern function memcpy(target: Address, source: Address, size: CSize): Address
-extern function memmove(target: Address, source: Address, size: CSize): Address
-extern function memset(target: Address, value: CInt, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
 
 immut mapWords = 9
 immut entryWords = 5
@@ -108,7 +107,7 @@ function copyBlock(block: Address, words: int): Address {
     if (words == 0) { return nullAddress() }
 
     immut copy = koji_memory_take(words)
-    memcpy(copy, block, words * 8)
+    moveBytes(copy, block, words * 8)
     return copy
 }
 
@@ -218,7 +217,7 @@ function rebuild(map: Address) {
         table = koji_memory_take(slots)
     }
 
-    memset(table, 0, slots * 8)
+    setBytes(table, 0, slots * 8)
     write(map, 48, table)
     write(map, 56, slots)
     write(map, 64, shift)
@@ -248,7 +247,7 @@ function rebuild(map: Address) {
 function putValue(slot: Address, value: Address, element: Address) {
     write(slot, 0, 0)
     write(slot, 8, 0)
-    memcpy(slot, value, koji_element_size(element))
+    moveBytes(slot, value, koji_element_size(element))
 }
 
 // Adds an entry, whose key is not in the map (the entries grow as Rust's vectors grow).
@@ -379,11 +378,11 @@ extern function koji_map_remove(variable: Address, key: Address, out: Address): 
     immut entry = entryAt(map, index)
     koji_element_release(keyType(map), entry)
 
-    if (not isNull(valueType(map))) { memcpy(out, offset(entry, 16), koji_element_size(valueType(map))) }
+    if (not isNull(valueType(map))) { moveBytes(out, offset(entry, 16), koji_element_size(valueType(map))) }
 
     immut count = countOf(map)
     unplace(map, index)
-    memmove(entry, offset(entry, entryWords * 8), (count - index - 1) * entryWords * 8)
+    moveBytes(entry, offset(entry, entryWords * 8), (count - index - 1) * entryWords * 8)
     write(map, 32, count - 1)
     return true
 }
@@ -450,7 +449,7 @@ function column(map: Address, values: boolean): Address {
 
     while (index < count) {
         immut slot = offset(items, index * stride * 8)
-        memcpy(slot, offset(entryAt(map, index), if (values) { 16 } else { 0 }), stride * 8)
+        moveBytes(slot, offset(entryAt(map, index), if (values) { 16 } else { 0 }), stride * 8)
         koji_element_retain(element, slot)
         index += 1
     }

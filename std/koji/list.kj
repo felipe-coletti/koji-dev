@@ -22,8 +22,7 @@ extern function koji_element_orderable(element: Address): boolean
 extern function koji_element_compare(element: Address, a: Address, b: Address): CInt
 extern function koji_element_hash(element: Address, slot: Address): int
 extern function koji_call_before(call: Address, comparison: Address, a: Address, b: Address): boolean
-extern function memcpy(target: Address, source: Address, size: CSize): Address
-extern function memmove(target: Address, source: Address, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 
 // The words of the block of a list.
 immut listWords = 6
@@ -91,7 +90,7 @@ function retainItems(list: Address, start: int, end: int) {
 function copied(list: Address): Address {
     immut length = lengthOf(list)
     immut copy = newList(elementOf(list), length)
-    memcpy(itemsOf(copy), itemsOf(list), length * strideOf(list) * 8)
+    moveBytes(itemsOf(copy), itemsOf(list), length * strideOf(list) * 8)
     write(copy, 32, length)
     retainItems(copy, 0, length)
     return copy
@@ -141,7 +140,7 @@ function putItem(slot: Address, value: Address, element: Address, stride: int) {
 
     if (stride == 2) { write(slot, 8, 0) }
 
-    memcpy(slot, value, size)
+    moveBytes(slot, value, size)
 }
 
 // The position of `index` in a list of `length` items (`end`: the position after the last one
@@ -244,7 +243,7 @@ extern function koji_list_insert(variable: Address, index: int, value: Address, 
     makeRoom(list, 1)
     immut stride = strideOf(list)
     immut slot = slotOf(list, at)
-    memmove(offset(slot, stride * 8), slot, (length - at) * stride * 8)
+    moveBytes(offset(slot, stride * 8), slot, (length - at) * stride * 8)
     immut element = elementOf(list)
     putItem(slot, value, element, stride)
     write(list, 32, length + 1)
@@ -281,7 +280,7 @@ extern function koji_list_sort(variable: Address) {
                 // From the right only when it goes strictly before: equal items keep their order.
                 immut fromRight = left >= middle or (right < end and koji_element_compare(element, offset(source, right * size), offset(source, left * size)) < 0)
                 immut taken = if (fromRight) { right } else { left }
-                memcpy(offset(target, at * size), offset(source, taken * size), size)
+                moveBytes(offset(target, at * size), offset(source, taken * size), size)
 
                 if (fromRight) {
                     right += 1
@@ -302,7 +301,7 @@ extern function koji_list_sort(variable: Address) {
     }
 
     // The items in the block of the list, and the other given back.
-    if (distance(source, itemsOf(list)) != 0) { memcpy(itemsOf(list), source, length * size) }
+    if (distance(source, itemsOf(list)) != 0) { moveBytes(itemsOf(list), source, length * size) }
 
     koji_memory_give(other, words)
 }
@@ -317,8 +316,8 @@ extern function koji_list_concat(a: Address, b: Address): Address {
     immut lengthB = lengthOf(b)
     immut size = strideOf(a) * 8
     immut joined = newList(elementOf(a), lengthA + lengthB)
-    memcpy(itemsOf(joined), itemsOf(a), lengthA * size)
-    memcpy(offset(itemsOf(joined), lengthA * size), itemsOf(b), lengthB * size)
+    moveBytes(itemsOf(joined), itemsOf(a), lengthA * size)
+    moveBytes(offset(itemsOf(joined), lengthA * size), itemsOf(b), lengthB * size)
     write(joined, 32, lengthA + lengthB)
     retainItems(joined, 0, lengthA + lengthB)
     return joined
@@ -342,7 +341,7 @@ extern function koji_list_append(a: Address, b: Address): Address {
     immut lengthB = lengthOf(b)
     immut size = strideOf(a) * 8
     makeRoom(a, lengthB)
-    memcpy(offset(itemsOf(a), lengthA * size), itemsOf(b), lengthB * size)
+    moveBytes(offset(itemsOf(a), lengthA * size), itemsOf(b), lengthB * size)
     write(a, 32, lengthA + lengthB)
     retainItems(a, lengthA, lengthA + lengthB)
     return a
@@ -358,7 +357,7 @@ extern function koji_list_slice(list: Address, hasStart: boolean, start: int, ha
 
     immut count = last - first
     immut part = newList(elementOf(list), count)
-    memcpy(itemsOf(part), slotOf(list, first), count * strideOf(list) * 8)
+    moveBytes(itemsOf(part), slotOf(list, first), count * strideOf(list) * 8)
     write(part, 32, count)
     retainItems(part, 0, count)
     return part
@@ -443,13 +442,13 @@ extern function koji_list_join(list: Address, separator: string): string {
 
     while (index < length) {
         if (index > 0) {
-            memcpy(offset(bytes, at), stringBytes(separator), gap)
+            moveBytes(offset(bytes, at), stringBytes(separator), gap)
             at += gap
         }
 
         immut text: Address = read(slotOf(list, index), 0)
         immut size: int = read(text, 8)
-        memcpy(offset(bytes, at), offset(text, 24), size)
+        moveBytes(offset(bytes, at), offset(text, 24), size)
         at += size
         index += 1
     }
@@ -465,7 +464,7 @@ extern function koji_list_pop(variable: Address, out: Address): boolean {
 
     if (length == 0) { return false }
 
-    memcpy(out, slotOf(list, length - 1), koji_element_size(elementOf(list)))
+    moveBytes(out, slotOf(list, length - 1), koji_element_size(elementOf(list)))
     write(list, 32, length - 1)
     return true
 }
@@ -479,8 +478,8 @@ extern function koji_list_remove(variable: Address, index: int, out: Address): b
 
     immut stride = strideOf(list)
     immut slot = slotOf(list, index)
-    memcpy(out, slot, koji_element_size(elementOf(list)))
-    memmove(slot, offset(slot, stride * 8), (length - index - 1) * stride * 8)
+    moveBytes(out, slot, koji_element_size(elementOf(list)))
+    moveBytes(slot, offset(slot, stride * 8), (length - index - 1) * stride * 8)
     write(list, 32, length - 1)
     return true
 }
@@ -525,7 +524,7 @@ extern function koji_list_sort_by(variable: Address, comparison: Address, call: 
 
     for i in range(length) {
         immut position: int = read(order, i * 8)
-        memcpy(offset(sorted, i * size), slotOf(list, position), size)
+        moveBytes(offset(sorted, i * size), slotOf(list, position), size)
     }
 
     koji_memory_give(itemsOf(list), capacityOf(list))
@@ -575,5 +574,5 @@ function mergeSort(list: Address, order: Address, spare: Address, start: int, en
         at += 1
     }
 
-    memcpy(offset(order, start * 8), offset(spare, start * 8), (end - start) * 8)
+    moveBytes(offset(order, start * 8), offset(spare, start * 8), (end - start) * 8)
 }

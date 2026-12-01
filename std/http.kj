@@ -10,7 +10,7 @@ import { Address, CInt, CSize, allocate, free, offset, read, stringBytes, string
 import { cString, cText, isSpace, textOf } from 'koji:core'
 
 extern function strerror(code: CInt): Address
-extern function memcpy(target: Address, source: Address, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function koji_net_connect(host: Address, port: Address, seconds: int, code: Address): int
 extern function koji_net_dns_message(code: int): Address
 extern function koji_net_send(fd: int, bytes: Address, size: int): int
@@ -18,7 +18,6 @@ extern function koji_net_receive(fd: int, bytes: Address, size: int): int
 extern function koji_net_close(fd: int)
 // The server: a socket that listens on a port, the connections it accepts, and sends and receives
 // that wait at most until a time (koji:task).
-extern function memmove(target: Address, source: Address, size: CSize): Address
 extern function koji_net_listen(port: int, code: Address): int
 extern function koji_net_accept(fd: int): int
 extern function koji_net_send_within(fd: int, bytes: Address, size: int, deadline: int): int
@@ -455,7 +454,7 @@ function minOf(a: int, b: int): int {
 function fill(connection: Connection, mut buffer: Address, mut size: int, mut capacity: int): int {
     if (capacity - size < 4096) {
         immut grown = allocate(capacity * 2)
-        memcpy(grown, buffer, size)
+        moveBytes(grown, buffer, size)
         free(buffer)
         buffer = grown
         capacity = capacity * 2
@@ -585,7 +584,7 @@ function decodeChunks(bytes: Address, start: int, size: int): int {
         if (count <= 0) { return written }
 
         immut available = minOf(count, size - dataStart)
-        memcpy(offset(bytes, start + written), offset(bytes, dataStart), available)
+        moveBytes(offset(bytes, start + written), offset(bytes, dataStart), available)
         written += available
 
         if (available < count) { return written }
@@ -977,7 +976,7 @@ function serveConnection(fd: int, handler: (Request) => Response) {
 
                 // The bytes of the next request, pipelined after this one, to the start.
                 immut left = received.size - parsed.used
-                memmove(received.bytes, offset(received.bytes, parsed.used), left)
+                moveBytes(received.bytes, offset(received.bytes, parsed.used), left)
                 received.size = left
             }
             Err(status) => {
@@ -1109,7 +1108,7 @@ function nextRequest(fd: int, mut received: Received, seconds: int): Result[Pars
     if (chunked) {
         // The chunks are decoded in a copy: the bytes after them may be the next request.
         immut copy = allocate(end - start)
-        memcpy(copy, offset(received.bytes, start), end - start)
+        moveBytes(copy, offset(received.bytes, start), end - start)
         immut size = decodeChunks(copy, 0, end - start)
 
         if (size > bodyLimit) {
@@ -1163,7 +1162,7 @@ function nextRequest(fd: int, mut received: Received, seconds: int): Result[Pars
 function receiveMore(fd: int, mut received: Received, deadline: int): int {
     if (received.capacity - received.size < 4096) {
         immut grown = allocate(received.capacity * 2)
-        memcpy(grown, received.bytes, received.size)
+        moveBytes(grown, received.bytes, received.size)
         free(received.bytes)
         received.bytes = grown
         received.capacity = received.capacity * 2

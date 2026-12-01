@@ -6,8 +6,8 @@
 
 import { Address, CInt, CSize, U128, allocate, free, isNull, lowWord, nullAddress, offset, read, stringBytes, stringSize, wide, write } from 'koji:unsafe'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
-extern function memset(target: Address, value: CInt, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
 
 // The constants, in hexadecimal: the first 32 (or 64) bits of the fractional parts of the cube roots
 // of the first 64 (or 80) primes, and the first values, of their square roots (of the 9th to 16th
@@ -79,8 +79,8 @@ export function sha256(data: Address, size: int, out: Address) {
 
     // The last bytes, a 1 bit, zeros, and the size in bits on 8 bytes (one block or two).
     immut tail = allocate(128)
-    memset(tail, 0, 128)
-    memcpy(tail, offset(data, at), size - at)
+    setBytes(tail, 0, 128)
+    moveBytes(tail, offset(data, at), size - at)
     putByte(tail, size - at, 0x80)
     immut blocks = if (size - at + 9 > 64) { 2 } else { 1 }
     immut bits = size * 8
@@ -201,8 +201,8 @@ function sha512Family(data: Address, size: int, out: Address, first: string, len
 
     // The size in bits takes 16 bytes; sizes below 2^61 bytes have 0 in their first 8.
     immut tail = allocate(256)
-    memset(tail, 0, 256)
-    memcpy(tail, offset(data, at), size - at)
+    setBytes(tail, 0, 256)
+    moveBytes(tail, offset(data, at), size - at)
     putByte(tail, size - at, 0x80)
     immut blocks = if (size - at + 17 > 128) { 2 } else { 1 }
     immut bits = size * 8
@@ -325,12 +325,12 @@ export function hmac(hash: int, key: Address, keySize: int, data: Address, size:
     immut length = digestSize(hash)
     // A key longer than a block is its digest; then zeros to a block.
     immut padded = allocate(block)
-    memset(padded, 0, block)
+    setBytes(padded, 0, block)
 
     if (keySize > block) {
         digest(hash, key, keySize, padded)
     } else {
-        memcpy(padded, key, keySize)
+        moveBytes(padded, key, keySize)
     }
 
     // H((K ^ opad) || H((K ^ ipad) || data))
@@ -340,7 +340,7 @@ export function hmac(hash: int, key: Address, keySize: int, data: Address, size:
         putByte(inner, i, byteAt(padded, i) ^ 0x36)
     }
 
-    memcpy(offset(inner, block), data, size)
+    moveBytes(offset(inner, block), data, size)
     immut outer = allocate(block + length)
     digest(hash, inner, block + size, offset(outer, block))
 
@@ -359,7 +359,7 @@ export function hkdfExtract(hash: int, salt: Address, saltSize: int, secret: Add
     if (saltSize == 0) {
         // No salt is a salt of zeros, the size of a digest.
         immut zeros = allocate(digestSize(hash))
-        memset(zeros, 0, digestSize(hash))
+        setBytes(zeros, 0, digestSize(hash))
         hmac(hash, zeros, digestSize(hash), secret, secretSize, out)
         free(zeros)
         return
@@ -379,12 +379,12 @@ export function hkdfExpand(hash: int, key: Address, keySize: int, info: Address,
     mut counter = 1
 
     while (done < length) {
-        memcpy(input, block, previous)
-        memcpy(offset(input, previous), info, infoSize)
+        moveBytes(input, block, previous)
+        moveBytes(offset(input, previous), info, infoSize)
         putByte(input, previous + infoSize, counter)
         hmac(hash, key, keySize, input, previous + infoSize + 1, block)
         immut taken = if (length - done < size) { length - done } else { size }
-        memcpy(offset(out, done), block, taken)
+        moveBytes(offset(out, done), block, taken)
         done += taken
         previous = size
         counter += 1

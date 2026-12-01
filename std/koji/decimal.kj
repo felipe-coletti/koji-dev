@@ -16,8 +16,8 @@ import { trim } from 'koji:core'
 import { inversePowersOfFive, powersOfFive } from 'koji:ryu'
 
 // The C library, for memory.
-extern function memcpy(target: Address, source: Address, size: CSize): Address
-extern function memset(target: Address, value: CInt, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
 // The functions of floats (std/koji/floats.kj), and the float of a decimal text, correctly rounded.
 extern function koji_float_sqrt(x: float): float
 extern function koji_float_log(x: float): float
@@ -1612,7 +1612,7 @@ function bigTimesTenTo(a: U128[], n: int): U128[] {
     immut shift = n / 19
     immut out = zeroWords(a.length() + shift + 1)
     immut target = listItems(out)
-    memcpy(offset(target, shift * 16), listItems(a), a.length() * 16)
+    moveBytes(offset(target, shift * 16), listItems(a), a.length() * 16)
     immut factor = powers[n % 19]
     mut carry: U128 = 0
 
@@ -1669,7 +1669,7 @@ function putWord(limbs: Address, i: int, value: U128) {
 // A new list with the limbs of `a` from `start`, to change.
 function copied(a: U128[], start: int): U128[] {
     immut out = zeroWords(a.length() - start)
-    memcpy(listItems(out), offset(listItems(a), start * 16), (a.length() - start) * 16)
+    moveBytes(listItems(out), offset(listItems(a), start * 16), (a.length() - start) * 16)
     return out
 }
 
@@ -1690,7 +1690,7 @@ function trimmedOwn(limbs: U128[]): U128[] {
 function zeroWords(n: int): U128[] {
     mut words: U128[] = []
     reserve(words, n)
-    memset(listItems(words), 0, n * 16)
+    setBytes(listItems(words), 0, n * 16)
     setListLength(words, n)
     return words
 }
@@ -1818,7 +1818,7 @@ function expSeries(x: Fixed): Fixed {
 
         // term = product / (10^64 n): three limbs dropped, then one division by 10^7 n.
         termCount = if (productCount > 3) { productCount - 3 } else { 0 }
-        memcpy(term, offset(product, 24), termCount * 8)
+        moveBytes(term, offset(product, 24), termCount * 8)
         immut divisor = u128(10000000 * n)
         mut rest: U128 = 0
         mut i = termCount - 1

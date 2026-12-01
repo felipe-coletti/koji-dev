@@ -4,7 +4,7 @@
 // (koji:posix), with the numbers of a BSD.
 
 import { SocketNumbers } from 'koji:sockets'
-import { posixPagesFree, posixPagesNew, posixClose, posixDirectoryNames, posixDnsMessage, posixFind, posixNanoseconds, posixOptionOn, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
+import { posixPagesFree, posixPagesNew, posixClose, posixDirectoryNames, posixDnsMessage, posixNanoseconds, posixOptionOn, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
 import { Address, CInt, nullAddress, read, write } from 'koji:unsafe'
 
 extern function kqueue(): CInt
@@ -210,9 +210,4 @@ export function systemRandom(bytes: Address, size: int): boolean {
 // The files of a directory of certificates (`d_name` at 21 in a `struct dirent`).
 export function certificateFiles(path: string): string[] {
     return posixDirectoryNames(path, 21)
-}
-
-// The first place of the needle in the haystack, or none (memmem).
-export function findBytes(haystack: Address, haystackSize: int, needle: Address, needleSize: int): Address {
-    return posixFind(haystack, haystackSize, needle, needleSize)
 }

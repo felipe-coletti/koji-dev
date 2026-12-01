@@ -26,7 +26,6 @@ extern function getentropy(buffer: Address, size: CSize): CInt
 extern function opendir(path: Address): Address
 extern function readdir(directory: Address): Address
 extern function closedir(directory: Address): CInt
-extern function memmem(haystack: Address, haystackSize: CSize, needle: Address, needleSize: CSize): Address
 extern function send(fd: CInt, bytes: Address, size: CSize, flags: CInt): int
 extern function recv(fd: CInt, bytes: Address, size: CSize, flags: CInt): int
 extern function close(fd: CInt): CInt
@@ -221,11 +220,6 @@ export function posixOptionOn(fd: int, level: int, name: int) {
     write(on, 0, 1)
     setsockopt(fd, level, name, on, 4)
     free(on)
-}
-
-// The first place of the needle in the haystack, or none (memmem).
-export function posixFind(haystack: Address, haystackSize: int, needle: Address, needleSize: int): Address {
-    return memmem(haystack, haystackSize, needle, needleSize)
 }
 
 // The names of the entries of the directory `path` but those that start with a dot (`.`, `..`,

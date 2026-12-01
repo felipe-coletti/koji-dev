@@ -27,7 +27,7 @@ extern function koji_record_variant_name(record: Address): Address
 extern function koji_record_type_name(record: Address): Address
 extern function koji_record_opaque(record: Address): boolean
 extern function koji_record_shown(record: Address): string
-extern function memcpy(target: Address, source: Address, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 // The text of a string as written in code (std/koji/text.kj).
 extern function koji_string_repr(text: string): string
 
@@ -49,7 +49,7 @@ function unshared(variable: Address): Address {
     write(copy, 0, 1)
     write(copy, 8, description)
     write(copy, 16, tagOf(record))
-    memcpy(offset(copy, 24), offset(record, 24), words * 8)
+    moveBytes(offset(copy, 24), offset(record, 24), words * 8)
 
     for index in range(koji_record_field_count(copy)) {
         koji_element_retain(koji_record_field_type(copy, index), koji_record_field_slot(copy, index))
@@ -79,9 +79,9 @@ extern function koji_record_set(variable: Address, index: CSize, value: Address)
     immut size = koji_element_size(field)
     // Read first: `value` may be inside the old value of the field.
     immut kept = koji_memory_take(2)
-    memcpy(kept, value, size)
+    moveBytes(kept, value, size)
     koji_element_release(field, slot)
-    memcpy(slot, kept, size)
+    moveBytes(slot, kept, size)
     koji_memory_give(kept, 2)
     koji_element_retain(field, slot)
 }

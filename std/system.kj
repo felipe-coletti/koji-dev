@@ -7,7 +7,7 @@ import { cString, cText, hasNul, isUtf8, textOf } from 'koji:core'
 import { architectureName, executableInto } from 'koji:host'
 
 // The C library.
-extern function strlen(text: Address): CSize
+extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function strerror(code: CInt): Address
 extern function getenv(name: Address): Address
 extern function uname(name: Address): CInt
@@ -132,7 +132,7 @@ export function env(name: string): Option[string] {
 
     if (isNull(value)) { return None }
 
-    immut size = strlen(value)
+    immut size = textLength(value)
 
     if (not isUtf8(value, size)) { return None }
 
@@ -147,7 +147,7 @@ export function currentDirectory(): Option[string] {
         immut buffer = allocate(size)
 
         if (not isNull(getcwd(buffer, size))) {
-            immut path = textOf(buffer, strlen(buffer))
+            immut path = textOf(buffer, textLength(buffer))
             free(buffer)
             return Some(path)
         }

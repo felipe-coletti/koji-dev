@@ -897,6 +897,22 @@ function Native.forC(mut self, found: IrForC): Export {
     }
 
     immut results = if (routine.returns == VoidTy) { [] } else { if (words(routine.returns) == 2) { [false, false] } else { [routine.returns == FloatTy] } }
+
+    // Nothing to convert (words of 64 bits, no pair, no string taken): C calls the function of Koji
+    // itself, which keeps its convention, and its name is that of the function (no code between).
+    if (pairs.length() == 0 and results.length() <= 1) {
+        mut plain = true
+
+        for param in range(found.params.length()) {
+            if (found.params[param] in ['int', 'bool', 'uint8_t', 'uint32_t'] or found.taken[param]) { plain = false }
+        }
+
+        immut start = self.starts[found.function]
+        immut end = if (found.function + 1 < self.starts.length()) { self.starts[found.function + 1] } else { self.trampolineStart }
+
+        if (plain and end > start) { return { name: found.name, at: start, size: end - start, section: 1 } }
+    }
+
     mut code = builder(found.name, classes, results)
     code.pairs = pairs
     code.aligned = alignedPairs

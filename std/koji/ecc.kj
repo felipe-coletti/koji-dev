@@ -9,7 +9,7 @@
 import { Address, CInt, CSize, allocate, free, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
 import { Modulus, addModulo, belowModulus, compare, fromBytes, fromForm, invertModulo, limb, modulusOf, multiply, select, subtractInPlace, subtractModulo, toBytes, toForm, zeroNumber } from 'koji:bignum'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 
 // The parameters, in hexadecimal: p, b, the order n, and the generator (x, y).
 immut p256Text = 'ffffffff00000001000000000000000000000000ffffffffffffffffffffffff5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc6325516b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5'
@@ -144,9 +144,9 @@ function addPoints(curve: Curve, out: Address, a: Address, b: Address, t: Addres
     multiply(f, z3, t4, z3, t)
     multiply(f, t1, t3, t0, t)
     addModulo(f, z3, z3, t1)
-    memcpy(coordinate(out, 0, count), x3, count * 8)
-    memcpy(coordinate(out, 1, count), y3, count * 8)
-    memcpy(coordinate(out, 2, count), z3, count * 8)
+    moveBytes(coordinate(out, 0, count), x3, count * 8)
+    moveBytes(coordinate(out, 1, count), y3, count * 8)
+    moveBytes(coordinate(out, 2, count), z3, count * 8)
 }
 
 // The number `i` (0 to 7) of the curve's work space.
@@ -203,9 +203,9 @@ function doublePoint(curve: Curve, out: Address, a: Address, t: Address) {
     multiply(f, z3, t0, t1, t)
     addModulo(f, z3, z3, z3)
     addModulo(f, z3, z3, z3)
-    memcpy(coordinate(out, 0, count), x3, count * 8)
-    memcpy(coordinate(out, 1, count), y3, count * 8)
-    memcpy(coordinate(out, 2, count), z3, count * 8)
+    moveBytes(coordinate(out, 0, count), x3, count * 8)
+    moveBytes(coordinate(out, 1, count), y3, count * 8)
+    moveBytes(coordinate(out, 2, count), z3, count * 8)
 }
 
 // The point at infinity, (0 : 1 : 0), in the form of Montgomery.
@@ -242,7 +242,7 @@ function multiplyPoint(curve: Curve, out: Address, scalar: Address, size: int, p
         }
     }
 
-    memcpy(out, result, 3 * count * 8)
+    moveBytes(out, result, 3 * count * 8)
     free(sum)
     free(result)
 }
@@ -301,8 +301,8 @@ function pointOf(curve: Curve, x: Address, y: Address, point: Address, t: Addres
     subtractModulo(f, right, right, px)
     addModulo(f, right, right, curve.b)
     immut on = compare(left, right, count) == 0
-    memcpy(coordinate(point, 0, count), px, count * 8)
-    memcpy(coordinate(point, 1, count), py, count * 8)
+    moveBytes(coordinate(point, 0, count), px, count * 8)
+    moveBytes(coordinate(point, 1, count), py, count * 8)
     immut one = zeroNumber(count)
     write(one, 0, 1)
     toForm(f, coordinate(point, 2, count), one, t)
@@ -318,8 +318,8 @@ function generator(curve: Curve): Address {
     immut count = curve.field.count
     immut point = newPoint(count)
     immut t = zeroNumber(count + 2)
-    memcpy(coordinate(point, 0, count), curve.gx, count * 8)
-    memcpy(coordinate(point, 1, count), curve.gy, count * 8)
+    moveBytes(coordinate(point, 0, count), curve.gx, count * 8)
+    moveBytes(coordinate(point, 1, count), curve.gy, count * 8)
     immut one = zeroNumber(count)
     write(one, 0, 1)
     toForm(curve.field, coordinate(point, 2, count), one, t)

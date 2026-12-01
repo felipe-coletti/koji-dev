@@ -468,7 +468,7 @@ function f5 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f6 startsWith(l0: Str, l1: Str): Bool
@@ -491,7 +491,7 @@ function f6 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -521,7 +521,7 @@ function f7 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -1292,7 +1292,7 @@ function f21 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f16(l0, l1)
     return l2
 
@@ -4240,7 +4240,7 @@ function f5 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f6 startsWith(l0: Str, l1: Str): Bool
@@ -4263,7 +4263,7 @@ function f6 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -4293,7 +4293,7 @@ function f7 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -5064,7 +5064,7 @@ function f21 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f16(l0, l1)
     return l2
 
@@ -7406,7 +7406,7 @@ function f5 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f6 startsWith(l0: Str, l1: Str): Bool
@@ -7429,7 +7429,7 @@ function f6 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -7459,7 +7459,7 @@ function f7 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -8230,7 +8230,7 @@ function f21 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f16(l0, l1)
     return l2
 
@@ -10323,7 +10323,7 @@ function f6 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f7 startsWith(l0: Str, l1: Str): Bool
@@ -10346,7 +10346,7 @@ function f7 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -10376,7 +10376,7 @@ function f8 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -11147,7 +11147,7 @@ function f22 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f17(l0, l1)
     return l2
 
@@ -14134,7 +14134,7 @@ function f30 env(l0: Str): Record(4)
     l8 = record variant 1 ()
     return l8
   b4:
-    l9 = strlen([Value(Local(6))])
+    l9 = textLength([Value(Local(6))])
     l10 = l9
     l11 = call f68(l6, l10)
     l12 = Not l11
@@ -14178,7 +14178,7 @@ function f31 currentDirectory(): Record(4)
     l12 = record variant 1 ()
     return l12
   b4:
-    l7 = strlen([Value(Local(3))])
+    l7 = textLength([Value(Local(3))])
     l8 = call f67(l3, l7)
     l9 = l8
     koji_unsafe_free([Value(Local(3))])
@@ -16736,7 +16736,7 @@ function f56 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f57 startsWith(l0: Str, l1: Str): Bool
@@ -16759,7 +16759,7 @@ function f57 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -16789,7 +16789,7 @@ function f58 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -17560,7 +17560,7 @@ function f72 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f67(l0, l1)
     return l2
 
@@ -30698,7 +30698,7 @@ function f102 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f103 startsWith(l0: Str, l1: Str): Bool
@@ -30721,7 +30721,7 @@ function f103 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -30751,7 +30751,7 @@ function f104 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -31522,7 +31522,7 @@ function f118 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f113(l0, l1)
     return l2
 
@@ -34282,7 +34282,7 @@ function f16 list(l0: Str): Record(7)
   b9:
     l20 = koji_unsafe_offset([Value(Local(18)), Value(Local(14))])
     l21 = l20
-    l22 = strlen([Value(Local(21))])
+    l22 = textLength([Value(Local(21))])
     l23 = call f73(l21, l22)
     l24 = l23
     l26 = StrCompare(NotEqual) l24, s41
@@ -34948,7 +34948,7 @@ function f36 env(l0: Str): Record(9)
     l8 = record variant 1 ()
     return l8
   b4:
-    l9 = strlen([Value(Local(6))])
+    l9 = textLength([Value(Local(6))])
     l10 = l9
     l11 = call f74(l6, l10)
     l12 = Not l11
@@ -34992,7 +34992,7 @@ function f37 currentDirectory(): Record(9)
     l12 = record variant 1 ()
     return l12
   b4:
-    l7 = strlen([Value(Local(3))])
+    l7 = textLength([Value(Local(3))])
     l8 = call f73(l3, l7)
     l9 = l8
     koji_unsafe_free([Value(Local(3))])
@@ -37550,7 +37550,7 @@ function f62 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f63 startsWith(l0: Str, l1: Str): Bool
@@ -37573,7 +37573,7 @@ function f63 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -37603,7 +37603,7 @@ function f64 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -38374,7 +38374,7 @@ function f78 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f73(l0, l1)
     return l2
 
@@ -42478,7 +42478,7 @@ function f44 env(l0: Str): Record(8)
     l8 = record variant 1 ()
     return l8
   b4:
-    l9 = strlen([Value(Local(6))])
+    l9 = textLength([Value(Local(6))])
     l10 = l9
     l11 = call f82(l6, l10)
     l12 = Not l11
@@ -42522,7 +42522,7 @@ function f45 currentDirectory(): Record(8)
     l12 = record variant 1 ()
     return l12
   b4:
-    l7 = strlen([Value(Local(3))])
+    l7 = textLength([Value(Local(3))])
     l8 = call f81(l3, l7)
     l9 = l8
     koji_unsafe_free([Value(Local(3))])
@@ -45080,7 +45080,7 @@ function f70 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f71 startsWith(l0: Str, l1: Str): Bool
@@ -45103,7 +45103,7 @@ function f71 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -45133,7 +45133,7 @@ function f72 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -45904,7 +45904,7 @@ function f86 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f81(l0, l1)
     return l2
 
@@ -48207,7 +48207,7 @@ function f5 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f6 startsWith(l0: Str, l1: Str): Bool
@@ -48230,7 +48230,7 @@ function f6 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -48260,7 +48260,7 @@ function f7 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -49031,7 +49031,7 @@ function f21 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f16(l0, l1)
     return l2
 
@@ -51195,7 +51195,7 @@ function f5 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f6 startsWith(l0: Str, l1: Str): Bool
@@ -51218,7 +51218,7 @@ function f6 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -51248,7 +51248,7 @@ function f7 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -52019,7 +52019,7 @@ function f21 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f16(l0, l1)
     return l2
 
@@ -54139,7 +54139,7 @@ function f5 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f6 startsWith(l0: Str, l1: Str): Bool
@@ -54162,7 +54162,7 @@ function f6 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -54192,7 +54192,7 @@ function f7 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -54963,7 +54963,7 @@ function f21 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f16(l0, l1)
     return l2
 
@@ -57837,7 +57837,7 @@ function f16 list(l0: Str): Record(7)
   b9:
     l20 = koji_unsafe_offset([Value(Local(18)), Value(Local(14))])
     l21 = l20
-    l22 = strlen([Value(Local(21))])
+    l22 = textLength([Value(Local(21))])
     l23 = call f73(l21, l22)
     l24 = l23
     l26 = StrCompare(NotEqual) l24, s41
@@ -58503,7 +58503,7 @@ function f36 env(l0: Str): Record(9)
     l8 = record variant 1 ()
     return l8
   b4:
-    l9 = strlen([Value(Local(6))])
+    l9 = textLength([Value(Local(6))])
     l10 = l9
     l11 = call f74(l6, l10)
     l12 = Not l11
@@ -58547,7 +58547,7 @@ function f37 currentDirectory(): Record(9)
     l12 = record variant 1 ()
     return l12
   b4:
-    l7 = strlen([Value(Local(3))])
+    l7 = textLength([Value(Local(3))])
     l8 = call f73(l3, l7)
     l9 = l8
     koji_unsafe_free([Value(Local(3))])
@@ -61105,7 +61105,7 @@ function f62 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f63 startsWith(l0: Str, l1: Str): Bool
@@ -61128,7 +61128,7 @@ function f63 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -61158,7 +61158,7 @@ function f64 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -61929,7 +61929,7 @@ function f78 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f73(l0, l1)
     return l2
 
@@ -66754,7 +66754,7 @@ function f36 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l7 = koji_unsafe_string_bytes([Value(Local(6))])
     l8 = koji_unsafe_offset([Value(Local(0)), Value(Local(1))])
     l9 = IntSub l2, l1
-    l10 = memcpy([Value(Local(7)), Value(Local(8)), Value(Local(9))])
+    l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
 function f37 startsWith(l0: Str, l1: Str): Bool
@@ -66777,7 +66777,7 @@ function f37 startsWith(l0: Str, l1: Str): Bool
   b2:
     l6 = koji_unsafe_string_bytes([Value(Local(0))])
     l7 = koji_unsafe_string_bytes([Value(Local(1))])
-    l8 = memcmp([Value(Local(6)), Value(Local(7)), Value(Local(3))])
+    l8 = compareBytes([Value(Local(6)), Value(Local(7)), Value(Local(3))])
     l9 = IntCompare(Equal) l8, 0
     return l9
 
@@ -66807,7 +66807,7 @@ function f38 endsWith(l0: Str, l1: Str): Bool
     l8 = koji_unsafe_string_bytes([Value(Local(0))])
     l9 = koji_unsafe_offset([Value(Local(8)), Value(Local(6))])
     l10 = koji_unsafe_string_bytes([Value(Local(1))])
-    l11 = memcmp([Value(Local(9)), Value(Local(10)), Value(Local(3))])
+    l11 = compareBytes([Value(Local(9)), Value(Local(10)), Value(Local(3))])
     l12 = IntCompare(Equal) l11, 0
     return l12
 
@@ -67578,7 +67578,7 @@ function f52 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
-    l1 = strlen([Value(Local(0))])
+    l1 = textLength([Value(Local(0))])
     l2 = call f47(l0, l1)
     return l2
 

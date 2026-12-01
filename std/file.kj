@@ -21,7 +21,7 @@ extern function koji_blocking_unlink(path: Address): CInt
 extern function koji_blocking_mkdir(path: Address, mode: CInt): CInt
 extern function rmdir(path: Address): CInt
 // Windows (ucrtbase), and the library there (koji:windows).
-extern function strlen(text: Address): CSize
+extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function strerror(code: CInt): Address
 extern function koji_system_errno(): CInt
 
@@ -240,7 +240,7 @@ export function list(path: string): Result[string[], FileError] {
         if (isNull(entry)) { break }
 
         immut name = offset(entry, nameAt)
-        immut text = textOf(name, strlen(name))
+        immut text = textOf(name, textLength(name))
 
         if (text != '.' and text != '..') { names.push(text) }
     }

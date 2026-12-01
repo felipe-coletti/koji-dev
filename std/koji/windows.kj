@@ -14,10 +14,10 @@ import { Address, CInt, CSize, allocate, distance, floatControl, free, isNull, n
 extern function windowsWrite(fd: CInt, bytes: Address, size: CInt): CInt from '_write'
 extern function windowsRead(fd: CInt, bytes: Address, size: CInt): CInt from '_read'
 extern function fgetc(stream: Address): CInt
-extern function strlen(text: Address): CSize
-extern function memcpy(target: Address, source: Address, size: CSize): Address
-extern function memcmp(a: Address, b: Address, size: CSize): CInt
-extern function memchr(bytes: Address, value: CInt, size: CSize): Address
+extern function textLength(text: Address): int from 'koji_bytes_length'
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+extern function compareBytes(a: Address, b: Address, size: CSize): int from 'koji_bytes_compare'
+extern function findByte(bytes: Address, value: int, size: CSize): Address from 'koji_bytes_find'
 extern function findFirst(pattern: Address, found: Address): int from '_findfirst64'
 extern function findNext(handle: int, found: Address): CInt from '_findnext64'
 extern function findClose(handle: int): CInt from '_findclose'
@@ -104,9 +104,9 @@ extern function koji_windows_opendir(path: Address): Address {
     if (system.os != system.Windows) { return nullAddress() }
 
     // The pattern: the path, then `\\*`.
-    immut length = strlen(path)
+    immut length = textLength(path)
     immut pattern = allocate(length + 3)
-    memcpy(pattern, path, length)
+    moveBytes(pattern, path, length)
     write(pattern, length, byte(92))
     write(pattern, length + 1, byte(42))
     write(pattern, length + 2, byte(0))
@@ -149,29 +149,6 @@ extern function koji_windows_closedir(directory: Address): CInt {
     findClose(handle)
     free(directory)
     return 0
-}
-
-// The first place of the needle in the haystack, or none (Windows has no `memmem`): the first byte
-// by memchr, then the rest by memcmp.
-export function findBytes(haystack: Address, haystackSize: int, needle: Address, needleSize: int): Address {
-    if (needleSize == 0) { return haystack }
-
-    immut first: byte = read(needle, 0)
-    mut at = 0
-
-    while (at + needleSize <= haystackSize) {
-        immut found = memchr(offset(haystack, at), int(first), haystackSize - needleSize - at + 1)
-
-        if (isNull(found)) { return nullAddress() }
-
-        immut place = distance(haystack, found)
-
-        if (memcmp(found, needle, needleSize) == 0) { return found }
-
-        at = place + 1
-    }
-
-    return nullAddress()
 }
 
 // `waitpid` of a process (its handle: see windowsSpawn of std/system.kj): its exit code in the
