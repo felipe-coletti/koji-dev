@@ -17,7 +17,7 @@
 
 import system
 import { certificateFiles, seconds } from 'koji:os'
-import { Address, CInt, CSize, allocate, free, isNull, newString, nullAddress, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
+import { Address, CInt, CSize, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { digest, digestSize } from 'koji:sha'
 import { verifyPkcs1, verifyPss } from 'koji:rsa'
 import { verify } from 'koji:ecc'
@@ -30,7 +30,6 @@ extern function getenv(name: Address): Address
 extern function fopen(path: Address, mode: Address): Address
 extern function fread(target: Address, size: CSize, count: CSize, file: Address): CSize
 extern function fclose(file: Address): CInt
-extern function realloc(block: Address, size: CSize): Address
 // Windows (ucrtbase): `time` is `_time64` there.
 
 // The results of a verification: why a chain is not trusted.
@@ -1396,7 +1395,7 @@ function readFile(path: Address): Contents {
     while (true) {
         if (size == capacity) {
             capacity *= 2
-            bytes = realloc(bytes, capacity)
+            bytes = resize(bytes, capacity)
         }
 
         immut got = fread(offset(bytes, size), 1, capacity - size, file)

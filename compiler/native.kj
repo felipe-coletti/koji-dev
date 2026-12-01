@@ -311,6 +311,14 @@ function Native.runtimeCode(mut self): Export[] {
     }
 
     exported.push({ name: 'koji_pool', at: pool, size: 144, section: 3 })
+    // The state of the allocator (koji:memory): its lists, its region, its cache of large blocks.
+    immut heap = self.data.length()
+
+    for word in range(112) {
+        self.dataWord(0)
+    }
+
+    exported.push({ name: 'koji_heap', at: heap, size: 896, section: 3 })
     immut off = self.data.length()
     self.dataWord(0)
     exported.push({ name: 'koji_pool_off', at: off, size: 8, section: 3 })
@@ -319,6 +327,7 @@ function Native.runtimeCode(mut self): Export[] {
     exported.push({ name: 'koji_test_selected', at: selected, size: 8, section: 3 })
 
     exported.push(self.addressFunction('koji_pool_heads', 'koji_pool'))
+    exported.push(self.addressFunction('koji_heap_state', 'koji_heap'))
     exported.push(self.loadFunction('koji_pool_is_off', MSymbol('koji_pool_off', 0), 1))
     exported.push(self.loadFunction('koji_test_index', MSymbol('koji_test_selected', 0), 8))
     mut switchOff = builder('koji_pool_switch_off', [], [])

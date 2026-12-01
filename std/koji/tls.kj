@@ -13,7 +13,7 @@
 
 import system
 import { systemRandom } from 'koji:os'
-import { Address, CInt, CSize, allocate, free, isNull, newString, nullAddress, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
+import { Address, CInt, CSize, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { digest, digestSize, hkdfExpand, hkdfExtract, hmac } from 'koji:sha'
 import { x25519, x25519Base } from 'koji:x25519'
 import { publicKey, sharedSecret } from 'koji:ecc'
@@ -26,7 +26,6 @@ extern function memset(target: Address, value: CInt, size: CSize): Address
 extern function memcmp(a: Address, b: Address, size: CSize): CInt
 extern function strlen(text: Address): CSize
 // Windows (bcrypt): BCRYPT_USE_SYSTEM_PREFERRED_RNG.
-extern function realloc(block: Address, size: CSize): Address
 extern function koji_net_send(fd: int, bytes: Address, size: int): int
 extern function koji_net_receive(fd: int, bytes: Address, size: int): int
 extern function koji_system_errno(): CInt
@@ -137,7 +136,7 @@ function reserve(mut b: Buffer, more: int) {
             capacity *= 2
         }
 
-        b.bytes = realloc(b.bytes, capacity)
+        b.bytes = resize(b.bytes, capacity)
         b.capacity = capacity
     }
 }

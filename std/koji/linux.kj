@@ -5,17 +5,34 @@
 
 import system
 import { SocketNumbers } from 'koji:sockets'
-import { posixClose, posixDirectoryNames, posixDnsMessage, posixFind, posixNanoseconds, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
-import { Address, CInt, read, write } from 'koji:unsafe'
+import { posixPagesFree, posixPagesNew, posixClose, posixDirectoryNames, posixDnsMessage, posixFind, posixNanoseconds, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
+import { Address, CInt, CSize, distance, nullAddress, read, write } from 'koji:unsafe'
 
 extern function epoll_create1(flags: CInt): CInt
 extern function epoll_ctl(poller: CInt, operation: CInt, fd: CInt, event: Address): CInt
 extern function epoll_wait(poller: CInt, events: Address, capacity: CInt, milliseconds: CInt): CInt
 extern function koji_system_errno(): CInt
+extern function mremap(block: Address, size: CSize, newSize: CSize, flags: CInt): Address
 extern function errnoLocation(): Address from '__errno_location'
 
 // O_NONBLOCK.
 immut nonBlocking = 0x800
+
+// The memory of the allocator (koji:memory): pages, MAP_PRIVATE | MAP_ANONYMOUS.
+export function pagesNew(size: int): Address {
+    return posixPagesNew(size, 2 | 0x20)
+}
+
+export function pagesFree(block: Address, size: int) {
+    posixPagesFree(block, size)
+}
+
+// Pages grown or shrunk by the system, moved if it must (MREMAP_MAYMOVE), their bytes kept; none
+// when it cannot, and the allocator copies them.
+export function pagesResize(block: Address, size: int, newSize: int): Address {
+    immut moved = mremap(block, size, newSize, 1)
+    return if (distance(nullAddress(), moved) == -1) { nullAddress() } else { moved }
+}
 
 // The tasks (koji:task).
 

@@ -2,7 +2,7 @@
 // operating system (see doc/standard-library/system.md). `exit` is checked by the compiler, which
 // calls `leave` here (a function of Koji cannot say that it never returns).
 
-import { Address, CInt, CSize, Location, allocate, free, isNull, newString, nullAddress, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
+import { Address, CInt, CSize, Location, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, hasNul, isUtf8, textOf } from 'koji:core'
 import { architectureName, executableInto } from 'koji:host'
 
@@ -27,7 +27,6 @@ extern function close(fd: CInt): CInt
 extern function readv(fd: CInt, buffers: Address, count: CInt): int
 extern function writev(fd: CInt, buffers: Address, count: CInt): int
 extern function koji_blocking_poll(fds: Address, count: CSize, timeout: CInt): CInt
-extern function realloc(memory: Address, size: CSize): Address
 extern function getcwd(buffer: Address, size: CSize): Address
 
 // What the system gives in different ways: small inline functions of the prelude (koji:prelude).
@@ -648,7 +647,7 @@ function windowsReadBoth(stdout: int, stderr: int): string[] {
 
             if (capacities[i] - sizes[i] < available) {
                 capacities[i] = capacities[i] * 2 + available
-                buffers[i] = realloc(buffers[i], capacities[i])
+                buffers[i] = resize(buffers[i], capacities[i])
             }
 
             write(words, 8, 0)
@@ -750,7 +749,7 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
 
             if (capacities[i] - sizes[i] < 4096) {
                 capacities[i] *= 2
-                buffers[i] = realloc(buffers[i], capacities[i])
+                buffers[i] = resize(buffers[i], capacities[i])
             }
 
             // A `struct iovec`: where to read, and how much.

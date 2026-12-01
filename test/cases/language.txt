@@ -1923,6 +1923,63 @@ Ok(0x1.3333333333333p-2) Ok(0x1.52d02c7e14af6p76)
 0x1.eb3f830346443p-119 0x1.58c598005ec09p-1019 0x1.b1e9e16801cb3p1023
 0x0.0000000000003p-1022 0x0.0000000000001p-1022 0x0.88facca6e0f85p-1022
 0x1.fffe80006p53 0x1.fffe80006p53 0x1.fffe80005ffffp53
+==== memory_of_every_size
+---- source
+// Blocks of every class and large ones: texts and lists that grow past 32 KB and shrink, made and
+// dropped in turns, their contents checked.
+mut texts: string[] = []
+
+for size in [1, 15, 16, 17, 255, 256, 257, 4095, 4096, 4097, 32767, 32768, 32769, 100000] {
+    mut text = ''
+
+    for i in range(size) {
+        text += 'abcdefghij'[i % 10..i % 10 + 1]
+    }
+
+    texts.push(text)
+}
+
+mut total = 0
+
+for text in texts {
+    total += text.length()
+}
+
+print(total, texts[13][99990..], texts[0])
+mut numbers: int[] = []
+
+for round in range(3) {
+    for i in range(50000) {
+        numbers.push(i * round)
+    }
+
+    print(numbers.length(), numbers[numbers.length() - 1])
+
+    while (numbers.length() > 10) {
+        numbers.pop()
+    }
+}
+
+texts = []
+mut words: Map[int, string] = [:]
+
+for i in range(5000) {
+    mut word = ''
+
+    for _ in range(i % 50) {
+        word += `${i}`
+    }
+
+    words[i] = word
+}
+
+print(words.length(), words[4999].length())
+---- output
+211409 abcdefghij a
+50000 0
+50010 49999
+50010 99998
+5000 196
 ==== floor_ceil_and_round_of_floats_at_their_edges
 ---- source
 import math

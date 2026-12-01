@@ -53,6 +53,17 @@ export function posixStackNew(size: int, guard: int, flags: int): Address {
     return stack
 }
 
+// Pages of memory for the allocator (koji:memory): `size` bytes, readable and writable, given by
+// the system as they are first used (`flags`: those of a private anonymous mapping), or none.
+export function posixPagesNew(size: int, flags: int): Address {
+    immut block = mmap(nullAddress(), size, 3, flags, -1, 0)
+    return if (distance(nullAddress(), block) == -1) { nullAddress() } else { block }
+}
+
+export function posixPagesFree(block: Address, size: int) {
+    munmap(block, size)
+}
+
 export function posixStackFree(stack: Address, size: int, guard: int) {
     immut registered: int = read(stack, size - 8)
     valgrind(0x1502, registered, 0, 0)

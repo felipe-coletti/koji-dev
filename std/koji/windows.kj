@@ -8,13 +8,12 @@
 
 import system
 import { SocketNumbers } from 'koji:sockets'
-import { Address, CInt, CSize, allocate, distance, floatControl, free, isNull, nullAddress, offset, read, taskEntry, write } from 'koji:unsafe'
+import { Address, CInt, CSize, allocate, distance, floatControl, free, isNull, nullAddress, offset, read, resize, taskEntry, write } from 'koji:unsafe'
 
 // The C library of Windows (ucrtbase).
 extern function windowsWrite(fd: CInt, bytes: Address, size: CInt): CInt from '_write'
 extern function windowsRead(fd: CInt, bytes: Address, size: CInt): CInt from '_read'
 extern function fgetc(stream: Address): CInt
-extern function realloc(memory: Address, size: CSize): Address
 extern function strlen(text: Address): CSize
 extern function memcpy(target: Address, source: Address, size: CSize): Address
 extern function memcmp(a: Address, b: Address, size: CSize): CInt
@@ -82,7 +81,7 @@ extern function koji_windows_getline(line: Address, capacity: Address, stream: A
 
         if (size + 2 > room) {
             room = if (room < 64) { 128 } else { room * 2 }
-            block = realloc(block, room)
+            block = resize(block, room)
             write(line, 0, block)
             write(capacity, 0, room)
         }
@@ -205,6 +204,22 @@ extern function WSAPoll(fds: Address, count: CInt, milliseconds: CInt): CInt
 extern function PeekNamedPipe(pipe: Address, buffer: Address, size: CInt, read: Address, available: Address, left: Address): CInt
 extern function windowsHandle(fd: CInt): Address from '_get_osfhandle'
 extern function koji_monotonic_nanoseconds(): int
+
+// The memory of the allocator (koji:memory): pages reserved and committed (MEM_COMMIT |
+// MEM_RESERVE, PAGE_READWRITE), or none.
+export function pagesNew(size: int): Address {
+    return VirtualAlloc(nullAddress(), size, 0x3000, 4)
+}
+
+// MEM_RELEASE.
+export function pagesFree(block: Address, size: int) {
+    VirtualFree(block, 0, 0x8000)
+}
+
+// Windows cannot grow a block of pages where it is: the allocator copies.
+export function pagesResize(block: Address, size: int, newSize: int): Address {
+    return nullAddress()
+}
 
 // A stack of `size` bytes above a guard of `guard`: its memory given at once (MEM_COMMIT |
 // MEM_RESERVE, PAGE_READWRITE), the guard PAGE_NOACCESS.

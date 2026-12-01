@@ -14486,7 +14486,7 @@ function f40 environmentOf(l0: Record(5)): List(Str)
   b7:
     l12 = call f72(l10)
     l13 = l12
-    l14 = call f60(l13, s16, location(system:267))
+    l14 = call f60(l13, s16, location(system:266))
     l15 = l14[0]
     l16 = l15
     l17 = l0.4
@@ -15877,7 +15877,7 @@ function f47 windowsReadBoth(l0: Int, l1: Int): List(Str)
     l46 = l24
     l47 = l5[l24]
     l48 = l9[l24]
-    l49 = realloc([Value(Local(47)), Value(Local(48))])
+    l49 = koji_unsafe_resize([Value(Local(47)), Value(Local(48))])
     l5[l46] = l49
     goto b16
   b16:
@@ -16294,7 +16294,7 @@ function f48 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l106 = l73
     l107 = l19[l73]
     l108 = l23[l73]
-    l109 = realloc([Value(Local(107)), Value(Local(108))])
+    l109 = koji_unsafe_resize([Value(Local(107)), Value(Local(108))])
     l19[l106] = l109
     goto b50
   b50:
@@ -33924,7 +33924,7 @@ function f10 File.read(l0: Record(1), l1: Int): Record(4)
   b6:
     l17 = IntMul l11, 2
     l11 = l17
-    l18 = realloc([Value(Local(13)), Value(Local(11))])
+    l18 = koji_unsafe_resize([Value(Local(13)), Value(Local(11))])
     l13 = l18
     goto b7
   b7:
@@ -35300,7 +35300,7 @@ function f46 environmentOf(l0: Record(10)): List(Str)
   b7:
     l12 = call f78(l10)
     l13 = l12
-    l14 = call f66(l13, s12, location(system:267))
+    l14 = call f66(l13, s12, location(system:266))
     l15 = l14[0]
     l16 = l15
     l17 = l0.4
@@ -36691,7 +36691,7 @@ function f53 windowsReadBoth(l0: Int, l1: Int): List(Str)
     l46 = l24
     l47 = l5[l24]
     l48 = l9[l24]
-    l49 = realloc([Value(Local(47)), Value(Local(48))])
+    l49 = koji_unsafe_resize([Value(Local(47)), Value(Local(48))])
     l5[l46] = l49
     goto b16
   b16:
@@ -37108,7 +37108,7 @@ function f54 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l106 = l73
     l107 = l19[l73]
     l108 = l23[l73]
-    l109 = realloc([Value(Local(107)), Value(Local(108))])
+    l109 = koji_unsafe_resize([Value(Local(107)), Value(Local(108))])
     l19[l106] = l109
     goto b50
   b50:
@@ -42830,7 +42830,7 @@ function f54 environmentOf(l0: Record(9)): List(Str)
   b7:
     l12 = call f86(l10)
     l13 = l12
-    l14 = call f74(l13, s12, location(system:267))
+    l14 = call f74(l13, s12, location(system:266))
     l15 = l14[0]
     l16 = l15
     l17 = l0.4
@@ -44221,7 +44221,7 @@ function f61 windowsReadBoth(l0: Int, l1: Int): List(Str)
     l46 = l24
     l47 = l5[l24]
     l48 = l9[l24]
-    l49 = realloc([Value(Local(47)), Value(Local(48))])
+    l49 = koji_unsafe_resize([Value(Local(47)), Value(Local(48))])
     l5[l46] = l49
     goto b16
   b16:
@@ -44638,7 +44638,7 @@ function f62 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l106 = l73
     l107 = l19[l73]
     l108 = l23[l73]
-    l109 = realloc([Value(Local(107)), Value(Local(108))])
+    l109 = koji_unsafe_resize([Value(Local(107)), Value(Local(108))])
     l19[l106] = l109
     goto b50
   b50:
@@ -57479,7 +57479,7 @@ function f10 File.read(l0: Record(1), l1: Int): Record(4)
   b6:
     l17 = IntMul l11, 2
     l11 = l17
-    l18 = realloc([Value(Local(13)), Value(Local(11))])
+    l18 = koji_unsafe_resize([Value(Local(13)), Value(Local(11))])
     l13 = l18
     goto b7
   b7:
@@ -58855,7 +58855,7 @@ function f46 environmentOf(l0: Record(10)): List(Str)
   b7:
     l12 = call f78(l10)
     l13 = l12
-    l14 = call f66(l13, s12, location(system:267))
+    l14 = call f66(l13, s12, location(system:266))
     l15 = l14[0]
     l16 = l15
     l17 = l0.4
@@ -60246,7 +60246,7 @@ function f53 windowsReadBoth(l0: Int, l1: Int): List(Str)
     l46 = l24
     l47 = l5[l24]
     l48 = l9[l24]
-    l49 = realloc([Value(Local(47)), Value(Local(48))])
+    l49 = koji_unsafe_resize([Value(Local(47)), Value(Local(48))])
     l5[l46] = l49
     goto b16
   b16:
@@ -60663,7 +60663,7 @@ function f54 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l106 = l73
     l107 = l19[l73]
     l108 = l23[l73]
-    l109 = realloc([Value(Local(107)), Value(Local(108))])
+    l109 = koji_unsafe_resize([Value(Local(107)), Value(Local(108))])
     l19[l106] = l109
     goto b50
   b50:
