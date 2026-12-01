@@ -6,7 +6,7 @@ import { Address, CInt, CSize, allocate, free, write } from 'koji:unsafe'
 import { posixArchitectureName, posixChangeMode, posixClock, posixCloseDirectory, posixDescriptor, posixOpenMode } from 'koji:posixhost'
 
 extern function executablePathInto(buffer: Address, size: Address): CInt from '_NSGetExecutablePath'
-extern function strlen(text: Address): CSize
+extern function textLength(text: Address): int from 'koji_bytes_length'
 
 export function openMode(kind: string): string {
     return posixOpenMode(kind)
@@ -56,7 +56,7 @@ export function executableInto(buffer: Address, size: int): int {
     write(room, 0, size)
     immut failed = executablePathInto(buffer, room)
     free(room)
-    return if (failed != 0) { -2 } else { strlen(buffer) }
+    return if (failed != 0) { -2 } else { textLength(buffer) }
 }
 
 // The name of the processor (uname: fields of 256 bytes).

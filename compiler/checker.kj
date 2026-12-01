@@ -2090,7 +2090,7 @@ function Checker.unsafeModule(mut self): int {
 
     mut module: ModuleInfo = { display: 'koji:unsafe', members: [:], types: [:], private: Set.from([]) }
 
-    for member in ['allocate', 'free', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'aesAvailable'] {
+    for member in ['allocate', 'free', 'resize', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'aesAvailable'] {
         module.members[member] = builtinSymbol(`unsafe.${member}`)
     }
 
@@ -5493,6 +5493,12 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
         'unsafe.free' => {
             self.checkExactly(name, types, [named(b.address)])?
             return Ok(VoidType)
+        }
+        // `resize(block, size)`: the block grown or shrunk to `size` bytes, its bytes kept (as
+        // `realloc` of C), maybe at another address; a null block is a new one.
+        'unsafe.resize' => {
+            self.checkExactly(name, types, [named(b.address), IntType])?
+            return Ok(named(b.address))
         }
         // `wide(low, high)`: the U128 of two words of 64 bits (as ints: the bits of `int` taken as
         // unsigned); `lowWord` and `highWord` give them back.

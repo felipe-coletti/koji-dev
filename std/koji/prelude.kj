@@ -21,7 +21,7 @@ import system
 import { jobsDone, outputReady, pipeOf, pipeWithoutWaiting, threadStart, writeNow } from 'koji:os'
 import { Address, CInt, CSize, CVariadic, Location, Never, U128, blankString, charOfCode, decimalHigh, decimalLow, decimalOf, distance, highWord, isNull, leadingZeros, lowWord, nullAddress, offset, panicAt, read, stringBytes, wide, wordProduct, write } from 'koji:unsafe'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 // Windows (ucrtbase, kernel32).
 extern function koji_system_errno(): CInt
 
@@ -171,7 +171,7 @@ extern function koji_record_init(record: Address, index: CSize, value: Address) 
     immut field: Address = read(fields, index * 8)
     immut slot = koji_record_get(record, index)
     immut size: int = read(field, 0)
-    memcpy(slot, value, size)
+    moveBytes(slot, value, size)
     koji_element_retain(field, slot)
 }
 

@@ -26,7 +26,6 @@ extern function getentropy(buffer: Address, size: CSize): CInt
 extern function opendir(path: Address): Address
 extern function readdir(directory: Address): Address
 extern function closedir(directory: Address): CInt
-extern function memmem(haystack: Address, haystackSize: CSize, needle: Address, needleSize: CSize): Address
 extern function send(fd: CInt, bytes: Address, size: CSize, flags: CInt): int
 extern function recv(fd: CInt, bytes: Address, size: CSize, flags: CInt): int
 extern function close(fd: CInt): CInt
@@ -51,6 +50,17 @@ export function posixStackNew(size: int, guard: int, flags: int): Address {
     immut low = distance(nullAddress(), stack)
     write(stack, size - 8, valgrind(0x1501, low, low + size, 0))
     return stack
+}
+
+// Pages of memory for the allocator (koji:memory): `size` bytes, readable and writable, given by
+// the system as they are first used (`flags`: those of a private anonymous mapping), or none.
+export function posixPagesNew(size: int, flags: int): Address {
+    immut block = mmap(nullAddress(), size, 3, flags, -1, 0)
+    return if (distance(nullAddress(), block) == -1) { nullAddress() } else { block }
+}
+
+export function posixPagesFree(block: Address, size: int) {
+    munmap(block, size)
 }
 
 export function posixStackFree(stack: Address, size: int, guard: int) {
@@ -210,11 +220,6 @@ export function posixOptionOn(fd: int, level: int, name: int) {
     write(on, 0, 1)
     setsockopt(fd, level, name, on, 4)
     free(on)
-}
-
-// The first place of the needle in the haystack, or none (memmem).
-export function posixFind(haystack: Address, haystackSize: int, needle: Address, needleSize: int): Address {
-    return memmem(haystack, haystackSize, needle, needleSize)
 }
 
 // The names of the entries of the directory `path` but those that start with a dot (`.`, `..`,

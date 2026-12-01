@@ -7,9 +7,9 @@ import { Address, CInt, CSize, allocate, free, offset, read, write } from 'koji:
 import { compare, freeModulus, fromBytes, fromForm, modulusOf, power, toBytes, toForm, zeroNumber } from 'koji:bignum'
 import { digest, digestSize } from 'koji:sha'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
-extern function memcmp(a: Address, b: Address, size: CSize): CInt
-extern function memset(target: Address, value: CInt, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+extern function compareBytes(a: Address, b: Address, size: CSize): int from 'koji_bytes_compare'
+extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
 
 function byteAt(bytes: Address, i: int): int {
     immut b: byte = read(bytes, i)
@@ -73,7 +73,7 @@ export function verifyPkcs1(hash: int, digestBytes: Address, digestSizeGiven: in
     immut expected = allocate(size)
 
     if (good) {
-        memset(expected, 0xFF, size)
+        setBytes(expected, 0xFF, size)
         write(expected, 0, byte(0))
         write(expected, 1, byte(1))
         write(expected, size - tailSize - 1, byte(0))
@@ -82,8 +82,8 @@ export function verifyPkcs1(hash: int, digestBytes: Address, digestSizeGiven: in
             write(expected, size - tailSize + i, byte(hexValue(prefix, 2 * i) * 16 + hexValue(prefix, 2 * i + 1)))
         }
 
-        memcpy(offset(expected, size - digestSizeGiven), digestBytes, digestSizeGiven)
-        good = memcmp(expected, decoded, size) == 0
+        moveBytes(offset(expected, size - digestSizeGiven), digestBytes, digestSizeGiven)
+        good = compareBytes(expected, decoded, size) == 0
     }
 
     free(expected)
@@ -101,7 +101,7 @@ function maskWith(hash: int, seed: Address, seedSize: int, target: Address, size
     immut length = digestSize(hash)
     immut input = allocate(seedSize + 4)
     immut block = allocate(length)
-    memcpy(input, seed, seedSize)
+    moveBytes(input, seed, seedSize)
     mut done = 0
     mut counter = 0
 
@@ -178,7 +178,7 @@ export function verifyPss(hash: int, digestBytes: Address, digestSizeGiven: int,
 
     if (good) {
         immut db = allocate(dbSize)
-        memcpy(db, em, dbSize)
+        moveBytes(db, em, dbSize)
         maskWith(hash, offset(em, dbSize), length, db, dbSize)
 
         if (topBits > 0) { write(db, 0, byte(byteAt(db, 0) & (0xFF >> topBits))) }
@@ -195,12 +195,12 @@ export function verifyPss(hash: int, digestBytes: Address, digestSizeGiven: int,
         if (good) {
             // H = Hash(8 zeros || mHash || salt)
             immut message = allocate(8 + 2 * length)
-            memset(message, 0, 8)
-            memcpy(offset(message, 8), digestBytes, length)
-            memcpy(offset(message, 8 + length), offset(db, dbSize - length), length)
+            setBytes(message, 0, 8)
+            moveBytes(offset(message, 8), digestBytes, length)
+            moveBytes(offset(message, 8 + length), offset(db, dbSize - length), length)
             immut check = allocate(length)
             digest(hash, message, 8 + 2 * length, check)
-            good = memcmp(check, offset(em, dbSize), length) == 0
+            good = compareBytes(check, offset(em, dbSize), length) == 0
             free(check)
             free(message)
         }

@@ -311,6 +311,14 @@ function Native.runtimeCode(mut self): Export[] {
     }
 
     exported.push({ name: 'koji_pool', at: pool, size: 144, section: 3 })
+    // The state of the allocator (koji:memory): its lists, its region, its cache of large blocks.
+    immut heap = self.data.length()
+
+    for word in range(112) {
+        self.dataWord(0)
+    }
+
+    exported.push({ name: 'koji_heap', at: heap, size: 896, section: 3 })
     immut off = self.data.length()
     self.dataWord(0)
     exported.push({ name: 'koji_pool_off', at: off, size: 8, section: 3 })
@@ -319,6 +327,7 @@ function Native.runtimeCode(mut self): Export[] {
     exported.push({ name: 'koji_test_selected', at: selected, size: 8, section: 3 })
 
     exported.push(self.addressFunction('koji_pool_heads', 'koji_pool'))
+    exported.push(self.addressFunction('koji_heap_state', 'koji_heap'))
     exported.push(self.loadFunction('koji_pool_is_off', MSymbol('koji_pool_off', 0), 1))
     exported.push(self.loadFunction('koji_test_index', MSymbol('koji_test_selected', 0), 8))
     mut switchOff = builder('koji_pool_switch_off', [], [])
@@ -888,6 +897,22 @@ function Native.forC(mut self, found: IrForC): Export {
     }
 
     immut results = if (routine.returns == VoidTy) { [] } else { if (words(routine.returns) == 2) { [false, false] } else { [routine.returns == FloatTy] } }
+
+    // Nothing to convert (words of 64 bits, no pair, no string taken): C calls the function of Koji
+    // itself, which keeps its convention, and its name is that of the function (no code between).
+    if (pairs.length() == 0 and results.length() <= 1) {
+        mut plain = true
+
+        for param in range(found.params.length()) {
+            if (found.params[param] in ['int', 'bool', 'uint8_t', 'uint32_t'] or found.taken[param]) { plain = false }
+        }
+
+        immut start = self.starts[found.function]
+        immut end = if (found.function + 1 < self.starts.length()) { self.starts[found.function + 1] } else { self.trampolineStart }
+
+        if (plain and end > start) { return { name: found.name, at: start, size: end - start, section: 1 } }
+    }
+
     mut code = builder(found.name, classes, results)
     code.pairs = pairs
     code.aligned = alignedPairs

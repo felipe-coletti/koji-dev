@@ -4,7 +4,7 @@
 // (koji:posix), with the numbers of a BSD.
 
 import { SocketNumbers } from 'koji:sockets'
-import { posixClose, posixDirectoryNames, posixDnsMessage, posixFind, posixNanoseconds, posixOptionOn, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
+import { posixPagesFree, posixPagesNew, posixClose, posixDirectoryNames, posixDnsMessage, posixNanoseconds, posixOptionOn, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
 import { Address, CInt, nullAddress, read, write } from 'koji:unsafe'
 
 extern function kqueue(): CInt
@@ -17,6 +17,20 @@ immut nonBlocking = 4
 immut socketLevel = 0xFFFF
 immut noSigpipe = 0x1022
 immut keventSize = 32
+
+// The memory of the allocator (koji:memory): pages, MAP_PRIVATE | MAP_ANON.
+export function pagesNew(size: int): Address {
+    return posixPagesNew(size, 2 | 0x1000)
+}
+
+export function pagesFree(block: Address, size: int) {
+    posixPagesFree(block, size)
+}
+
+// macOS has no mremap: the allocator copies.
+export function pagesResize(block: Address, size: int, newSize: int): Address {
+    return nullAddress()
+}
 
 // The tasks (koji:task).
 
@@ -196,9 +210,4 @@ export function systemRandom(bytes: Address, size: int): boolean {
 // The files of a directory of certificates (`d_name` at 21 in a `struct dirent`).
 export function certificateFiles(path: string): string[] {
     return posixDirectoryNames(path, 21)
-}
-
-// The first place of the needle in the haystack, or none (memmem).
-export function findBytes(haystack: Address, haystackSize: int, needle: Address, needleSize: int): Address {
-    return posixFind(haystack, haystackSize, needle, needleSize)
 }

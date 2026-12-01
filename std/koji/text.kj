@@ -4,24 +4,301 @@
 // the UTF-8 bytes. A function gives a new reference to the string it returns; it reads the strings
 // it is given, but those it takes (`take`: the caller gives its reference).
 
-import { Address, CInt, CSize, Location, U128, allocate, blankString, charOfCode, distance, isNull, lowWord, newString, nullAddress, offset, panicAt, read, setStringSize, stringBytes, stringCapacity, stringReferences, stringSize, wide, wordProduct, write } from 'koji:unsafe'
+import { Address, CInt, CSize, Location, U128, allocate, blankString, charOfCode, distance, isNull, leadingZeros, lowWord, newString, nullAddress, offset, panicAt, read, setStringSize, reverseBytes, stringBytes, stringCapacity, stringReferences, stringSize, wide, wordProduct, write } from 'koji:unsafe'
 import { isContinuation, isSpace, isUtf8, textOf } from 'koji:core'
-import { findBytes } from 'koji:os'
 import { alphabetic, cased, ignorable, lowerMultiple, lowerSingle, lowercase, numeric, upperMultiple, upperSingle, uppercase } from 'koji:unicode'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
 extern function koji_memory_give(block: Address, words: int)
-extern function memcmp(a: Address, b: Address, size: CSize): CInt
-extern function memchr(bytes: Address, value: CInt, size: CSize): Address
-// `memmem`, by the library (koji:windows: Windows has none).
+
+// The functions of bytes of the runtime, for every module (with `from 'koji_bytes_copy'` and the
+// like in the modules compiled with programs), rather than those of the C library (memcpy,
+// memmove, memset, memcmp, memchr, memmem, strlen): words of 8 bytes where they can, then bytes.
+// The bytes of 0 of a word are found by the bits of its bytes (see `zeros`), as glibc's portable
+// versions do.
+
+// 0x8080808080808080.
+immut highs = -0x7F7F7F7F7F7F7F80
+// The sign bit of a word, which an unsigned comparison of words flips.
+immut signBit = -0x7FFFFFFFFFFFFFFF - 1
+
+// 0x7F7F7F7F7F7F7F7F.
+immut lows = 0x7F7F7F7F7F7F7F7F
+
+// The high bit of each byte of 0 of a word, exactly: the low 7 bits of each byte plus 0x7F carry
+// into its high bit unless they are 0, and none carries into the next byte. The sum is that of
+// addresses, which does not check for overflow (the high byte's may set the sign).
+function zeros(word: int): int {
+    immut sum = distance(nullAddress(), offset(offset(nullAddress(), word & lows), lows))
+    return ~(sum | word) & highs
+}
+
+// The place in a word (0 to 7, its bytes in the order of memory) of the first byte that `marks`
+// marks (not 0): the bytes reversed, the leading zeros counted.
+function firstMarked(marks: int): int {
+    return (leadingZeros(wide(reverseBytes(marks), 0)) - 64) >> 3
+}
+
+// The order of two words of 8 bytes as their bytes in memory are, unsigned: -1, 0 or 1.
+function wordOrder(a: int, b: int): int {
+    if (a == b) { return 0 }
+
+    // The first byte in memory the highest: reversed, then compared without sign.
+    return if ((reverseBytes(a) ^ signBit) < (reverseBytes(b) ^ signBit)) { -1 } else { 1 }
+}
+
+// The 4 to 7 bytes at `bytes` as a word: the first four, then the last four (in the order of
+// memory, so that words compare as the bytes do).
+function shortWord(bytes: Address, size: int): int {
+    immut first: char = read(bytes, 0)
+    immut last: char = read(offset(bytes, size), -4)
+    return first.code() | (last.code() << 32)
+}
+
+// The functions below walk with addresses (`offset` and `distance` do not check for overflow, as
+// the arithmetic of ints does), so that their loops are a few instructions.
+
+// Copies `size` bytes from `source` to `target`, which may overlap (memmove), and returns
+// `target`. Up to 16 bytes, two words (or halves, or bytes) that overlap, read before they are
+// written (as glibc's do); more in `copyLong`, so that the short copies, most of them, use no
+// register that the function would have to keep.
+extern function koji_bytes_copy(target: Address, source: Address, size: CSize): Address {
+    if (size > 16) { return copyLong(target, source, size) }
+
+    if (size >= 8) {
+        immut first: int = read(source, 0)
+        immut last: int = read(offset(source, size), -8)
+        write(target, 0, first)
+        write(offset(target, size), -8, last)
+        return target
+    }
+
+    if (size >= 4) {
+        immut first: char = read(source, 0)
+        immut last: char = read(offset(source, size), -4)
+        write(target, 0, first)
+        write(offset(target, size), -4, last)
+        return target
+    }
+
+    if (size > 0) {
+        immut half = size >> 1
+        immut first: byte = read(source, 0)
+        immut middle: byte = read(source, half)
+        immut last: byte = read(offset(source, size), -1)
+        write(target, 0, first)
+        write(target, half, middle)
+        write(offset(target, size), -1, last)
+    }
+
+    return target
+}
+
+// More than 16 bytes: the first and last words read before anything is written, then the middle,
+// forward when the target is before the source or does not overlap it, else backward (each word
+// read before the one written can overlap it). It returns `target`, which the caller then need not
+// keep across the call.
+function copyLong(target: Address, source: Address, size: int): Address {
+    immut sourceEnd = offset(source, size)
+    immut head: int = read(source, 0)
+    immut tail: int = read(sourceEnd, -8)
+    immut gap = distance(source, target)
+
+    if (gap > 0 and gap < size) {
+        mut reading = offset(sourceEnd, -8)
+        mut writing = offset(target, distance(source, reading))
+
+        while (distance(source, reading) > 8) {
+            reading = offset(reading, -8)
+            writing = offset(writing, -8)
+            immut word: int = read(reading, 0)
+            write(writing, 0, word)
+        }
+    } else {
+        mut reading = offset(source, 8)
+        mut writing = offset(target, 8)
+        immut last = offset(sourceEnd, -8)
+
+        while (distance(reading, last) >= 32) {
+            immut first: int = read(reading, 0)
+            immut second: int = read(reading, 8)
+            immut third: int = read(reading, 16)
+            immut fourth: int = read(reading, 24)
+            write(writing, 0, first)
+            write(writing, 8, second)
+            write(writing, 16, third)
+            write(writing, 24, fourth)
+            reading = offset(reading, 32)
+            writing = offset(writing, 32)
+        }
+
+        while (distance(reading, last) > 0) {
+            immut word: int = read(reading, 0)
+            write(writing, 0, word)
+            reading = offset(reading, 8)
+            writing = offset(writing, 8)
+        }
+    }
+
+    write(target, 0, head)
+    write(offset(target, size), -8, tail)
+    return target
+}
+
+// Sets `size` bytes at `target` to `value` (memset), and returns `target`: words, the last one over
+// the end of the one before.
+extern function koji_bytes_set(target: Address, value: int, size: CSize): Address {
+    mut word = value & 255
+
+    if (size < 8) {
+        for at in range(size) {
+            write(target, at, byte(word))
+        }
+
+        return target
+    }
+
+    word = word | (word << 8)
+    word = word | (word << 16)
+    word = word | (word << 32)
+    immut last = offset(target, size - 8)
+    mut writing = target
+
+    while (distance(writing, last) > 0) {
+        write(writing, 0, word)
+        writing = offset(writing, 8)
+    }
+
+    write(last, 0, word)
+    return target
+}
+
+// The order of the first `size` bytes of `a` and `b`, as unsigned bytes (memcmp): -1, 0 or 1. By
+// words, the last one over the end of the one before.
+extern function koji_bytes_compare(a: Address, b: Address, size: CSize): int {
+    if (size >= 8) {
+        // The words of `b` at the same distance as those of `a`: one address walks.
+        immut apart = distance(a, b)
+        immut last = offset(offset(a, size), -8)
+        mut p = a
+        mut x: int = read(p, 0)
+        mut y: int = read(p, apart)
+
+        // A next word wholly before the last one.
+        while (x == y and distance(p, last) > 8) {
+            p = offset(p, 8)
+            x = read(p, 0)
+            y = read(p, apart)
+        }
+
+        if (x == y) {
+            x = read(last, 0)
+            y = read(last, apart)
+        }
+
+        return wordOrder(x, y)
+    }
+
+    if (size >= 4) { return wordOrder(shortWord(a, size), shortWord(b, size)) }
+
+    for at in range(size) {
+        immut byteA: byte = read(a, at)
+        immut byteB: byte = read(b, at)
+
+        if (byteA != byteB) { return if (byteA < byteB) { -1 } else { 1 } }
+    }
+
+    return 0
+}
+
+// The first place of the byte `value` in the `size` bytes at `bytes`, or none (memchr): by words,
+// the last one over the end of the one before, the byte in a word by its mark.
+extern function koji_bytes_find(bytes: Address, value: int, size: CSize): Address {
+    if (size < 8) {
+        immut single = byte(value & 255)
+
+        for at in range(size) {
+            immut found: byte = read(bytes, at)
+
+            if (found == single) { return offset(bytes, at) }
+        }
+
+        return nullAddress()
+    }
+
+    mut pattern = value & 255
+    pattern = pattern | (pattern << 8)
+    pattern = pattern | (pattern << 16)
+    pattern = pattern | (pattern << 32)
+    immut last = offset(offset(bytes, size), -8)
+    mut p = bytes
+
+    while (distance(p, last) > 0) {
+        immut word: int = read(p, 0)
+        immut marks = zeros(word ^ pattern)
+
+        if (marks != 0) { return offset(p, firstMarked(marks)) }
+
+        p = offset(p, 8)
+    }
+
+    immut word: int = read(last, 0)
+    immut marks = zeros(word ^ pattern)
+    return if (marks != 0) { offset(last, firstMarked(marks)) } else { nullAddress() }
+}
+
+// The bytes of a text of C, up to its 0 (strlen): bytes until an address that is a multiple of 8,
+// then words (which never cross into a page that is not there).
+extern function koji_bytes_length(text: Address): int {
+    mut at = 0
+
+    while (distance(nullAddress(), offset(text, at)) % 8 != 0) {
+        immut single: byte = read(text, at)
+
+        if (single == 0) { return at }
+
+        at += 1
+    }
+
+    while (true) {
+        immut word: int = read(text, at)
+        immut marks = zeros(word)
+
+        if (marks != 0) { return at + firstMarked(marks) }
+
+        at += 8
+    }
+
+    return at
+}
+
+// The first place of the needle in the haystack, or none (memmem): its first byte found, then the
+// rest compared. An empty needle is at the start.
+function findBytes(haystack: Address, haystackSize: int, needle: Address, needleSize: int): Address {
+    if (needleSize == 0) { return haystack }
+
+    immut first: byte = read(needle, 0)
+    mut at = 0
+
+    while (at + needleSize <= haystackSize) {
+        immut found = koji_bytes_find(offset(haystack, at), int(first), haystackSize - needleSize - at + 1)
+
+        if (isNull(found)) { return nullAddress() }
+
+        if (koji_bytes_compare(found, needle, needleSize) == 0) { return found }
+
+        at = distance(haystack, found) + 1
+    }
+
+    return nullAddress()
+}
 
 extern function koji_string_concat(a: string, b: string): string {
     immut sizeA = stringSize(a)
     immut sizeB = stringSize(b)
     immut joined = blankString(sizeA + sizeB, sizeA + sizeB)
     immut bytes = stringBytes(joined)
-    memcpy(bytes, stringBytes(a), sizeA)
-    memcpy(offset(bytes, sizeA), stringBytes(b), sizeB)
+    koji_bytes_copy(bytes, stringBytes(a), sizeA)
+    koji_bytes_copy(offset(bytes, sizeA), stringBytes(b), sizeB)
     return joined
 }
 
@@ -51,7 +328,7 @@ extern function koji_string_append_char(take a: string, c: char): string {
 
     immut capacity = if (stringReferences(a) == 1) { maxOf(length + size, 2 * length) } else { length + size }
     immut grown = blankString(length + size, capacity)
-    memcpy(stringBytes(grown), stringBytes(a), length)
+    koji_bytes_copy(stringBytes(grown), stringBytes(a), length)
     encode(offset(stringBytes(grown), length), code)
     return grown
 }
@@ -61,7 +338,7 @@ function appendBytes(take a: string, more: Address, size: int): string {
     immut length = stringSize(a)
 
     if (stringReferences(a) == 1 and length + size <= stringCapacity(a)) {
-        memcpy(offset(stringBytes(a), length), more, size)
+        koji_bytes_copy(offset(stringBytes(a), length), more, size)
         setStringSize(a, length + size)
         return a
     }
@@ -70,8 +347,8 @@ function appendBytes(take a: string, more: Address, size: int): string {
     immut capacity = if (stringReferences(a) == 1) { maxOf(length + size, 2 * length) } else { length + size }
     immut grown = blankString(length + size, capacity)
     immut bytes = stringBytes(grown)
-    memcpy(bytes, stringBytes(a), length)
-    memcpy(offset(bytes, length), more, size)
+    koji_bytes_copy(bytes, stringBytes(a), length)
+    koji_bytes_copy(offset(bytes, length), more, size)
     return grown
 }
 
@@ -83,7 +360,7 @@ extern function koji_string_repeat(text: string, count: int): string {
     immut bytes = stringBytes(repeated)
 
     for i in range(times) {
-        memcpy(offset(bytes, i * size), stringBytes(text), size)
+        koji_bytes_copy(offset(bytes, i * size), stringBytes(text), size)
     }
 
     return repeated
@@ -94,14 +371,55 @@ extern function koji_string_equal(a: string, b: string): boolean {
 
     if (size != stringSize(b)) { return false }
 
-    return memcmp(stringBytes(a), stringBytes(b), size) == 0
+    return sameBytes(stringBytes(a), stringBytes(b), size)
+}
+
+// Whether the `size` bytes at `a` and `b` are the same: the first byte at once (where most texts
+// that differ do), then by words, the last one over the end of the one before.
+function sameBytes(a: Address, b: Address, size: int): boolean {
+    if (size == 0) { return true }
+
+    immut firstA: byte = read(a, 0)
+    immut firstB: byte = read(b, 0)
+
+    if (firstA != firstB) { return false }
+
+    if (size < 8) {
+        if (size >= 4) { return shortWord(a, size) == shortWord(b, size) }
+
+        for at in range(1, size) {
+            immut byteA: byte = read(a, at)
+            immut byteB: byte = read(b, at)
+
+            if (byteA != byteB) { return false }
+        }
+
+        return true
+    }
+
+    immut apart = distance(a, b)
+    immut last = offset(offset(a, size), -8)
+    mut p = a
+
+    while (distance(p, last) > 0) {
+        immut x: int = read(p, 0)
+        immut y: int = read(p, apart)
+
+        if (x != y) { return false }
+
+        p = offset(p, 8)
+    }
+
+    immut x: int = read(last, 0)
+    immut y: int = read(last, apart)
+    return x == y
 }
 
 // -1, 0 or 1, comparing the bytes.
 extern function koji_string_compare(a: string, b: string): CInt {
     immut sizeA = stringSize(a)
     immut sizeB = stringSize(b)
-    immut order = memcmp(stringBytes(a), stringBytes(b), minOf(sizeA, sizeB))
+    immut order = koji_bytes_compare(stringBytes(a), stringBytes(b), minOf(sizeA, sizeB))
 
     if (order != 0) { return if (order < 0) { -1 } else { 1 } }
 
@@ -231,8 +549,8 @@ extern function koji_string_contains(haystack: string, needle: string): boolean 
 extern function koji_string_contains_char(haystack: string, c: char): boolean {
     immut code = validCode(c.code())
 
-    // A byte: `memchr`.
-    if (code < 0x80) { return distance(stringBytes(haystack), memchr(stringBytes(haystack), code, stringSize(haystack))) >= 0 }
+    // A byte: `koji_bytes_find`.
+    if (code < 0x80) { return distance(stringBytes(haystack), koji_bytes_find(stringBytes(haystack), code, stringSize(haystack))) >= 0 }
 
     return containsText(haystack, charText(code))
 }
@@ -450,7 +768,7 @@ function withCase(text: string, upper: boolean): string {
         if (written + 12 > capacity) {
             capacity = capacity * 2
             immut grown = blankString(capacity, capacity)
-            memcpy(stringBytes(grown), place, written)
+            koji_bytes_copy(stringBytes(grown), place, written)
             out = grown
             place = stringBytes(out)
         }
@@ -827,7 +1145,7 @@ extern function koji_string_new(bytes: Address, size: CSize): string {
 // A new string of the bytes `bytes[..size]`, which are UTF-8 (`newString` of `koji:unsafe`).
 extern function koji_string_from_utf8(bytes: Address, size: CSize): string {
     immut text = blankString(size, size)
-    memcpy(stringBytes(text), bytes, size)
+    koji_bytes_copy(stringBytes(text), bytes, size)
     return text
 }
 
@@ -837,10 +1155,8 @@ extern function koji_string_free(text: Address) {
     koji_memory_give(text, 3 + capacity / 8)
 }
 
-// The first place of the needle in the haystack, or none (for C, and koji:core): that of the system
-// (koji:os). An empty needle is at the start (glibc says so, macOS's says it is nowhere).
+// The first place of the needle in the haystack, or none (for C, and koji:core). An empty needle
+// is at the start.
 extern function koji_find_bytes(haystack: Address, haystackSize: CSize, needle: Address, needleSize: CSize): Address {
-    if (needleSize == 0) { return haystack }
-
     return findBytes(haystack, haystackSize, needle, needleSize)
 }

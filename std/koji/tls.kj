@@ -13,7 +13,7 @@
 
 import system
 import { systemRandom } from 'koji:os'
-import { Address, CInt, CSize, allocate, free, isNull, newString, nullAddress, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
+import { Address, CInt, CSize, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { digest, digestSize, hkdfExpand, hkdfExtract, hmac } from 'koji:sha'
 import { x25519, x25519Base } from 'koji:x25519'
 import { publicKey, sharedSecret } from 'koji:ecc'
@@ -21,12 +21,11 @@ import { Algorithm, Authority, Certificate, PublicKey, authoritiesOfPem, certifi
 import aes from 'koji:aes'
 import chacha from 'koji:chacha'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
-extern function memset(target: Address, value: CInt, size: CSize): Address
-extern function memcmp(a: Address, b: Address, size: CSize): CInt
-extern function strlen(text: Address): CSize
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
+extern function compareBytes(a: Address, b: Address, size: CSize): int from 'koji_bytes_compare'
+extern function textLength(text: Address): int from 'koji_bytes_length'
 // Windows (bcrypt): BCRYPT_USE_SYSTEM_PREFERRED_RNG.
-extern function realloc(block: Address, size: CSize): Address
 extern function koji_net_send(fd: int, bytes: Address, size: int): int
 extern function koji_net_receive(fd: int, bytes: Address, size: int): int
 extern function koji_system_errno(): CInt
@@ -137,7 +136,7 @@ function reserve(mut b: Buffer, more: int) {
             capacity *= 2
         }
 
-        b.bytes = realloc(b.bytes, capacity)
+        b.bytes = resize(b.bytes, capacity)
         b.capacity = capacity
     }
 }
@@ -155,7 +154,7 @@ function putNumber(mut b: Buffer, value: int, size: int) {
 
 function putBytes(mut b: Buffer, bytes: Address, size: int) {
     reserve(mut b, size)
-    memcpy(offset(b.bytes, b.size), bytes, size)
+    moveBytes(offset(b.bytes, b.size), bytes, size)
     b.size += size
 }
 
@@ -217,7 +216,7 @@ function directionOf(suite: int, secret: Address): Direction {
     immut hash = hashOfSuite(suite)
     immut length = digestSize(hash)
     immut kept = allocate(length)
-    memcpy(kept, secret, length)
+    moveBytes(kept, secret, length)
     immut keySize = keySizeOfSuite(suite)
     immut key = allocate(keySize)
     expandLabel(hash, kept, 'key', nullAddress(), 0, keySize, key)
@@ -229,8 +228,8 @@ function directionOf(suite: int, secret: Address): Direction {
 
 function releaseDirection(suite: int, d: Direction) {
     immut length = digestSize(hashOfSuite(suite))
-    memset(d.secret, 0, length)
-    memset(d.key, 0, keySizeOfSuite(suite))
+    setBytes(d.secret, 0, length)
+    setBytes(d.key, 0, keySizeOfSuite(suite))
     free(d.secret)
     free(d.key)
     free(d.iv)
@@ -245,7 +244,7 @@ function updatedDirection(suite: int, d: Direction): Direction {
     immut next = allocate(length)
     expandLabel(hash, d.secret, 'traffic upd', nullAddress(), 0, length, next)
     immut updated = directionOf(suite, next)
-    memset(next, 0, length)
+    setBytes(next, 0, length)
     free(next)
     releaseDirection(suite, d)
     return updated
@@ -253,7 +252,7 @@ function updatedDirection(suite: int, d: Direction): Direction {
 
 // The nonce of the next record: the IV xored with its number.
 function nonceOf(d: Direction, out: Address) {
-    memcpy(out, d.iv, 12)
+    moveBytes(out, d.iv, 12)
 
     for i in range(8) {
         write(out, 4 + i, byte(byteAt(d.iv, 4 + i) ^ ((d.sequence >> (56 - 8 * i)) & 0xFF)))
@@ -351,7 +350,7 @@ function sendRecord(mut s: Session, kind: int, data: Address, size: int): boolea
         // TLSInnerPlaintext: the data and its type; then sealed, with the header as additional data.
         putNumber(mut out, size + 1 + 16, 2)
         immut inner = allocate(size + 1)
-        memcpy(inner, data, size)
+        moveBytes(inner, data, size)
         write(inner, size, byte(kind))
         immut nonce = allocate(12)
         nonceOf(s.writing, nonce)
@@ -445,7 +444,7 @@ function receiveRecord(mut s: Session): int {
                 }
 
                 // The plaintext moved to the start.
-                memcpy(s.record, offset(s.record, 5), size)
+                moveBytes(s.record, offset(s.record, 5), size)
                 s.recordSize = size
                 s.used = 0
                 return kind
@@ -497,7 +496,7 @@ function openRecord(mut s: Session, size: int): int {
     }
 
     immut kind = byteAt(plain, end - 1)
-    memcpy(s.record, plain, end - 1)
+    moveBytes(s.record, plain, end - 1)
     free(plain)
     s.recordSize = end - 1
     s.used = 0
@@ -545,7 +544,7 @@ function nextMessage(mut s: Session): int {
 function takeMessage(mut s: Session, mut transcript: Buffer): int {
     immut size = 4 + number(s.pending.bytes, 1, 3)
     putBytes(mut transcript, s.pending.bytes, size)
-    memcpy(s.pending.bytes, offset(s.pending.bytes, size), s.pending.size - size)
+    moveBytes(s.pending.bytes, offset(s.pending.bytes, size), s.pending.size - size)
     s.pending.size -= size
     return size
 }
@@ -592,7 +591,7 @@ function randomBytes(out: Address, size: int): boolean {
             testCounter += 1
             digest(0, input, 16, block)
             immut part = if (size - done > 32) { 32 } else { size - done }
-            memcpy(offset(out, done), block, part)
+            moveBytes(offset(out, done), block, part)
             done += part
         }
 
@@ -652,7 +651,7 @@ function newShare(group: int): Share {
 }
 
 function releaseShare(share: Share) {
-    memset(share.secret, 0, if (share.group == 0x0018) { 48 } else { 32 })
+    setBytes(share.secret, 0, if (share.group == 0x0018) { 48 } else { 32 })
     free(share.secret)
     free(share.public)
 }
@@ -818,7 +817,7 @@ function serverHello(m: Address, size: int, sessionId: Address): ServerHello {
     }
 
     // The session ID echoed.
-    if (byteAt(m, 34) != 32 or size < 35 + 32 + 5 or memcmp(offset(m, 35), sessionId, 32) != 0) { return badHello(notOffered) }
+    if (byteAt(m, 34) != 32 or size < 35 + 32 + 5 or compareBytes(offset(m, 35), sessionId, 32) != 0) { return badHello(notOffered) }
 
     mut at = 67
     mut hello = badHello(badMessage)
@@ -1049,7 +1048,7 @@ function keyedHandshake(mut s: Session, mut transcript: Buffer, suite: int, shar
     }
 
     immut zeros = allocate(length)
-    memset(zeros, 0, length)
+    setBytes(zeros, 0, length)
     immut early = allocate(length)
     hkdfExtract(hash, nullAddress(), 0, zeros, length, early)
     immut empty = allocate(length)
@@ -1058,7 +1057,7 @@ function keyedHandshake(mut s: Session, mut transcript: Buffer, suite: int, shar
     deriveSecret(hash, early, 'derived', empty, derived)
     immut handshakeSecret = allocate(length)
     hkdfExtract(hash, derived, length, shared, sharedSize, handshakeSecret)
-    memset(shared, 0, 48)
+    setBytes(shared, 0, 48)
     free(shared)
     immut context = allocate(length)
     transcriptDigest(hash, transcript, context)
@@ -1091,13 +1090,13 @@ function keyedHandshake(mut s: Session, mut transcript: Buffer, suite: int, shar
         }
 
         for each in [master, clientApplication, serverApplication] {
-            memset(each, 0, length)
+            setBytes(each, 0, length)
             free(each)
         }
     }
 
     for each in [zeros, early, empty, derived, handshakeSecret, context, clientSecret, serverSecret] {
-        memset(each, 0, length)
+        setBytes(each, 0, length)
         free(each)
     }
 }
@@ -1198,7 +1197,7 @@ function serverFlight(mut s: Session, mut transcript: Buffer, host: string, auth
         }
 
         immut der = allocate(length)
-        memcpy(der, offset(m, at + 3), length)
+        moveBytes(der, offset(m, at + 3), length)
         chain.push(certificateOf(der, length))
         at += 3 + length
         at += 2 + number(m, at, 2)
@@ -1249,7 +1248,7 @@ function finishedOf(hash: int, secret: Address, transcript: Buffer): Address {
     transcriptDigest(hash, transcript, context)
     immut out = allocate(length)
     hmac(hash, key, length, context, length, out)
-    memset(key, 0, length)
+    setBytes(key, 0, length)
     free(key)
     free(context)
     return out
@@ -1384,7 +1383,7 @@ function afterHandshake(mut s: Session): boolean {
             }
         }
 
-        memcpy(s.pending.bytes, offset(s.pending.bytes, 4 + size), s.pending.size - 4 - size)
+        moveBytes(s.pending.bytes, offset(s.pending.bytes, 4 + size), s.pending.size - 4 - size)
         s.pending.size -= 4 + size
     }
 
@@ -1432,7 +1431,7 @@ function receiveData(mut s: Session, out: Address, size: int): int {
     }
 
     immut count = if (s.recordSize - s.used < size) { s.recordSize - s.used } else { size }
-    memcpy(out, offset(s.record, s.used), count)
+    moveBytes(out, offset(s.record, s.used), count)
     s.used += count
     return count
 }
@@ -1503,7 +1502,7 @@ extern function koji_tls_connect(fd: int, host: string, problem: Address): int {
 // PEM text at `pem` (`pemSize` bytes; the system's, or the built-in ones, when it is -1).
 extern function koji_tls_connect_with(fd: int, host: Address, pem: Address, pemSize: int, problem: Address): int {
     immut given = if (pemSize >= 0) { authoritiesOfPem(pem, pemSize) } else { [] }
-    immut result = handshake(fd, newString(host, strlen(host)), if (pemSize >= 0) { given } else { trustedAuthorities() })
+    immut result = handshake(fd, newString(host, textLength(host)), if (pemSize >= 0) { given } else { trustedAuthorities() })
 
     for each in given {
         free(each.bytes)

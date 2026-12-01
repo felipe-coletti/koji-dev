@@ -3,7 +3,7 @@
 
 import system
 import { changeMode, closeDirectory, descriptor, directoryRefused, entryNameAt, openMode } from 'koji:host'
-import { Address, CInt, CSize, Location, allocate, free, isNull, newString, offset, panicAt, read, stringBytes, stringSize, write } from 'koji:unsafe'
+import { Address, CInt, CSize, Location, allocate, free, isNull, newString, offset, panicAt, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, hasNul, isUtf8, textOf } from 'koji:core'
 
 // The C library. A file is opened with `fopen` (which takes no variadic arguments, unlike
@@ -21,9 +21,8 @@ extern function koji_blocking_unlink(path: Address): CInt
 extern function koji_blocking_mkdir(path: Address, mode: CInt): CInt
 extern function rmdir(path: Address): CInt
 // Windows (ucrtbase), and the library there (koji:windows).
-extern function strlen(text: Address): CSize
+extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function strerror(code: CInt): Address
-extern function realloc(memory: Address, size: CSize): Address
 extern function koji_system_errno(): CInt
 
 export type Mode = {
@@ -111,7 +110,7 @@ function File.read(self, here: Location): Result[string, FileError] {
     while (true) {
         if (capacity - size < 4096) {
             capacity *= 2
-            buffer = realloc(buffer, capacity)
+            buffer = resize(buffer, capacity)
         }
 
         immut got = transfer(false, fd, offset(buffer, size), capacity - size)
@@ -241,7 +240,7 @@ export function list(path: string): Result[string[], FileError] {
         if (isNull(entry)) { break }
 
         immut name = offset(entry, nameAt)
-        immut text = textOf(name, strlen(name))
+        immut text = textOf(name, textLength(name))
 
         if (text != '.' and text != '..') { names.push(text) }
     }

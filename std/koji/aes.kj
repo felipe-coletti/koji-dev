@@ -8,8 +8,8 @@
 
 import { Address, CInt, CSize, U128, aesAvailable, aesLastRound, aesRound, allocate, carrylessProduct, free, highWord, lowWord, nullAddress, offset, read, reverseBytes, wide, write } from 'koji:unsafe'
 
-extern function memcpy(target: Address, source: Address, size: CSize): Address
-extern function memset(target: Address, value: CInt, size: CSize): Address
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
 
 // Whether this processor has the instructions.
 export function available(): boolean {
@@ -205,11 +205,11 @@ export function keyOf(key: Address, size: int): AesKey {
     immut rounds = if (size == 16) { 10 } else { 14 }
     expand(key, size, schedule)
     immut h = allocate(16)
-    memset(h, 0, 16)
+    setBytes(h, 0, 16)
     ctr(schedule, rounds, h, h, h, 16)
     immut table = allocate(128)
     ghashKey(h, table)
-    memset(h, 0, 16)
+    setBytes(h, 0, 16)
     free(h)
     return { schedule: schedule, rounds: rounds, table: table }
 }
@@ -221,8 +221,8 @@ export function emptyKey(): AesKey {
 
 // The memory of a key, cleared and given back.
 export function release(key: AesKey) {
-    memset(key.schedule, 0, 240)
-    memset(key.table, 0, 128)
+    setBytes(key.schedule, 0, 240)
+    setBytes(key.table, 0, 128)
     free(key.schedule)
     free(key.table)
 }
@@ -230,7 +230,7 @@ export function release(key: AesKey) {
 // The counter block J0 + `step` of a nonce of 12 bytes (the nonce, then 1 + step as 4 big-endian
 // bytes), at `block`.
 function counterBlock(nonce: Address, step: int, block: Address) {
-    memcpy(block, nonce, 12)
+    moveBytes(block, nonce, 12)
 
     for i in range(4) {
         write(block, 12 + i, byte(((1 + step) >> (24 - 8 * i)) & 0xFF))
@@ -241,7 +241,7 @@ function counterBlock(nonce: Address, step: int, block: Address) {
 // both (each padded with zeros) and their sizes in bits, xored with the block J0 encrypted.
 function tag(key: AesKey, nonce: Address, aad: Address, aadSize: int, data: Address, size: int, out: Address) {
     immut state = allocate(16)
-    memset(state, 0, 16)
+    setBytes(state, 0, 16)
     ghash(key.table, state, aad, aadSize)
     ghash(key.table, state, data, size)
     immut sizes = allocate(16)
