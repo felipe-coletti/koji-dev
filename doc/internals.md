@@ -137,3 +137,38 @@ To add a system: its module (its description: formats and linkers that exist, or
 **Why**: with it, building a program on Linux needs nothing of the toolchain of C: no compiler, no linker, no `ar`; only the shared C library, which every program of the system uses. Linking the objects Koji makes, with the few relocations it uses, is a small and closed job; the executable also comes faster (no process for the linker), the same from the same program.
 
 **Alternatives**: static executables (the C library of the system is not made to be linked statically everywhere, and its loader and its locales want a dynamic one); a position-independent executable (relocations of its own data at the start, for nothing an executable of Koji needs); keeping the linker of the system (one more program of C to build anything).
+
+### Linux without the C library (a plan)
+
+This section is a plan, not yet the code: what is above describes Koji as it is.
+
+**Plan**: on Linux, programs talk to the kernel directly, by its system calls, and do not link the C library: the executable is static, with no dynamic loader. The kernel's interface is stable and documented, so this is a choice Linux allows (Go makes it), unlike macOS, whose stable interface is `libSystem`, and Windows, whose interface is the DLLs of Win32: there, the C library stays, as for every language. A program with a `foreign` block keeps the C library, since the libraries it calls need it.
+
+**Why**: an executable of Koji then runs on any distribution of Linux whatever its C library (glibc of any version, musl, none), it starts without a loader, and on Linux nothing that runs is written in C: Koji compiles itself without C already (see "A linker of Koji's own"), and since its floats are its own (see "The mathematics of floats written in Koji"), the C library gives it only what the system does.
+
+**What the C library does now**, and what takes its place:
+
+-   Files, pipes, directories, sockets, the poller (`fopen`, `read`, `opendir`, `readlink`, `socket`, `epoll_wait`...): their system calls (`openat`, `read`, `getdents64`, `readlinkat`, `socket`, `epoll_wait`), which return an error as a negative number rather than through `errno`, a variable of each thread.
+-   Random bytes (`getentropy`): `getrandom`.
+-   Running a program (`posix_spawnp`): `clone` and `execve`, the search in `PATH` done by Koji.
+-   The clock (`clock_gettime`, which reads the vDSO without entering the kernel): the vDSO found by Koji (`AT_SYSINFO_EHDR` among the values the kernel puts on the stack) and its `__vdso_clock_gettime` called, the system call where it has none.
+-   The threads of the runtime (`pthread_create`) and the signals (`signal`): `clone` with a stack of their own, `futex` where one waits for another, `rt_sigaction` with its return (`rt_sigreturn`, which x86-64 asks of the program).
+-   Memory (`realloc`, `free`, behind `allocate` of `koji:unsafe` and the pool): an allocator of Koji's own over `mmap`, by classes of sizes, as fast as glibc's on the benchmarks or it does not replace it.
+-   The addresses of a host (`getaddrinfo`): a resolver of Koji, which reads `/etc/hosts` and `/etc/resolv.conf` (where systemd's resolver is named, as 127.0.0.53) and asks by UDP and TCP through the poller, with no thread that helps. What `nsswitch` adds (LDAP, mDNS) it does not see: the decision of "No call blocks the other tasks" in [design.md](design.md), which prefers the resolver of the system, is to be made again.
+
+**The compiler**: a function of `koji:unsafe` that the compiler knows, a system call by its number with up to six arguments (`syscall` on x86-64, its number in rax and the arguments in rdi, rsi, rdx, r10, r8 and r9; `svc #0` on arm64, its number in x8); an executable of ELF with no interpreter and no dynamic section; and an entry of its own, which reads the arguments, the environment and the values of the kernel from the stack, starts the runtime and calls `main` (as `koji_windows_start` does on Windows). The system module of Linux (`koji:linux`, `koji:linuxhost`, and what they take from `koji:posix`) changes inside; the common modules do not (see "What differs by system, in one place").
+
+**Phases**, each checked on its own (the tests of the language, under valgrind where it applies, on x86-64 and arm64):
+
+1.  The compiler: system calls, the static executable, the entry. A program that prints without the C library.
+2.  What is direct: files, pipes, directories, sockets, the poller, random bytes, errors, running programs.
+3.  The clock by the vDSO, the threads of the runtime, the signals.
+4.  The allocator, measured against glibc's on the benchmarks.
+5.  The resolver, and its decision in design.md.
+6.  Two libraries of the runtime for Linux, with and without the C library (`kojic` links the second unless the program has a `foreign` block), and CI building and testing both.
+
+Until the last call of the C library is gone, the executable stays dynamic: the gain comes at the end, so the phases go to a branch of their own and come to main together.
+
+**Before tasks over several threads**: doing this first makes it smaller. All the Koji of a program runs on its one thread (see "The threads of the runtime"): the allocator needs no locks, the threads that help run only machine code that calls the system, with no memory of their own for each thread (no `errno`, no thread-local storage), and the resolver needs no thread at all. Tasks over several threads, later, add their own needs, whichever comes first (atomic counts of references, an allocator safe for threads, a scheduler over threads): the allocator of phase 4 is made so that a cache for each thread can be added to it then, without changing what calls it.
+
+**Alternatives**: keeping glibc (programs tied to its versions, as now); linking musl statically (static executables, but a C library still, and one of C to build); the system calls for some functions and the C library for the rest (the executable still dynamic, so nothing gained); the resolver of the system through the C library in every program (static executables lost for all, since `getaddrinfo` loads the modules of `nsswitch`).
