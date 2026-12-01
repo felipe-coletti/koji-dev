@@ -19,7 +19,8 @@ import { lastUses, defs, uses, terminatorUses, successors, targetReads } from 'l
 import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
 import { borrowedLocals, changes } from 'borrow.kj'
 import { floatWord, decimalBits } from 'constants.kj'
-import { targetPlatform } from 'inline.kj'
+import { armFeatures, targetArm, windowsCalls } from 'systems.kj'
+import { AlwaysThere, FromAuxiliaryVector, NoArmBuild } from 'platform.kj'
 
 // What the lowering needs to know of the object: the offsets of the globals (in .bss), of the
 // string literals and of the descriptions of the records (in .data), the borrowed parameters of
@@ -312,7 +313,7 @@ immut memoryWidths: Map[string, int] = ['koji_unsafe_read_int': 8, 'koji_unsafe_
 immut machineInstructions: Map[string, string] = ['koji_unsafe_reverse_bytes': 'bswap', 'koji_aes_available': 'aesAvailable', 'koji_unsafe_aes_round': 'aesRound', 'koji_unsafe_aes_last_round': 'aesLastRound', 'koji_unsafe_carryless_product': 'carryless', 'koji_unsafe_float_control': 'floatControl', 'koji_unsafe_valgrind': 'valgrind']
 
 // The functions of `koji:unsafe` and of the pool the machine IR writes itself (see `libraryCall`).
-immut inlineLibrary = ['koji_unsafe_switch_stacks', 'koji_unsafe_task_entry', 'koji_unsafe_wide', 'koji_unsafe_float_bits', 'koji_unsafe_float_of_bits', 'koji_unsafe_low_word', 'koji_unsafe_high_word', 'koji_unsafe_word_product', 'koji_unsafe_decimal_low', 'koji_unsafe_decimal_high', 'koji_unsafe_decimal_of', 'koji_unsafe_leading_zeros', 'koji_unsafe_offset', 'koji_unsafe_distance', 'koji_unsafe_allocate', 'koji_unsafe_free', 'koji_unsafe_new_string', 'koji_unsafe_blank_string', 'koji_unsafe_set_string_size', 'koji_unsafe_set_list_length', 'koji_pool_heads', 'koji_pool_is_off', 'koji_memory_take', 'koji_pool_take', 'koji_memory_give', 'koji_pool_give', 'koji_record_field_count', 'koji_record_field_type', 'koji_record_field_slot', 'koji_record_get', 'koji_element_counted', 'koji_element_retain', 'koji_element_release']
+immut inlineLibrary = ['koji_unsafe_switch_stacks', 'koji_unsafe_task_entry', 'koji_unsafe_wide', 'koji_unsafe_float_bits', 'koji_unsafe_float_of_bits', 'koji_unsafe_float_sqrt', 'koji_unsafe_low_word', 'koji_unsafe_high_word', 'koji_unsafe_word_product', 'koji_unsafe_decimal_low', 'koji_unsafe_decimal_high', 'koji_unsafe_decimal_of', 'koji_unsafe_leading_zeros', 'koji_unsafe_offset', 'koji_unsafe_distance', 'koji_unsafe_allocate', 'koji_unsafe_free', 'koji_unsafe_new_string', 'koji_unsafe_blank_string', 'koji_unsafe_set_string_size', 'koji_unsafe_set_list_length', 'koji_pool_heads', 'koji_pool_is_off', 'koji_memory_take', 'koji_pool_take', 'koji_memory_give', 'koji_pool_give', 'koji_record_field_count', 'koji_record_field_type', 'koji_record_field_slot', 'koji_record_get', 'koji_element_counted', 'koji_element_retain', 'koji_element_release']
 
 function lowered(program: IrProgram, instruction: Instruction): boolean {
     return match (instruction) {
@@ -1568,7 +1569,7 @@ function Lowering.movable(self, local: int, block: int, position: int): int {
 // A function of the C library called by the lowering itself: on Windows, by the convention of
 // Windows (see `callForeign`).
 function cCallee(name: string, count: int): MCallee {
-    return if (targetPlatform() / 3 == 2) { MVariadic(name, count) } else { MExternal(name) }
+    return if (windowsCalls()) { MVariadic(name, count) } else { MExternal(name) }
 }
 
 function makesCalls(routine: IrFunction): boolean {
@@ -3166,28 +3167,25 @@ function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: S
         return
     }
 
-    // On arm64, the instructions of AES and PMULL as the system tells (getauxval(AT_HWCAP): bits 3
-    // and 4).
-    // On macOS and arm64 (Apple's processors), they always are.
-    if (name == 'koji_aes_available' and targetPlatform() == 4) {
-        match (dest) {
-            Some(local) => self.current.push(MMove(local, MImm(1)))
-            None => {}
-        }
-
-        return
-    }
-
-    if (name == 'koji_aes_available' and targetPlatform() == 1) {
+    // On arm64, the instructions of AES and PMULL as the system tells (systems.kj).
+    if (name == 'koji_aes_available' and targetArm()) {
         immut local = match (dest) {
             Some(found) => found
             None => return
         }
-        immut capabilities = self.temporary()
-        self.current.push(MCall(MExternal('getauxval'), [MImm(16)], [capabilities]))
-        self.current.push(MBinary(capabilities, 'shr', MReg(capabilities), MImm(3), -1))
-        self.current.push(MBinary(capabilities, 'and', MReg(capabilities), MImm(3), -1))
-        self.current.push(MSet(local, 'eq', MReg(capabilities), MImm(3)))
+
+        match (armFeatures()) {
+            AlwaysThere => self.current.push(MMove(local, MImm(1)))
+            FromAuxiliaryVector => {
+                immut capabilities = self.temporary()
+                self.current.push(MCall(MExternal('getauxval'), [MImm(16)], [capabilities]))
+                self.current.push(MBinary(capabilities, 'shr', MReg(capabilities), MImm(3), -1))
+                self.current.push(MBinary(capabilities, 'and', MReg(capabilities), MImm(3), -1))
+                self.current.push(MSet(local, 'eq', MReg(capabilities), MImm(3)))
+            }
+            NoArmBuild => self.current.push(MMove(local, MImm(0)))
+        }
+
         return
     }
 
@@ -3301,7 +3299,7 @@ function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: S
     // On Windows, a function of C (of a DLL) is called by its convention, not by the one of the
     // code of Koji (System V): as a variadic one with all its arguments fixed. Not those of the
     // library (`koji_...`), which modules declare too.
-    if (targetPlatform() / 3 == 2 and not variadic and not symbol.startsWith('koji_')) {
+    if (windowsCalls() and not variadic and not symbol.startsWith('koji_')) {
         variadic = true
         fixed = values.length()
     }
@@ -3353,6 +3351,8 @@ function Lowering.inlineLibrary(mut self, dest: Option[int], name: string, value
     }
 
     match (name) {
+        // The square root of a float: sqrtsd, fsqrt.
+        'koji_unsafe_float_sqrt' => self.current.push(MUnary(result, 'fsqrt', values[0], -1))
         // The switch between stacks (see `runtimeCode` in native.kj), a call that saves the
         // registers it must.
         'koji_unsafe_switch_stacks' => self.current.push(MCall(MExternal('koji_task_switch'), [values[0], values[1]], []))

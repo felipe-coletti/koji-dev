@@ -1,0 +1,243 @@
+// `koji:posix`: what the systems of POSIX (Linux, macOS) share in the runtime, in the library of
+// the runtime written in Koji: their stacks, clocks and sleeps, sockets, pipes, threads, raw reads
+// and writes, time and randomness. Their modules (koji:linux, koji:macos: each the `koji:os` of its
+// system) call these with their own numbers.
+
+import system
+import { cString, cText } from 'koji:core'
+import { Address, CInt, CSize, CVariadic, allocate, distance, floatControl, free, nullAddress, offset, read, taskEntry, valgrind, write } from 'koji:unsafe'
+
+extern function mmap(address: Address, size: CSize, protection: CInt, flags: CInt, fd: CInt, at: int): Address
+extern function munmap(address: Address, size: CSize): CInt
+extern function mprotect(address: Address, size: CSize, protection: CInt): CInt
+extern function clock_gettime(clock: CInt, time: Address): CInt
+extern function nanosleep(request: Address, remaining: Address): CInt
+extern function fcntl(fd: CInt, command: CInt, argument: CVariadic): CInt
+extern function poll(fds: Address, count: CSize, timeout: CInt): CInt
+extern function pipe(fds: Address): CInt
+extern function pthread_create(thread: Address, attributes: Address, start: Address, argument: Address): CInt
+extern function pthread_detach(thread: int): CInt
+extern function systemRead(fd: CInt, bytes: Address, size: CSize): int from 'read'
+extern function systemWrite(fd: CInt, bytes: Address, size: CSize): int from 'write'
+extern function writev(fd: CInt, buffers: Address, count: CInt): int
+extern function fdopen(fd: CInt, mode: Address): Address
+extern function time(place: Address): int
+extern function getentropy(buffer: Address, size: CSize): CInt
+extern function opendir(path: Address): Address
+extern function readdir(directory: Address): Address
+extern function closedir(directory: Address): CInt
+extern function memmem(haystack: Address, haystackSize: CSize, needle: Address, needleSize: CSize): Address
+extern function send(fd: CInt, bytes: Address, size: CSize, flags: CInt): int
+extern function recv(fd: CInt, bytes: Address, size: CSize, flags: CInt): int
+extern function close(fd: CInt): CInt
+extern function setsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: CInt): CInt
+extern function gai_strerror(code: CInt): Address
+
+// A stack of `size` bytes above a guard of `guard` that the program cannot touch (PROT_NONE),
+// readable and writable (PROT_READ | PROT_WRITE), with the flags of the mapping of the system: its
+// memory given as it is first used. Valgrind is told of it (VG_USERREQ__STACK_REGISTER), which
+// keeps the number it gives in the last word of the stack.
+export function posixStackNew(size: int, guard: int, flags: int): Address {
+    immut block = mmap(nullAddress(), size + guard, 3, flags, -1, 0)
+
+    if (distance(nullAddress(), block) == -1) { return nullAddress() }
+
+    if (mprotect(block, guard, 0) != 0) {
+        munmap(block, size + guard)
+        return nullAddress()
+    }
+
+    immut stack = offset(block, guard)
+    immut low = distance(nullAddress(), stack)
+    write(stack, size - 8, valgrind(0x1501, low, low + size, 0))
+    return stack
+}
+
+export function posixStackFree(stack: Address, size: int, guard: int) {
+    immut registered: int = read(stack, size - 8)
+    valgrind(0x1502, registered, 0, 0)
+    munmap(offset(stack, -guard), size + guard)
+}
+
+// The nanoseconds of the clock `clock` of the system, from a `struct timespec` (seconds,
+// nanoseconds) at `words`.
+export function posixNanoseconds(clock: int, words: Address): int {
+    clock_gettime(clock, words)
+    immut seconds: int = read(words, 0)
+    immut nanoseconds: int = read(words, 8)
+    return seconds * 1000000000 + nanoseconds
+}
+
+// Sleeps `nanoseconds` (a signal may end it early), with a `struct timespec` at `words`.
+export function posixSleep(nanoseconds: int, words: Address) {
+    write(words, 0, nanoseconds / 1000000000)
+    write(words, 8, nanoseconds % 1000000000)
+    nanosleep(words, nullAddress())
+}
+
+// A socket (or pipe) waits or not: O_NONBLOCK (`nonBlocking`, its number on the system) cleared or
+// set (F_GETFL, F_SETFL).
+export function posixSetWaiting(fd: int, waiting: boolean, nonBlocking: int) {
+    immut flags = fcntl(fd, 3, 0)
+    fcntl(fd, 4, if (waiting) { flags & ~nonBlocking } else { flags | nonBlocking })
+}
+
+// A socket that the programs a program runs do not get (F_SETFD, FD_CLOEXEC).
+export function posixPrivate(fd: int) {
+    if (fd >= 0) { fcntl(fd, 2, 1) }
+}
+
+// Whether a write to `fd` would not wait (poll: POLLOUT at once), a `struct pollfd` at `place`: the
+// descriptor (4 bytes), the events (2), the events that came (2).
+export function posixOutputReady(fd: int, place: Address): boolean {
+    write(place, 0, fd & 0xFFFFFFFF | 4 << 32)
+    immut answer = poll(place, 1, 0)
+    immut events: int = read(place, 0)
+    return answer == 1 and (events >> 48) & 4 != 0
+}
+
+// A pipe, its two ends (ints of C) at `ends`, which the programs a program runs do not get
+// (FD_CLOEXEC): whether the system made it.
+export function posixPipe(ends: Address): boolean {
+    if (pipe(ends) != 0) { return false }
+
+    immut both: int = read(ends, 0)
+    fcntl(both & 0xFFFFFFFF, 2, 1)
+    fcntl((both >> 32) & 0xFFFFFFFF, 2, 1)
+    return true
+}
+
+// A new thread running `code` with `state` (a pthread_t at `place`), detached: whether the system
+// made it.
+export function posixThreadStart(code: Address, state: Address, place: Address): boolean {
+    immut made = pthread_create(place, nullAddress(), code, state) == 0
+
+    if (made) {
+        immut id: int = read(place, 0)
+        pthread_detach(id)
+    }
+
+    return made
+}
+
+export function posixWrite(fd: int, bytes: Address, size: int): int {
+    return systemWrite(fd, bytes, size)
+}
+
+export function posixRead(fd: int, bytes: Address, size: int): int {
+    return systemRead(fd, bytes, size)
+}
+
+// `writev` of `count` buffers (an address and a size each).
+export function posixWritev(fd: int, buffers: Address, count: int): int {
+    return writev(fd, buffers, count)
+}
+
+// A stream of C of `fd`.
+export function posixStream(fd: int, mode: Address): Address {
+    return fdopen(fd, mode)
+}
+
+// The seconds since 1970, now.
+export function posixSeconds(): int {
+    return time(nullAddress())
+}
+
+// `size` random bytes at `bytes` (at most 256): whether the system gave them.
+export function posixRandom(bytes: Address, size: int): boolean {
+    return getentropy(bytes, size) == 0
+}
+
+// The top of a new stack for `switchStacks`, which then starts `task` where `taskEntry` is, by the
+// convention of each processor (System V's, AAPCS64): the registers it restores, zero but for the
+// task and where it returns, and the control words of floating point of the current task (below
+// the number of valgrind, aligned to 16 bytes).
+export function posixStackStart(stack: Address, size: int, task: int): Address {
+    immut top = offset(stack, size - 16)
+
+    return match (system.architecture) {
+        X64 => {
+            // The control words, r15 to r12, rbx (the task), rbp, where it returns.
+            immut sp = offset(top, -72)
+
+            for word in range(9) {
+                write(sp, 8 * word, 0)
+            }
+
+            write(sp, 0, floatControl())
+            write(sp, 40, task)
+            write(sp, 56, taskEntry())
+            sp
+        }
+        Arm64 => {
+            // x19 (the task) to x30 (where it returns), d8 to d15, fpcr.
+            immut sp = offset(top, -176)
+
+            for word in range(22) {
+                write(sp, 8 * word, 0)
+            }
+
+            write(sp, 0, task)
+            write(sp, 88, taskEntry())
+            write(sp, 160, floatControl())
+            sp
+        }
+        OtherArchitecture(_) => nullAddress()
+    }
+}
+
+// The sockets of POSIX: sent and received without waiting (`flags`: MSG_DONTWAIT, and
+// MSG_NOSIGNAL where there is one), closed, and the message of an error of the names.
+export function posixSend(fd: int, bytes: Address, size: int, flags: int): int {
+    return send(fd, bytes, size, flags)
+}
+
+export function posixReceive(fd: int, bytes: Address, size: int, flags: int): int {
+    return recv(fd, bytes, size, flags)
+}
+
+export function posixClose(fd: int) {
+    close(fd)
+}
+
+export function posixDnsMessage(code: int): Address {
+    return gai_strerror(code)
+}
+
+// An option of a socket set to 1 (`level`, `name`: SO_NOSIGPIPE, say).
+export function posixOptionOn(fd: int, level: int, name: int) {
+    immut on = allocate(8)
+    write(on, 0, 1)
+    setsockopt(fd, level, name, on, 4)
+    free(on)
+}
+
+// The first place of the needle in the haystack, or none (memmem).
+export function posixFind(haystack: Address, haystackSize: int, needle: Address, needleSize: int): Address {
+    return memmem(haystack, haystackSize, needle, needleSize)
+}
+
+// The names of the entries of the directory `path` but those that start with a dot (`.`, `..`,
+// hidden ones), `nameAt` where `d_name` is in a `struct dirent` of the system; none when it cannot
+// be read.
+export function posixDirectoryNames(path: string, nameAt: int): string[] {
+    immut cPath = cString(path)
+    immut directory = opendir(cPath)
+    free(cPath)
+    mut names: string[] = []
+
+    if (distance(nullAddress(), directory) == 0) { return names }
+
+    while (true) {
+        immut entry = readdir(directory)
+
+        if (distance(nullAddress(), entry) == 0) { break }
+
+        immut name = cText(offset(entry, nameAt))
+
+        if (not name.startsWith('.')) { names.push(name) }
+    }
+
+    closedir(directory)
+    return names
+}

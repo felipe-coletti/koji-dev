@@ -1,11 +1,12 @@
-// The functions of floats that the C library gave (its `libm` and `strtod`), written in Koji: the
-// rounding to integers, the absolute value and the remainder, exact, from the bits; the square
-// root, correctly rounded (as IEEE 754 asks); the logarithms, in double-double, and the power of
-// fdlibm (the library of Sun on which most C libraries build theirs) corrected by them, correctly
-// rounded but in rare cases; and the float of a decimal text, correctly rounded. The constants
-// are written in hexadecimal, exactly.
+// The functions of floats that the C library gave (its `libm` and `strtod`), written in Koji, each
+// giving the float nearest to the exact result, always: the rounding to integers, the absolute
+// value and the remainder, exact, from the bits; the square root, by the instruction of the
+// processor; the logarithms and the power, in double-double with proven bounds when that
+// decides, in fixed point with big integers, as many bits as it takes, when it does not; and the
+// float of a decimal text, from the digits as a big integer.
 
-import { Address, U128, floatBits, floatOfBits, leadingZeros, lowWord, read, wide } from 'koji:unsafe'
+import { Address, U128, floatBits, floatOfBits, floatSqrt, leadingZeros, lowWord, read, stringBytes, truncate, wide } from 'koji:unsafe'
+import { inversePowersOfFive, powersOfFive } from 'koji:ryu'
 
 // The high 32 bits of a float, signed, and its low 32 bits (fdlibm's __HI and __LO).
 function high(x: float): int {
@@ -173,34 +174,10 @@ function nearest(mantissa: U128, exponent: int, sticky: boolean, negative: boole
     return floatOfBits(sign | (biased << 52) | (q & 0xFFFFFFFFFFFFF))
 }
 
-// The square root of `x` (0 or more), correctly rounded: the root of its mantissa, as an integer
-// of 55 bits from one of 110, and whether something is left.
+// The square root of `x` (0 or more), correctly rounded: the instruction of the processor, which
+// IEEE 754 asks to round correctly (sqrtsd, fsqrt).
 extern function koji_float_sqrt(x: float): float {
-    if (x == float(0)) { return x }
-
-    immut bits = floatBits(x)
-    mut field = (bits >> 52) & 0x7FF
-    mut mantissa = bits & 0xFFFFFFFFFFFFF
-
-    // x = mantissa * 2^exponent, the mantissa an integer.
-    if (field == 0) { field = 1 } else { mantissa = mantissa | (1 << 52) }
-
-    mut exponent = field - 1075
-
-    if (exponent % 2 != 0) {
-        mantissa = mantissa << 1
-        exponent -= 1
-    }
-
-    // Scaled to some 110 bits (an even shift), for a root of 55.
-    mut shift = 110 - (128 - leadingZeros(wide(mantissa, 0)))
-
-    if (shift % 2 != 0) { shift += 1 }
-
-    immut scaled = wide(mantissa, 0) << wide(shift, 0)
-    immut root = integerRoot(scaled)
-    immut sticky = root * root != scaled
-    return nearest(root, (exponent - shift) / 2, sticky, false)
+    return floatSqrt(x)
 }
 
 // The integer square root of `n`, rounded down (bit by bit).
@@ -228,71 +205,552 @@ function integerRoot(n: U128): U128 {
     return root
 }
 
-// Logarithms
+// Logarithms and powers, correctly rounded always (Ziv's way)
+//
+// First in double-double, with a bound on the error proven step by step (`logTwo`,
+// `checkedPower`): the result when every number within it rounds to the same float. Otherwise, a
+// result is computed in fixed point, with big integers of `bits` bits after the point, and a
+// bound on its error that each step adds its own to (a rounding down, the error of what it was
+// given). The float it gives is the one that every number within that bound rounds to; when the
+// bound leaves two floats possible, the result is computed again with twice the bits. That ends
+// for any result but one exactly in the middle of two floats, which no approximation tells from
+// its neighbors: x^y can be one (`exactPower` computes it exactly), a logarithm cannot (the
+// logarithm of a rational number other than 1, and of 10 for log10, is irrational).
 
-// The natural logarithm of `x` (more than 0), correctly rounded but in rare cases: the high part of
-// `logTwo`.
+// A number in fixed point: magnitude * 2^-bits, with its sign, and the most it may be off by, in
+// units of 2^-bits (a float, rounded up: it can be beyond the ints).
+type Fixed = {
+    negative: boolean
+    magnitude: int[]
+    error: float
+}
+
+// The natural logarithm of `x` (more than 0).
 extern function koji_float_log(x: float): float {
     if (x == float(0)) { return infinity(true) }
 
+    if (x == 0x1p0) { return float(0) }
+
+    // In double-double first: decided there but within 2^-60 or so of the middle of two floats.
     mut high = float(0)
     mut low = float(0)
-    logTwo(x, mut high, mut low)
-    return high
+    mut error = float(0)
+    logTwo(x, mut high, mut low, mut error)
+    mut fast = float(0)
+
+    if (nearestOf(high, low, error, mut fast)) { return fast }
+
+    mut bits = 128
+
+    while (bits < 65536) {
+        mut result = float(0)
+
+        if (decided(logarithm(x, bits), bits, 0, mut result)) { return result }
+
+        bits *= 2
+    }
+
+    // Not reached: no logarithm is that close to the middle of two floats.
+    immut log = logarithm(x, bits)
+    return nearestOfBig(log.magnitude, -bits, false, log.negative)
 }
 
-// The logarithm in base 10 of `x` (more than 0): `logTwo` times 1 / ln 10, in double-double.
+// The logarithm in base 10 of `x` (more than 0): log x / log 10, exact for the powers of 10.
 extern function koji_float_log10(x: float): float {
     if (x == float(0)) { return infinity(true) }
 
+    // 10^0 to 10^22, the powers of 10 that are floats.
+    mut power = 0x1p0
+
+    for n in range(23) {
+        if (x == power) { return float(n) }
+
+        power = power * 0x1.4p3
+    }
+
+    // In double-double first: log x times 1 / ln 10 (within 2^-111 as two floats), the product
+    // within 2^-100.
     mut high = float(0)
     mut low = float(0)
-    logTwo(x, mut high, mut low)
+    mut error = float(0)
+    logTwo(x, mut high, mut low, mut error)
     doubleProduct(high, low, 0x1.bcb7b1526e50ep-2, 0x1.95355baaafad3p-57, mut high, mut low)
-    return high
-}
+    mut fast = float(0)
 
-// Powers (fdlibm's e_pow.c)
+    if (nearestOf(high, low, upNumber(error * 0x1.bcb7b1526e50ep-2 + koji_float_abs(high) * 0x1p-99), mut fast)) { return fast }
+
+    mut bits = 128
+    mut quotient: int[] = []
+    mut negative = false
+
+    while (bits <= 65536) {
+        immut log = logarithm(x, bits)
+        immut ten = logOfTen(bits)
+        // |log x| 2^bits / log 10: off by the error of log x, over log 10 (more than 2), and that of
+        // log 10 times the quotient (at most 324), over log 10.
+        quotient = divide(shiftLeft(log.magnitude, bits), ten.magnitude)
+        negative = log.negative
+        immut value: Fixed = { negative: negative, magnitude: quotient, error: up(log.error + ten.error * 0x1.2cp7 + 0x1p1) }
+        mut result = float(0)
+
+        if (decided(value, bits, 0, mut result)) { return result }
+
+        bits *= 2
+    }
+
+    // Not reached: no such logarithm is that close to the middle of two floats.
+    return nearestOfBig(quotient, -bits / 2, false, negative)
+}
 
 // `base` to the power `exponent`, in the real numbers: the callers leave out a negative base with
 // an exponent that is not an integer, and 0 to a negative power. An infinity, or 0, when the
-// result is beyond the floats. Correctly rounded but in rare cases: fdlibm's power, within 1 ulp,
-// then corrected by what it is off by, `y log x - log r`, in double-double (about 2^-70).
+// result is beyond the floats.
 extern function koji_float_power(x: float, y: float): float {
-    immut nearly = nearlyPower(x, y)
-    immut magnitude = koji_float_abs(nearly)
+    // Exact as IEEE 754 operations, rounded once.
+    if (y == float(0) or x == 0x1p0) { return 0x1p0 }
 
-    // A result that fdlibm rounds once (x^2 is x * x, x^0.5 the square root...), one beyond the
-    // floats, or a y too large to give anything but those.
-    if (y == 0x1p1 or y == 0x1p0 or y == -0x1p0 or y == 0x1p-1 or x == 0x1p0) { return nearly }
+    if (y == 0x1p0) { return x }
 
-    if (magnitude == float(0) or magnitude > 0x1.fffffffffffffp1023 or koji_float_abs(y) > 0x1p64) { return nearly }
+    if (y == 0x1p1 and koji_float_abs(x) < 0x1p511) { return x * x }
 
-    mut logHigh = float(0)
-    mut logLow = float(0)
-    logTwo(koji_float_abs(x), mut logHigh, mut logLow)
-    mut wantedHigh = float(0)
-    mut wantedLow = float(0)
-    twoProduct(y, logHigh, mut wantedHigh, mut wantedLow)
-    wantedLow += y * logLow
-    mut gotHigh = float(0)
-    mut gotLow = float(0)
-    logTwo(magnitude, mut gotHigh, mut gotLow)
-    // The relative error of the result (the high parts are close: their difference is exact).
-    immut off = (wantedHigh - gotHigh) + (wantedLow - gotLow)
-    immut correction = magnitude * off
+    if (y == 0x1p-1 and x > float(0)) { return koji_float_sqrt(x) }
 
-    // Rounded up beyond the floats.
-    if (magnitude == 0x1.fffffffffffffp1023 and correction >= 0x1p970) { return infinity(nearly < float(0)) }
+    if (y == -0x1p0 and koji_float_abs(x) > 0x1p-1024) { return 0x1p0 / x }
 
-    immut corrected = magnitude + correction
-    return if (nearly < float(0)) { -corrected } else { corrected }
+    // The sign: a negative base to an odd power.
+    immut odd = isOddInteger(y)
+    immut negative = floatBits(x) < 0 and odd
+
+    if (x == float(0)) { return if (y > float(0)) { signedZero(negative) } else { infinity(negative) } }
+
+    immut magnitude = koji_float_abs(x)
+
+    // (-1)^y, y an integer.
+    if (magnitude == 0x1p0) { return if (negative) { -0x1p0 } else { 0x1p0 } }
+
+    // |y| at least 2^64, and |log x| at least 2^-53 (x is not 1): |y log x| is beyond 745, and the
+    // result beyond the floats.
+    if (koji_float_abs(y) >= 0x1p64) {
+        return if ((magnitude > 0x1p0) == (y > float(0))) { infinity(negative) } else { signedZero(negative) }
+    }
+
+    // The fast phase: fdlibm's result checked, then the slow one when that does not decide.
+    mut fast = float(0)
+
+    if (checkedPower(magnitude, y, mut fast)) { return if (negative) { -fast } else { fast } }
+
+    mut bits = 128
+
+    while (bits <= 65536) {
+        immut exponent = times(logarithm(magnitude, bits), y)
+        // e^t beyond 2^1024 (t above 709.79), or below 2^-1076, which rounds to 0 (t below -745.83).
+        immut least = nearestOfBig(subtractError(exponent.magnitude, exponent.error), -bits, false, false)
+
+        if (exponent.negative and least >= 0x1.75p9) { return signedZero(negative) }
+
+        if (not exponent.negative and least >= 0x1.63p9) { return infinity(negative) }
+
+        mut scale = 0
+        immut power = exponential(exponent, bits, mut scale)
+        immut signed: Fixed = { negative: negative, magnitude: power.magnitude, error: power.error }
+        mut result = float(0)
+
+        if (decided(signed, bits, scale, mut result)) { return result }
+
+        // Undecided with this many bits: it may be exactly the middle of two floats.
+        if (bits == 2048) {
+            match (exactPower(magnitude, y)) {
+                Some(found) => return if (negative) { -found } else { found }
+                None => {}
+            }
+        }
+
+        bits *= 2
+    }
+
+    // Not reached: a result that is not the middle of two floats is decided with fewer bits.
+    mut scale = 0
+    immut power = exponential(times(logarithm(magnitude, bits), y), bits, mut scale)
+    return nearestOfBig(power.magnitude, scale - bits, false, negative)
 }
 
-// The natural logarithm of `x` (more than 0) in double-double, high + low, within about 2^-70:
-// x = 2^k m (m from sqrt(2) / 2 to sqrt(2)), and log(m) = 2 atanh(s) = 2s + 2s^3 / 3 + 2s^5 / 5 +
-// ..., where s = (m - 1) / (m + 1), the first terms in double-double.
-function logTwo(given: float, mut high: float, mut low: float) {
+// Whether every number within the error of `value` (times 2^`scale`) rounds to the same float,
+// and that float in `result`.
+function decided(value: Fixed, bits: int, scale: int, mut result: float): boolean {
+    immut low = nearestOfBig(subtractError(value.magnitude, value.error), scale - bits, false, value.negative)
+    immut high = nearestOfBig(add(value.magnitude, bigOfError(value.error)), scale - bits, false, value.negative)
+
+    if (floatBits(low) != floatBits(high)) { return false }
+
+    result = low
+    return true
+}
+
+// The magnitude less the error (0 when the error is larger).
+function subtractError(magnitude: int[], error: float): int[] {
+    immut amount = bigOfError(error)
+    return if (compare(magnitude, amount) > 0) { subtract(magnitude, amount) } else { [] }
+}
+
+// An error bound, a float, as a big integer at least as large.
+function bigOfError(error: float): int[] {
+    immut whole = koji_float_ceil(error)
+    immut bits = floatBits(whole)
+
+    if (whole == float(0)) { return [] }
+
+    immut exponent = exponentOf(bits)
+    immut mantissa = bigOfInt(mantissaOf(bits))
+    return if (exponent >= 0) { shiftLeft(mantissa, exponent) } else { shiftRight(mantissa, -exponent) }
+}
+
+// A bound a little larger than `x` (by 2^-40 of it, more than the roundings of the few operations
+// of floats that gave it), for errors in units of 2^-bits.
+function up(x: float): float {
+    return x * 0x1.0000000001p0 + 0x1p-30
+}
+
+// The same for an error that is a number, however small (by the least subnormal too).
+function upNumber(x: float): float {
+    return x * 0x1.0000000001p0 + 0x1p-1074
+}
+
+// Whether every number from high + low - error to high + low + error rounds to `high` (the float
+// nearest to high + low, which double-double keeps), and then `high` in `result`: low and its
+// error inside half the gap to each neighbor of high (differences of floats next to each other
+// are exact, and so are their halves here).
+function nearestOf(high: float, low: float, error: float, mut result: float): boolean {
+    immut bits = floatBits(high)
+    immut above = floatOfBits(if (high > float(0)) { bits + 1 } else { bits - 1 })
+    immut below = floatOfBits(if (high > float(0)) { bits - 1 } else { bits + 1 })
+
+    if (koji_float_abs(above) > 0x1.fffffffffffffp1023 or koji_float_abs(below) > 0x1.fffffffffffffp1023) { return false }
+
+    if (low - error <= (below - high) * 0x1p-1 or low + error >= (above - high) * 0x1p-1) { return false }
+
+    result = high
+    return true
+}
+
+// |x|^y (x more than 0, |y| below 2^64) by fdlibm, checked: when it is a normal float r, the
+// exact power is r e^d, d = y log x - log r, which double-double gives within a bound (logTwo's,
+// times |y| for log x); r e^d - r, in units of the ulp of r, is M (e^d - 1), M the mantissa of r
+// as an integer. The power is r, or the float above or below it, when all of that interval is
+// nearer to it than to the others.
+function checkedPower(x: float, y: float, mut result: float): boolean {
+    immut r = koji_float_abs(nearlyPower(x, y))
+
+    if (r < 0x1p-1022 or r >= 0x1.fffffffffffffp1023) { return false }
+
+    mut xHigh = float(0)
+    mut xLow = float(0)
+    mut xError = float(0)
+    logTwo(x, mut xHigh, mut xLow, mut xError)
+    mut rHigh = float(0)
+    mut rLow = float(0)
+    mut rError = float(0)
+    logTwo(r, mut rHigh, mut rLow, mut rError)
+    // y log x: the product of the high parts within 2^-101, y xLow within u of itself.
+    mut wantedHigh = float(0)
+    mut wantedLow = float(0)
+    twoProduct(y, xHigh, mut wantedHigh, mut wantedLow)
+    immut lowPart = y * xLow
+    immut highDifference = wantedHigh - rHigh
+    immut lowDifference = (wantedLow + lowPart) - rLow
+    immut d = highDifference + lowDifference
+    // Each operation of floats above within u (2^-52 here, for room) of its result.
+    immut dError = upNumber(koji_float_abs(y) * xError + rError + koji_float_abs(wantedHigh) * 0x1p-100 + (koji_float_abs(lowPart) + koji_float_abs(highDifference) + koji_float_abs(lowDifference) + koji_float_abs(wantedLow + lowPart) + koji_float_abs(d)) * 0x1p-52)
+
+    // r far from the power: the slow phase.
+    if (koji_float_abs(d) > 0x1p-40) { return false }
+
+    // e^d - 1 = d + d^2 / 2 + ..., the rest below |d|^3; M at most 2^53, exact as a float.
+    immut bits = floatBits(r)
+    immut mantissa = float(mantissaOf(bits))
+    immut grown = d + d * d * 0x1p-1
+    immut place = mantissa * grown
+    immut placeError = upNumber(mantissa * (dError * 0x1.0000000001p0 + koji_float_abs(d * d * d) + koji_float_abs(grown) * 0x1p-52) + koji_float_abs(place) * 0x1p-52)
+    // The neighbors of r, and theirs, in units of the ulp of r (exact: powers of 2 apart).
+    immut ulp = floatOfBits(bits + 1) - r
+    immut above = (floatOfBits(bits + 1) - r) / ulp
+    immut aboveNext = (floatOfBits(bits + 2) - floatOfBits(bits + 1)) / ulp
+    immut below = (r - floatOfBits(bits - 1)) / ulp
+    immut belowNext = (floatOfBits(bits - 1) - floatOfBits(bits - 2)) / ulp
+    immut least = place - placeError
+    immut most = place + placeError
+
+    if (least > -below * 0x1p-1 and most < above * 0x1p-1) {
+        result = r
+        return true
+    }
+
+    if (least > above * 0x1p-1 and most < above + aboveNext * 0x1p-1 and floatOfBits(bits + 1) <= 0x1.fffffffffffffp1023) {
+        result = floatOfBits(bits + 1)
+        return true
+    }
+
+    if (most < -below * 0x1p-1 and least > -below - belowNext * 0x1p-1 and r > 0x1p-1022) {
+        result = floatOfBits(bits - 1)
+        return true
+    }
+
+    return false
+}
+
+// log x (x a float more than 0) = k log 2 + log m, x = 2^k m with m from sqrt(2) / 2 to sqrt(2);
+// log m = 2 atanh((m - 1) / (m + 1)), with m - 1 and m + 1 exact integers (m = M / 2^d).
+function logarithm(x: float, bits: int): Fixed {
+    immut xBits = floatBits(x)
+    immut mantissa = mantissaOf(xBits)
+    immut length = intBits(mantissa)
+    mut denominator = length - 1
+    mut k = exponentOf(xBits) + length - 1
+    immut whole = bigOfInt(mantissa)
+
+    // m above sqrt(2): M^2 above 2 * 2^(2d), then m / 2.
+    if (compare(multiply(whole, whole), shiftLeft(bigOfInt(1), 2 * denominator + 1)) > 0) {
+        denominator += 1
+        k += 1
+    }
+
+    immut half = 1 << denominator
+    immut below = mantissa < half
+    immut difference = if (below) { half - mantissa } else { mantissa - half }
+    immut s = divideByInt(shiftLeft(bigOfInt(difference), bits), mantissa + half)
+    immut logM = atanhTwice(s, bits)
+
+    if (k == 0) { return { negative: below, magnitude: logM.magnitude, error: logM.error } }
+
+    immut two = logOfTwo(bits)
+    immut count = if (k < 0) { -k } else { k }
+    immut multiple = multiplySmall(two.magnitude, count)
+    mut negative = false
+    immut sum = signedSum(k < 0, multiple, below, logM.magnitude, mut negative)
+    return { negative: negative, magnitude: sum, error: up(two.error * float(count) + logM.error) }
+}
+
+// 2 atanh(s) = 2 (s + s^3 / 3 + s^5 / 5 + ...), for s (in fixed point, rounded down, below 1/5).
+// Each term is off by at most 3 units (1 from s, 1.4 from s^2, 1 from each rounding down), and
+// those left out once a term is 0 add up to less than 1.
+function atanhTwice(s: int[], bits: int): Fixed {
+    immut square = shiftRight(multiply(s, s), bits)
+    mut term = s
+    mut sum = s
+    mut k = 1
+
+    while (not isZero(term)) {
+        term = shiftRight(multiply(term, square), bits)
+        sum = add(sum, divideSmall(term, 2 * k + 1))
+        k += 1
+    }
+
+    return { negative: false, magnitude: shiftLeft(sum, 1), error: float(2 * (3 * k + 4)) }
+}
+
+// log 2 = 2 atanh(1/3), kept for the most bits it was computed with (a list of one: the library
+// has one thread).
+mut twoLogs: Fixed[] = []
+mut twoLogBits: int[] = []
+
+function logOfTwo(bits: int): Fixed {
+    if (twoLogBits.length() == 0 or twoLogBits[0] < bits) {
+        immut value = atanhTwice(divideSmall(shiftLeft(bigOfInt(1), bits), 3), bits)
+        twoLogs = [value]
+        twoLogBits = [bits]
+        return value
+    }
+
+    // Fewer bits than kept: rounded down, one more unit off.
+    immut drop = twoLogBits[0] - bits
+    immut kept = twoLogs[0]
+    return { negative: false, magnitude: shiftRight(kept.magnitude, drop), error: up(kept.error / powerOfTwo(drop) + 0x1p0) }
+}
+
+// 2^n as a float, for n from 0 up (an infinity beyond 1023, which a bound may be).
+function powerOfTwo(n: int): float {
+    return if (n > 1023) { infinity(false) } else { floatOfBits((n + 1023) << 52) }
+}
+
+// log 10 = 3 log 2 + log(5/4), and log(5/4) = 2 atanh(1/9).
+function logOfTen(bits: int): Fixed {
+    immut two = logOfTwo(bits)
+    immut quarter = atanhTwice(divideSmall(shiftLeft(bigOfInt(1), bits), 9), bits)
+    return { negative: false, magnitude: add(multiplySmall(two.magnitude, 3), quarter.magnitude), error: up(two.error * 0x1.8p1 + quarter.error) }
+}
+
+// t y, for y a float (|y| below 2^64): y = Y 2^F, Y an integer of 53 bits.
+function times(t: Fixed, y: float): Fixed {
+    immut yBits = floatBits(y)
+    immut product = multiply(t.magnitude, bigOfInt(mantissaOf(yBits)))
+    immut exponent = exponentOf(yBits)
+    immut scaled = if (exponent >= 0) { shiftLeft(product, exponent) } else { shiftRight(product, -exponent) }
+    // The error times |y|, and one unit of the rounding down.
+    return { negative: t.negative != (y < float(0)), magnitude: scaled, error: up(t.error * koji_float_abs(y) + 0x1p0) }
+}
+
+// e^t = 2^k e^r, r = t - k log 2 from -log 2 / 2 to log 2 / 2: e^r (from 0.7 to 1.42, in fixed
+// point), and k in `scale`. e^r = 1 + r + r^2 / 2 + ..., each term off by at most 3.1 units, and
+// e^(r + d) = e^r e^d off by 1.5 |d| for the error d of r.
+function exponential(t: Fixed, bits: int, mut scale: int): Fixed {
+    immut two = logOfTwo(bits)
+    // q = |t| / log 2 rounded down (at most 1077 here), from the floats of both, then exactly.
+    mut q = truncate(koji_float_trunc(nearestOfBig(t.magnitude, -bits, false, false) * 0x1.71547652b82fep0))
+
+    // Exactly: q log 2 at most |t|, (q + 1) log 2 more.
+    while (q > 0 and compare(multiplySmall(two.magnitude, q), t.magnitude) > 0) {
+        q -= 1
+    }
+
+    while (compare(multiplySmall(two.magnitude, q + 1), t.magnitude) <= 0) {
+        q += 1
+    }
+
+    immut rest = subtract(t.magnitude, multiplySmall(two.magnitude, q))
+    // The nearer multiple of log 2.
+    immut far = compare(rest, shiftRight(two.magnitude, 1)) > 0
+    immut k = if (far) { q + 1 } else { q }
+    immut r = if (far) { subtract(two.magnitude, rest) } else { rest }
+    // r is t - k log 2: with the sign of t, but the other one when k went past |t|.
+    immut negativeR = t.negative != far
+    immut errorR = up(t.error + two.error * float(k))
+    scale = if (t.negative) { -k } else { k }
+    immut one = shiftLeft(bigOfInt(1), bits)
+    mut term = one
+    mut positive = one
+    mut negativeSum: int[] = []
+    mut n = 1
+
+    while (not isZero(term)) {
+        term = divideSmall(shiftRight(multiply(term, r), bits), n)
+
+        if (negativeR and n % 2 == 1) {
+            negativeSum = add(negativeSum, term)
+        } else {
+            positive = add(positive, term)
+        }
+
+        n += 1
+    }
+
+    return { negative: false, magnitude: subtract(positive, negativeSum), error: up(errorR * 0x1.8p0 + float(4 * n + 2)) }
+}
+
+// a + b with their signs, in `negative` the sign of the sum.
+function signedSum(aNegative: boolean, a: int[], bNegative: boolean, b: int[], mut negative: boolean): int[] {
+    if (aNegative == bNegative) {
+        negative = aNegative
+        return add(a, b)
+    }
+
+    if (compare(a, b) >= 0) {
+        negative = aNegative
+        return subtract(a, b)
+    }
+
+    negative = bNegative
+    return subtract(b, a)
+}
+
+// Whether `y` is an odd integer.
+function isOddInteger(y: float): boolean {
+    immut bits = floatBits(y)
+    mut mantissa = mantissaOf(bits)
+    mut exponent = exponentOf(bits)
+
+    if (mantissa == 0) { return false }
+
+    while (mantissa % 2 == 0) {
+        mantissa = mantissa / 2
+        exponent += 1
+    }
+
+    return exponent == 0
+}
+
+// x^y exactly, when it is a float or the middle of two floats (x more than 0). y = Y / 2^q, Y odd:
+// x^(1/2^q) must then be a number of a few bits (x is M 2^E, M of at most 53 bits), found by q
+// exact square roots; and x^Y with Y an integer is exact (a big integer times a power of 2), or,
+// for a negative Y, a fraction that is a float or a middle only when x is a power of 2.
+function exactPower(x: float, y: float): Option[float] {
+    immut xBits = floatBits(x)
+    mut base = mantissaOf(xBits)
+    mut baseExponent = exponentOf(xBits)
+
+    while (base % 2 == 0) {
+        base = base / 2
+        baseExponent += 1
+    }
+
+    immut yBits = floatBits(y)
+    mut count = mantissaOf(yBits)
+    mut countExponent = exponentOf(yBits)
+
+    while (count % 2 == 0) {
+        count = count / 2
+        countExponent += 1
+    }
+
+    while (countExponent < 0) {
+        if (baseExponent % 2 != 0) { return None }
+
+        immut root = lowWord(integerRoot(wide(base, 0)))
+
+        if (root * root != base) { return None }
+
+        base = root
+        baseExponent = baseExponent / 2
+        countExponent += 1
+    }
+
+    // y an integer now: count 2^countExponent.
+    if (base == 1) {
+        if (countExponent > 20) { return None }
+
+        immut power = (count << countExponent) * baseExponent
+        immut exponent = if (y < float(0)) { -power } else { power }
+        return Some(nearest(wide(1, 0), exponent, false, false))
+    }
+
+    // A power of more than 64 of a number above 1 has more than 64 bits: neither a float nor a
+    // middle. Nor is 1 over one.
+    if (y < float(0) or countExponent > 6 or (count << countExponent) > 64) { return None }
+
+    immut n = count << countExponent
+    mut product = bigOfInt(1)
+    immut factor = bigOfInt(base)
+
+    for _ in range(n) {
+        product = multiply(product, factor)
+    }
+
+    return Some(nearestOfBig(product, baseExponent * n, false, false))
+}
+
+// The bits of a positive int.
+function intBits(n: int): int {
+    return 128 - leadingZeros(wide(n, 0))
+}
+
+// The fast phase: double-double, with bounds proven step by step
+
+// The natural logarithm of `x` (more than 0) in double-double, high + low, and in `error` a bound
+// on how far it is from the exact one: x = 2^k m (m from sqrt(2) / 2 to sqrt(2)), and
+// log m = 2 atanh(s) = 2s + 2s^3 / 3 + 2s^5 / 5 + ..., s = (m - 1) / (m + 1), |s| at most 0.1716.
+//
+// The bound, operation by operation (u = 2^-53, the rounding of a float):
+// - s in double-double: off by at most 2^-100 of it (f = m - 1 and 2 + f exact, the quotient's
+//   rest by a product within 2^-101);
+// - s^2 to s^9, each a product of double-doubles (within 2^-100: the products of the halves exact
+//   but the last, the sum renormalized exactly), off by at most 9 2^-99 < 2^-95 of themselves;
+// - the terms to 2s^9 / 9, with constants within 2^-108, all of the sign of s (no cancellation),
+//   summed within 2^-104 each: within 2^-94 of log m;
+// - the rest, s^11 (2/11 + ... + 2/29 s^18) in floats: within 2^-48.3 of itself (21 roundings
+//   of positive terms, the series cut off past s^29 below 2^-52 of it), and itself below 2^-28.8
+//   of log m (s^10 2/11 / 2): within 2^-77 of log m;
+// - k log 2: k ln2Hi exact (32 bits, k below 2^11), ln2Hi + ln2Lo within 2^-86.1 of log 2 and
+//   k ln2Lo rounded within 2^-85.5 k: within 2^-84 |k|; the last sum within 2^-100 of it all.
+// The bound kept is 2^-75 |log m| + 2^-84 |k| + 2^-100 (|k| + 1): a margin of 4 over the sum.
+function logTwo(given: float, mut high: float, mut low: float, mut error: float) {
     mut x = given
     mut k = 0
 
@@ -320,7 +778,7 @@ function logTwo(given: float, mut high: float, mut low: float) {
     mut productLow = float(0)
     twoProduct(sHigh, sumHigh, mut productHigh, mut productLow)
     immut sLow = (((f - productHigh) - productLow) - sHigh * sumLow) / sumHigh
-    // s^2, s^3 and s^5.
+    // s^2, and the odd powers of s to s^9, in double-double.
     mut squareHigh = float(0)
     mut squareLow = float(0)
     doubleProduct(sHigh, sLow, sHigh, sLow, mut squareHigh, mut squareLow)
@@ -330,21 +788,35 @@ function logTwo(given: float, mut high: float, mut low: float) {
     mut fifthHigh = float(0)
     mut fifthLow = float(0)
     doubleProduct(cubeHigh, cubeLow, squareHigh, squareLow, mut fifthHigh, mut fifthLow)
-    // The rest, s^7 (2/7 + 2/9 s^2 + ... + 2/29 s^22), in double.
+    mut seventhHigh = float(0)
+    mut seventhLow = float(0)
+    doubleProduct(fifthHigh, fifthLow, squareHigh, squareLow, mut seventhHigh, mut seventhLow)
+    mut ninthHigh = float(0)
+    mut ninthLow = float(0)
+    doubleProduct(seventhHigh, seventhLow, squareHigh, squareLow, mut ninthHigh, mut ninthLow)
+    // The rest, s^11 (2/11 + 2/13 s^2 + ... + 2/29 s^18), in double: below 2^-28 of the sum, so
+    // its rounding is below 2^-80 of it.
     immut z = squareHigh
-    immut series = 0x1.2492492492492p-2 + z * (0x1.c71c71c71c71cp-3 + z * (0x1.745d1745d1746p-3 + z * (0x1.3b13b13b13b14p-3 + z * (0x1.1111111111111p-3 + z * (0x1.e1e1e1e1e1e1ep-4 + z * (0x1.af286bca1af28p-4 + z * (0x1.8618618618618p-4 + z * (0x1.642c8590b2164p-4 + z * (0x1.47ae147ae147bp-4 + z * (0x1.2f684bda12f68p-4 + z * (0x1.1a7b9611a7b96p-4)))))))))))
-    immut rest = fifthHigh * squareHigh * series
+    immut series = 0x1.745d1745d1746p-3 + z * (0x1.3b13b13b13b14p-3 + z * (0x1.1111111111111p-3 + z * (0x1.e1e1e1e1e1e1ep-4 + z * (0x1.af286bca1af28p-4 + z * (0x1.8618618618618p-4 + z * (0x1.642c8590b2164p-4 + z * (0x1.47ae147ae147bp-4 + z * (0x1.2f684bda12f68p-4 + z * 0x1.1a7b9611a7b96p-4))))))))
+    immut rest = ninthHigh * squareHigh * series
     mut termHigh = float(0)
     mut termLow = float(0)
     mut totalHigh = float(0)
     mut totalLow = float(0)
-    doubleProduct(0x1.999999999999ap-2, -0x1.999999999999ap-56, fifthHigh, fifthLow, mut termHigh, mut termLow)
+    // 2/9 s^9 + 2/7 s^7 + 2/5 s^5 + 2/3 s^3 + 2s, from the smallest term.
+    doubleProduct(0x1.c71c71c71c71cp-3, 0x1.c71c71c71c71cp-57, ninthHigh, ninthLow, mut termHigh, mut termLow)
     doubleSum(termHigh, termLow, rest, float(0), mut totalHigh, mut totalLow)
+    doubleProduct(0x1.2492492492492p-2, 0x1.2492492492492p-56, seventhHigh, seventhLow, mut termHigh, mut termLow)
+    doubleSum(termHigh, termLow, totalHigh, totalLow, mut totalHigh, mut totalLow)
+    doubleProduct(0x1.999999999999ap-2, -0x1.999999999999ap-56, fifthHigh, fifthLow, mut termHigh, mut termLow)
+    doubleSum(termHigh, termLow, totalHigh, totalLow, mut totalHigh, mut totalLow)
     doubleProduct(0x1.5555555555555p-1, 0x1.5555555555555p-55, cubeHigh, cubeLow, mut termHigh, mut termLow)
     doubleSum(termHigh, termLow, totalHigh, totalLow, mut totalHigh, mut totalLow)
     doubleSum(0x1p1 * sHigh, 0x1p1 * sLow, totalHigh, totalLow, mut totalHigh, mut totalLow)
     // Plus k log 2: k ln2Hi is exact (ln2Hi has 32 bits).
     immut dk = float(k)
+    immut size = if (dk < float(0)) { -dk } else { dk }
+    error = 0x1p-75 * koji_float_abs(totalHigh) + 0x1p-84 * size + 0x1p-100 * (size + 0x1p0)
     doubleSum(dk * 0x1.62e42feep-1, dk * 0x1.a39ef35793c76p-33, totalHigh, totalLow, mut high, mut low)
 }
 
@@ -358,7 +830,7 @@ function twoSum(a: float, b: float, mut high: float, mut low: float) {
     high = sum
 }
 
-// a * b as high + low, within 2^-104 of it (Dekker's product, without a fused multiply-add): each
+// a * b as high + low, within 2^-101 of it (Dekker's product, without a fused multiply-add): each
 // split in its high 26 bits and the 27 others, all the partial products exact but the last.
 function twoProduct(a: float, b: float, mut high: float, mut low: float) {
     immut product = a * b
@@ -390,7 +862,7 @@ function doubleProduct(aHigh: float, aLow: float, bHigh: float, bLow: float, mut
     low = error - (high - product)
 }
 
-// fdlibm's power, within 1 ulp.
+// fdlibm's power (e_pow.c), within 1 ulp: the first guess, which `koji_float_power` checks.
 function nearlyPower(x: float, y: float): float {
     immut hx = high(x)
     immut lx = low(x)
@@ -598,11 +1070,6 @@ function nearlyPower(x: float, y: float): float {
     return s * withHigh(z, j)
 }
 
-// 2^n, for n from -1022 to 1023.
-function powerOfTwo(n: int): float {
-    return floatOfBits((n + 1023) << 52)
-}
-
 // The float of a decimal text (`strtod`)
 
 // The float nearest to the number written from `text` for `size` bytes, as Koji and C write
@@ -705,6 +1172,10 @@ function nearestOfDecimal(given: int[], givenExponent: int, negative: boolean): 
 
     if (magnitude < -326) { return signedZero(negative) }
 
+    mut fast = float(0)
+
+    if (nearestOfFives(digits, exponent, negative, mut fast)) { return fast }
+
     immut number = bigOfDigits(digits)
 
     if (exponent >= 0) {
@@ -735,6 +1206,73 @@ function nearestOfDecimal(given: int[], givenExponent: int, negative: boolean): 
     return nearest(quotient, -shift, not isZero(rest), negative)
 }
 
+// The fast way to the float of digits times 10^`exponent`, by the tables of powers of 5 of Ryu
+// (std/koji/ryu.kj): the first 18 digits w (w + 1 bounds the number when there are more), and
+// 10^q = 5^q 2^q, 5^q between P and P + 1 times a power of 2 (P its first 125 bits, cut), or
+// 5^-q between I - 1 and I times one (I = 2^B / 5^q + 1, B its bits - 1 + 125). The number is
+// then between two products; when both round to the same float, it is that float. Otherwise (the
+// number within 2^-120 or so of the middle of two floats, or exactly on it), the exact way.
+function nearestOfFives(digits: int[], exponent: int, negative: boolean, mut result: float): boolean {
+    immut count = if (digits.length() > 18) { 18 } else { digits.length() }
+    mut w = 0
+
+    for i in range(count) {
+        w = w * 10 + digits[i]
+    }
+
+    immut more = if (digits.length() > count) { 1 } else { 0 }
+    immut q = exponent + digits.length() - count
+
+    if (q > 325 or q < -341) { return false }
+
+    mut low: int[] = []
+    mut high: int[] = []
+    mut scale = 0
+
+    if (q >= 0) {
+        immut power = tableNumber(powersOfFive, q)
+        // 5^q has 125 bits or fewer: P is exact, shifted to 125 bits.
+        immut fiveBits = bitsOfFivePower(q)
+        immut shift = fiveBits - 125
+        immut cut = if (shift > 0) { 1 } else { 0 }
+        low = multiply(bigOfInt(w), power)
+        high = multiply(bigOfInt(w + more), add(power, bigOfInt(cut)))
+        scale = shift + q
+    } else {
+        immut inverse = tableNumber(inversePowersOfFive, -q)
+        low = multiply(bigOfInt(w), subtract(inverse, bigOfInt(1)))
+        high = multiply(bigOfInt(w + more), inverse)
+        scale = q - (bitsOfFivePower(-q) - 1 + 125)
+    }
+
+    immut lowFloat = nearestOfBig(low, scale, false, negative)
+    immut highFloat = nearestOfBig(high, scale, false, negative)
+
+    if (floatBits(lowFloat) != floatBits(highFloat)) { return false }
+
+    result = lowFloat
+    return true
+}
+
+// The number i of a table of Ryu: 32 hexadecimal digits, as a big integer.
+function tableNumber(table: string, i: int): int[] {
+    immut bytes = stringBytes(table)
+    mut n: int[] = []
+
+    for at in range(32 * i, 32 * i + 32) {
+        immut code = byteAt(bytes, at)
+        immut digit = if (code >= 97) { code - 87 } else { code - 48 }
+        multiplyAdd(mut n, 16, digit)
+    }
+
+    return n
+}
+
+// The bits of 5^i: floor(i log2 5) + 1 (exact for i below 2^30 with this fraction of log2 5).
+function bitsOfFivePower(i: int): int {
+    return ((i * 1217359) >> 19) + 1
+}
+
 // The nearest float to a big integer times 2^`exponent`: its top 64 bits, the others as sticky.
 function nearestOfBig(n: int[], exponent: int, sticky: boolean, negative: boolean): float {
     immut length = bitLength(n)
@@ -745,7 +1283,20 @@ function nearestOfBig(n: int[], exponent: int, sticky: boolean, negative: boolea
     return nearest(topBits(n, dropped), exponent + dropped, sticky or lowBitsSet(n, dropped), negative)
 }
 
-// Big integers: limbs of 32 bits, the lowest first, none 0 at the end.
+// Big integers: limbs of 30 bits, the lowest first, none 0 at the end (0 is no limbs); never
+// negative. A product of two limbs, plus a limb and a carry, fits an int.
+
+function bigOfInt(given: int): int[] {
+    mut n: int[] = []
+    mut rest = given
+
+    while (rest > 0) {
+        n.push(rest & 0x3FFFFFFF)
+        rest = rest >> 30
+    }
+
+    return n
+}
 
 function bigOfDigits(digits: int[]): int[] {
     mut n: int[] = []
@@ -775,13 +1326,13 @@ function multiplyAdd(mut n: int[], factor: int, addend: int) {
 
     for i in range(n.length()) {
         immut t = n[i] * factor + carry
-        n[i] = t & 0xFFFFFFFF
-        carry = t >> 32
+        n[i] = t & 0x3FFFFFFF
+        carry = t >> 30
     }
 
     while (carry != 0) {
-        n.push(carry & 0xFFFFFFFF)
-        carry = carry >> 32
+        n.push(carry & 0x3FFFFFFF)
+        carry = carry >> 30
     }
 }
 
@@ -805,45 +1356,61 @@ function bigTimesTenTo(given: int[], power: int): int[] {
     return n
 }
 
-function bitLength(n: int[]): int {
-    if (n.length() == 0) { return 0 }
+// n * factor (factor from 0 to 2^31).
+function multiplySmall(n: int[], factor: int): int[] {
+    if (factor == 0) { return [] }
 
-    immut top = n[n.length() - 1]
-    return (n.length() - 1) * 32 + 128 - leadingZeros(wide(top, 0))
+    mut out = n
+    multiplyAdd(mut out, factor, 0)
+    return out
 }
 
-function shiftLeft(n: int[], bits: int): int[] {
-    if (n.length() == 0) { return [] }
+function multiply(a: int[], b: int[]): int[] {
+    if (a.length() == 0 or b.length() == 0) { return [] }
 
-    immut limbs = bits / 32
-    immut rest = bits % 32
     mut out: int[] = []
 
-    for _ in range(limbs) {
+    for _ in range(a.length() + b.length()) {
         out.push(0)
     }
 
-    mut carry = 0
+    for i in range(a.length()) {
+        mut carry = 0
+        immut ai = a[i]
 
-    for limb in n {
-        immut shifted = (limb << rest) | carry
-        out.push(shifted & 0xFFFFFFFF)
-        carry = shifted >> 32
+        for j in range(b.length()) {
+            immut t = out[i + j] + ai * b[j] + carry
+            out[i + j] = t & 0x3FFFFFFF
+            carry = t >> 30
+        }
+
+        mut at = i + b.length()
+
+        while (carry != 0) {
+            immut t = out[at] + carry
+            out[at] = t & 0x3FFFFFFF
+            carry = t >> 30
+            at += 1
+        }
+    }
+
+    return trimmed(out)
+}
+
+function add(a: int[], b: int[]): int[] {
+    mut out: int[] = []
+    mut carry = 0
+    immut count = if (a.length() > b.length()) { a.length() } else { b.length() }
+
+    for i in range(count) {
+        immut t = (if (i < a.length()) { a[i] } else { 0 }) + (if (i < b.length()) { b[i] } else { 0 }) + carry
+        out.push(t & 0x3FFFFFFF)
+        carry = t >> 30
     }
 
     if (carry != 0) { out.push(carry) }
 
     return out
-}
-
-function compare(a: int[], b: int[]): int {
-    if (a.length() != b.length()) { return if (a.length() < b.length()) { -1 } else { 1 } }
-
-    for i in range(a.length() - 1, -1, -1) {
-        if (a[i] != b[i]) { return if (a[i] < b[i]) { -1 } else { 1 } }
-    }
-
-    return 0
 }
 
 // a - b, for a >= b.
@@ -856,32 +1423,151 @@ function subtract(a: int[], b: int[]): int[] {
         borrow = 0
 
         if (t < 0) {
-            t += 0x100000000
+            t += 0x40000000
             borrow = 1
         }
 
         out.push(t)
     }
 
-    while (out.length() > 0 and out[out.length() - 1] == 0) {
-        out.pop()
+    return trimmed(out)
+}
+
+function trimmed(given: int[]): int[] {
+    mut n = given
+
+    while (n.length() > 0 and n[n.length() - 1] == 0) {
+        n.pop()
     }
 
-    return out
+    return n
+}
+
+function compare(a: int[], b: int[]): int {
+    if (a.length() != b.length()) { return if (a.length() < b.length()) { -1 } else { 1 } }
+
+    for i in range(a.length() - 1, -1, -1) {
+        if (a[i] != b[i]) { return if (a[i] < b[i]) { -1 } else { 1 } }
+    }
+
+    return 0
 }
 
 function isZero(n: int[]): boolean {
     return n.length() == 0
 }
 
+function bitLength(n: int[]): int {
+    if (n.length() == 0) { return 0 }
+
+    return (n.length() - 1) * 30 + intBits(n[n.length() - 1])
+}
+
+function shiftLeft(n: int[], bits: int): int[] {
+    if (n.length() == 0) { return [] }
+
+    immut limbs = bits / 30
+    immut rest = bits % 30
+    mut out: int[] = []
+
+    for _ in range(limbs) {
+        out.push(0)
+    }
+
+    mut carry = 0
+
+    for limb in n {
+        immut shifted = (limb << rest) | carry
+        out.push(shifted & 0x3FFFFFFF)
+        carry = shifted >> 30
+    }
+
+    if (carry != 0) { out.push(carry) }
+
+    return out
+}
+
+// n / 2^bits, rounded down.
+function shiftRight(n: int[], bits: int): int[] {
+    immut limbs = bits / 30
+    immut rest = bits % 30
+    mut out: int[] = []
+
+    for i in range(limbs, n.length()) {
+        immut above = if (i + 1 < n.length()) { n[i + 1] } else { 0 }
+        out.push(((n[i] >> rest) | (above << (30 - rest))) & 0x3FFFFFFF)
+    }
+
+    return trimmed(out)
+}
+
+// n / divisor rounded down (divisor from 1 to 2^31).
+function divideSmall(n: int[], divisor: int): int[] {
+    mut out: int[] = []
+
+    for _ in range(n.length()) {
+        out.push(0)
+    }
+
+    mut rest = 0
+
+    for i in range(n.length() - 1, -1, -1) {
+        immut t = (rest << 30) | n[i]
+        out[i] = t / divisor
+        rest = t % divisor
+    }
+
+    return trimmed(out)
+}
+
+// n / divisor rounded down (divisor from 1 to 2^62): the rest and a limb in a U128.
+function divideByInt(n: int[], divisor: int): int[] {
+    mut out: int[] = []
+
+    for _ in range(n.length()) {
+        out.push(0)
+    }
+
+    mut rest: U128 = 0
+    immut wideDivisor = wide(divisor, 0)
+
+    for i in range(n.length() - 1, -1, -1) {
+        immut t = (rest << 30) | wide(n[i], 0)
+        out[i] = lowWord(t / wideDivisor)
+        rest = t % wideDivisor
+    }
+
+    return trimmed(out)
+}
+
+// a / b rounded down (b not 0), bit by bit.
+function divide(a: int[], b: int[]): int[] {
+    mut rest = a
+    mut quotient: int[] = []
+    mut place = bitLength(a) - bitLength(b)
+
+    while (place >= 0) {
+        immut part = shiftLeft(b, place)
+
+        if (compare(rest, part) >= 0) {
+            rest = subtract(rest, part)
+            quotient = add(quotient, shiftLeft(bigOfInt(1), place))
+        }
+
+        place -= 1
+    }
+
+    return quotient
+}
+
 // The bits of n from `start` up (at most 64 of them), as a U128.
 function topBits(n: int[], start: int): U128 {
     mut value: U128 = 0
-    immut limbs = start / 32
-    immut rest = start % 32
+    immut limbs = start / 30
+    immut rest = start % 30
 
     for i in range(n.length() - 1, limbs - 1, -1) {
-        value = (value << 32) | wide(n[i], 0)
+        value = (value << 30) | wide(n[i], 0)
     }
 
     return value >> wide(rest, 0)
@@ -889,13 +1575,13 @@ function topBits(n: int[], start: int): U128 {
 
 // Whether a bit of n below `count` is 1.
 function lowBitsSet(n: int[], count: int): boolean {
-    immut limbs = count / 32
+    immut limbs = count / 30
 
     for i in range(limbs) {
         if (i < n.length() and n[i] != 0) { return true }
     }
 
-    immut rest = count % 32
+    immut rest = count % 30
 
     if (rest == 0 or limbs >= n.length()) { return false }
 

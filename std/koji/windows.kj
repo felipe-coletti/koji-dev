@@ -1,11 +1,14 @@
-// What Windows does not give as the C libraries of Unix do, for the library on Windows (`match
-// (system.os)` elsewhere chooses these there, see "Code for one system" in doc/design.md): the
-// writes and reads of several buffers, a line of a stream, the entries of a directory (by
-// _findfirst64 of the C library of Windows), and `memmem`. Each body is empty on the other systems
-// (their branches of Windows are not compiled), so that they need none of these functions.
+// `koji:windows`: Windows for the runtime, the module `koji:os` is on Windows (each system has one,
+// with the same functions: koji:linux, koji:macos; the compiler takes the one of its target, and
+// the common modules know no system): the stacks of tasks (VirtualAlloc), its clock and sleeps, the
+// sockets tasks wait for (WSAPoll), Winsock, its pipes, threads and streams, its time and
+// randomness; and, for C (the public modules call them by their names), what it does not give as
+// the C libraries of Unix do: the writes and reads of several buffers, a line of a stream, the
+// entries of a directory (by _findfirst64), `waitpid`.
 
 import system
-import { Address, CInt, CSize, allocate, distance, free, isNull, nullAddress, offset, read, write } from 'koji:unsafe'
+import { SocketNumbers } from 'koji:sockets'
+import { Address, CInt, CSize, allocate, distance, floatControl, free, isNull, nullAddress, offset, read, taskEntry, write } from 'koji:unsafe'
 
 // The C library of Windows (ucrtbase).
 extern function windowsWrite(fd: CInt, bytes: Address, size: CInt): CInt from '_write'
@@ -16,7 +19,6 @@ extern function strlen(text: Address): CSize
 extern function memcpy(target: Address, source: Address, size: CSize): Address
 extern function memcmp(a: Address, b: Address, size: CSize): CInt
 extern function memchr(bytes: Address, value: CInt, size: CSize): Address
-extern function memmem(haystack: Address, haystackSize: CSize, needle: Address, needleSize: CSize): Address
 extern function findFirst(pattern: Address, found: Address): int from '_findfirst64'
 extern function findNext(handle: int, found: Address): CInt from '_findnext64'
 extern function findClose(handle: int): CInt from '_findclose'
@@ -150,15 +152,9 @@ extern function koji_windows_closedir(directory: Address): CInt {
     return 0
 }
 
-// `memmem`: the first place of the needle in the haystack, or none (that of the C library, but on
-// Windows). An empty needle is at the start (glibc says so, macOS's says it is nowhere).
-extern function koji_find_bytes(haystack: Address, haystackSize: CSize, needle: Address, needleSize: CSize): Address {
-    if (needleSize == 0) { return haystack }
-
-    return if (system.os == system.Windows) { windowsFind(haystack, haystackSize, needle, needleSize) } else { memmem(haystack, haystackSize, needle, needleSize) }
-}
-
-function windowsFind(haystack: Address, haystackSize: CSize, needle: Address, needleSize: CSize): Address {
+// The first place of the needle in the haystack, or none (Windows has no `memmem`): the first byte
+// by memchr, then the rest by memcmp.
+export function findBytes(haystack: Address, haystackSize: int, needle: Address, needleSize: int): Address {
     if (needleSize == 0) { return haystack }
 
     immut first: byte = read(needle, 0)
@@ -195,4 +191,358 @@ extern function koji_windows_waitpid(pid: int, status: Address, options: CInt): 
     CloseHandle(process)
     write(status, 0, (exit & 0xFF) << 8)
     return pid
+}
+
+// The tasks (koji:task): their stacks, the clock, sleeps and the sockets they wait for.
+
+extern function VirtualAlloc(address: Address, size: CSize, kind: CInt, protection: CInt): Address
+extern function VirtualProtect(address: Address, size: CSize, protection: CInt, old: Address): CInt
+extern function VirtualFree(address: Address, size: CSize, kind: CInt): CInt
+extern function QueryPerformanceCounter(count: Address): CInt
+extern function QueryPerformanceFrequency(frequency: Address): CInt
+extern function Sleep(milliseconds: CInt)
+extern function WSAPoll(fds: Address, count: CInt, milliseconds: CInt): CInt
+extern function PeekNamedPipe(pipe: Address, buffer: Address, size: CInt, read: Address, available: Address, left: Address): CInt
+extern function windowsHandle(fd: CInt): Address from '_get_osfhandle'
+extern function koji_monotonic_nanoseconds(): int
+
+// A stack of `size` bytes above a guard of `guard`: its memory given at once (MEM_COMMIT |
+// MEM_RESERVE, PAGE_READWRITE), the guard PAGE_NOACCESS.
+export function stackNew(size: int, guard: int): Address {
+    immut reserved = VirtualAlloc(nullAddress(), size + guard, 0x3000, 4)
+
+    if (isNull(reserved)) { return nullAddress() }
+
+    immut old = allocate(8)
+    immut guarded = VirtualProtect(reserved, guard, 1, old) != 0
+    free(old)
+
+    if (not guarded) {
+        VirtualFree(reserved, 0, 0x8000)
+        return nullAddress()
+    }
+
+    return offset(reserved, guard)
+}
+
+// MEM_RELEASE.
+export function stackFree(stack: Address, size: int, guard: int) {
+    VirtualFree(offset(stack, -guard), 0, 0x8000)
+}
+
+// The top of a new stack (x86-64) for `switchStacks`: as on the others, with the limits of the
+// stack in the block of the thread too (NT_TIB: StackLimit, StackBase), which the functions of the
+// system check.
+export function stackStart(stack: Address, size: int, task: int): Address {
+    immut sp = offset(stack, size - 16 - 88)
+
+    for word in range(11) {
+        write(sp, 8 * word, 0)
+    }
+
+    write(sp, 0, floatControl())
+    write(sp, 8, stack)
+    write(sp, 16, offset(stack, size))
+    write(sp, 56, task)
+    write(sp, 72, taskEntry())
+    return sp
+}
+
+// The nanoseconds of the counter of performance and its frequency, at `words`.
+export function monotonicNanoseconds(words: Address): int {
+    QueryPerformanceCounter(words)
+    QueryPerformanceFrequency(offset(words, 8))
+    immut count: int = read(words, 0)
+    immut frequency: int = read(words, 8)
+    return count / frequency * 1000000000 + count % frequency * 1000000000 / frequency
+}
+
+// Sleeps at least `nanoseconds` (Sleep counts milliseconds).
+export function sleepFor(nanoseconds: int, words: Address) {
+    Sleep((nanoseconds + 999999) / 1000000)
+}
+
+// The sockets watched (twice their numbers, and 1 for those to write), until ready: one poller,
+// no handle.
+mut windowsWatched: int[] = []
+
+export function pollerNew(): int {
+    return 0
+}
+
+export function pollerWatch(poller: int, fd: int, writing: boolean, words: Address): int {
+    immut entry = fd * 2 + (if (writing) { 1 } else { 0 })
+
+    if (not (entry in windowsWatched)) { windowsWatched.push(entry) }
+
+    return 0
+}
+
+// WSAPoll of the sockets watched (a WSAPOLLFD each: the socket, the events POLLRDNORM or
+// POLLWRNORM, those that came): how many are ready, their numbers at `ready`, which are watched no
+// more. The pipe of the jobs done (`jobsDone`, -1 before there is one) is no socket: it is looked
+// at (PeekNamedPipe) between waits of 10 ms at most; with nothing else to wait for, a sleep.
+export function pollerWait(poller: int, milliseconds: int, ready: Address, most: int, events: Address, words: Address, jobsDone: int): int {
+    immut deadline = if (milliseconds < 0) { -1 } else { koji_monotonic_nanoseconds() + milliseconds * 1000000 }
+    immut pipeEntry = jobsDone * 2
+
+    while (true) {
+        mut found = 0
+        mut kept: int[] = []
+        mut sockets: int[] = []
+
+        for entry in windowsWatched {
+            if (jobsDone >= 0 and entry == pipeEntry) {
+                if (pipeWaiting(jobsDone) and found < most) {
+                    write(ready, 8 * found, jobsDone)
+                    found += 1
+                } else {
+                    kept.push(entry)
+                }
+            } else {
+                sockets.push(entry)
+            }
+        }
+
+        immut left = if (deadline < 0) { -1 } else { (deadline - koji_monotonic_nanoseconds() + 999999) / 1000000 }
+        immut piped = kept.length() > 0
+        immut span = if (found > 0) { 0 } else { if (piped and (left < 0 or left > 10)) { 10 } else { if (left < 0) { -1 } else { left } } }
+
+        if (sockets.length() > 0) {
+            immut fds = allocate(16 * sockets.length())
+
+            for i in range(sockets.length()) {
+                write(fds, 16 * i, sockets[i] / 2)
+                write(fds, 16 * i + 8, if (sockets[i] % 2 == 1) { 0x10 } else { 0x100 })
+            }
+
+            immut answer = WSAPoll(fds, sockets.length(), span)
+
+            if (answer < 0) {
+                free(fds)
+                return -1
+            }
+
+            for i in range(sockets.length()) {
+                immut events: int = read(fds, 16 * i + 8)
+
+                if ((events >> 16) & 0xFFFF != 0 and found < most) {
+                    write(ready, 8 * found, sockets[i] / 2)
+                    found += 1
+                } else {
+                    kept.push(sockets[i])
+                }
+            }
+
+            free(fds)
+        } else {
+            if (span > 0) { Sleep(span) }
+        }
+
+        windowsWatched = kept
+
+        if (found > 0 or span == 0 and not piped) { return found }
+
+        if (deadline >= 0 and koji_monotonic_nanoseconds() >= deadline) { return 0 }
+
+        if (span < 0) { return 0 }
+    }
+
+    return 0
+}
+
+// Whether bytes wait in a pipe of the C library of Windows.
+function pipeWaiting(fd: int): boolean {
+    immut waiting = allocate(8)
+    write(waiting, 0, 0)
+    PeekNamedPipe(windowsHandle(fd), nullAddress(), 0, nullAddress(), waiting, nullAddress())
+    immut available: int = read(waiting, 0)
+    free(waiting)
+    return available & 0xFFFFFFFF > 0
+}
+
+// The sockets (koji:net): Winsock.
+
+extern function WSAStartup(version: CInt, data: Address): CInt
+extern function WSAGetLastError(): CInt
+extern function closesocket(fd: CInt): CInt
+extern function ioctlsocket(fd: CInt, command: CInt, argument: Address): CInt
+extern function windowsErrnoPlace(): Address from '_errno'
+// They give an int of C (32 bits), not a size.
+extern function windowsSendC(fd: CInt, bytes: Address, size: CInt, flags: CInt): CInt from 'send'
+extern function windowsRecvC(fd: CInt, bytes: Address, size: CInt, flags: CInt): CInt from 'recv'
+
+// The numbers of the sockets: Winsock's errors (WSAEWOULDBLOCK, which a connection under way gives
+// too, WSAETIMEDOUT); its sockets never wait, no flag needed (FIONBIO sets them).
+export function socketNumbers(): SocketNumbers {
+    return { level: 0xFFFF, reuseAddress: 4, socketError: 0x1007, wouldBlock: 10035, inProgress: 10035, timedOut: 10060, addressAt: 32, addressLength: false }
+}
+
+// Winsock, started before the first socket.
+mut winsockStarted = false
+
+export function socketsStart() {
+    if (winsockStarted) { return }
+
+    immut data = allocate(512)
+    WSAStartup(0x0202, data)
+    free(data)
+    winsockStarted = true
+}
+
+// The error of the last call of the sockets: Winsock's own.
+export function socketError(): int {
+    return WSAGetLastError()
+}
+
+// A socket waits or not (FIONBIO).
+export function setWaiting(fd: int, waiting: boolean) {
+    immut mode = allocate(8)
+    write(mode, 0, if (waiting) { 0 } else { 1 })
+    ioctlsocket(fd, 0x8004667E, mode)
+    free(mode)
+}
+
+export function closeSocket(fd: int) {
+    closesocket(fd)
+}
+
+// Its sockets are not given to the programs a program runs.
+export function privateSocket(fd: int) {}
+
+export function sendNow(fd: int, bytes: Address, size: int): int {
+    return windowsSendC(fd, bytes, size, 0)
+}
+
+export function receiveNow(fd: int, bytes: Address, size: int): int {
+    return windowsRecvC(fd, bytes, size, 0)
+}
+
+// The error of a call of the sockets (Winsock's own) in errno, which a function of C reads after
+// this library's (std/http.kj): its 4 bytes.
+export function keepSocketError(error: int) {
+    immut place = windowsErrnoPlace()
+
+    for i in range(4) {
+        immut part: byte = byte(error >> (8 * i) & 0xFF)
+        write(place, i, part)
+    }
+}
+
+// After a connection, accepted: its sockets stay without waiting, and raise no signal.
+export function afterConnect(fd: int) {}
+
+export function accepted(fd: int) {}
+
+export function noPipeSignal(fd: int) {}
+
+// The place of errno (_errno).
+export function errnoPlace(): Address {
+    return windowsErrnoPlace()
+}
+
+// The message of an error of the names (Windows has no `gai_strerror` in its DLLs): the code of
+// Winsock, as a string of C that stays.
+export function dnsMessage(code: int): Address {
+    immut text = `the name could not be resolved (error ${code} of Winsock)`
+    immut size = text.length()
+    immut bytes = allocate(size + 1)
+    mut at = 0
+
+    for c in text.chars() {
+        write(bytes, at, byte(c.code() & 0xFF))
+        at += 1
+    }
+
+    write(bytes, size, byte(0))
+    return bytes
+}
+
+// The threads of the runtime (koji:prelude) and the output (koji:output).
+
+extern function windowsPipeC(fds: Address, size: CInt, mode: CInt): CInt from '_pipe'
+extern function CreateThread(attributes: Address, stack: CSize, start: Address, argument: Address, flags: CInt, id: Address): Address
+extern function windowsFdopen(fd: CInt, mode: Address): Address from '_fdopen'
+
+// A pipe of the C library, its two ends at `ends`, binary and not inherited (_O_BINARY |
+// _O_NOINHERIT): whether the system made it.
+// Whether a write would not wait: not known (a thread that helps writes, while other tasks run).
+export function outputReady(fd: int, place: Address): boolean {
+    return false
+}
+
+export function pipeOf(ends: Address): boolean {
+    return windowsPipeC(ends, 4096, 0x8080) == 0
+}
+
+// A new thread running `code` (an adapter of the convention of Windows, see native.kj) with
+// `state`: whether the system made it.
+export function threadStart(code: Address, state: Address, place: Address): boolean {
+    immut handle = CreateThread(nullAddress(), 0, code, state, 0, nullAddress())
+
+    if (isNull(handle)) { return false }
+
+    CloseHandle(handle)
+    return true
+}
+
+export function writeNow(fd: int, bytes: Address, size: int): int {
+    return windowsWrite(fd, bytes, size)
+}
+
+// The pipe of the jobs done is read only when it holds a job (see `jobsDone`).
+export function pipeWithoutWaiting(fd: int) {}
+
+// `writev`: a write each (koji_windows_writev).
+export function writevNow(fd: int, buffers: Address, count: int): int {
+    return koji_windows_writev(fd, buffers, count)
+}
+
+// The jobs done waiting in the pipe `fd` (whole addresses, PeekNamedPipe at `waiting`), at most
+// `capacity`, read at `out`: how many (a read of the pipe would wait when it holds none).
+export function jobsDone(fd: int, out: Address, capacity: int, waiting: Address): int {
+    write(waiting, 0, 0)
+    PeekNamedPipe(windowsHandle(fd), nullAddress(), 0, nullAddress(), waiting, nullAddress())
+    immut available: int = read(waiting, 0)
+    immut whole = (available & 0xFFFFFFFF) / 8
+    immut most = if (whole < capacity) { whole } else { capacity }
+
+    if (most == 0) { return 0 }
+
+    immut taken = windowsRead(fd, out, most * 8)
+    return if (taken <= 0) { 0 } else { taken / 8 }
+}
+
+// A stream of C of `fd`.
+export function inputStream(fd: int, mode: Address): Address {
+    return windowsFdopen(fd, mode)
+}
+
+// Certificates, randomness, the start of a program (koji:x509, koji:tls, koji:start).
+
+extern function windowsTime(place: Address): int from '_time64'
+extern function BCryptGenRandom(algorithm: Address, buffer: Address, size: CInt, flags: CInt): CInt
+extern function windowsSetMode(fd: CInt, mode: CInt): CInt from '_setmode'
+
+// The seconds since 1970, now.
+export function seconds(): int {
+    return windowsTime(nullAddress())
+}
+
+// `size` random bytes at `bytes` (BCRYPT_USE_SYSTEM_PREFERRED_RNG): whether the system gave them.
+export function systemRandom(bytes: Address, size: int): boolean {
+    return BCryptGenRandom(nullAddress(), bytes, size, 2) == 0
+}
+
+// The files of a directory of certificates: none (its own are in its store; the list built in
+// serves).
+export function certificateFiles(path: string): string[] {
+    return []
+}
+
+// The standard streams as bytes (_O_BINARY), as on other systems: no line breaks of two characters.
+export function startStreams() {
+    for fd in range(3) {
+        windowsSetMode(fd, 0x8000)
+    }
 }

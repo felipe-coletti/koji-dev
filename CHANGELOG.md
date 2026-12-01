@@ -1,10 +1,60 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (preview)
+
+A preview of Koji whose floats are exact always: `**`, `math.pow` and the logarithms of floats give
+the float nearest to the exact result in every case, no rare one left, and the square root, the
+reading of floats and `math.floor`, `math.ceil` and `math.round` are many times faster. Expect
+breaking changes before 1.0.
+
+```koji
+import math
+
+print(float(262143) ** float(3), math.sqrt(float(2)), math.round(float(-2.5))) // 0x1.fffe80006p53 Ok(0x1.6a09e667f3bcdp0) -3
+```
+
+### Getting it
+
+Download the package of your platform below, unpack it and put its directory on your `PATH`:
+
+| Platform | Package |
+| --- | --- |
+| Linux, x86-64 | `koji-0.2.2-linux-x64.tar.gz` |
+| Linux, arm64 | `koji-0.2.2-linux-arm64.tar.gz` |
+| macOS, Apple silicon | `koji-0.2.2-macos-arm64.tar.gz` |
+| macOS, Intel | `koji-0.2.2-macos-x64.tar.gz` |
+| Windows, x86-64 | `koji-0.2.2-windows-x64.zip` |
+
+`SHA256SUMS` has the checksums of the packages. For VS Code, the extension
+[Koji](https://marketplace.visualstudio.com/items?itemName=koji-language.koji) (also on
+[Open VSX](https://open-vsx.org/extension/koji-language/koji)) colors the code and runs the
+language server of `kojic`.
+
+### The runtime
+
+-   `**`, `math.pow` and the logarithms of floats are correctly rounded always, with no rare case
+    left: they are computed with big integers, with as many bits as it takes to decide the float,
+    and exactly when the result is the middle of two floats. A double-double phase with proven
+    bounds decides nearly every result first: a power takes about 0.5 µs.
+-   `math.sqrt` of a float is the instruction of the processor (some 6 ns, from 365), and
+    `float('...')` reads 17 digits and more without big integers, by the tables of Ryu (under
+    1 µs, from 27): both still correctly rounded.
+-   `math.floor`, `math.ceil`, `math.round` and `int(f)` of a float are computed from its int part
+    in the program itself, some 3 ns rather than 10 to 18. `float(-2.5)` and the like are floats
+    found while compiling, as `float(2.5)` was.
+
+### The compiler
 
 -   A source that is not UTF-8 (saved in Latin-1 by some editors) says where and what to do:
     `error: main.kj:20:21: the file is not UTF-8 (byte 0xE3); save it as UTF-8`, rather than
     `stream did not contain valid UTF-8`.
+-   What differs by operating system is in one module for each, in the compiler (its formats, its
+    linker, its conventions) and in the runtime (`koji:os`, `koji:host`): the common code names no
+    system, and a system is added or dropped in its own files (see `doc/internals.md`).
+
+### Feedback
+
+Issues and ideas are welcome at https://github.com/koji-language/koji/issues.
 
 ## 0.2.1 (preview)
 
