@@ -78,7 +78,7 @@ The modules of the standard library may import `koji:core` too (`system` uses `t
 
 ### The threads of the runtime
 
-**Decision**: the threads that help with the calls that block, and the one that ticks for preemption, run machine code that the native backend writes into the library (as it writes the switch between stacks): their loops, the job of each call that blocks, and running a job; no Koji runs on them, and all the Koji of a program runs on its one thread. What runs on that thread (making their pipes, starting them, giving them jobs, starting and stopping the clock) is Koji (`koji:prelude`).
+**Decision**: the threads that help with the calls that block, and the one that ticks for preemption, run machine code that the native backend writes into the library (as it writes the switch between stacks): their loops, the job of each call that blocks, and running a job; no Koji runs on them, and all the Koji of a program runs on its one thread. On Windows, the calls that C has not there (`getline`, `opendir`, `waitpid`...) are functions of the library (`koji:windows`) that the jobs call: they touch no global and take their memory from the heap of the process (`HeapAlloc`), never from the allocator of the runtime (`koji:memory`), which is the thread of the program's alone. What runs on that thread (making their pipes, starting them, giving them jobs, starting and stopping the clock) is Koji (`koji:prelude`).
 
 **Why**: in Koji they would need code of Koji that runs on another thread, where it must neither allocate nor count references, with nothing to check it; written by the backend, they are a few loops around calls of the system, with no Koji in them, and the library needs no C compiler.
 

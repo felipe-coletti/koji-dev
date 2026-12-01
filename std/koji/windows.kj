@@ -8,7 +8,7 @@
 
 import system
 import { SocketNumbers } from 'koji:sockets'
-import { Address, CInt, CSize, allocate, distance, floatControl, free, isNull, nullAddress, offset, read, resize, taskEntry, write } from 'koji:unsafe'
+import { Address, CInt, CSize, allocate, distance, floatControl, free, isNull, nullAddress, offset, read, taskEntry, write } from 'koji:unsafe'
 
 // The C library of Windows (ucrtbase).
 extern function windowsWrite(fd: CInt, bytes: Address, size: CInt): CInt from '_write'
@@ -65,8 +65,26 @@ extern function koji_windows_readv(fd: CInt, buffers: Address, count: CInt): int
     return 0
 }
 
+// The memory of the jobs of the threads that help (koji_windows_getline, koji_windows_opendir,
+// koji_windows_waitpid run there, while the Koji of the program runs on its thread): the heap of the
+// process, which threads may share, rather than the allocator of the runtime (koji:memory), which
+// is the thread of the program's alone. Their blocks are theirs: only they give them back.
+function threadBlock(size: int): Address {
+    return HeapAlloc(GetProcessHeap(), 0, size)
+}
+
+function threadResize(block: Address, size: int): Address {
+    if (isNull(block)) { return threadBlock(size) }
+
+    return HeapReAlloc(GetProcessHeap(), 0, block, size)
+}
+
+function threadFree(block: Address) {
+    HeapFree(GetProcessHeap(), 0, block)
+}
+
 // `getline`: a line of the stream with its line break, in the block at `*line` of `*capacity` bytes
-// (grown by realloc, and ended by 0): its size, or -1 at the end of the stream.
+// (grown in the heap of the process, and ended by 0): its size, or -1 at the end of the stream.
 extern function koji_windows_getline(line: Address, capacity: Address, stream: Address): int {
     if (system.os != system.Windows) { return -1 }
 
@@ -81,7 +99,7 @@ extern function koji_windows_getline(line: Address, capacity: Address, stream: A
 
         if (size + 2 > room) {
             room = if (room < 64) { 128 } else { room * 2 }
-            block = resize(block, room)
+            block = threadResize(block, room)
             write(line, 0, block)
             write(capacity, 0, room)
         }
@@ -105,17 +123,17 @@ extern function koji_windows_opendir(path: Address): Address {
 
     // The pattern: the path, then `\\*`.
     immut length = textLength(path)
-    immut pattern = allocate(length + 3)
+    immut pattern = threadBlock(length + 3)
     moveBytes(pattern, path, length)
     write(pattern, length, byte(92))
     write(pattern, length + 1, byte(42))
     write(pattern, length + 2, byte(0))
-    immut block = allocate(16 + 304)
+    immut block = threadBlock(16 + 304)
     immut handle = findFirst(pattern, offset(block, 16))
-    free(pattern)
+    threadFree(pattern)
 
     if (handle == -1) {
-        free(block)
+        threadFree(block)
         return nullAddress()
     }
 
@@ -147,7 +165,7 @@ extern function koji_windows_closedir(directory: Address): CInt {
 
     immut handle: int = read(directory, 0)
     findClose(handle)
-    free(directory)
+    threadFree(directory)
     return 0
 }
 
@@ -159,11 +177,11 @@ extern function koji_windows_waitpid(pid: int, status: Address, options: CInt): 
     immut process = offset(nullAddress(), pid)
     // INFINITE
     WaitForSingleObject(process, -1)
-    immut code = allocate(8)
+    immut code = threadBlock(8)
     write(code, 0, 0)
     GetExitCodeProcess(process, code)
     immut exit: int = read(code, 0)
-    free(code)
+    threadFree(code)
     CloseHandle(process)
     write(status, 0, (exit & 0xFF) << 8)
     return pid
@@ -172,6 +190,10 @@ extern function koji_windows_waitpid(pid: int, status: Address, options: CInt): 
 // The tasks (koji:task): their stacks, the clock, sleeps and the sockets they wait for.
 
 extern function VirtualAlloc(address: Address, size: CSize, kind: CInt, protection: CInt): Address
+extern function GetProcessHeap(): Address
+extern function HeapAlloc(heap: Address, flags: CInt, size: CSize): Address
+extern function HeapReAlloc(heap: Address, flags: CInt, block: Address, size: CSize): Address
+extern function HeapFree(heap: Address, flags: CInt, block: Address): CInt
 extern function VirtualProtect(address: Address, size: CSize, protection: CInt, old: Address): CInt
 extern function VirtualFree(address: Address, size: CSize, kind: CInt): CInt
 extern function QueryPerformanceCounter(count: Address): CInt
