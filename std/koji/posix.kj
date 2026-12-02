@@ -10,6 +10,7 @@ import { Address, CInt, CSize, CVariadic, allocate, distance, floatControl, free
 extern function mmap(address: Address, size: CSize, protection: CInt, flags: CInt, fd: CInt, at: int): Address
 extern function munmap(address: Address, size: CSize): CInt
 extern function mprotect(address: Address, size: CSize, protection: CInt): CInt
+extern function madvise(address: Address, size: CSize, advice: CInt): CInt
 extern function clock_gettime(clock: CInt, time: Address): CInt
 extern function nanosleep(request: Address, remaining: Address): CInt
 extern function fcntl(fd: CInt, command: CInt, argument: CVariadic): CInt
@@ -61,6 +62,12 @@ export function posixPagesNew(size: int, flags: int): Address {
 
 export function posixPagesFree(block: Address, size: int) {
     munmap(block, size)
+}
+
+// The memory of pages given back to the system, their addresses kept (`advice`: MADV_DONTNEED,
+// MADV_FREE): what they held is gone.
+export function posixPagesRelease(block: Address, size: int, advice: int) {
+    madvise(block, size, advice)
 }
 
 export function posixStackFree(stack: Address, size: int, guard: int) {

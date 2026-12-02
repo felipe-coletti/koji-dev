@@ -5,7 +5,7 @@
 
 import system
 import { SocketNumbers } from 'koji:sockets'
-import { posixPagesFree, posixPagesNew, posixClose, posixDirectoryNames, posixDnsMessage, posixNanoseconds, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
+import { posixPagesFree, posixPagesNew, posixPagesRelease, posixClose, posixDirectoryNames, posixDnsMessage, posixNanoseconds, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
 import { Address, CInt, CSize, distance, nullAddress, read, write } from 'koji:unsafe'
 
 extern function epoll_create1(flags: CInt): CInt
@@ -26,6 +26,14 @@ export function pagesNew(size: int): Address {
 export function pagesFree(block: Address, size: int) {
     posixPagesFree(block, size)
 }
+
+// The memory of pages given back to the system, their addresses kept (MADV_DONTNEED: the pages are new ones, of zeros, when next touched); nothing to do
+// before they are used again.
+export function pagesRelease(block: Address, size: int) {
+    posixPagesRelease(block, size, 4)
+}
+
+export function pagesReuse(block: Address, size: int) {}
 
 // Pages grown or shrunk by the system, moved if it must (MREMAP_MAYMOVE), their bytes kept; none
 // when it cannot, and the allocator copies them.

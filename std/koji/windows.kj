@@ -215,6 +215,16 @@ export function pagesFree(block: Address, size: int) {
     VirtualFree(block, 0, 0x8000)
 }
 
+// The memory of pages given back to the system, their addresses kept (MEM_DECOMMIT), and taken
+// again before they are used (MEM_COMMIT, PAGE_READWRITE).
+export function pagesRelease(block: Address, size: int) {
+    VirtualFree(block, size, 0x4000)
+}
+
+export function pagesReuse(block: Address, size: int) {
+    VirtualAlloc(block, size, 0x1000, 4)
+}
+
 // Windows cannot grow a block of pages where it is: the allocator copies.
 export function pagesResize(block: Address, size: int, newSize: int): Address {
     return nullAddress()

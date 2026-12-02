@@ -2,15 +2,27 @@
 // these functions by their names): the allocator, and the pool of small values above it.
 //
 // The allocator (`koji_heap_allocate`, `koji_heap_free`, `koji_heap_resize`: `allocate`, `free` and
-// `resize` of koji:unsafe) is the runtime's own, over pages of the system (`pagesNew` of koji:os:
+// `resize` of koji:unsafe) is the runtime's own, over memory of the system (`pagesNew` of koji:os:
 // mmap, VirtualAlloc), so that the runtime needs no `malloc`. Each block has a header of 16 bytes
-// before it: the size asked for, then its class, or the size of its pages when it is large. Blocks of
-// up to 32 KB (without the header, so that sizes that are powers of two fit their class) are of
-// 72 classes of sizes: 16 to 256 bytes by 16, then eight classes for each power of two; each class has a list of its free blocks (each holding the next
-// in its first word), and an empty list takes a new block from the region, 1 MB of pages cut as it
-// goes. Larger blocks are pages of their own, rounded to 4 KB, kept when they are freed (up to 16
-// of them and 16 MB) for the next large block they fit, or else given back to the system, and grown
-// by the system where it can (mremap on Linux).
+// before it: its page, then its class (or, when it is large, its size asked for, then the size of
+// its pages).
+//
+// Blocks of up to 32 KB (without the header, so that sizes that are powers of two fit their class)
+// are of 72 classes of sizes: 16 to 256 bytes by 16, then eight classes for each power of two. A
+// class has pages of 256 KB, cut from chunks of 4 MB of the system (or from large blocks kept,
+// whose memory the system has given already), each page of one class, which
+// knows how many of its blocks are in use, its free blocks (a list, each holding the next in its
+// first word) and where its blocks not yet cut start. The pages of a class with room are in a list,
+// the first given blocks. A page whose blocks are all free goes to the pages of no class (but the
+// last page with room of its class, which stays), which serve any class next: the memory a program
+// gave back in blocks of one size serves blocks of another, as `free` of C makes it. Beyond 8
+// pages of no class, the memory of a page goes back to the system (`pagesRelease`), its addresses
+// kept for when it is needed again.
+//
+// Larger blocks are pages of their own, rounded to 4 KB, kept when they are freed (up to 16 of them
+// and 16 MB, the memory of those beyond the first 8 MB given back to the system) for the next large
+// block they fit or for a chunk, or else given back to the system, and grown by the system where it
+// can (mremap on Linux).
 //
 // The pool, for the small values of programs: taking a block from a list of free blocks inline is
 // cheaper still than the allocator. One list per size in words of 8 bytes, for blocks of up to 16
@@ -23,12 +35,13 @@
 // are in the lists); the state of the allocator is `koji_heap`. These functions run before the
 // modules of the library are (`koji_pool_start` first), so the module has no top-level variables.
 // With `KOJI_POOL=0` in the environment, there is no pool and the allocator reuses no block: each
-// is new, and valgrind is told of each (as a block of malloc: VALGRIND_MALLOCLIKE_BLOCK,
-// VALGRIND_FREELIKE_BLOCK; the rest of the region it cannot touch), so that it sees each error of
-// memory (the tests run their programs so).
+// is new, cut from a region of its own, and valgrind is told of each (as a block of malloc:
+// VALGRIND_MALLOCLIKE_BLOCK, VALGRIND_FREELIKE_BLOCK; the rest of the region it cannot touch), so
+// that it sees each error of memory (the tests run their programs so). The first word of the
+// header is then the size asked for.
 
 import { Address, CSize, Never, allocate, distance, free, isNull, nullAddress, offset, read, resize, valgrind, write } from 'koji:unsafe'
-import { pagesFree, pagesNew, pagesResize } from 'koji:os'
+import { pagesFree, pagesNew, pagesRelease, pagesResize, pagesReuse } from 'koji:os'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function getenv(name: Address): Address
@@ -37,9 +50,7 @@ extern function abort(): Never
 extern function koji_pool_heads(): Address
 extern function koji_pool_is_off(): boolean
 extern function koji_pool_switch_off()
-// The state of the allocator (koji:prelude): words 0 to 71 the lists of the classes, 72 and 73 the
-// region (where it is cut, its end), 74 the bytes of the large blocks kept, 76 to 107 those blocks
-// (each its pages and their size).
+// The state of the allocator (koji:prelude), in words: see below.
 extern function koji_heap_state(): Address
 
 // The bytes of a chunk, cut into blocks of one size when a list is empty: with its first word (the
@@ -48,19 +59,44 @@ immut chunk = 16384 - 8
 immut pooled = 16
 
 // The allocator: the bytes of the header, of the largest block of a class (without its header), of
-// a region, of the pages of a large block (rounded to them).
+// a page of a class and its header, of a chunk of pages, of the pages of a large block (rounded to
+// them).
 immut headerSize = 16
 immut largest = 32768
-immut regionSize = 1048576
-immut pageSize = 4096
 immut classCount = 72
-// The words of the state where the region is, the bytes of the large blocks kept, and those
-// blocks (each its pages and their size); no more than `keptLimit` bytes are kept.
-immut regionWord = 72
-immut keptBytesWord = 74
-immut keptWord = 76
+immut pageBytes = 262144
+immut pageHeader = 64
+immut chunkBytes = 4194304
+immut systemPage = 4096
+// The pages of no class kept with their memory; beyond, it goes back to the system.
+immut emptyKept = 8
+
+// The words of the state: 0 to 71 the first page with room of each class; then the pages of no class
+// (the first, how many, how many of them have their memory), the chunk being cut (where, its end),
+// the region of the blocks of `KOJI_POOL=0` (where, its end), the bytes of the large blocks kept,
+// and those blocks (each its pages and their size); no more than `keptLimit` bytes are kept.
+immut emptyWord = 72
+immut emptyCountWord = 73
+immut emptyHeldWord = 74
+immut chunkWord = 75
+immut regionWord = 77
+immut keptBytesWord = 79
+immut keptWord = 80
 immut keptCount = 16
 immut keptLimit = 16777216
+immut keptHeld = 8388608
+
+// The words of the header of a page: its class, its blocks in use, its first free block, where its
+// blocks not yet cut start, the next and the one before in its list, whether it is in the list of
+// its class (1), and whether its memory went back to the system (1).
+immut pageClass = 0
+immut pageUsed = 8
+immut pageFree = 16
+immut pageUncut = 24
+immut pageNext = 32
+immut pagePrevious = 40
+immut pageListed = 48
+immut pageReleased = 56
 
 // The requests of valgrind (valgrind.h, memcheck.h).
 immut mallocLike = 0x1301
@@ -93,159 +129,296 @@ function classSize(index: int): int {
     return power + ((index - 16) % 8 + 1) * (power / 8)
 }
 
-// `bytes` bytes cut from the region, or from a new one (what was left of the old one is lost: less
-// than a block of the largest class). A new region is the largest of the large blocks kept, if
-// there is one, whose pages the system has given already (memory that blocks of every size then
-// use, as `free` of C makes it), else new pages.
-function fromRegion(bytes: int): Address {
-    immut state = koji_heap_state()
-    immut at: Address = read(state, regionWord * 8)
-    immut end: Address = read(state, (regionWord + 1) * 8)
+// A word of the state, and the state written.
+function stateWord(word: int): int {
+    return read(koji_heap_state(), word * 8)
+}
 
-    if (not isNull(at) and distance(at, end) >= bytes) {
-        write(state, regionWord * 8, offset(at, bytes))
-        return at
+function setStateWord(word: int, value: int) {
+    write(koji_heap_state(), word * 8, value)
+}
+
+function stateAddress(word: int): Address {
+    return read(koji_heap_state(), word * 8)
+}
+
+function setStateAddress(word: int, value: Address) {
+    write(koji_heap_state(), word * 8, value)
+}
+
+// A block of `size` bytes, aligned to 16 bytes (`allocate` of koji:unsafe).
+extern function koji_heap_allocate(size: CSize): Address {
+    if (koji_pool_is_off()) { return unreusedBlock(size) }
+
+    if (size > largest) { return largeBlock(size) }
+
+    immut index = classOf(if (size > 0) { size } else { 1 })
+    mut page = stateAddress(index)
+
+    if (isNull(page)) {
+        page = newPage(index)
+        list(page, index)
     }
 
-    mut region = nullAddress()
-    mut size = regionSize
-    mut largestKept = -1
+    immut free: Address = read(page, pageFree)
+    mut start = free
+
+    if (isNull(free)) {
+        start = read(page, pageUncut)
+        write(page, pageUncut, offset(start, classSize(index) + headerSize))
+    } else {
+        immut next: Address = read(free, 0)
+        write(page, pageFree, next)
+    }
+
+    immut used: int = read(page, pageUsed)
+    write(page, pageUsed, used + 1)
+
+    // Full: no free block, and no room for one more.
+    immut uncut: Address = read(page, pageUncut)
+    immut next: Address = read(page, pageFree)
+
+    if (isNull(next) and distance(uncut, offset(page, pageBytes)) < classSize(index) + headerSize) { unlist(page, index) }
+
+    immut block = offset(start, headerSize)
+    write(block, -16, page)
+    write(block, -8, index)
+    return block
+}
+
+// A page for the class `index`: one of no class, or one cut from the chunk. When the chunk is all
+// cut, the next is the largest of the large blocks kept, if one holds a page (memory the system has
+// given already), else new memory of the system (chunks of it are multiples of pages).
+function newPage(index: int): Address {
+    mut page = stateAddress(emptyWord)
+
+    if (isNull(page)) {
+        mut at = stateAddress(chunkWord)
+        immut end = stateAddress(chunkWord + 1)
+
+        if (isNull(at) or distance(at, end) < pageBytes) {
+            immut state = koji_heap_state()
+            mut largestKept = -1
+            mut size = 0
+
+            for slot in range(keptCount) {
+                immut kept: Address = read(state, (keptWord + slot * 2) * 8)
+                immut keptSize: int = read(state, (keptWord + slot * 2 + 1) * 8)
+
+                if (not isNull(kept) and keptSize >= pageBytes and keptSize > size) {
+                    largestKept = slot
+                    size = keptSize
+                }
+            }
+
+            if (largestKept >= 0) {
+                at = read(state, (keptWord + largestKept * 2) * 8)
+                write(state, (keptWord + largestKept * 2) * 8, nullAddress())
+                setStateWord(keptBytesWord, stateWord(keptBytesWord) - size)
+                pagesReuse(at, size)
+            } else {
+                size = chunkBytes
+                at = pagesNew(chunkBytes)
+            }
+
+            if (isNull(at)) { abort() }
+
+            setStateAddress(chunkWord + 1, offset(at, size))
+        }
+
+        page = at
+        setStateAddress(chunkWord, offset(at, pageBytes))
+    } else {
+        immut next: Address = read(page, pageNext)
+        setStateAddress(emptyWord, next)
+        setStateWord(emptyCountWord, stateWord(emptyCountWord) - 1)
+        immut released: int = read(page, pageReleased)
+
+        if (released == 1) {
+            pagesReuse(page, pageBytes)
+        } else {
+            setStateWord(emptyHeldWord, stateWord(emptyHeldWord) - 1)
+        }
+    }
+
+    write(page, pageClass, index)
+    write(page, pageUsed, 0)
+    write(page, pageFree, nullAddress())
+    write(page, pageUncut, offset(page, pageHeader))
+    write(page, pageNext, nullAddress())
+    write(page, pagePrevious, nullAddress())
+    write(page, pageListed, 0)
+    write(page, pageReleased, 0)
+    return page
+}
+
+// The page first in the list of its class, and out of it.
+function list(page: Address, index: int) {
+    immut first = stateAddress(index)
+    write(page, pageNext, first)
+    write(page, pagePrevious, nullAddress())
+
+    if (not isNull(first)) { write(first, pagePrevious, page) }
+
+    setStateAddress(index, page)
+    write(page, pageListed, 1)
+}
+
+function unlist(page: Address, index: int) {
+    immut next: Address = read(page, pageNext)
+    immut previous: Address = read(page, pagePrevious)
+
+    if (isNull(previous)) {
+        setStateAddress(index, next)
+    } else {
+        write(previous, pageNext, next)
+    }
+
+    if (not isNull(next)) { write(next, pagePrevious, previous) }
+
+    write(page, pageNext, nullAddress())
+    write(page, pagePrevious, nullAddress())
+    write(page, pageListed, 0)
+}
+
+// Gives back the block at `block` (`free` of koji:unsafe): to the free blocks of its page, the page
+// back in the list of its class if it was full, and among the pages of no class when no block of it
+// is in use (unless it is the only page with room of its class); a large block's pages kept, or
+// given back to the system.
+extern function koji_heap_free(block: Address) {
+    if (isNull(block)) { return }
+
+    if (koji_pool_is_off()) {
+        unreusedFree(block)
+        return
+    }
+
+    immut index: int = read(block, -8)
+
+    if (index >= classCount) {
+        largeFree(block, index)
+        return
+    }
+
+    immut page: Address = read(block, -16)
+    immut start = offset(block, -headerSize)
+    immut free: Address = read(page, pageFree)
+    write(start, 0, free)
+    write(page, pageFree, start)
+    immut used: int = read(page, pageUsed)
+    write(page, pageUsed, used - 1)
+    immut listed: int = read(page, pageListed)
+
+    if (listed == 0) { list(page, index) }
+
+    if (used > 1) { return }
+
+    // No block in use: the page goes to those of no class, unless it is the only one with room.
+    immut next: Address = read(page, pageNext)
+
+    if (distance(stateAddress(index), page) == 0 and isNull(next)) { return }
+
+    unlist(page, index)
+    write(page, pageNext, stateAddress(emptyWord))
+    setStateAddress(emptyWord, page)
+    setStateWord(emptyCountWord, stateWord(emptyCountWord) + 1)
+
+    if (stateWord(emptyHeldWord) >= emptyKept) {
+        pagesRelease(page, pageBytes)
+        write(page, pageReleased, 1)
+    } else {
+        write(page, pageReleased, 0)
+        setStateWord(emptyHeldWord, stateWord(emptyHeldWord) + 1)
+    }
+}
+
+// The block at `block` grown or shrunk to `size` bytes, its bytes kept (`resize` of koji:unsafe, as
+// `realloc` of C): the same block when it still fits its class (or its pages, unless they would be
+// more than four times what it needs), pages kept that fit it and a copy, pages grown by the
+// system, or a new block and a copy.
+extern function koji_heap_resize(block: Address, size: CSize): Address {
+    if (isNull(block)) { return koji_heap_allocate(size) }
+
+    if (koji_pool_is_off()) {
+        immut asked = unreusedHeader(block, -16)
+        immut grown = unreusedBlock(size)
+        moveBytes(grown, block, if (size < asked) { size } else { asked })
+        unreusedFree(block)
+        return grown
+    }
+
+    immut index: int = read(block, -8)
+    immut capacity = if (index < classCount) { classSize(index) } else { index - headerSize }
+
+    if (size <= capacity and (capacity <= 256 or size * 4 > capacity)) {
+        if (index >= classCount) { write(block, -16, size) }
+
+        return block
+    }
+
+    if (index >= classCount and size > largest and not keptFits(size + headerSize)) {
+        immut pages = (size + headerSize + systemPage - 1) / systemPage * systemPage
+        immut moved = pagesResize(offset(block, -headerSize), index, pages)
+
+        if (not isNull(moved)) {
+            immut grown = offset(moved, headerSize)
+            write(grown, -16, size)
+            write(grown, -8, pages)
+            return grown
+        }
+    }
+
+    immut grown = koji_heap_allocate(size)
+    moveBytes(grown, block, if (size < capacity) { size } else { capacity })
+    koji_heap_free(block)
+    return grown
+}
+
+// Large blocks.
+
+// A large block of `size` bytes: the smallest of the pages kept that fit it (no more than four
+// times as many as it needs), or new ones.
+function largeBlock(size: int): Address {
+    immut pages = (size + headerSize + systemPage - 1) / systemPage * systemPage
+    immut state = koji_heap_state()
+    mut best = -1
+    mut bestSize = 0
 
     for slot in range(keptCount) {
         immut kept: Address = read(state, (keptWord + slot * 2) * 8)
         immut keptSize: int = read(state, (keptWord + slot * 2 + 1) * 8)
 
-        if (not isNull(kept) and keptSize >= bytes and (largestKept < 0 or keptSize > size)) {
-            largestKept = slot
-            size = keptSize
+        if (not isNull(kept) and keptSize >= pages and keptSize <= pages * 4 and (best < 0 or keptSize < bestSize)) {
+            best = slot
+            bestSize = keptSize
         }
     }
 
-    if (largestKept >= 0) {
-        region = read(state, (keptWord + largestKept * 2) * 8)
-        write(state, (keptWord + largestKept * 2) * 8, nullAddress())
-        immut keptBytes: int = read(state, keptBytesWord * 8)
-        write(state, keptBytesWord * 8, keptBytes - size)
+    mut start = nullAddress()
+    mut taken = pages
+
+    if (best >= 0) {
+        start = read(state, (keptWord + best * 2) * 8)
+        write(state, (keptWord + best * 2) * 8, nullAddress())
+        setStateWord(keptBytesWord, stateWord(keptBytesWord) - bestSize)
+        pagesReuse(start, bestSize)
+        taken = bestSize
     } else {
-        size = regionSize
-        region = pagesNew(regionSize)
+        start = pagesNew(pages)
+
+        if (isNull(start)) { abort() }
     }
 
-    if (isNull(region)) { abort() }
-
-    if (koji_pool_is_off()) { valgrind(noAccess, distance(nullAddress(), region), size, 0) }
-
-    write(state, regionWord * 8, offset(region, bytes))
-    write(state, (regionWord + 1) * 8, offset(region, size))
-    return region
-}
-
-// A word of the header of the block at `block` (the address given): -16, the size asked for; -8,
-// its class or the size of its pages. Valgrind lets the allocator read and write it only when it
-// asks.
-function headerOf(block: Address, at: int): int {
-    if (not koji_pool_is_off()) { return read(block, at) }
-
-    immut place = distance(nullAddress(), block) + at
-    valgrind(defined, place, 8, 0)
-    immut value: int = read(block, at)
-    valgrind(noAccess, place, 8, 0)
-    return value
-}
-
-function setHeader(block: Address, size: int, kind: int) {
-    if (not koji_pool_is_off()) {
-        write(block, -16, size)
-        write(block, -8, kind)
-        return
-    }
-
-    immut place = distance(nullAddress(), block) - 16
-    valgrind(defined, place, 16, 0)
+    immut block = offset(start, headerSize)
     write(block, -16, size)
-    write(block, -8, kind)
-    valgrind(noAccess, place, 16, 0)
-}
-
-// A block of `size` bytes, aligned to 16 bytes (`allocate` of koji:unsafe).
-extern function koji_heap_allocate(size: CSize): Address {
-    immut asked = if (size > 0) { size } else { 1 }
-    immut off = koji_pool_is_off()
-    mut block = nullAddress()
-
-    if (asked > largest) {
-        block = largeBlock(asked + headerSize, size)
-    } else {
-        immut index = classOf(asked)
-        immut state = koji_heap_state()
-        immut free: Address = read(state, index * 8)
-
-        if (off or isNull(free)) {
-            block = offset(fromRegion(classSize(index) + headerSize), headerSize)
-        } else {
-            immut next: Address = read(free, 0)
-            write(state, index * 8, next)
-            block = offset(free, headerSize)
-        }
-
-        setHeader(block, size, index)
-    }
-
-    if (off) { valgrind(mallocLike, distance(nullAddress(), block), size, 0) }
-
-    return block
-}
-
-// A large block of `total` bytes (header included): the smallest of the pages kept that fit it (no
-// more than four times as many as it needs), or new ones.
-function largeBlock(total: int, asked: int): Address {
-    immut size = (total + pageSize - 1) / pageSize * pageSize
-    immut state = koji_heap_state()
-
-    if (not koji_pool_is_off()) {
-        mut best = -1
-        mut bestSize = 0
-
-        for slot in range(keptCount) {
-            immut kept: Address = read(state, (keptWord + slot * 2) * 8)
-            immut keptSize: int = read(state, (keptWord + slot * 2 + 1) * 8)
-
-            if (not isNull(kept) and keptSize >= size and keptSize <= size * 4 and (best < 0 or keptSize < bestSize)) {
-                best = slot
-                bestSize = keptSize
-            }
-        }
-
-        if (best >= 0) {
-            immut kept: Address = read(state, (keptWord + best * 2) * 8)
-            write(state, (keptWord + best * 2) * 8, nullAddress())
-            immut keptBytes: int = read(state, keptBytesWord * 8)
-            write(state, keptBytesWord * 8, keptBytes - bestSize)
-            immut block = offset(kept, headerSize)
-            write(block, -16, asked)
-            write(block, -8, bestSize)
-            return block
-        }
-    }
-
-    immut pages = pagesNew(size)
-
-    if (isNull(pages)) { abort() }
-
-    immut block = offset(pages, headerSize)
-
-    if (koji_pool_is_off()) {
-        valgrind(noAccess, distance(nullAddress(), pages), size, 0)
-    }
-
-    setHeader(block, asked, size)
+    write(block, -8, taken)
     return block
 }
 
 // Whether pages kept fit a large block of `total` bytes (better than new pages, which the system
 // gives as they are first touched).
 function keptFits(total: int): boolean {
-    immut size = (total + pageSize - 1) / pageSize * pageSize
+    immut size = (total + systemPage - 1) / systemPage * systemPage
     immut state = koji_heap_state()
 
     for slot in range(keptCount) {
@@ -258,83 +431,87 @@ function keptFits(total: int): boolean {
     return false
 }
 
-// Gives back the block at `block` (`free` of koji:unsafe): to the list of its class, or its pages
-// to the system (or kept, when there is room). With the pool off, the block of a class is not
-// reused.
-extern function koji_heap_free(block: Address) {
-    if (isNull(block)) { return }
-
-    immut off = koji_pool_is_off()
-    immut index = headerOf(block, -8)
-
-    if (off) { valgrind(freeLike, distance(nullAddress(), block), 0, 0) }
-
-    if (index < classCount) {
-        if (off) { return }
-
-        immut state = koji_heap_state()
-        immut start = offset(block, -headerSize)
-        immut next: Address = read(state, index * 8)
-        write(start, 0, next)
-        write(state, index * 8, start)
-        return
-    }
-
-    immut pages = offset(block, -headerSize)
-
+// The pages of a large block kept, when there is room, or given back to the system. Beyond
+// `keptHeld` bytes kept, the memory of the pages goes back to the system, their addresses kept (the
+// system gives it again as they are touched, without a call).
+function largeFree(block: Address, pages: int) {
+    immut start = offset(block, -headerSize)
     immut state = koji_heap_state()
-    immut keptBytes: int = read(state, keptBytesWord * 8)
+    immut keptBytes = stateWord(keptBytesWord)
 
-    if (not off and keptBytes + index <= keptLimit) {
+    if (keptBytes + pages <= keptLimit) {
         for slot in range(keptCount) {
             immut kept: Address = read(state, (keptWord + slot * 2) * 8)
 
             if (isNull(kept)) {
-                write(state, (keptWord + slot * 2) * 8, pages)
-                write(state, (keptWord + slot * 2 + 1) * 8, index)
-                write(state, keptBytesWord * 8, keptBytes + index)
+                if (keptBytes + pages > keptHeld) { pagesRelease(start, pages) }
+
+                write(state, (keptWord + slot * 2) * 8, start)
+                write(state, (keptWord + slot * 2 + 1) * 8, pages)
+                setStateWord(keptBytesWord, keptBytes + pages)
                 return
             }
         }
     }
 
-    pagesFree(pages, index)
+    pagesFree(start, pages)
 }
 
-// The block at `block` grown or shrunk to `size` bytes, its bytes kept (`resize` of koji:unsafe, as
-// `realloc` of C): the same block when it still fits its class (or its pages, unless they would be
-// more than four times what it needs), pages kept that fit it and a copy, pages grown by the
-// system, or a new block and a copy.
-extern function koji_heap_resize(block: Address, size: CSize): Address {
-    if (isNull(block)) { return koji_heap_allocate(size) }
+// The blocks of `KOJI_POOL=0`, for valgrind: each new, from a region of their own (or pages of its
+// own when large), none reused; valgrind lets the allocator read and write their headers only when
+// it asks.
 
-    immut off = koji_pool_is_off()
-    immut index = headerOf(block, -8)
-    immut asked = headerOf(block, -16)
-    immut capacity = if (index < classCount) { classSize(index) } else { index - headerSize }
-    immut total = (if (size > 0) { size } else { 1 }) + headerSize
+function unreusedBlock(size: int): Address {
+    immut total = (size + headerSize + 15) / 16 * 16
+    mut start = nullAddress()
+    mut kind = 0
 
-    if (not off and size <= capacity and (capacity <= 256 or size * 4 > capacity)) {
-        write(block, -16, size)
-        return block
-    }
+    if (total > chunkBytes / 4) {
+        kind = (total + systemPage - 1) / systemPage * systemPage
+        start = pagesNew(kind)
 
-    if (not off and index >= classCount and total - headerSize > largest and not keptFits(total)) {
-        immut pages = (total + pageSize - 1) / pageSize * pageSize
-        immut moved = pagesResize(offset(block, -headerSize), index, pages)
+        if (isNull(start)) { abort() }
 
-        if (not isNull(moved)) {
-            immut grown = offset(moved, headerSize)
-            write(grown, -16, size)
-            write(grown, -8, pages)
-            return grown
+        valgrind(noAccess, distance(nullAddress(), start), kind, 0)
+    } else {
+        start = stateAddress(regionWord)
+        immut end = stateAddress(regionWord + 1)
+
+        if (isNull(start) or distance(start, end) < total) {
+            start = pagesNew(chunkBytes)
+
+            if (isNull(start)) { abort() }
+
+            valgrind(noAccess, distance(nullAddress(), start), chunkBytes, 0)
+            setStateAddress(regionWord + 1, offset(start, chunkBytes))
         }
+
+        setStateAddress(regionWord, offset(start, total))
     }
 
-    immut grown = koji_heap_allocate(size)
-    moveBytes(grown, block, if (size < asked) { size } else { asked })
-    koji_heap_free(block)
-    return grown
+    immut block = offset(start, headerSize)
+    immut place = distance(nullAddress(), start)
+    valgrind(defined, place, 16, 0)
+    write(block, -16, size)
+    write(block, -8, kind)
+    valgrind(noAccess, place, 16, 0)
+    valgrind(mallocLike, distance(nullAddress(), block), size, 0)
+    return block
+}
+
+function unreusedHeader(block: Address, at: int): int {
+    immut place = distance(nullAddress(), block) + at
+    valgrind(defined, place, 8, 0)
+    immut value: int = read(block, at)
+    valgrind(noAccess, place, 8, 0)
+    return value
+}
+
+function unreusedFree(block: Address) {
+    immut kind = unreusedHeader(block, -8)
+    valgrind(freeLike, distance(nullAddress(), block), 0, 0)
+
+    if (kind > 0) { pagesFree(offset(block, -headerSize), kind) }
 }
 
 // Reads `KOJI_POOL` from the environment, before anything is allocated (from `koji_init`).
