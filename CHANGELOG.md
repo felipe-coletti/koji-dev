@@ -1,15 +1,72 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 (preview)
+
+A preview of Koji with memory of its own: programs take their memory from an allocator written in
+Koji rather than from `malloc` of the C library, and copy and compare bytes with functions written
+in Koji, as fast as glibc's on the benchmarks. `kojic check` is some 10% faster.
+Expect breaking changes before 1.0.
+
+```koji
+// Texts of 100 bytes dropped, then as many of 400: the memory of the first serves the second.
+for size in [100, 400] {
+    mut texts: string[] = []
+
+    for i in range(100000) {
+        mut text = ''
+
+        for _ in range(size / 10) {
+            text += '0123456789'
+        }
+
+        texts.push(text)
+    }
+
+    print(`${texts.length()} texts of ${texts[0].length()} bytes`)
+}
+```
+
+### Getting it
+
+Download the package of your platform below, unpack it and put its directory on your `PATH`:
+
+| Platform | Package |
+| --- | --- |
+| Linux, x86-64 | `koji-0.2.3-linux-x64.tar.gz` |
+| Linux, arm64 | `koji-0.2.3-linux-arm64.tar.gz` |
+| macOS, Apple silicon | `koji-0.2.3-macos-arm64.tar.gz` |
+| macOS, Intel | `koji-0.2.3-macos-x64.tar.gz` |
+| Windows, x86-64 | `koji-0.2.3-windows-x64.zip` |
+
+`SHA256SUMS` has the checksums of the packages. For VS Code, the extension
+[Koji](https://marketplace.visualstudio.com/items?itemName=koji-language.koji) (also on
+[Open VSX](https://open-vsx.org/extension/koji-language/koji)) colors the code and runs the
+language server of `kojic`.
+
+### The runtime
 
 -   The memory of programs comes from an allocator of Koji's own (`koji:memory`), over pages of the
-    system, rather than from `malloc` of the C library: as fast as glibc's on the benchmarks, the
-    memory a program gives back in blocks of one size serving blocks of another, and given back to
-    the system when it is not needed. The functions of bytes (copying, comparing, finding) are Koji's too, rather
-    than `memcpy` and the others of the C library. Steps towards the C library only where the system
-    asks for it (see `doc/internals.md`).
+    system, rather than from `malloc` of the C library. Blocks are of classes of sizes, on pages of
+    one class each; a page whose blocks are all free serves any class next, so that the memory a
+    program gives back in blocks of one size serves blocks of another, and memory not needed goes
+    back to the system. Against glibc's: the same times on the benchmarks of lists, texts and maps,
+    a peak of memory some 10% higher.
+-   Copying, comparing and finding bytes are functions written in Koji, rather than `memcpy`,
+    `memcmp`, `memchr` and the others of the C library. With the allocator, programs on Linux take
+    from the C library only what the operating system gives (see "The C library only where the
+    system asks for it" in `doc/internals.md`, the plan of the next steps).
 -   A function of the runtime is called without an adapter when there is nothing to convert:
-    `kojic check` of the compiler some 9% faster, with the two changes above.
+    `kojic check` of the compiler some 10% faster, with the two changes above.
+
+### Editors
+
+-   The TextMate grammar (`editors/textmate`, which the extension for VS Code and other editors
+    take) colors the code of `${...}` in a string as code with every theme, and a block inside it
+    no longer ends it at its `}`.
+
+### Feedback
+
+Issues and ideas are welcome at https://github.com/koji-language/koji/issues.
 
 ## 0.2.2 (preview)
 
