@@ -71,4 +71,7 @@ export type SystemDescription = {
     // block of the thread (whose functions check them).
     stackLimitsInThread: boolean
     armFeatures: ArmFeatures
+    // Whether the calls of the kernel are a stable interface that programs may use themselves (by
+    // `koji_system_call`, rather than through the C library): Linux's are.
+    kernelCalls: boolean
 }

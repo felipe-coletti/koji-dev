@@ -26,7 +26,7 @@ import { allocate } from 'mirregs.kj'
 import { emitX64, x64Registers } from 'x64.kj'
 import { emitA64, a64Registers } from 'a64.kj'
 import { ObjectFile, ObjectRelocation, ObjectSymbol, append, utf8 } from 'objects.kj'
-import { environmentAccess, errnoFunction, objectOf, ownEntry, sleepsInMilliseconds, stackLimitsInThread, targetArm, threadAdapters, variadicsOnStack, windowsCalls } from 'systems.kj'
+import { environmentAccess, errnoFunction, kernelCalls, objectOf, ownEntry, sleepsInMilliseconds, stackLimitsInThread, targetArm, threadAdapters, variadicsOnStack, windowsCalls } from 'systems.kj'
 import { ThroughTable, FromFunction, FromCFunction } from 'platform.kj'
 import system
 
@@ -300,6 +300,19 @@ function Native.runtimeCode(mut self): Export[] {
         self.int32(0)
         self.bytes([0x0F, 0x0B])
         exported.push({ name: 'koji_task_entry', at: entry, size: self.code.length() - entry, section: 1 })
+    }
+
+    // A call of the kernel, where programs may make them (Linux): its number and up to six
+    // arguments as a function of C takes them (the seventh on the stack on x86-64), in the
+    // registers of the kernel's convention; its result, or minus the error. x86-64: mov rax, rdi;
+    // mov rdi, rsi; mov rsi, rdx; mov rdx, rcx; mov r10, r8; mov r8, r9; mov r9, [rsp + 8];
+    // syscall; ret. arm64: mov x8, x0; mov x0, x1 ... mov x5, x6; svc #0; ret.
+    if (kernelCalls()) {
+        if (self.arm) {
+            exported.push(self.stub('koji_system_call', wordBytes([0xAA0003E8, 0xAA0103E0, 0xAA0203E1, 0xAA0303E2, 0xAA0403E3, 0xAA0503E4, 0xAA0603E5, 0xD4000001, 0xD65F03C0])))
+        } else {
+            exported.push(self.stub('koji_system_call', [0x48, 0x89, 0xF8, 0x48, 0x89, 0xF7, 0x48, 0x89, 0xD6, 0x48, 0x89, 0xCA, 0x4D, 0x89, 0xC2, 0x4D, 0x89, 0xC8, 0x4C, 0x8B, 0x4C, 0x24, 0x08, 0x0F, 0x05, 0xC3]))
+        }
     }
 
     // The data: the heads of the pool (18 words), whether it is off, the test to run (-1).

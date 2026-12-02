@@ -377,10 +377,11 @@ extern function koji_decimal_plus(a: decimal, b: decimal, here: Location): decim
 
 // Whether a write to `fd` would not wait (poll: POLLOUT at once).
 extern function koji_output_ready(fd: int): boolean {
-    // Windows: not known (a thread that helps writes, while other tasks run).
-    immut place = koji_pool_take(1)
+    // Windows: not known (a thread that helps writes, while other tasks run). Three words: a
+    // `struct pollfd`, and the time of ppoll on Linux.
+    immut place = koji_pool_take(3)
     immut ready = outputReady(fd, place)
-    koji_pool_give(place, 1)
+    koji_pool_give(place, 3)
     return ready
 }
 

@@ -5,5 +5,5 @@
 import { SystemDescription, Coff, CoffArchive, PeLinker, FromCFunction, NoArmBuild } from 'platform.kj'
 
 export function windowsSystem(): SystemDescription {
-    return { name: 'windows', object: Coff, archive: CoffArchive, linker: PeLinker, windowsCalls: true, variadicsOnStack: false, errnoFunction: '_errno', ownEntry: true, threadAdapters: true, environment: FromCFunction('__p__environ'), sleepsInMilliseconds: true, stackLimitsInThread: true, armFeatures: NoArmBuild }
+    return { name: 'windows', object: Coff, archive: CoffArchive, linker: PeLinker, windowsCalls: true, variadicsOnStack: false, errnoFunction: '_errno', ownEntry: true, threadAdapters: true, environment: FromCFunction('__p__environ'), sleepsInMilliseconds: true, stackLimitsInThread: true, armFeatures: NoArmBuild, kernelCalls: false }
 }

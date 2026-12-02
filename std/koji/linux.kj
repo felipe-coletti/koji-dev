@@ -1,56 +1,126 @@
 // `koji:linux`: Linux for the runtime, the module `koji:os` is on Linux (each system has one, with
 // the same functions: koji:macos, koji:windows; the compiler takes the one of its target, and the
-// common modules know no system). Its poller is epoll; the rest it shares with macOS (koji:posix),
-// with its own numbers.
+// common modules know no system). Its poller is epoll. It calls the kernel itself where it has
+// been written so (`koji_system_call`: the calls of Linux are its stable interface), and the rest
+// it shares with macOS (koji:posix, through the C library), with its own numbers; the plan is the
+// kernel alone (see "The C library only where the system asks for it" in doc/internals.md).
 
 import system
 import { SocketNumbers } from 'koji:sockets'
-import { posixPagesFree, posixPagesNew, posixPagesRelease, posixClose, posixDirectoryNames, posixDnsMessage, posixNanoseconds, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
-import { Address, CInt, CSize, distance, nullAddress, read, write } from 'koji:unsafe'
+import { posixDnsMessage, posixStackStart, posixStream, posixThreadStart } from 'koji:posix'
+import { cString, cText } from 'koji:core'
+import { Address, CInt, CSize, allocate, charOfCode, distance, free, nullAddress, offset, read, valgrind, write } from 'koji:unsafe'
 
-extern function epoll_create1(flags: CInt): CInt
-extern function epoll_ctl(poller: CInt, operation: CInt, fd: CInt, event: Address): CInt
-extern function epoll_wait(poller: CInt, events: Address, capacity: CInt, milliseconds: CInt): CInt
 extern function koji_system_errno(): CInt
-extern function mremap(block: Address, size: CSize, newSize: CSize, flags: CInt): Address
 extern function errnoLocation(): Address from '__errno_location'
+// A call of the kernel: its number and up to six arguments (words), its result or minus the error
+// (written by the compiler: native.kj).
+extern function koji_system_call(number: int, a: int, b: int, c: int, d: int, e: int, f: int): int
+
+// The calls of the kernel.
+
+// The number of a call: on x86-64, or on arm64 (the generic table of Linux, which has none of the
+// old calls that newer ones made needless: epoll_wait, pipe, poll...).
+function callNumber(x64: int, arm64: int): int {
+    return match (system.architecture) {
+        X64 => x64
+        _ => arm64
+    }
+}
+
+// The result of a call as the C library gives it: an error (from -4095 to -1) in errno, and -1.
+function kernel(result: int): int {
+    if (result >= 0 or result < -4095) { return result }
+
+    // errno is an int of C, of 4 bytes: written as a char, which has 4.
+    write(errnoLocation(), 0, charOfCode(-result))
+    return -1
+}
+
+function word(address: Address): int {
+    return distance(nullAddress(), address)
+}
+
+function addressOf(word: int): Address {
+    return offset(nullAddress(), word)
+}
+
+// mmap of `size` bytes (PROT_READ | PROT_WRITE, the flags given, no file), or none.
+function mapped(size: int, flags: int): Address {
+    immut block = kernel(koji_system_call(callNumber(9, 222), 0, size, 3, flags, -1, 0))
+    return if (block == -1) { nullAddress() } else { addressOf(block) }
+}
+
+function unmapped(block: Address, size: int) {
+    kernel(koji_system_call(callNumber(11, 215), word(block), size, 0, 0, 0, 0))
+}
+
+// fcntl with an argument.
+function control(fd: int, command: int, argument: int): int {
+    return kernel(koji_system_call(callNumber(72, 25), fd, command, argument, 0, 0, 0))
+}
+
+// clock_gettime of `clock`, a `struct timespec` at `words`: its nanoseconds.
+function clockNanoseconds(clock: int, words: Address): int {
+    kernel(koji_system_call(callNumber(228, 113), clock, word(words), 0, 0, 0, 0))
+    immut seconds: int = read(words, 0)
+    immut nanoseconds: int = read(words, 8)
+    return seconds * 1000000000 + nanoseconds
+}
 
 // O_NONBLOCK.
 immut nonBlocking = 0x800
 
 // The memory of the allocator (koji:memory): pages, MAP_PRIVATE | MAP_ANONYMOUS.
 export function pagesNew(size: int): Address {
-    return posixPagesNew(size, 2 | 0x20)
+    return mapped(size, 2 | 0x20)
 }
 
 export function pagesFree(block: Address, size: int) {
-    posixPagesFree(block, size)
+    unmapped(block, size)
 }
 
 // The memory of pages given back to the system, their addresses kept (MADV_DONTNEED: the pages are new ones, of zeros, when next touched); nothing to do
 // before they are used again.
 export function pagesRelease(block: Address, size: int) {
-    posixPagesRelease(block, size, 4)
+    kernel(koji_system_call(callNumber(28, 233), word(block), size, 4, 0, 0, 0))
 }
 
 export function pagesReuse(block: Address, size: int) {}
 
-// Pages grown or shrunk by the system, moved if it must (MREMAP_MAYMOVE), their bytes kept; none
-// when it cannot, and the allocator copies them.
+// Pages grown or shrunk by the system, moved if it must (mremap, MREMAP_MAYMOVE), their bytes kept;
+// none when it cannot, and the allocator copies them.
 export function pagesResize(block: Address, size: int, newSize: int): Address {
-    immut moved = mremap(block, size, newSize, 1)
-    return if (distance(nullAddress(), moved) == -1) { nullAddress() } else { moved }
+    immut moved = kernel(koji_system_call(callNumber(25, 216), word(block), size, newSize, 1, 0, 0))
+    return if (moved == -1) { nullAddress() } else { addressOf(moved) }
 }
 
 // The tasks (koji:task).
 
-// A stack of `size` bytes above a guard (MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE).
+// A stack of `size` bytes (MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE: its memory given as it is
+// first used) above a guard of `guard` that the program cannot touch (mprotect, PROT_NONE).
+// Valgrind is told of it (VG_USERREQ__STACK_REGISTER), which keeps the number it gives in the last
+// word of the stack.
 export function stackNew(size: int, guard: int): Address {
-    return posixStackNew(size, guard, 2 | 0x20 | 0x4000)
+    immut block = mapped(size + guard, 2 | 0x20 | 0x4000)
+
+    if (word(block) == 0) { return nullAddress() }
+
+    if (kernel(koji_system_call(callNumber(10, 226), word(block), guard, 0, 0, 0, 0)) != 0) {
+        unmapped(block, size + guard)
+        return nullAddress()
+    }
+
+    immut stack = offset(block, guard)
+    immut low = word(stack)
+    write(stack, size - 8, valgrind(0x1501, low, low + size, 0))
+    return stack
 }
 
 export function stackFree(stack: Address, size: int, guard: int) {
-    posixStackFree(stack, size, guard)
+    immut registered: int = read(stack, size - 8)
+    valgrind(0x1502, registered, 0, 0)
+    unmapped(offset(stack, -guard), size + guard)
 }
 
 export function stackStart(stack: Address, size: int, task: int): Address {
@@ -59,16 +129,24 @@ export function stackStart(stack: Address, size: int, task: int): Address {
 
 // The nanoseconds of CLOCK_MONOTONIC (1), a `struct timespec` at `words`.
 export function monotonicNanoseconds(words: Address): int {
-    return posixNanoseconds(1, words)
+    return clockNanoseconds(1, words)
 }
 
+// Sleeps `nanoseconds` (nanosleep; a signal may end it early), with a `struct timespec` at `words`.
 export function sleepFor(nanoseconds: int, words: Address) {
-    posixSleep(nanoseconds, words)
+    write(words, 0, nanoseconds / 1000000000)
+    write(words, 8, nanoseconds % 1000000000)
+    kernel(koji_system_call(callNumber(35, 101), word(words), 0, 0, 0, 0, 0))
 }
 
-// The poller: epoll (EPOLL_CLOEXEC).
+// The poller: epoll (epoll_create1, EPOLL_CLOEXEC).
 export function pollerNew(): int {
-    return epoll_create1(0x80000)
+    return kernel(koji_system_call(callNumber(291, 20), 0x80000, 0, 0, 0, 0, 0))
+}
+
+// epoll_ctl.
+function epollControl(poller: int, operation: int, fd: int, event: Address): int {
+    return kernel(koji_system_call(callNumber(233, 21), poller, operation, fd, word(event), 0, 0))
 }
 
 // The place of `data` in a `struct epoll_event` (after `events`, of 4 bytes): packed on x86-64.
@@ -86,11 +164,11 @@ export function pollerWatch(poller: int, fd: int, writing: boolean, words: Addre
     write(words, 0, (if (writing) { 4 } else { 1 }) | 1 << 30)
     write(words, epollData(), fd)
 
-    if (epoll_ctl(poller, 3, fd, words) == 0) { return 0 }
+    if (epollControl(poller, 3, fd, words) == 0) { return 0 }
 
     if (koji_system_errno() != 2) { return -1 }
 
-    return epoll_ctl(poller, 1, fd, words)
+    return epollControl(poller, 1, fd, words)
 }
 
 // Waits at most `milliseconds` (-1: as long as it takes) for at most `most` sockets, their events
@@ -98,7 +176,8 @@ export function pollerWatch(poller: int, fd: int, writing: boolean, words: Addre
 // pipe of the jobs done (`jobsDone`) is watched as a socket.
 export function pollerWait(poller: int, milliseconds: int, ready: Address, most: int, events: Address, words: Address, jobsDone: int): int {
     immut size = epollData() + 8
-    immut count = epoll_wait(poller, events, most, milliseconds)
+    // epoll_pwait, with no mask of signals (arm64 has no epoll_wait).
+    immut count = kernel(koji_system_call(callNumber(281, 22), poller, word(events), most, milliseconds, 0, 8))
 
     if (count < 0) { return if (koji_system_errno() == 4) { 0 } else { -1 } }
 
@@ -122,25 +201,29 @@ export function socketError(): int {
     return koji_system_errno()
 }
 
+// O_NONBLOCK cleared or set (F_GETFL, F_SETFL).
 export function setWaiting(fd: int, waiting: boolean) {
-    posixSetWaiting(fd, waiting, nonBlocking)
+    immut flags = control(fd, 3, 0)
+    control(fd, 4, if (waiting) { flags & ~nonBlocking } else { flags | nonBlocking })
 }
 
 export function closeSocket(fd: int) {
-    posixClose(fd)
+    kernel(koji_system_call(callNumber(3, 57), fd, 0, 0, 0, 0, 0))
 }
 
+// A socket that the programs a program runs do not get (F_SETFD, FD_CLOEXEC).
 export function privateSocket(fd: int) {
-    posixPrivate(fd)
+    if (fd >= 0) { control(fd, 2, 1) }
 }
 
-// MSG_NOSIGNAL | MSG_DONTWAIT.
+// sendto, with no address: MSG_NOSIGNAL | MSG_DONTWAIT.
 export function sendNow(fd: int, bytes: Address, size: int): int {
-    return posixSend(fd, bytes, size, 0x4000 | 0x40)
+    return kernel(koji_system_call(callNumber(44, 206), fd, word(bytes), size, 0x4000 | 0x40, 0, 0))
 }
 
+// recvfrom, with no address: MSG_DONTWAIT.
 export function receiveNow(fd: int, bytes: Address, size: int): int {
-    return posixReceive(fd, bytes, size, 0x40)
+    return kernel(koji_system_call(callNumber(45, 207), fd, word(bytes), size, 0x40, 0, 0))
 }
 
 // The error of a call of the sockets, already in errno.
@@ -167,12 +250,22 @@ export function errnoPlace(): Address {
     return errnoLocation()
 }
 
+// Whether a write to `fd` would not wait: ppoll with no time (a `struct timespec` of 0 after the
+// `struct pollfd` at `place`, of three words) says POLLOUT at once. The `struct pollfd`: the descriptor (4 bytes),
+// the events (2), the events that came (2).
 export function outputReady(fd: int, place: Address): boolean {
-    return posixOutputReady(fd, place)
+    write(place, 0, fd & 0xFFFFFFFF | 4 << 32)
+    write(place, 8, 0)
+    write(place, 16, 0)
+    immut answer = kernel(koji_system_call(callNumber(271, 73), word(place), 1, word(offset(place, 8)), 0, 8, 0))
+    immut events: int = read(place, 0)
+    return answer == 1 and (events >> 48) & 4 != 0
 }
 
+// A pipe, its two ends (ints of C) at `ends`, which the programs a program runs do not get
+// (pipe2, O_CLOEXEC): whether the system made it.
 export function pipeOf(ends: Address): boolean {
-    return posixPipe(ends)
+    return kernel(koji_system_call(callNumber(293, 59), word(ends), 0x80000, 0, 0, 0, 0)) == 0
 }
 
 export function threadStart(code: Address, state: Address, place: Address): boolean {
@@ -180,22 +273,23 @@ export function threadStart(code: Address, state: Address, place: Address): bool
 }
 
 export function writeNow(fd: int, bytes: Address, size: int): int {
-    return posixWrite(fd, bytes, size)
+    return kernel(koji_system_call(callNumber(1, 64), fd, word(bytes), size, 0, 0, 0))
 }
 
 // The pipe of the jobs done reads without waiting.
 export function pipeWithoutWaiting(fd: int) {
-    posixSetWaiting(fd, false, nonBlocking)
+    setWaiting(fd, false)
 }
 
 // The jobs done waiting in the pipe `fd`, at most `capacity` (their addresses at `out`): how many.
 export function jobsDone(fd: int, out: Address, capacity: int, waiting: Address): int {
-    immut got = posixRead(fd, out, capacity * 8)
+    immut got = kernel(koji_system_call(callNumber(0, 63), fd, word(out), capacity * 8, 0, 0, 0))
     return if (got <= 0) { 0 } else { got / 8 }
 }
 
+// writev of `count` buffers (an address and a size each).
 export function writevNow(fd: int, buffers: Address, count: int): int {
-    return posixWritev(fd, buffers, count)
+    return kernel(koji_system_call(callNumber(20, 66), fd, word(buffers), count, 0, 0, 0))
 }
 
 export function inputStream(fd: int, mode: Address): Address {
@@ -206,15 +300,52 @@ export function startStreams() {}
 
 // Certificates and randomness (koji:x509, koji:tls).
 
+// The seconds since 1970, now (CLOCK_REALTIME).
 export function seconds(): int {
-    return posixSeconds()
+    immut words = allocate(16)
+    immut now = clockNanoseconds(0, words)
+    free(words)
+    return now / 1000000000
 }
 
+// `size` random bytes at `bytes` (at most 256): whether the system gave them all (getrandom).
 export function systemRandom(bytes: Address, size: int): boolean {
-    return posixRandom(bytes, size)
+    return kernel(koji_system_call(callNumber(318, 278), word(bytes), size, 0, 0, 0, 0)) == size
 }
 
-// The files of a directory of certificates (`d_name` at 19 in a `struct dirent`).
+// The files of a directory of certificates, but those that start with a dot: its entries read by
+// getdents64 (a `struct linux_dirent64` each: its size of 2 bytes at 16, its name at 19), the
+// directory opened by openat (O_RDONLY | O_DIRECTORY | O_CLOEXEC); none when it cannot be read.
 export function certificateFiles(path: string): string[] {
-    return posixDirectoryNames(path, 19)
+    mut names: string[] = []
+    immut cPath = cString(path)
+    // AT_FDCWD.
+    immut fd = kernel(koji_system_call(callNumber(257, 56), -100, word(cPath), 0x10000 | 0x80000, 0, 0, 0))
+    free(cPath)
+
+    if (fd < 0) { return names }
+
+    immut entries = allocate(4096)
+
+    while (true) {
+        immut got = kernel(koji_system_call(callNumber(217, 61), fd, word(entries), 4096, 0, 0, 0))
+
+        if (got <= 0) { break }
+
+        mut at = 0
+
+        while (at < got) {
+            immut entry = offset(entries, at)
+            immut name = cText(offset(entry, 19))
+
+            if (not name.startsWith('.')) { names.push(name) }
+
+            immut low: int = read(entry, 16)
+            at += low & 0xFFFF
+        }
+    }
+
+    free(entries)
+    closeSocket(fd)
+    return names
 }
