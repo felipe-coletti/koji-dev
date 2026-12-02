@@ -1,0 +1,37 @@
+// The memory of the allocator served again, for test/compiler.kj (on Linux): phases of texts of one
+// size, each dropped before the next, the sizes those of the arguments (`100 200 400`). It prints
+// the peak of its memory, VmHWM of /proc/self/status in kB: near that of the largest phase alone
+// when the pages of one size serve the next, near their sum when they do not.
+
+import file
+import system
+
+for argument in system.args() {
+    immut size = match (int(argument)) {
+        Ok(found) => found
+        Err(_) => 100
+    }
+    mut texts: string[] = []
+
+    for i in range(100000) {
+        mut text = ''
+
+        for _ in range(size / 10) {
+            text += '0123456789'
+        }
+
+        texts.push(text)
+    }
+}
+
+immut status = match (file.open('/proc/self/status', file.Read)) {
+    Ok(opened) => match (opened.read()) {
+        Ok(text) => text
+        Err(_) => ''
+    }
+    Err(_) => ''
+}
+
+for line in status.split('\n') {
+    if (line.startsWith('VmHWM:')) { print(line[6..].replace('kB', '').trim()) }
+}

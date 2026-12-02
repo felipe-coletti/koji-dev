@@ -1,0 +1,95 @@
+// The allocator in its normal mode, for test/compiler.kj (valgrind sees only the mode that reuses no
+// block): texts and lists of many sizes made, checked, grown and dropped in an order that a
+// generator of numbers decides, so that pages fill, empty and serve other classes. Each text is one
+// character repeated and each list counts from its first item: a block given twice, or written
+// over, breaks them. It prints the number of those found broken (0) and how many were checked.
+
+// The next number of a generator (a linear congruential one), from 0 to 2^31 - 1.
+function next(seed: int): int {
+    return (seed * 1103515245 + 12345) % 2147483648
+}
+
+// A text of `size` times the character `c`, by doubling.
+function filled(c: string, size: int): string {
+    if (size == 0) { return '' }
+
+    mut text = c
+
+    while (text.length() * 2 <= size) {
+        text += text
+    }
+
+    return text + text[0..size - text.length()]
+}
+
+// Whether a text is `size` times the character `c`.
+function whole(text: string, c: string, size: int): boolean {
+    return text.length() == size and text.replace(c, '') == ''
+}
+
+// Whether a list counts from its first item.
+function counts(items: int[]): boolean {
+    for i in range(items.length()) {
+        if (items[i] != items[0] + i) { return false }
+    }
+
+    return true
+}
+
+immut letters = 'abcdefghijklmnopqrstuvwxyz'
+immut slots = 400
+mut texts: string[] = []
+mut marks: string[] = []
+mut sizes: int[] = []
+mut lists: int[][] = []
+
+for i in range(slots) {
+    texts.push('')
+    marks.push('a')
+    sizes.push(0)
+    lists.push([])
+}
+
+mut seed = 7
+mut broken = 0
+mut checked = 0
+
+for round in range(40000) {
+    seed = next(seed)
+    immut slot = seed % slots
+    seed = next(seed)
+    immut kind = seed % 100
+
+    if (not whole(texts[slot], marks[slot], sizes[slot]) or not counts(lists[slot])) { broken += 1 }
+
+    checked += 1
+    seed = next(seed)
+    // Mostly small and medium blocks, sometimes large ones; sometimes dropped to nothing.
+    immut size = if (kind < 60) { seed % 300 } else { if (kind < 90) { seed % 4000 } else { if (kind < 97) { seed % 70000 } else { 0 } } }
+    immut mark = letters[seed % 26..seed % 26 + 1]
+
+    if (kind % 2 == 0) {
+        texts[slot] = filled(mark, size)
+        marks[slot] = mark
+        sizes[slot] = size
+    } else {
+        // A list grown from where it is, or made again from its new first item.
+        mut items = lists[slot]
+
+        if (items.length() > size) { items = [] }
+
+        immut first = if (items.length() > 0) { items[0] } else { seed % 1000 }
+
+        while (items.length() < size / 8) {
+            items.push(first + items.length())
+        }
+
+        lists[slot] = items
+    }
+}
+
+for slot in range(slots) {
+    if (not whole(texts[slot], marks[slot], sizes[slot]) or not counts(lists[slot])) { broken += 1 }
+}
+
+print(broken, checked)

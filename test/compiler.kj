@@ -694,6 +694,36 @@ test 'koji_links_the_libraries_of_foreign_blocks' {
     assert(missing.status != 0 and expected in missing.stderr, missing.stderr)
 }
 
+// The allocator in its normal mode (koji:memory), which valgrind does not see (the tests run under it
+// with KOJI_POOL=0, where no block is reused): texts and lists made, checked, grown and dropped in
+// an order a generator decides; a block given twice or written over breaks one of them.
+test 'the_allocator_gives_each_block_once' {
+    immut ran = runBuilt(builtFile('memory_stress'), false)
+    assert(ran.stdout == '0 40000\n' and ran.status == 0, ran.stdout + ran.stderr)
+}
+
+// The memory of the allocator served again (on Linux, where /proc gives the peak of a process):
+// three phases of texts of growing sizes, each dropped before the next, take little more than the
+// largest alone, as the pages of one size serve the next (with a list of free blocks for each size
+// alone, they took 1.77 times as much).
+test 'the_memory_of_one_size_serves_another' {
+    if (system.os != system.Linux) { return }
+
+    immut executable = builtFile('memory_phases')
+    immut alone = finish(system.command(executable, ['400']))
+    immut phases = finish(system.command(executable, ['100', '200', '400']))
+    immut peakAlone = match (int(alone.stdout.trim())) {
+        Ok(found) => found
+        Err(_) => 0
+    }
+    immut peakPhases = match (int(phases.stdout.trim())) {
+        Ok(found) => found
+        Err(_) => 0
+    }
+    assert(peakAlone > 0 and peakPhases > 0, alone.stdout + alone.stderr + phases.stdout + phases.stderr)
+    assert(peakPhases * 10 < peakAlone * 14, `three phases took ${peakPhases} kB, the largest alone ${peakAlone} kB`)
+}
+
 // The machine IR (compiler/mir.kj): functions of ints, booleans and chars (recursion, loops, ranges,
 // six arguments, checked arithmetic), their registers allocated by linear scan.
 test 'the_machine_ir_compiles_functions' {
