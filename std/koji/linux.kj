@@ -24,6 +24,9 @@ extern function findByte(bytes: Address, value: int, size: CSize): Address from 
 extern function textLength(text: Address): int from 'koji_bytes_length'
 // A thread of the kernel running `code` with `state` (native.kj): its id, or minus the error.
 extern function koji_thread_clone(flags: int, stack: Address, code: Address, state: Address): int
+// A thread of the C library (pthread_create: 0 or an error) where the program calls shared
+// libraries, else -1 (native.kj, in the object of the program).
+extern function koji_c_thread_start(code: Address, state: Address, place: Address): int
 extern function koji_environment_value(name: Address): Address
 extern function koji_task_wait_fd(fd: int, writing: boolean, deadline: int): int
 extern function koji_monotonic_nanoseconds(): int
@@ -329,11 +332,17 @@ export function pipeOf(ends: Address): boolean {
     return kernel(koji_system_call(forProcessor(293, 59), word(ends), 0x80000, 0, 0, 0, 0)) == 0
 }
 
-// A thread that helps (or ticks), running `code` with `state` on a stack of its own (1 MB, given as
-// it is used): CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM. It
-// runs only code that calls the kernel and touches no memory of a thread (no errno, no storage of a
-// thread: native.kj), so it needs none.
+// A thread that helps (or ticks), running `code` with `state`. In a program that calls shared
+// libraries, a thread of the C library (its handle at `place`): the code of those libraries runs on
+// it and needs its storage. Else on a stack of its own (1 MB, given as it is used): CLONE_VM |
+// CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM. It runs only code that
+// calls the kernel and touches no memory of a thread (no errno, no storage of a thread: native.kj),
+// so it needs none.
 export function threadStart(code: Address, state: Address, place: Address): boolean {
+    immut started = koji_c_thread_start(code, state, place)
+
+    if (started >= 0) { return started == 0 }
+
     immut size = 1048576
     immut stack = mapped(size, 2 | 0x20 | 0x4000)
 
