@@ -25,10 +25,6 @@ import file
 import hash
 import system
 
-foreign 'c' {
-    function getcwd(mut buffer: byte[], size: CSize): Option[string]
-}
-
 export type Requirement = {
     path: string
     version: string
@@ -64,13 +60,7 @@ mut allowedForeign: string[] = []
 
 // The directory where the program runs.
 export function currentDirectory(): string {
-    mut buffer: byte[] = []
-
-    for i in range(4096) {
-        buffer.push(0)
-    }
-
-    return match (getcwd(mut buffer, 4096)) {
+    return match (system.currentDirectory()) {
         Some(found) => found
         None => '.'
     }
