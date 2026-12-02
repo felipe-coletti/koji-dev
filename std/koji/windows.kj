@@ -13,6 +13,8 @@ import { Address, CInt, CSize, allocate, distance, floatControl, free, isNull, n
 // The C library of Windows (ucrtbase).
 extern function windowsWrite(fd: CInt, bytes: Address, size: CInt): CInt from '_write'
 extern function windowsRead(fd: CInt, bytes: Address, size: CInt): CInt from '_read'
+extern function windowsOpen(path: Address, flags: CInt): CInt from '_open'
+extern function windowsClose(fd: CInt): CInt from '_close'
 extern function fgetc(stream: Address): CInt
 extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
@@ -191,6 +193,8 @@ extern function koji_windows_waitpid(pid: int, status: Address, options: CInt): 
 
 extern function VirtualAlloc(address: Address, size: CSize, kind: CInt, protection: CInt): Address
 extern function GetProcessHeap(): Address
+extern function clearerr(stream: Address)
+extern function ferror(stream: Address): CInt
 extern function HeapAlloc(heap: Address, flags: CInt, size: CSize): Address
 extern function HeapReAlloc(heap: Address, flags: CInt, block: Address, size: CSize): Address
 extern function HeapFree(heap: Address, flags: CInt, block: Address): CInt
@@ -569,4 +573,26 @@ export function startStreams() {
     for fd in range(3) {
         windowsSetMode(fd, 0x8000)
     }
+}
+
+// A file read whole (the certificates of TLS: Windows has its own list, so never): opened to read
+// (_O_RDONLY | _O_BINARY), its descriptor or -1; read; closed.
+export function fileOpen(path: Address): int {
+    return windowsOpen(path, 0x8000)
+}
+
+export function fileRead(fd: int, bytes: Address, size: int): int {
+    return windowsRead(fd, bytes, size)
+}
+
+export function fileClose(fd: int) {
+    windowsClose(fd)
+}
+
+export function streamClearError(stream: Address) {
+    clearerr(stream)
+}
+
+export function streamFailed(stream: Address): boolean {
+    return ferror(stream) != 0
 }

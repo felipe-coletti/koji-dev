@@ -13383,10 +13383,10 @@ function f0 main(): Void
     l23 = BoolToStr l22
     l24 = StrConcat l20, s21
     l25 = StrConcat l24, l23
-    l26 = call f108(s37, s38)
+    l26 = call f110(s37, s38)
     l27 = StrConcat l25, s21
     l28 = StrConcat l27, l26
-    l29 = call f109(s39)
+    l29 = call f111(s39)
     l30 = RecordToStr l29
     l31 = StrConcat l28, s21
     l32 = StrConcat l31, l30
@@ -13914,7 +13914,7 @@ function f23 now(): Decimal
     local l1: Decimal
     local l2: Decimal
   b0:
-    l0 = call f97()
+    l0 = call f98()
     l1 = IntToDecimal 62167219200
     l2 = DecimalAdd l0, l1
     return l2
@@ -13922,7 +13922,7 @@ function f23 now(): Decimal
 function f24 monotonic(): Decimal
     local l0: Decimal
   b0:
-    l0 = call f96()
+    l0 = call f97()
     return l0
 
 function f25 sleep(l0: Decimal): Void
@@ -14232,7 +14232,7 @@ function f33 executablePath(): Record(4)
   b2:
     l1 = koji_unsafe_allocate([Value(Local(0))])
     l2 = l1
-    l3 = call f98(l2, l0)
+    l3 = call f99(l2, l0)
     l4 = l3
     l5 = IntCompare(GreaterEqual) l4, 0
     branch l5, b4, b5
@@ -16441,7 +16441,7 @@ function f50 architectureNamed(): Record(12)
     local l11: Record(12)
     local l12: Record(12)
   b0:
-    l0 = call f99()
+    l0 = call f100()
     l1 = l0
     l3 = l1
     l4 = StrCompare(Equal) l3, s28
@@ -19394,51 +19394,58 @@ function f88 decimalOf(l0: Str): Record(18)
 function f89 openMode(l0: Str): Str
     local l1: Str
   b0:
-    l1 = call f100(l0)
+    l1 = call f101(l0)
     return l1
 
 function f90 directoryRefused(): Bool
   b0:
     return false
 
-function f91 descriptor(l0: Int): Int
+function f91 closeFile(l0: Int): Void
     local l1: Int
   b0:
-    l1 = call f101(l0)
+    l1 = koji_linux_fclose([Value(Local(0))])
+    return
+
+function f92 descriptor(l0: Int): Int
+    local l1: Int
+  b0:
+    l1 = koji_linux_fileno([Value(Local(0))])
     return l1
 
-function f92 entryNameAt(): Int
+function f93 entryNameAt(): Int
   b0:
     return 19
 
-function f93 closeDirectory(l0: Int): Void
+function f94 closeDirectory(l0: Int): Void
+    local l1: Int
   b0:
-    call f102(l0)
+    l1 = koji_linux_closedir([Value(Local(0))])
     return
 
-function f94 changeMode(l0: Int, l1: Int): Bool
+function f95 changeMode(l0: Int, l1: Int): Bool
     local l2: Bool
   b0:
-    l2 = call f103(l0, l1)
+    l2 = call f105(l0, l1)
     return l2
 
-function f95 backslashes(): Bool
+function f96 backslashes(): Bool
   b0:
     return false
 
-function f96 monotonicSeconds(): Decimal
+function f97 monotonicSeconds(): Decimal
     local l0: Decimal
   b0:
-    l0 = call f104(1)
+    l0 = call f106(1)
     return l0
 
-function f97 realtimeSeconds(): Decimal
+function f98 realtimeSeconds(): Decimal
     local l0: Decimal
   b0:
-    l0 = call f104(0)
+    l0 = call f106(0)
     return l0
 
-function f98 executableInto(l0: Int, l1: Int): Int
+function f99 executableInto(l0: Int, l1: Int): Int
     local l2: Int
     local l3: Int // path
     local l4: Int
@@ -19472,31 +19479,37 @@ function f98 executableInto(l0: Int, l1: Int): Int
   b5:
     return l8
 
-function f99 architectureName(): Str
+function f100 architectureName(): Str
     local l0: Str
   b0:
-    l0 = call f105(65)
+    l0 = call f107(65)
     return l0
 
-function f100 posixOpenMode(l0: Str): Str
+function f101 posixOpenMode(l0: Str): Str
     local l1: Str
   b0:
     l1 = StrConcat l0, s5
     return l1
 
-function f101 posixDescriptor(l0: Int): Int
+function f102 posixDescriptor(l0: Int): Int
     local l1: Int
   b0:
     l1 = fileno([Value(Local(0))])
     return l1
 
-function f102 posixCloseDirectory(l0: Int): Void
+function f103 posixCloseFile(l0: Int): Void
+    local l1: Int
+  b0:
+    l1 = fclose([Value(Local(0))])
+    return
+
+function f104 posixCloseDirectory(l0: Int): Void
     local l1: Int
   b0:
     l1 = closedir([Value(Local(0))])
     return
 
-function f103 posixChangeMode(l0: Int, l1: Int): Bool
+function f105 posixChangeMode(l0: Int, l1: Int): Bool
     local l2: Int
     local l3: Bool
   b0:
@@ -19504,7 +19517,7 @@ function f103 posixChangeMode(l0: Int, l1: Int): Bool
     l3 = IntCompare(Equal) l2, 0
     return l3
 
-function f104 posixClock(l0: Int): Decimal
+function f106 posixClock(l0: Int): Decimal
     local l1: Int
     local l2: Int // time
     local l3: Int
@@ -19533,7 +19546,7 @@ function f104 posixClock(l0: Int): Decimal
     l12 = DecimalAdd l8, l11
     return l12
 
-function f105 posixArchitectureName(l0: Int): Str
+function f107 posixArchitectureName(l0: Int): Str
     local l1: Int
     local l2: Int // buffer
     local l3: Int
@@ -19552,7 +19565,7 @@ function f105 posixArchitectureName(l0: Int): Str
     koji_unsafe_free([Value(Local(2))])
     return l7
 
-function f106 separator(l0: Char): Bool
+function f108 separator(l0: Char): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -19563,7 +19576,7 @@ function f106 separator(l0: Char): Bool
     l1 = l2
     branch l1, b2, b1
   b1:
-    l4 = call f95()
+    l4 = call f96()
     l3 = l4
     branch l3, b3, b4
   b2:
@@ -19576,7 +19589,7 @@ function f106 separator(l0: Char): Bool
     l1 = l3
     goto b2
 
-function f107 endsWithSeparator(l0: Str): Bool
+function f109 endsWithSeparator(l0: Str): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -19587,7 +19600,7 @@ function f107 endsWithSeparator(l0: Str): Bool
     l1 = l2
     branch l1, b2, b1
   b1:
-    l4 = call f95()
+    l4 = call f96()
     l3 = l4
     branch l3, b3, b4
   b2:
@@ -19600,7 +19613,7 @@ function f107 endsWithSeparator(l0: Str): Bool
     l1 = l3
     goto b2
 
-function f108 join(l0: Str, l1: Str): Str
+function f110 join(l0: Str, l1: Str): Str
     local l2: Bool
     local l3: Bool
     local l4: Bool
@@ -19609,7 +19622,7 @@ function f108 join(l0: Str, l1: Str): Str
     local l7: Str
     local l8: Str
   b0:
-    l2 = call f113(l1)
+    l2 = call f115(l1)
     branch l2, b1, b2
   b1:
     return l1
@@ -19618,7 +19631,7 @@ function f108 join(l0: Str, l1: Str): Str
     l3 = l4
     branch l3, b4, b3
   b3:
-    l5 = call f107(l0)
+    l5 = call f109(l0)
     l3 = l5
     goto b4
   b4:
@@ -19631,7 +19644,7 @@ function f108 join(l0: Str, l1: Str): Str
     l8 = StrConcat l7, l1
     return l8
 
-function f109 parent(l0: Str): Record(4)
+function f111 parent(l0: Str): Record(4)
     local l1: List(Char)
     local l2: List(Char) // chars
     local l3: Int
@@ -19657,7 +19670,7 @@ function f109 parent(l0: Str): Record(4)
     l1 = call f74(l0)
     l2 = l1
     l3 = ListLength l2
-    l4 = call f114(l2, l3)
+    l4 = call f116(l2, l3)
     l5 = l4
     l7 = IntCompare(Equal) l5, 0
     l6 = l7
@@ -19670,7 +19683,7 @@ function f109 parent(l0: Str): Record(4)
     branch l6, b5, b6
   b3:
     l10 = l2[0]
-    l11 = call f106(l10)
+    l11 = call f108(l10)
     l8 = l11
     goto b4
   b4:
@@ -19680,9 +19693,9 @@ function f109 parent(l0: Str): Record(4)
     l12 = record variant 1 ()
     return l12
   b6:
-    l13 = call f115(l2, l5)
+    l13 = call f117(l2, l5)
     l14 = l13
-    l15 = call f114(l2, l14)
+    l15 = call f116(l2, l14)
     l16 = l15
     l17 = IntCompare(Equal) l16, 0
     branch l17, b7, b8
@@ -19695,7 +19708,7 @@ function f109 parent(l0: Str): Record(4)
     l21 = record variant 0 (l20)
     return l21
 
-function f110 name(l0: Str): Record(4)
+function f112 name(l0: Str): Record(4)
     local l1: List(Char)
     local l2: List(Char) // chars
     local l3: Int
@@ -19723,7 +19736,7 @@ function f110 name(l0: Str): Record(4)
     l1 = call f74(l0)
     l2 = l1
     l3 = ListLength l2
-    l4 = call f114(l2, l3)
+    l4 = call f116(l2, l3)
     l5 = l4
     l7 = IntCompare(Equal) l5, 0
     l6 = l7
@@ -19736,7 +19749,7 @@ function f110 name(l0: Str): Record(4)
     branch l6, b5, b6
   b3:
     l10 = l2[0]
-    l11 = call f106(l10)
+    l11 = call f108(l10)
     l8 = l11
     goto b4
   b4:
@@ -19746,7 +19759,7 @@ function f110 name(l0: Str): Record(4)
     l12 = record variant 1 ()
     return l12
   b6:
-    l13 = call f115(l2, l5)
+    l13 = call f117(l2, l5)
     l14 = l13
     l15 = l14
     l16 = l5
@@ -19768,7 +19781,7 @@ function f110 name(l0: Str): Record(4)
     l23 = record variant 0 (l18)
     return l23
 
-function f111 stem(l0: Str): Record(4)
+function f113 stem(l0: Str): Record(4)
     local l1: Record(4)
     local l2: Record(4)
     local l3: Record(4)
@@ -19787,7 +19800,7 @@ function f111 stem(l0: Str): Record(4)
     local l16: Bool
     local l17: Record(4)
   b0:
-    l2 = call f110(l0)
+    l2 = call f112(l0)
     l3 = l2
     l4 = RecordTag l3
     l5 = IntCompare(Equal) l4, 0
@@ -19801,7 +19814,7 @@ function f111 stem(l0: Str): Record(4)
   b3:
     l6 = l3.0
     l7 = l6
-    l8 = call f116(l7)
+    l8 = call f118(l7)
     l9 = l8
     l10 = IntCompare(LessEqual) l9, 0
     branch l10, b4, b5
@@ -19821,7 +19834,7 @@ function f111 stem(l0: Str): Record(4)
     l1 = l17
     goto b1
 
-function f112 extension(l0: Str): Record(4)
+function f114 extension(l0: Str): Record(4)
     local l1: Record(4)
     local l2: Record(4)
     local l3: Record(4)
@@ -19841,7 +19854,7 @@ function f112 extension(l0: Str): Record(4)
     local l17: Bool
     local l18: Record(4)
   b0:
-    l2 = call f110(l0)
+    l2 = call f112(l0)
     l3 = l2
     l4 = RecordTag l3
     l5 = IntCompare(Equal) l4, 0
@@ -19855,7 +19868,7 @@ function f112 extension(l0: Str): Record(4)
   b3:
     l6 = l3.0
     l7 = l6
-    l8 = call f116(l7)
+    l8 = call f118(l7)
     l9 = l8
     l10 = IntCompare(LessEqual) l9, 0
     branch l10, b4, b5
@@ -19876,7 +19889,7 @@ function f112 extension(l0: Str): Record(4)
     l1 = l18
     goto b1
 
-function f113 isAbsolute(l0: Str): Bool
+function f115 isAbsolute(l0: Str): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -19898,7 +19911,7 @@ function f113 isAbsolute(l0: Str): Bool
   b1:
     return true
   b2:
-    l2 = call f95()
+    l2 = call f96()
     l3 = Not l2
     branch l3, b3, b4
   b3:
@@ -19926,14 +19939,14 @@ function f113 isAbsolute(l0: Str): Bool
     branch l8, b9, b10
   b9:
     l14 = l5[2]
-    l15 = call f106(l14)
+    l15 = call f108(l14)
     l8 = l15
     goto b10
   b10:
     l6 = l8
     goto b6
 
-function f114 trimmedEnd(l0: List(Char), l1: Int): Int
+function f116 trimmedEnd(l0: List(Char), l1: Int): Int
     local l2: Int // at
     local l3: Bool
     local l4: Bool
@@ -19961,7 +19974,7 @@ function f114 trimmedEnd(l0: List(Char), l1: Int): Int
   b2:
     l5 = IntSub l2, 1
     l6 = l0[l5]
-    l7 = call f106(l6)
+    l7 = call f108(l6)
     l4 = l7
     branch l4, b4, b5
   b3:
@@ -19992,7 +20005,7 @@ function f114 trimmedEnd(l0: List(Char), l1: Int): Int
   b10:
     l16 = IntSub l2, 2
     l17 = l0[l16]
-    l18 = call f106(l17)
+    l18 = call f108(l17)
     l10 = l18
     goto b11
   b11:
@@ -20004,7 +20017,7 @@ function f114 trimmedEnd(l0: List(Char), l1: Int): Int
   b13:
     goto b3
 
-function f115 partStart(l0: List(Char), l1: Int): Int
+function f117 partStart(l0: List(Char), l1: Int): Int
     local l2: Int // at
     local l3: Bool
     local l4: Bool
@@ -20029,14 +20042,14 @@ function f115 partStart(l0: List(Char), l1: Int): Int
   b4:
     l5 = IntSub l2, 1
     l6 = l0[l5]
-    l7 = call f106(l6)
+    l7 = call f108(l6)
     l8 = Not l7
     l3 = l8
     goto b5
   b5:
     branch l3, b2, b3
 
-function f116 lastDot(l0: Str): Int
+function f118 lastDot(l0: Str): Int
     local l1: Int
     local l2: Int // found
     local l3: Int // position
@@ -33728,10 +33741,9 @@ function f7 File.display(l0: Record(1)): Str
 
 function f8 File.drop(l0: Record(1)): Void
     local l1: Int
-    local l2: Int
   b0:
     l1 = l0.0
-    l2 = fclose([Value(Local(1))])
+    call f97(l1)
     return
 
 function f9 open(l0: Str, l1: Record(2)): Record(3)
@@ -33904,7 +33916,7 @@ function f10 File.read(l0: Record(1), l1: Int): Record(4)
     unreachable
   b2:
     l8 = l0.0
-    l9 = call f97(l8)
+    l9 = call f98(l8)
     l10 = l9
     l11 = 8192
     l12 = koji_unsafe_allocate([Value(Local(11))])
@@ -34014,7 +34026,7 @@ function f11 File.readBytes(l0: Record(1), l1: Int): Record(5)
     unreachable
   b2:
     l8 = l0.0
-    l9 = call f97(l8)
+    l9 = call f98(l8)
     l10 = l9
     l11 = koji_unsafe_allocate([Value(Int(65536))])
     l12 = l11
@@ -34170,7 +34182,7 @@ function f14 File.writeAt(l0: Record(1), l1: Int, l2: Int): Record(6)
     local l20: Record(6)
   b0:
     l3 = l0.0
-    l4 = call f97(l3)
+    l4 = call f98(l3)
     l5 = l4
     l6 = 0
     goto b1
@@ -34206,7 +34218,7 @@ function f14 File.writeAt(l0: Record(1), l1: Int, l2: Int): Record(6)
 
 function f15 File.close(l0: Record(1)): Void
   b0:
-    drop l0 with f112
+    drop l0 with f114
     return
 
 function f16 list(l0: Str): Record(7)
@@ -34260,7 +34272,7 @@ function f16 list(l0: Str): Record(7)
     l12 = record variant 1 (l11)
     return l12
   b4:
-    l13 = call f98()
+    l13 = call f99()
     l14 = l13
     l15 = list []
     l16 = l15
@@ -34273,7 +34285,7 @@ function f16 list(l0: Str): Record(7)
     l19 = IntCompare(Equal) l18, 0
     branch l19, b8, b9
   b7:
-    call f99(l7)
+    call f100(l7)
     sort l16
     l28 = record variant 0 (l16)
     return l28
@@ -34365,7 +34377,7 @@ function f19 opensAsDirectory(l0: Int): Bool
   b1:
     return false
   b2:
-    call f99(l2)
+    call f100(l2)
     return true
 
 function f20 removeDir(l0: Str): Record(6)
@@ -34433,7 +34445,7 @@ function f21 setPermissions(l0: Str, l1: Int): Record(6)
   b2:
     l5 = call f77(l0)
     l6 = l5
-    l7 = call f100(l6, l1)
+    l7 = call f101(l6, l1)
     l8 = l7
     l9 = koji_system_errno([])
     l10 = l9
@@ -35046,7 +35058,7 @@ function f39 executablePath(): Record(9)
   b2:
     l1 = koji_unsafe_allocate([Value(Local(0))])
     l2 = l1
-    l3 = call f104(l2, l0)
+    l3 = call f105(l2, l0)
     l4 = l3
     l5 = IntCompare(GreaterEqual) l4, 0
     branch l5, b4, b5
@@ -37255,7 +37267,7 @@ function f56 architectureNamed(): Record(17)
     local l11: Record(17)
     local l12: Record(17)
   b0:
-    l0 = call f105()
+    l0 = call f106()
     l1 = l0
     l3 = l1
     l4 = StrCompare(Equal) l3, s25
@@ -40208,51 +40220,58 @@ function f94 decimalOf(l0: Str): Record(23)
 function f95 openMode(l0: Str): Str
     local l1: Str
   b0:
-    l1 = call f106(l0)
+    l1 = call f107(l0)
     return l1
 
 function f96 directoryRefused(): Bool
   b0:
     return false
 
-function f97 descriptor(l0: Int): Int
+function f97 closeFile(l0: Int): Void
     local l1: Int
   b0:
-    l1 = call f107(l0)
+    l1 = koji_linux_fclose([Value(Local(0))])
+    return
+
+function f98 descriptor(l0: Int): Int
+    local l1: Int
+  b0:
+    l1 = koji_linux_fileno([Value(Local(0))])
     return l1
 
-function f98 entryNameAt(): Int
+function f99 entryNameAt(): Int
   b0:
     return 19
 
-function f99 closeDirectory(l0: Int): Void
+function f100 closeDirectory(l0: Int): Void
+    local l1: Int
   b0:
-    call f108(l0)
+    l1 = koji_linux_closedir([Value(Local(0))])
     return
 
-function f100 changeMode(l0: Int, l1: Int): Bool
+function f101 changeMode(l0: Int, l1: Int): Bool
     local l2: Bool
   b0:
-    l2 = call f109(l0, l1)
+    l2 = call f111(l0, l1)
     return l2
 
-function f101 backslashes(): Bool
+function f102 backslashes(): Bool
   b0:
     return false
 
-function f102 monotonicSeconds(): Decimal
+function f103 monotonicSeconds(): Decimal
     local l0: Decimal
   b0:
-    l0 = call f110(1)
+    l0 = call f112(1)
     return l0
 
-function f103 realtimeSeconds(): Decimal
+function f104 realtimeSeconds(): Decimal
     local l0: Decimal
   b0:
-    l0 = call f110(0)
+    l0 = call f112(0)
     return l0
 
-function f104 executableInto(l0: Int, l1: Int): Int
+function f105 executableInto(l0: Int, l1: Int): Int
     local l2: Int
     local l3: Int // path
     local l4: Int
@@ -40286,31 +40305,37 @@ function f104 executableInto(l0: Int, l1: Int): Int
   b5:
     return l8
 
-function f105 architectureName(): Str
+function f106 architectureName(): Str
     local l0: Str
   b0:
-    l0 = call f111(65)
+    l0 = call f113(65)
     return l0
 
-function f106 posixOpenMode(l0: Str): Str
+function f107 posixOpenMode(l0: Str): Str
     local l1: Str
   b0:
     l1 = StrConcat l0, s0
     return l1
 
-function f107 posixDescriptor(l0: Int): Int
+function f108 posixDescriptor(l0: Int): Int
     local l1: Int
   b0:
     l1 = fileno([Value(Local(0))])
     return l1
 
-function f108 posixCloseDirectory(l0: Int): Void
+function f109 posixCloseFile(l0: Int): Void
+    local l1: Int
+  b0:
+    l1 = fclose([Value(Local(0))])
+    return
+
+function f110 posixCloseDirectory(l0: Int): Void
     local l1: Int
   b0:
     l1 = closedir([Value(Local(0))])
     return
 
-function f109 posixChangeMode(l0: Int, l1: Int): Bool
+function f111 posixChangeMode(l0: Int, l1: Int): Bool
     local l2: Int
     local l3: Bool
   b0:
@@ -40318,7 +40343,7 @@ function f109 posixChangeMode(l0: Int, l1: Int): Bool
     l3 = IntCompare(Equal) l2, 0
     return l3
 
-function f110 posixClock(l0: Int): Decimal
+function f112 posixClock(l0: Int): Decimal
     local l1: Int
     local l2: Int // time
     local l3: Int
@@ -40347,7 +40372,7 @@ function f110 posixClock(l0: Int): Decimal
     l12 = DecimalAdd l8, l11
     return l12
 
-function f111 posixArchitectureName(l0: Int): Str
+function f113 posixArchitectureName(l0: Int): Str
     local l1: Int
     local l2: Int // buffer
     local l3: Int
@@ -40366,7 +40391,7 @@ function f111 posixArchitectureName(l0: Int): Str
     koji_unsafe_free([Value(Local(2))])
     return l7
 
-function f112 drop Record(1)(l0: Record(1)): Void
+function f114 drop Record(1)(l0: Record(1)): Void
     local l1: Record(1)
   b0:
     l1 = l0
@@ -41827,7 +41852,7 @@ function f22 now(): Decimal
     local l1: Decimal
     local l2: Decimal
   b0:
-    l0 = call f111()
+    l0 = call f112()
     l1 = IntToDecimal 62167219200
     l2 = DecimalAdd l0, l1
     return l2
@@ -41835,7 +41860,7 @@ function f22 now(): Decimal
 function f23 monotonic(): Decimal
     local l0: Decimal
   b0:
-    l0 = call f110()
+    l0 = call f111()
     return l0
 
 function f24 sleep(l0: Decimal): Void
@@ -42576,7 +42601,7 @@ function f47 executablePath(): Record(8)
   b2:
     l1 = koji_unsafe_allocate([Value(Local(0))])
     l2 = l1
-    l3 = call f112(l2, l0)
+    l3 = call f113(l2, l0)
     l4 = l3
     l5 = IntCompare(GreaterEqual) l4, 0
     branch l5, b4, b5
@@ -44785,7 +44810,7 @@ function f64 architectureNamed(): Record(16)
     local l11: Record(16)
     local l12: Record(16)
   b0:
-    l0 = call f113()
+    l0 = call f114()
     l1 = l0
     l3 = l1
     l4 = StrCompare(Equal) l3, s25
@@ -47738,51 +47763,58 @@ function f102 decimalOf(l0: Str): Record(22)
 function f103 openMode(l0: Str): Str
     local l1: Str
   b0:
-    l1 = call f114(l0)
+    l1 = call f115(l0)
     return l1
 
 function f104 directoryRefused(): Bool
   b0:
     return false
 
-function f105 descriptor(l0: Int): Int
+function f105 closeFile(l0: Int): Void
     local l1: Int
   b0:
-    l1 = call f115(l0)
+    l1 = koji_linux_fclose([Value(Local(0))])
+    return
+
+function f106 descriptor(l0: Int): Int
+    local l1: Int
+  b0:
+    l1 = koji_linux_fileno([Value(Local(0))])
     return l1
 
-function f106 entryNameAt(): Int
+function f107 entryNameAt(): Int
   b0:
     return 19
 
-function f107 closeDirectory(l0: Int): Void
+function f108 closeDirectory(l0: Int): Void
+    local l1: Int
   b0:
-    call f116(l0)
+    l1 = koji_linux_closedir([Value(Local(0))])
     return
 
-function f108 changeMode(l0: Int, l1: Int): Bool
+function f109 changeMode(l0: Int, l1: Int): Bool
     local l2: Bool
   b0:
-    l2 = call f117(l0, l1)
+    l2 = call f119(l0, l1)
     return l2
 
-function f109 backslashes(): Bool
+function f110 backslashes(): Bool
   b0:
     return false
 
-function f110 monotonicSeconds(): Decimal
+function f111 monotonicSeconds(): Decimal
     local l0: Decimal
   b0:
-    l0 = call f118(1)
+    l0 = call f120(1)
     return l0
 
-function f111 realtimeSeconds(): Decimal
+function f112 realtimeSeconds(): Decimal
     local l0: Decimal
   b0:
-    l0 = call f118(0)
+    l0 = call f120(0)
     return l0
 
-function f112 executableInto(l0: Int, l1: Int): Int
+function f113 executableInto(l0: Int, l1: Int): Int
     local l2: Int
     local l3: Int // path
     local l4: Int
@@ -47816,31 +47848,37 @@ function f112 executableInto(l0: Int, l1: Int): Int
   b5:
     return l8
 
-function f113 architectureName(): Str
+function f114 architectureName(): Str
     local l0: Str
   b0:
-    l0 = call f119(65)
+    l0 = call f121(65)
     return l0
 
-function f114 posixOpenMode(l0: Str): Str
+function f115 posixOpenMode(l0: Str): Str
     local l1: Str
   b0:
     l1 = StrConcat l0, s0
     return l1
 
-function f115 posixDescriptor(l0: Int): Int
+function f116 posixDescriptor(l0: Int): Int
     local l1: Int
   b0:
     l1 = fileno([Value(Local(0))])
     return l1
 
-function f116 posixCloseDirectory(l0: Int): Void
+function f117 posixCloseFile(l0: Int): Void
+    local l1: Int
+  b0:
+    l1 = fclose([Value(Local(0))])
+    return
+
+function f118 posixCloseDirectory(l0: Int): Void
     local l1: Int
   b0:
     l1 = closedir([Value(Local(0))])
     return
 
-function f117 posixChangeMode(l0: Int, l1: Int): Bool
+function f119 posixChangeMode(l0: Int, l1: Int): Bool
     local l2: Int
     local l3: Bool
   b0:
@@ -47848,7 +47886,7 @@ function f117 posixChangeMode(l0: Int, l1: Int): Bool
     l3 = IntCompare(Equal) l2, 0
     return l3
 
-function f118 posixClock(l0: Int): Decimal
+function f120 posixClock(l0: Int): Decimal
     local l1: Int
     local l2: Int // time
     local l3: Int
@@ -47877,7 +47915,7 @@ function f118 posixClock(l0: Int): Decimal
     l12 = DecimalAdd l8, l11
     return l12
 
-function f119 posixArchitectureName(l0: Int): Str
+function f121 posixArchitectureName(l0: Int): Str
     local l1: Int
     local l2: Int // buffer
     local l3: Int
@@ -57283,10 +57321,9 @@ function f7 File.display(l0: Record(1)): Str
 
 function f8 File.drop(l0: Record(1)): Void
     local l1: Int
-    local l2: Int
   b0:
     l1 = l0.0
-    l2 = fclose([Value(Local(1))])
+    call f97(l1)
     return
 
 function f9 open(l0: Str, l1: Record(2)): Record(3)
@@ -57459,7 +57496,7 @@ function f10 File.read(l0: Record(1), l1: Int): Record(4)
     unreachable
   b2:
     l8 = l0.0
-    l9 = call f97(l8)
+    l9 = call f98(l8)
     l10 = l9
     l11 = 8192
     l12 = koji_unsafe_allocate([Value(Local(11))])
@@ -57569,7 +57606,7 @@ function f11 File.readBytes(l0: Record(1), l1: Int): Record(5)
     unreachable
   b2:
     l8 = l0.0
-    l9 = call f97(l8)
+    l9 = call f98(l8)
     l10 = l9
     l11 = koji_unsafe_allocate([Value(Int(65536))])
     l12 = l11
@@ -57725,7 +57762,7 @@ function f14 File.writeAt(l0: Record(1), l1: Int, l2: Int): Record(6)
     local l20: Record(6)
   b0:
     l3 = l0.0
-    l4 = call f97(l3)
+    l4 = call f98(l3)
     l5 = l4
     l6 = 0
     goto b1
@@ -57761,7 +57798,7 @@ function f14 File.writeAt(l0: Record(1), l1: Int, l2: Int): Record(6)
 
 function f15 File.close(l0: Record(1)): Void
   b0:
-    drop l0 with f112
+    drop l0 with f114
     return
 
 function f16 list(l0: Str): Record(7)
@@ -57815,7 +57852,7 @@ function f16 list(l0: Str): Record(7)
     l12 = record variant 1 (l11)
     return l12
   b4:
-    l13 = call f98()
+    l13 = call f99()
     l14 = l13
     l15 = list []
     l16 = l15
@@ -57828,7 +57865,7 @@ function f16 list(l0: Str): Record(7)
     l19 = IntCompare(Equal) l18, 0
     branch l19, b8, b9
   b7:
-    call f99(l7)
+    call f100(l7)
     sort l16
     l28 = record variant 0 (l16)
     return l28
@@ -57920,7 +57957,7 @@ function f19 opensAsDirectory(l0: Int): Bool
   b1:
     return false
   b2:
-    call f99(l2)
+    call f100(l2)
     return true
 
 function f20 removeDir(l0: Str): Record(6)
@@ -57988,7 +58025,7 @@ function f21 setPermissions(l0: Str, l1: Int): Record(6)
   b2:
     l5 = call f77(l0)
     l6 = l5
-    l7 = call f100(l6, l1)
+    l7 = call f101(l6, l1)
     l8 = l7
     l9 = koji_system_errno([])
     l10 = l9
@@ -58601,7 +58638,7 @@ function f39 executablePath(): Record(9)
   b2:
     l1 = koji_unsafe_allocate([Value(Local(0))])
     l2 = l1
-    l3 = call f104(l2, l0)
+    l3 = call f105(l2, l0)
     l4 = l3
     l5 = IntCompare(GreaterEqual) l4, 0
     branch l5, b4, b5
@@ -60810,7 +60847,7 @@ function f56 architectureNamed(): Record(17)
     local l11: Record(17)
     local l12: Record(17)
   b0:
-    l0 = call f105()
+    l0 = call f106()
     l1 = l0
     l3 = l1
     l4 = StrCompare(Equal) l3, s25
@@ -63763,51 +63800,58 @@ function f94 decimalOf(l0: Str): Record(23)
 function f95 openMode(l0: Str): Str
     local l1: Str
   b0:
-    l1 = call f106(l0)
+    l1 = call f107(l0)
     return l1
 
 function f96 directoryRefused(): Bool
   b0:
     return false
 
-function f97 descriptor(l0: Int): Int
+function f97 closeFile(l0: Int): Void
     local l1: Int
   b0:
-    l1 = call f107(l0)
+    l1 = koji_linux_fclose([Value(Local(0))])
+    return
+
+function f98 descriptor(l0: Int): Int
+    local l1: Int
+  b0:
+    l1 = koji_linux_fileno([Value(Local(0))])
     return l1
 
-function f98 entryNameAt(): Int
+function f99 entryNameAt(): Int
   b0:
     return 19
 
-function f99 closeDirectory(l0: Int): Void
+function f100 closeDirectory(l0: Int): Void
+    local l1: Int
   b0:
-    call f108(l0)
+    l1 = koji_linux_closedir([Value(Local(0))])
     return
 
-function f100 changeMode(l0: Int, l1: Int): Bool
+function f101 changeMode(l0: Int, l1: Int): Bool
     local l2: Bool
   b0:
-    l2 = call f109(l0, l1)
+    l2 = call f111(l0, l1)
     return l2
 
-function f101 backslashes(): Bool
+function f102 backslashes(): Bool
   b0:
     return false
 
-function f102 monotonicSeconds(): Decimal
+function f103 monotonicSeconds(): Decimal
     local l0: Decimal
   b0:
-    l0 = call f110(1)
+    l0 = call f112(1)
     return l0
 
-function f103 realtimeSeconds(): Decimal
+function f104 realtimeSeconds(): Decimal
     local l0: Decimal
   b0:
-    l0 = call f110(0)
+    l0 = call f112(0)
     return l0
 
-function f104 executableInto(l0: Int, l1: Int): Int
+function f105 executableInto(l0: Int, l1: Int): Int
     local l2: Int
     local l3: Int // path
     local l4: Int
@@ -63841,31 +63885,37 @@ function f104 executableInto(l0: Int, l1: Int): Int
   b5:
     return l8
 
-function f105 architectureName(): Str
+function f106 architectureName(): Str
     local l0: Str
   b0:
-    l0 = call f111(65)
+    l0 = call f113(65)
     return l0
 
-function f106 posixOpenMode(l0: Str): Str
+function f107 posixOpenMode(l0: Str): Str
     local l1: Str
   b0:
     l1 = StrConcat l0, s0
     return l1
 
-function f107 posixDescriptor(l0: Int): Int
+function f108 posixDescriptor(l0: Int): Int
     local l1: Int
   b0:
     l1 = fileno([Value(Local(0))])
     return l1
 
-function f108 posixCloseDirectory(l0: Int): Void
+function f109 posixCloseFile(l0: Int): Void
+    local l1: Int
+  b0:
+    l1 = fclose([Value(Local(0))])
+    return
+
+function f110 posixCloseDirectory(l0: Int): Void
     local l1: Int
   b0:
     l1 = closedir([Value(Local(0))])
     return
 
-function f109 posixChangeMode(l0: Int, l1: Int): Bool
+function f111 posixChangeMode(l0: Int, l1: Int): Bool
     local l2: Int
     local l3: Bool
   b0:
@@ -63873,7 +63923,7 @@ function f109 posixChangeMode(l0: Int, l1: Int): Bool
     l3 = IntCompare(Equal) l2, 0
     return l3
 
-function f110 posixClock(l0: Int): Decimal
+function f112 posixClock(l0: Int): Decimal
     local l1: Int
     local l2: Int // time
     local l3: Int
@@ -63902,7 +63952,7 @@ function f110 posixClock(l0: Int): Decimal
     l12 = DecimalAdd l8, l11
     return l12
 
-function f111 posixArchitectureName(l0: Int): Str
+function f113 posixArchitectureName(l0: Int): Str
     local l1: Int
     local l2: Int // buffer
     local l3: Int
@@ -63921,7 +63971,7 @@ function f111 posixArchitectureName(l0: Int): Str
     koji_unsafe_free([Value(Local(2))])
     return l7
 
-function f112 drop Record(1)(l0: Record(1)): Void
+function f114 drop Record(1)(l0: Record(1)): Void
     local l1: Record(1)
   b0:
     l1 = l0

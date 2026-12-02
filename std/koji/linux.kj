@@ -7,7 +7,7 @@
 
 import system
 import { SocketNumbers } from 'koji:sockets'
-import { posixDnsMessage, posixStackStart, posixStream, posixThreadStart } from 'koji:posix'
+import { posixDnsMessage, posixStackStart, posixThreadStart } from 'koji:posix'
 import { cString, cText } from 'koji:core'
 import { Address, CInt, CSize, allocate, charOfCode, distance, free, nullAddress, offset, read, valgrind, write } from 'koji:unsafe'
 
@@ -16,12 +16,15 @@ extern function errnoLocation(): Address from '__errno_location'
 // A call of the kernel: its number and up to six arguments (words), its result or minus the error
 // (written by the compiler: native.kj).
 extern function koji_system_call(number: int, a: int, b: int, c: int, d: int, e: int, f: int): int
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+extern function findByte(bytes: Address, value: int, size: CSize): Address from 'koji_bytes_find'
 
 // The calls of the kernel.
 
-// The number of a call: on x86-64, or on arm64 (the generic table of Linux, which has none of the
-// old calls that newer ones made needless: epoll_wait, pipe, poll...).
-function callNumber(x64: int, arm64: int): int {
+// What differs by processor: on x86-64, or on arm64. The numbers of the calls (arm64 has the generic
+// table of Linux, which has none of the old calls that newer ones made needless: epoll_wait, pipe,
+// poll...), and a few flags.
+function forProcessor(x64: int, arm64: int): int {
     return match (system.architecture) {
         X64 => x64
         _ => arm64
@@ -47,22 +50,22 @@ function addressOf(word: int): Address {
 
 // mmap of `size` bytes (PROT_READ | PROT_WRITE, the flags given, no file), or none.
 function mapped(size: int, flags: int): Address {
-    immut block = kernel(koji_system_call(callNumber(9, 222), 0, size, 3, flags, -1, 0))
+    immut block = kernel(koji_system_call(forProcessor(9, 222), 0, size, 3, flags, -1, 0))
     return if (block == -1) { nullAddress() } else { addressOf(block) }
 }
 
 function unmapped(block: Address, size: int) {
-    kernel(koji_system_call(callNumber(11, 215), word(block), size, 0, 0, 0, 0))
+    kernel(koji_system_call(forProcessor(11, 215), word(block), size, 0, 0, 0, 0))
 }
 
 // fcntl with an argument.
 function control(fd: int, command: int, argument: int): int {
-    return kernel(koji_system_call(callNumber(72, 25), fd, command, argument, 0, 0, 0))
+    return kernel(koji_system_call(forProcessor(72, 25), fd, command, argument, 0, 0, 0))
 }
 
 // clock_gettime of `clock`, a `struct timespec` at `words`: its nanoseconds.
 function clockNanoseconds(clock: int, words: Address): int {
-    kernel(koji_system_call(callNumber(228, 113), clock, word(words), 0, 0, 0, 0))
+    kernel(koji_system_call(forProcessor(228, 113), clock, word(words), 0, 0, 0, 0))
     immut seconds: int = read(words, 0)
     immut nanoseconds: int = read(words, 8)
     return seconds * 1000000000 + nanoseconds
@@ -70,6 +73,14 @@ function clockNanoseconds(clock: int, words: Address): int {
 
 // O_NONBLOCK.
 immut nonBlocking = 0x800
+// AT_FDCWD: a path from the current directory.
+immut currentDirectory = -100
+
+// O_DIRECTORY, whose number differs on arm64 (0x10000 is O_DIRECT there); the other flags of open
+// are the same.
+function directoryFlag(): int {
+    return forProcessor(0x10000, 0x4000)
+}
 
 // The memory of the allocator (koji:memory): pages, MAP_PRIVATE | MAP_ANONYMOUS.
 export function pagesNew(size: int): Address {
@@ -83,7 +94,7 @@ export function pagesFree(block: Address, size: int) {
 // The memory of pages given back to the system, their addresses kept (MADV_DONTNEED: the pages are new ones, of zeros, when next touched); nothing to do
 // before they are used again.
 export function pagesRelease(block: Address, size: int) {
-    kernel(koji_system_call(callNumber(28, 233), word(block), size, 4, 0, 0, 0))
+    kernel(koji_system_call(forProcessor(28, 233), word(block), size, 4, 0, 0, 0))
 }
 
 export function pagesReuse(block: Address, size: int) {}
@@ -91,7 +102,7 @@ export function pagesReuse(block: Address, size: int) {}
 // Pages grown or shrunk by the system, moved if it must (mremap, MREMAP_MAYMOVE), their bytes kept;
 // none when it cannot, and the allocator copies them.
 export function pagesResize(block: Address, size: int, newSize: int): Address {
-    immut moved = kernel(koji_system_call(callNumber(25, 216), word(block), size, newSize, 1, 0, 0))
+    immut moved = kernel(koji_system_call(forProcessor(25, 216), word(block), size, newSize, 1, 0, 0))
     return if (moved == -1) { nullAddress() } else { addressOf(moved) }
 }
 
@@ -106,7 +117,7 @@ export function stackNew(size: int, guard: int): Address {
 
     if (word(block) == 0) { return nullAddress() }
 
-    if (kernel(koji_system_call(callNumber(10, 226), word(block), guard, 0, 0, 0, 0)) != 0) {
+    if (kernel(koji_system_call(forProcessor(10, 226), word(block), guard, 0, 0, 0, 0)) != 0) {
         unmapped(block, size + guard)
         return nullAddress()
     }
@@ -136,17 +147,17 @@ export function monotonicNanoseconds(words: Address): int {
 export function sleepFor(nanoseconds: int, words: Address) {
     write(words, 0, nanoseconds / 1000000000)
     write(words, 8, nanoseconds % 1000000000)
-    kernel(koji_system_call(callNumber(35, 101), word(words), 0, 0, 0, 0, 0))
+    kernel(koji_system_call(forProcessor(35, 101), word(words), 0, 0, 0, 0, 0))
 }
 
 // The poller: epoll (epoll_create1, EPOLL_CLOEXEC).
 export function pollerNew(): int {
-    return kernel(koji_system_call(callNumber(291, 20), 0x80000, 0, 0, 0, 0, 0))
+    return kernel(koji_system_call(forProcessor(291, 20), 0x80000, 0, 0, 0, 0, 0))
 }
 
 // epoll_ctl.
 function epollControl(poller: int, operation: int, fd: int, event: Address): int {
-    return kernel(koji_system_call(callNumber(233, 21), poller, operation, fd, word(event), 0, 0))
+    return kernel(koji_system_call(forProcessor(233, 21), poller, operation, fd, word(event), 0, 0))
 }
 
 // The place of `data` in a `struct epoll_event` (after `events`, of 4 bytes): packed on x86-64.
@@ -177,7 +188,7 @@ export function pollerWatch(poller: int, fd: int, writing: boolean, words: Addre
 export function pollerWait(poller: int, milliseconds: int, ready: Address, most: int, events: Address, words: Address, jobsDone: int): int {
     immut size = epollData() + 8
     // epoll_pwait, with no mask of signals (arm64 has no epoll_wait).
-    immut count = kernel(koji_system_call(callNumber(281, 22), poller, word(events), most, milliseconds, 0, 8))
+    immut count = kernel(koji_system_call(forProcessor(281, 22), poller, word(events), most, milliseconds, 0, 8))
 
     if (count < 0) { return if (koji_system_errno() == 4) { 0 } else { -1 } }
 
@@ -208,7 +219,7 @@ export function setWaiting(fd: int, waiting: boolean) {
 }
 
 export function closeSocket(fd: int) {
-    kernel(koji_system_call(callNumber(3, 57), fd, 0, 0, 0, 0, 0))
+    kernel(koji_system_call(forProcessor(3, 57), fd, 0, 0, 0, 0, 0))
 }
 
 // A socket that the programs a program runs do not get (F_SETFD, FD_CLOEXEC).
@@ -218,12 +229,12 @@ export function privateSocket(fd: int) {
 
 // sendto, with no address: MSG_NOSIGNAL | MSG_DONTWAIT.
 export function sendNow(fd: int, bytes: Address, size: int): int {
-    return kernel(koji_system_call(callNumber(44, 206), fd, word(bytes), size, 0x4000 | 0x40, 0, 0))
+    return kernel(koji_system_call(forProcessor(44, 206), fd, word(bytes), size, 0x4000 | 0x40, 0, 0))
 }
 
 // recvfrom, with no address: MSG_DONTWAIT.
 export function receiveNow(fd: int, bytes: Address, size: int): int {
-    return kernel(koji_system_call(callNumber(45, 207), fd, word(bytes), size, 0x40, 0, 0))
+    return kernel(koji_system_call(forProcessor(45, 207), fd, word(bytes), size, 0x40, 0, 0))
 }
 
 // The error of a call of the sockets, already in errno.
@@ -257,7 +268,7 @@ export function outputReady(fd: int, place: Address): boolean {
     write(place, 0, fd & 0xFFFFFFFF | 4 << 32)
     write(place, 8, 0)
     write(place, 16, 0)
-    immut answer = kernel(koji_system_call(callNumber(271, 73), word(place), 1, word(offset(place, 8)), 0, 8, 0))
+    immut answer = kernel(koji_system_call(forProcessor(271, 73), word(place), 1, word(offset(place, 8)), 0, 8, 0))
     immut events: int = read(place, 0)
     return answer == 1 and (events >> 48) & 4 != 0
 }
@@ -265,7 +276,7 @@ export function outputReady(fd: int, place: Address): boolean {
 // A pipe, its two ends (ints of C) at `ends`, which the programs a program runs do not get
 // (pipe2, O_CLOEXEC): whether the system made it.
 export function pipeOf(ends: Address): boolean {
-    return kernel(koji_system_call(callNumber(293, 59), word(ends), 0x80000, 0, 0, 0, 0)) == 0
+    return kernel(koji_system_call(forProcessor(293, 59), word(ends), 0x80000, 0, 0, 0, 0)) == 0
 }
 
 export function threadStart(code: Address, state: Address, place: Address): boolean {
@@ -273,7 +284,7 @@ export function threadStart(code: Address, state: Address, place: Address): bool
 }
 
 export function writeNow(fd: int, bytes: Address, size: int): int {
-    return kernel(koji_system_call(callNumber(1, 64), fd, word(bytes), size, 0, 0, 0))
+    return kernel(koji_system_call(forProcessor(1, 64), fd, word(bytes), size, 0, 0, 0))
 }
 
 // The pipe of the jobs done reads without waiting.
@@ -283,22 +294,37 @@ export function pipeWithoutWaiting(fd: int) {
 
 // The jobs done waiting in the pipe `fd`, at most `capacity` (their addresses at `out`): how many.
 export function jobsDone(fd: int, out: Address, capacity: int, waiting: Address): int {
-    immut got = kernel(koji_system_call(callNumber(0, 63), fd, word(out), capacity * 8, 0, 0, 0))
+    immut got = kernel(koji_system_call(forProcessor(0, 63), fd, word(out), capacity * 8, 0, 0, 0))
     return if (got <= 0) { 0 } else { got / 8 }
 }
 
 // writev of `count` buffers (an address and a size each).
 export function writevNow(fd: int, buffers: Address, count: int): int {
-    return kernel(koji_system_call(callNumber(20, 66), fd, word(buffers), count, 0, 0, 0))
+    return kernel(koji_system_call(forProcessor(20, 66), fd, word(buffers), count, 0, 0, 0))
 }
 
+// A stream of `fd` (fdopen).
 export function inputStream(fd: int, mode: Address): Address {
-    return posixStream(fd, mode)
+    return streamOf(fd)
 }
 
 export function startStreams() {}
 
 // Certificates and randomness (koji:x509, koji:tls).
+
+// A file read whole (the certificates of TLS): opened to read (openat, O_RDONLY | O_CLOEXEC), its
+// descriptor or -1; read; closed.
+export function fileOpen(path: Address): int {
+    return kernel(koji_system_call(forProcessor(257, 56), currentDirectory, word(path), 0x80000, 0, 0, 0))
+}
+
+export function fileRead(fd: int, bytes: Address, size: int): int {
+    return kernel(koji_system_call(forProcessor(0, 63), fd, word(bytes), size, 0, 0, 0))
+}
+
+export function fileClose(fd: int) {
+    closeSocket(fd)
+}
 
 // The seconds since 1970, now (CLOCK_REALTIME).
 export function seconds(): int {
@@ -310,7 +336,7 @@ export function seconds(): int {
 
 // `size` random bytes at `bytes` (at most 256): whether the system gave them all (getrandom).
 export function systemRandom(bytes: Address, size: int): boolean {
-    return kernel(koji_system_call(callNumber(318, 278), word(bytes), size, 0, 0, 0, 0)) == size
+    return kernel(koji_system_call(forProcessor(318, 278), word(bytes), size, 0, 0, 0, 0)) == size
 }
 
 // The files of a directory of certificates, but those that start with a dot: its entries read by
@@ -320,7 +346,7 @@ export function certificateFiles(path: string): string[] {
     mut names: string[] = []
     immut cPath = cString(path)
     // AT_FDCWD.
-    immut fd = kernel(koji_system_call(callNumber(257, 56), -100, word(cPath), 0x10000 | 0x80000, 0, 0, 0))
+    immut fd = kernel(koji_system_call(forProcessor(257, 56), -100, word(cPath), directoryFlag() | 0x80000, 0, 0, 0))
     free(cPath)
 
     if (fd < 0) { return names }
@@ -328,7 +354,7 @@ export function certificateFiles(path: string): string[] {
     immut entries = allocate(4096)
 
     while (true) {
-        immut got = kernel(koji_system_call(callNumber(217, 61), fd, word(entries), 4096, 0, 0, 0))
+        immut got = kernel(koji_system_call(forProcessor(217, 61), fd, word(entries), 4096, 0, 0, 0))
 
         if (got <= 0) { break }
 
@@ -348,4 +374,284 @@ export function certificateFiles(path: string): string[] {
     free(entries)
     closeSocket(fd)
     return names
+}
+
+// The jobs of the calls that block (native.kj: koji_job_* calls these on a thread that helps, or on
+// the thread of the program when its task is alone), and the streams and directories they read.
+// They are given the job, where they keep the error of a call (its word at 64), and give what the
+// function of C gives (-1 or none when it fails); they touch no global, and their memory is pages
+// of their own (`mapped`), never the allocator's (koji:memory), which is the program's thread's.
+
+// The result of a call of the kernel in a job: an error kept in the job, and -1.
+function failing(job: Address, result: int): int {
+    if (result >= 0 or result < -4095) { return result }
+
+    write(job, 64, -result)
+    return -1
+}
+
+// A stream (the FILE of C, for the public modules: file, and the standard input): a page of its
+// own with its descriptor, its flags (1 an error, 2 its end), where its bytes read and not yet given
+// start and end, then those bytes.
+immut streamBytes = 16384
+immut streamBuffer = 32
+
+function streamOf(fd: int): Address {
+    immut stream = mapped(streamBytes, 2 | 0x20)
+
+    if (word(stream) == 0) { return stream }
+
+    write(stream, 0, fd)
+    write(stream, 8, 0)
+    write(stream, 16, 0)
+    write(stream, 24, 0)
+    return stream
+}
+
+// fopen: the mode `r`, `w` or `a`, `+` to read and write, `e` for O_CLOEXEC (openat, the mode of a
+// new file 0666).
+extern function koji_linux_fopen(job: Address, path: Address, mode: Address): Address {
+    immut kind: byte = read(mode, 0)
+    mut flags = if (kind == 119) { 1 | 0x40 | 0x200 } else { if (kind == 97) { 1 | 0x40 | 0x400 } else { 0 } }
+    mut at = 1
+
+    while (true) {
+        immut c: byte = read(mode, at)
+
+        if (c == 0) { break }
+
+        if (c == 43) { flags = flags & ~3 | 2 }
+
+        if (c == 101) { flags = flags | 0x80000 }
+
+        at += 1
+    }
+
+    immut fd = failing(job, koji_system_call(forProcessor(257, 56), currentDirectory, word(path), flags, 438, 0, 0))
+
+    if (fd < 0) { return nullAddress() }
+
+    immut stream = streamOf(fd)
+
+    if (word(stream) == 0) { kernel(koji_system_call(forProcessor(3, 57), fd, 0, 0, 0, 0, 0)) }
+
+    return stream
+}
+
+// read of the stream's descriptor, again when a signal ends it (EINTR): its bytes, 0 at the end,
+// or minus the error.
+function readAgain(fd: int, bytes: Address, size: int): int {
+    while (true) {
+        immut got = koji_system_call(forProcessor(0, 63), fd, word(bytes), size, 0, 0, 0)
+
+        if (got != -4) { return got }
+    }
+
+    return 0
+}
+
+// fread of `count` items of `size` bytes: the bytes read and not yet given first, then from the
+// descriptor; the items read (fewer at the end of the stream, or on an error, which its flags say).
+extern function koji_linux_fread(job: Address, bytes: Address, size: int, count: int, stream: Address): int {
+    immut total = size * count
+    immut start: int = read(stream, 16)
+    immut end: int = read(stream, 24)
+    mut done = if (end - start < total) { end - start } else { total }
+    moveBytes(bytes, offset(stream, streamBuffer + start), done)
+    write(stream, 16, start + done)
+
+    while (done < total) {
+        immut fd: int = read(stream, 0)
+        immut got = readAgain(fd, offset(bytes, done), total - done)
+
+        if (got <= 0) {
+            immut flags: int = read(stream, 8)
+            write(stream, 8, flags | (if (got == 0) { 2 } else { 1 }))
+            failing(job, got)
+            break
+        }
+
+        done += got
+    }
+
+    return if (size > 0) { done / size } else { 0 }
+}
+
+// getline: a line with its line break, in the block at `*line` of `*capacity` bytes, pages grown by
+// mremap (or new ones the first time), ended by 0: its size, or -1 at the end of the stream (or on
+// an error, which its flags and the job say).
+extern function koji_linux_getline(job: Address, line: Address, capacity: Address, stream: Address): int {
+    mut block: Address = read(line, 0)
+    mut room: int = read(capacity, 0)
+    mut size = 0
+
+    while (true) {
+        mut start: int = read(stream, 16)
+        mut end: int = read(stream, 24)
+
+        if (start == end) {
+            immut fd: int = read(stream, 0)
+            immut got = readAgain(fd, offset(stream, streamBuffer), streamBytes - streamBuffer)
+
+            if (got <= 0) {
+                immut flags: int = read(stream, 8)
+                write(stream, 8, flags | (if (got == 0) { 2 } else { 1 }))
+
+                if (got < 0) { failing(job, got) }
+
+                break
+            }
+
+            start = 0
+            end = got
+            write(stream, 24, end)
+        }
+
+        // The bytes up to a line break, or all of them.
+        immut found = findByte(offset(stream, streamBuffer + start), 10, end - start)
+        immut taken = if (word(found) == 0) { end - start } else { distance(offset(stream, streamBuffer + start), found) + 1 }
+
+        if (size + taken + 1 > room) {
+            mut grown = if (room < 4096) { 4096 } else { room * 2 }
+
+            while (grown < size + taken + 1) {
+                grown *= 2
+            }
+
+            immut moved = if (room == 0) { mapped(grown, 2 | 0x20) } else { addressOf(kernel(koji_system_call(forProcessor(25, 216), word(block), room, grown, 1, 0, 0))) }
+            block = moved
+            room = grown
+            write(line, 0, block)
+            write(capacity, 0, room)
+        }
+
+        moveBytes(offset(block, size), offset(stream, streamBuffer + start), taken)
+        size += taken
+        write(stream, 16, start + taken)
+
+        if (word(found) != 0) { break }
+    }
+
+    if (size == 0) { return -1 }
+
+    write(block, size, byte(0))
+    return size
+}
+
+// waitpid: wait4, with no account of the resources.
+extern function koji_linux_waitpid(job: Address, pid: int, status: Address, options: int): int {
+    return failing(job, koji_system_call(forProcessor(61, 260), pid, word(status), options, 0, 0, 0))
+}
+
+// poll: ppoll, its time (in milliseconds, -1 for as long as it takes) a `struct timespec` in the
+// job (its words at 72 and 80, which no argument takes).
+extern function koji_linux_poll(job: Address, fds: Address, count: int, milliseconds: int): int {
+    mut time = 0
+
+    if (milliseconds >= 0) {
+        write(job, 72, milliseconds / 1000)
+        write(job, 80, milliseconds % 1000 * 1000000)
+        time = word(offset(job, 72))
+    }
+
+    return failing(job, koji_system_call(forProcessor(271, 73), word(fds), count, time, 0, 8, 0))
+}
+
+extern function koji_linux_readv(job: Address, fd: int, buffers: Address, count: int): int {
+    return failing(job, koji_system_call(forProcessor(19, 65), fd, word(buffers), count, 0, 0, 0))
+}
+
+extern function koji_linux_writev(job: Address, fd: int, buffers: Address, count: int): int {
+    return failing(job, koji_system_call(forProcessor(20, 66), fd, word(buffers), count, 0, 0, 0))
+}
+
+// A directory (the DIR of C): a page of its own with its descriptor, where its entries read and not
+// yet given start and end, then those entries (of getdents64: a `struct linux_dirent64` each, its
+// name at 19 as in the `struct dirent` of C).
+immut directoryBytes = 16384
+immut directoryBuffer = 24
+
+// opendir: openat (O_RDONLY | O_DIRECTORY | O_CLOEXEC).
+extern function koji_linux_opendir(job: Address, path: Address): Address {
+    immut fd = failing(job, koji_system_call(forProcessor(257, 56), currentDirectory, word(path), directoryFlag() | 0x80000, 0, 0, 0))
+
+    if (fd < 0) { return nullAddress() }
+
+    immut directory = mapped(directoryBytes, 2 | 0x20)
+
+    if (word(directory) == 0) {
+        kernel(koji_system_call(forProcessor(3, 57), fd, 0, 0, 0, 0, 0))
+        return directory
+    }
+
+    write(directory, 0, fd)
+    write(directory, 8, 0)
+    write(directory, 16, 0)
+    return directory
+}
+
+// readdir: the next entry, entries read again by getdents64 when those read are given; none at the
+// end (or on an error, which the job says).
+extern function koji_linux_readdir(job: Address, directory: Address): Address {
+    mut start: int = read(directory, 8)
+    immut end: int = read(directory, 16)
+
+    if (start >= end) {
+        immut fd: int = read(directory, 0)
+        immut got = failing(job, koji_system_call(forProcessor(217, 61), fd, word(offset(directory, directoryBuffer)), directoryBytes - directoryBuffer, 0, 0, 0))
+
+        if (got <= 0) { return nullAddress() }
+
+        start = 0
+        write(directory, 16, got)
+    }
+
+    immut entry = offset(directory, directoryBuffer + start)
+    immut low: int = read(entry, 16)
+    write(directory, 8, start + (low & 0xFFFF))
+    return entry
+}
+
+// access: faccessat.
+extern function koji_linux_access(job: Address, path: Address, mode: int): int {
+    return failing(job, koji_system_call(forProcessor(269, 48), currentDirectory, word(path), mode, 0, 0, 0))
+}
+
+// unlink: unlinkat.
+extern function koji_linux_unlink(job: Address, path: Address): int {
+    return failing(job, koji_system_call(forProcessor(263, 35), currentDirectory, word(path), 0, 0, 0, 0))
+}
+
+// mkdir: mkdirat.
+extern function koji_linux_mkdir(job: Address, path: Address, mode: int): int {
+    return failing(job, koji_system_call(forProcessor(258, 34), currentDirectory, word(path), mode, 0, 0, 0))
+}
+
+// The streams and directories, for the public modules (koji:linuxhost: fclose, fileno, closedir)
+// and the runtime (`streamClearError`, `streamFailed`: clearerr and ferror).
+extern function koji_linux_fclose(stream: Address): int {
+    immut fd: int = read(stream, 0)
+    immut closed = kernel(koji_system_call(forProcessor(3, 57), fd, 0, 0, 0, 0, 0))
+    unmapped(stream, streamBytes)
+    return closed
+}
+
+extern function koji_linux_fileno(stream: Address): int {
+    return read(stream, 0)
+}
+
+extern function koji_linux_closedir(directory: Address): int {
+    immut fd: int = read(directory, 0)
+    immut closed = kernel(koji_system_call(forProcessor(3, 57), fd, 0, 0, 0, 0, 0))
+    unmapped(directory, directoryBytes)
+    return closed
+}
+
+export function streamClearError(stream: Address) {
+    write(stream, 8, 0)
+}
+
+export function streamFailed(stream: Address): boolean {
+    immut flags: int = read(stream, 8)
+    return flags & 1 != 0
 }

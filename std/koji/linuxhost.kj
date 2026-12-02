@@ -4,9 +4,13 @@
 
 import { Address, CInt, CSize, free } from 'koji:unsafe'
 import { cString } from 'koji:core'
-import { posixArchitectureName, posixChangeMode, posixClock, posixCloseDirectory, posixDescriptor, posixOpenMode } from 'koji:posixhost'
+import { posixArchitectureName, posixChangeMode, posixClock, posixOpenMode } from 'koji:posixhost'
 
 extern function readlink(path: Address, buffer: Address, size: CSize): int
+// The streams and directories of the runtime on Linux (koji:linux).
+extern function koji_linux_fclose(stream: Address): int
+extern function koji_linux_fileno(stream: Address): int
+extern function koji_linux_closedir(directory: Address): int
 
 export function openMode(kind: string): string {
     return posixOpenMode(kind)
@@ -18,8 +22,12 @@ export function directoryRefused(): boolean {
     return false
 }
 
+export function closeFile(handle: Address) {
+    koji_linux_fclose(handle)
+}
+
 export function descriptor(handle: Address): int {
-    return posixDescriptor(handle)
+    return koji_linux_fileno(handle)
 }
 
 // Where `d_name` is in a `struct dirent`.
@@ -28,7 +36,7 @@ export function entryNameAt(): int {
 }
 
 export function closeDirectory(directory: Address) {
-    posixCloseDirectory(directory)
+    koji_linux_closedir(directory)
 }
 
 export function changeMode(cPath: Address, mode: int): boolean {

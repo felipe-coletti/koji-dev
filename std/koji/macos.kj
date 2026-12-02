@@ -4,7 +4,7 @@
 // (koji:posix), with the numbers of a BSD.
 
 import { SocketNumbers } from 'koji:sockets'
-import { posixPagesFree, posixPagesNew, posixPagesRelease, posixClose, posixDirectoryNames, posixDnsMessage, posixNanoseconds, posixOptionOn, posixOutputReady, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
+import { posixClose, posixDirectoryNames, posixDnsMessage, posixNanoseconds, posixOpenRead, posixOptionOn, posixOutputReady, posixPagesFree, posixPagesNew, posixPagesRelease, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixStreamClearError, posixStreamFailed, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
 import { Address, CInt, nullAddress, read, write } from 'koji:unsafe'
 
 extern function kqueue(): CInt
@@ -204,6 +204,28 @@ export function inputStream(fd: int, mode: Address): Address {
 }
 
 export function startStreams() {}
+
+// A file read whole (the certificates of TLS): opened to read (O_RDONLY | O_CLOEXEC), its
+// descriptor or -1; read; closed.
+export function fileOpen(path: Address): int {
+    return posixOpenRead(path, 0x1000000)
+}
+
+export function fileRead(fd: int, bytes: Address, size: int): int {
+    return posixRead(fd, bytes, size)
+}
+
+export function fileClose(fd: int) {
+    posixClose(fd)
+}
+
+export function streamClearError(stream: Address) {
+    posixStreamClearError(stream)
+}
+
+export function streamFailed(stream: Address): boolean {
+    return posixStreamFailed(stream)
+}
 
 // Certificates and randomness (koji:x509, koji:tls).
 

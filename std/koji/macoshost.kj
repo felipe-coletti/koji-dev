@@ -3,7 +3,7 @@
 // Compiled with the programs: no globals.
 
 import { Address, CInt, CSize, allocate, free, write } from 'koji:unsafe'
-import { posixArchitectureName, posixChangeMode, posixClock, posixCloseDirectory, posixDescriptor, posixOpenMode } from 'koji:posixhost'
+import { posixArchitectureName, posixChangeMode, posixClock, posixCloseDirectory, posixCloseFile, posixDescriptor, posixOpenMode } from 'koji:posixhost'
 
 extern function executablePathInto(buffer: Address, size: Address): CInt from '_NSGetExecutablePath'
 extern function textLength(text: Address): int from 'koji_bytes_length'
@@ -16,6 +16,10 @@ export function openMode(kind: string): string {
 // it is read).
 export function directoryRefused(): boolean {
     return false
+}
+
+export function closeFile(handle: Address) {
+    posixCloseFile(handle)
 }
 
 export function descriptor(handle: Address): int {

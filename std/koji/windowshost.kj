@@ -5,6 +5,7 @@
 import { Address, CInt, allocate, free, nullAddress, read } from 'koji:unsafe'
 
 extern function windowsFileno(file: Address): CInt from '_fileno'
+extern function fclose(file: Address): CInt
 extern function windowsChmod(path: Address, mode: CInt): CInt from '_chmod'
 extern function koji_windows_closedir(directory: Address): CInt
 extern function koji_monotonic_nanoseconds(): int
@@ -21,6 +22,10 @@ export function openMode(kind: string): string {
 // it is read).
 export function directoryRefused(): boolean {
     return true
+}
+
+export function closeFile(handle: Address) {
+    fclose(handle)
 }
 
 export function descriptor(handle: Address): int {
