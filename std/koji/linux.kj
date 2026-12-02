@@ -20,6 +20,8 @@ extern function koji_system_call(number: int, a: int, b: int, c: int, d: int, e:
 extern function koji_system_end(number: int, a: int, b: int, c: int, d: int, e: int, f: int): Never from 'koji_system_call'
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function findByte(bytes: Address, value: int, size: CSize): Address from 'koji_bytes_find'
+extern function textLength(text: Address): int from 'koji_bytes_length'
+extern function koji_environment_value(name: Address): Address
 
 // The calls of the kernel.
 
@@ -846,4 +848,174 @@ export function abortProcess(): Never {
     immut pid = koji_system_call(forProcessor(39, 172), 0, 0, 0, 0, 0, 0)
     koji_system_call(forProcessor(62, 129), pid, 6, 0, 0, 0, 0)
     exitProcess(134)
+}
+
+// For the public modules (koji:linuxhost, compiled with the programs, which cannot import this
+// module): the programs a program runs, its pipes and descriptors, its directory, SIGPIPE, the mode
+// of a file, the path of a link and the clocks, by the kernel.
+
+// A program started: its arguments of C, its environment, its directory (or none), the descriptor
+// of its input (-1 this one's, -2 /dev/null), of its output and of its errors (-1 this one's); its
+// pid, or minus the error. A child (clone, as fork: its own copy of the memory) goes to its
+// directory, takes its descriptors (dup3) and runs the program (execve), from each directory of the
+// PATH of this program when its name has no `/` (as execvp does: the paths made before the child is,
+// so that it allocates nothing); when it cannot, it writes its error to a pipe that execve would
+// have closed (O_CLOEXEC), and ends.
+extern function koji_linux_spawn(argv: Address, variables: Address, directory: Address, input: int, output: int, errors: int): int {
+    immut program: Address = read(argv, 0)
+    immut size = textLength(program)
+    mut candidates: Address[] = []
+
+    if (word(findByte(program, 47, size)) != 0) {
+        candidates.push(program)
+    } else {
+        immut pathName = cString('PATH')
+        immut found = koji_environment_value(pathName)
+        free(pathName)
+        immut path = if (word(found) == 0) { '/usr/local/bin:/usr/bin:/bin' } else { cText(found) }
+        immut name = cText(program)
+
+        for part in path.split(':') {
+            immut place = if (part == '') { name } else { if (part.endsWith('/')) { part + name } else { `${part}/${name}` } }
+            candidates.push(cString(place))
+        }
+    }
+
+    immut devNull = cString('/dev/null')
+    immut ends = allocate(16)
+    immut reported = allocate(8)
+    write(reported, 0, 0)
+    kernel(koji_system_call(forProcessor(293, 59), word(ends), 0x80000, 0, 0, 0, 0))
+    immut both: int = read(ends, 0)
+    immut errorRead = both & 0xFFFFFFFF
+    immut errorWrite = (both >> 32) & 0xFFFFFFFF
+    // clone, SIGCHLD alone.
+    immut pid = koji_system_call(forProcessor(56, 220), 17, 0, 0, 0, 0, 0)
+
+    if (pid == 0) {
+        mut error = 0
+
+        if (word(directory) != 0) { error = -koji_system_call(forProcessor(80, 49), word(directory), 0, 0, 0, 0, 0) }
+
+        if (error == 0 and input == -2) {
+            immut null = koji_system_call(forProcessor(257, 56), currentDirectory, word(devNull), 0, 0, 0, 0)
+
+            if (null >= 0 and null != 0) { koji_system_call(forProcessor(292, 24), null, 0, 0, 0, 0, 0) }
+        }
+
+        if (error == 0 and input >= 0) { koji_system_call(forProcessor(292, 24), input, 0, 0, 0, 0, 0) }
+
+        if (error == 0 and output >= 0) { koji_system_call(forProcessor(292, 24), output, 1, 0, 0, 0, 0) }
+
+        if (error == 0 and errors >= 0) { koji_system_call(forProcessor(292, 24), errors, 2, 0, 0, 0, 0) }
+
+        if (error == 0) {
+            // ENOENT until a directory has the program; EACCES is kept over it, as execvp does.
+            error = 2
+
+            for candidate in candidates {
+                immut failed = -koji_system_call(forProcessor(59, 221), word(candidate), word(argv), word(variables), 0, 0, 0)
+
+                if (failed == 13 or error != 13 and failed != 2 and failed != 20) { error = failed }
+            }
+        }
+
+        write(reported, 0, charOfCode(error))
+        koji_system_call(forProcessor(1, 64), errorWrite, word(reported), 4, 0, 0, 0)
+        exitProcess(127)
+    }
+
+    kernel(koji_system_call(forProcessor(3, 57), errorWrite, 0, 0, 0, 0, 0))
+    mut result = pid
+
+    if (pid < 0) {
+        result = pid
+    } else {
+        mut got = -4
+
+        while (got == -4) {
+            got = koji_system_call(forProcessor(0, 63), errorRead, word(reported), 4, 0, 0, 0)
+        }
+
+        if (got == 4) {
+            immut code: char = read(reported, 0)
+            result = -code.code()
+            // The child is gone: its end collected (wait4).
+            koji_system_call(forProcessor(61, 260), pid, word(offset(reported, 4)), 0, 0, 0, 0)
+        }
+    }
+
+    kernel(koji_system_call(forProcessor(3, 57), errorRead, 0, 0, 0, 0, 0))
+    free(ends)
+    free(reported)
+    free(devNull)
+
+    if (word(findByte(program, 47, size)) == 0) {
+        for candidate in candidates {
+            free(candidate)
+        }
+    }
+
+    return result
+}
+
+// A pipe whose ends the programs this one runs do not get (pipe2, O_CLOEXEC): 0, or -1.
+extern function koji_linux_pipe(ends: Address): int {
+    return kernel(koji_system_call(forProcessor(293, 59), word(ends), 0x80000, 0, 0, 0, 0))
+}
+
+extern function koji_linux_close(fd: int): int {
+    return kernel(koji_system_call(forProcessor(3, 57), fd, 0, 0, 0, 0, 0))
+}
+
+extern function koji_linux_read_vector(fd: int, buffers: Address, count: int): int {
+    return kernel(koji_system_call(forProcessor(19, 65), fd, word(buffers), count, 0, 0, 0))
+}
+
+extern function koji_linux_write_vector(fd: int, buffers: Address, count: int): int {
+    return kernel(koji_system_call(forProcessor(20, 66), fd, word(buffers), count, 0, 0, 0))
+}
+
+// getcwd: its length, or -1.
+extern function koji_linux_current_directory(buffer: Address, size: int): int {
+    return kernel(koji_system_call(forProcessor(79, 17), word(buffer), size, 0, 0, 0, 0))
+}
+
+// The handler of SIGPIPE set (rt_sigaction: a `struct sigaction` of the kernel, the handler, no
+// flags, no mask), the one it replaced given (0 SIG_DFL, 1 SIG_IGN).
+extern function koji_linux_pipe_signal(handler: int): int {
+    immut actions = allocate(64)
+
+    for each in range(8) {
+        write(actions, 8 * each, 0)
+    }
+
+    write(actions, 0, handler)
+    kernel(koji_system_call(forProcessor(13, 134), 13, word(actions), word(offset(actions, 32)), 8, 0, 0))
+    immut old: int = read(actions, 32)
+    free(actions)
+    return old
+}
+
+// fchmodat: 0, or -1.
+extern function koji_linux_change_mode(path: Address, mode: int): int {
+    return kernel(koji_system_call(forProcessor(268, 53), currentDirectory, word(path), mode, 0, 0, 0))
+}
+
+// readlinkat: the bytes of the path, or -1.
+extern function koji_linux_read_link(path: Address, buffer: Address, size: int): int {
+    return kernel(koji_system_call(forProcessor(267, 78), currentDirectory, word(path), word(buffer), size, 0, 0))
+}
+
+// clock_gettime of `clock`, in nanoseconds.
+extern function koji_linux_clock(clock: int): int {
+    immut words = allocate(16)
+    immut now = clockNanoseconds(clock, words)
+    free(words)
+    return now
+}
+
+// rmdir: unlinkat with AT_REMOVEDIR.
+extern function koji_linux_remove_directory(path: Address): int {
+    return kernel(koji_system_call(forProcessor(263, 35), currentDirectory, word(path), 0x200, 0, 0, 0))
 }

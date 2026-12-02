@@ -2,9 +2,11 @@
 // `koji:host` is on Windows (each system has one, with the same functions: koji:linuxhost,
 // koji:macoshost). Compiled with the programs: no globals.
 
-import { Address, CInt, allocate, free, nullAddress, read } from 'koji:unsafe'
+import { Address, CInt, allocate, free, isNull, nullAddress, read } from 'koji:unsafe'
 
 extern function windowsFileno(file: Address): CInt from '_fileno'
+extern function windowsGetcwd(buffer: Address, size: CInt): Address from '_getcwd'
+extern function windowsRmdir(path: Address): CInt from '_rmdir'
 extern function fclose(file: Address): CInt
 extern function windowsChmod(path: Address, mode: CInt): CInt from '_chmod'
 extern function koji_windows_closedir(directory: Address): CInt
@@ -82,4 +84,40 @@ export function architectureName(): string {
 // The name of the system: Windows has no `uname`.
 export function kernelName(): string {
     return 'Windows'
+}
+
+// The programs this one runs: Windows starts them by its own functions (system.kj), so these
+// (but the current directory) are never called there.
+export function spawnProcess(argv: Address, variables: Address, directory: Address, input: int, output: int, errors: int): int {
+    return -1
+}
+
+export function pipeEnds(ends: Address): boolean {
+    return false
+}
+
+export function closeDescriptor(fd: int) {}
+
+export function readVector(fd: int, buffers: Address, count: int): int {
+    return -1
+}
+
+export function writeVector(fd: int, buffers: Address, count: int): int {
+    return -1
+}
+
+// The current directory in `buffer`, ended by 0: whether it fit (_getcwd).
+export function currentDirectoryInto(buffer: Address, size: int): boolean {
+    return not isNull(windowsGetcwd(buffer, size))
+}
+
+export function ignorePipeSignal(): Address {
+    return nullAddress()
+}
+
+export function restorePipeSignal(handler: Address) {}
+
+// rmdir: whether the empty directory is gone (_rmdir).
+export function removeDirectory(cPath: Address): boolean {
+    return windowsRmdir(cPath) == 0
 }

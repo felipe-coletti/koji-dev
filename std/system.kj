@@ -4,29 +4,16 @@
 
 import { Address, CInt, CSize, Location, Never, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, hasNul, isUtf8, textOf } from 'koji:core'
-import { architectureName, executableInto, kernelName } from 'koji:host'
+import { architectureName, closeDescriptor, currentDirectoryInto, executableInto, ignorePipeSignal, kernelName, pipeEnds, readVector, restorePipeSignal, spawnProcess, writeVector } from 'koji:host'
 
 // The C library.
 extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function koji_system_error(code: int): string
 extern function koji_environment_value(name: Address): Address
 extern function koji_process_exit(code: int): Never
-extern function posix_spawnp(pid: Address, file: Address, actions: Address, attributes: Address, arguments: Address, environment: Address): CInt
-extern function posix_spawn_file_actions_init(actions: Address): CInt
-extern function posix_spawn_file_actions_destroy(actions: Address): CInt
-extern function posix_spawn_file_actions_adddup2(actions: Address, fd: CInt, target: CInt): CInt
-extern function posix_spawn_file_actions_addclose(actions: Address, fd: CInt): CInt
-extern function posix_spawn_file_actions_addopen(actions: Address, fd: CInt, path: Address, flags: CInt, mode: CInt): CInt
-extern function posix_spawn_file_actions_addchdir_np(actions: Address, path: Address): CInt
-extern function signal(number: CInt, handler: Address): Address
 extern function koji_blocking_waitpid(pid: CInt, status: Address, options: CInt): CInt
-extern function pipe(fds: Address): CInt
-extern function close(fd: CInt): CInt
 // `read` of C, with one buffer (`read` is that of `koji:unsafe` here).
-extern function readv(fd: CInt, buffers: Address, count: CInt): int
-extern function writev(fd: CInt, buffers: Address, count: CInt): int
 extern function koji_blocking_poll(fds: Address, count: CSize, timeout: CInt): CInt
-extern function getcwd(buffer: Address, size: CSize): Address
 
 // What the system gives in different ways: small inline functions of the prelude (koji:prelude).
 extern function koji_system_argument_count(): int
@@ -145,7 +132,7 @@ export function currentDirectory(): Option[string] {
     while (size <= 1048576) {
         immut buffer = allocate(size)
 
-        if (not isNull(getcwd(buffer, size))) {
+        if (currentDirectoryInto(buffer, size)) {
             immut path = textOf(buffer, textLength(buffer))
             free(buffer)
             return Some(path)
@@ -302,50 +289,34 @@ function spawn(given: Command, captured: boolean): Result[Started, SystemError] 
 
     write(argv, (args.length() + 1) * 8, nullAddress())
 
-    // The actions of the child: its outputs to the pipes, its input from a pipe or /dev/null, its
-    // directory.
-    immut actions = allocate(256)
-    posix_spawn_file_actions_init(actions)
+    // The pipes of the child (which the programs it runs do not get: koji:host), for its outputs and
+    // its input (else /dev/null, -2), and its directory.
     immut pipes = allocate(24)
     mut stdout = -1
     mut stderr = -1
     mut stdin = -1
+    mut input = -1
+    mut output = -1
+    mut errors = -1
     immut fed = captured and given.input != ''
 
     if (captured) {
-        pipe(pipes)
-        pipe(offset(pipes, 8))
+        pipeEnds(pipes)
+        pipeEnds(offset(pipes, 8))
         stdout = readInt32(pipes, 0)
         stderr = readInt32(pipes, 8)
-        immut stdoutEnd = readInt32(pipes, 4)
-        immut stderrEnd = readInt32(pipes, 12)
+        output = readInt32(pipes, 4)
+        errors = readInt32(pipes, 12)
+        input = -2
 
         if (fed) {
-            pipe(offset(pipes, 16))
+            pipeEnds(offset(pipes, 16))
             stdin = readInt32(pipes, 20)
-            immut stdinEnd = readInt32(pipes, 16)
-            posix_spawn_file_actions_adddup2(actions, stdinEnd, 0)
-            posix_spawn_file_actions_addclose(actions, stdinEnd)
-            posix_spawn_file_actions_addclose(actions, stdin)
-        } else {
-            immut devNull = cString('/dev/null')
-            posix_spawn_file_actions_addopen(actions, 0, devNull, 0, 0)
-            free(devNull)
-        }
-
-        posix_spawn_file_actions_adddup2(actions, stdoutEnd, 1)
-        posix_spawn_file_actions_adddup2(actions, stderrEnd, 2)
-
-        for fd in [stdout, stderr, stdoutEnd, stderrEnd] {
-            posix_spawn_file_actions_addclose(actions, fd)
+            input = readInt32(pipes, 16)
         }
     }
 
-    if (given.directory != '') {
-        immut directory = cString(given.directory)
-        posix_spawn_file_actions_addchdir_np(actions, directory)
-        free(directory)
-    }
+    immut directory = if (given.directory != '') { cString(given.directory) } else { nullAddress() }
 
     // The environment: that of this program, or one of its own.
     mut variables = koji_system_environment()
@@ -363,11 +334,10 @@ function spawn(given: Command, captured: boolean): Result[Started, SystemError] 
         write(variables, written.length() * 8, nullAddress())
     }
 
-    immut pid = allocate(8)
-    immut program: Address = read(argv, 0)
-    immut code = posix_spawnp(pid, program, actions, nullAddress(), argv, variables)
-    posix_spawn_file_actions_destroy(actions)
-    free(actions)
+    immut spawned = spawnProcess(argv, variables, directory, input, output, errors)
+    immut code = if (spawned < 0) { -spawned } else { 0 }
+
+    if (not isNull(directory)) { free(directory) }
 
     if (changed) {
         for i in range(written.length()) {
@@ -384,25 +354,24 @@ function spawn(given: Command, captured: boolean): Result[Started, SystemError] 
     }
 
     free(argv)
-    immut started = readInt32(pid, 0)
-    free(pid)
+    immut started = spawned
 
     if (captured) {
-        close(readInt32(pipes, 4))
-        close(readInt32(pipes, 12))
+        closeDescriptor(readInt32(pipes, 4))
+        closeDescriptor(readInt32(pipes, 12))
     }
 
-    if (fed) { close(readInt32(pipes, 16)) }
+    if (fed) { closeDescriptor(readInt32(pipes, 16)) }
 
     free(pipes)
 
     if (code != 0) {
         if (captured) {
-            close(stdout)
-            close(stderr)
+            closeDescriptor(stdout)
+            closeDescriptor(stderr)
         }
 
-        if (fed) { close(stdin) }
+        if (fed) { closeDescriptor(stdin) }
 
         return Err(failure(command, code))
     }
@@ -689,7 +658,7 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
     mut feeding = stdin >= 0
     mut fed = 0
     // SIG_IGN, and the handler it replaces.
-    immut handler = if (feeding) { signal(13, offset(nullAddress(), 1)) } else { nullAddress() }
+    immut handler = if (feeding) { ignorePipeSignal() } else { nullAddress() }
 
     while (open[0] or open[1]) {
         // A `struct pollfd` for each open pipe: its fd, POLLIN (or POLLOUT for the input) and the
@@ -731,7 +700,7 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
                 immut vector = allocate(16)
                 write(vector, 0, offset(stringBytes(input), fed))
                 write(vector, 8, size)
-                immut put = writev(stdin, vector, 1)
+                immut put = writeVector(stdin, vector, 1)
                 free(vector)
 
                 if (put < 0 and koji_system_errno() == 4) { continue }
@@ -740,7 +709,7 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
 
                 if (put <= 0 or fed >= stringSize(input)) {
                     feeding = false
-                    close(stdin)
+                    closeDescriptor(stdin)
                 }
 
                 continue
@@ -755,14 +724,14 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
             immut vector = allocate(16)
             write(vector, 0, offset(buffers[i], sizes[i]))
             write(vector, 8, capacities[i] - sizes[i])
-            immut got = readv(pipes[i], vector, 1)
+            immut got = readVector(pipes[i], vector, 1)
             free(vector)
 
             if (got < 0 and koji_system_errno() == 4) { continue }
 
             if (got <= 0) {
                 open[i] = false
-                close(pipes[i])
+                closeDescriptor(pipes[i])
                 continue
             }
 
@@ -770,9 +739,9 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
         }
     }
 
-    if (feeding) { close(stdin) }
+    if (feeding) { closeDescriptor(stdin) }
 
-    if (stdin >= 0) { signal(13, handler) }
+    if (stdin >= 0) { restorePipeSignal(handler) }
 
     free(fds)
     mut texts: string[] = []

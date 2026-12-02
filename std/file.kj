@@ -2,7 +2,7 @@
 // move-only: it is closed when it is dropped, and `close()` drops it.
 
 import system
-import { changeMode, closeDirectory, closeFile, descriptor, directoryRefused, entryNameAt, openMode } from 'koji:host'
+import { changeMode, closeDirectory, closeFile, descriptor, directoryRefused, entryNameAt, openMode, removeDirectory } from 'koji:host'
 import { Address, CInt, CSize, Location, allocate, free, isNull, newString, offset, panicAt, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, hasNul, isUtf8, textOf } from 'koji:core'
 
@@ -18,7 +18,6 @@ extern function koji_blocking_readdir(directory: Address): Address
 extern function koji_blocking_access(path: Address, mode: CInt): CInt
 extern function koji_blocking_unlink(path: Address): CInt
 extern function koji_blocking_mkdir(path: Address, mode: CInt): CInt
-extern function rmdir(path: Address): CInt
 // Windows (ucrtbase), and the library there (koji:windows).
 extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function koji_system_error(code: int): string
@@ -285,7 +284,7 @@ export function removeDir(path: string): Result[void, FileError] {
     if (hasNul(path)) { return Err(invalidPath(path)) }
 
     immut cPath = cString(path)
-    immut removed = rmdir(cPath) == 0
+    immut removed = removeDirectory(cPath)
     immut code = koji_system_errno()
     free(cPath)
 

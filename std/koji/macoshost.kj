@@ -3,7 +3,7 @@
 // Compiled with the programs: no globals.
 
 import { Address, CInt, CSize, allocate, free, write } from 'koji:unsafe'
-import { posixArchitectureName, posixChangeMode, posixClock, posixCloseDirectory, posixCloseFile, posixDescriptor, posixKernelName, posixOpenMode } from 'koji:posixhost'
+import { posixArchitectureName, posixChangeMode, posixClock, posixClose, posixCloseDirectory, posixCloseFile, posixCurrentDirectory, posixDescriptor, posixIgnorePipeSignal, posixKernelName, posixOpenMode, posixPipe, posixReadVector, posixRemoveDirectory, posixRestorePipeSignal, posixSpawn, posixWriteVector } from 'koji:posixhost'
 
 extern function executablePathInto(buffer: Address, size: Address): CInt from '_NSGetExecutablePath'
 extern function textLength(text: Address): int from 'koji_bytes_length'
@@ -71,4 +71,41 @@ export function architectureName(): string {
 // The name of the system (uname).
 export function kernelName(): string {
     return posixKernelName()
+}
+
+// The programs this one runs (system).
+export function spawnProcess(argv: Address, variables: Address, directory: Address, input: int, output: int, errors: int): int {
+    return posixSpawn(argv, variables, directory, input, output, errors)
+}
+
+export function pipeEnds(ends: Address): boolean {
+    return posixPipe(ends)
+}
+
+export function closeDescriptor(fd: int) {
+    posixClose(fd)
+}
+
+export function readVector(fd: int, buffers: Address, count: int): int {
+    return posixReadVector(fd, buffers, count)
+}
+
+export function writeVector(fd: int, buffers: Address, count: int): int {
+    return posixWriteVector(fd, buffers, count)
+}
+
+export function currentDirectoryInto(buffer: Address, size: int): boolean {
+    return posixCurrentDirectory(buffer, size)
+}
+
+export function ignorePipeSignal(): Address {
+    return posixIgnorePipeSignal()
+}
+
+export function restorePipeSignal(handler: Address) {
+    posixRestorePipeSignal(handler)
+}
+
+export function removeDirectory(cPath: Address): boolean {
+    return posixRemoveDirectory(cPath)
 }

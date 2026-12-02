@@ -2,8 +2,8 @@
 // (Linux, macOS), for their modules of `koji:host` (koji:linuxhost, koji:macoshost). Compiled with
 // the programs, as the public modules are: no globals.
 
-import { Address, CInt, allocate, free, offset, read } from 'koji:unsafe'
-import { cText } from 'koji:core'
+import { Address, CInt, CSize, CVariadic, allocate, free, isNull, nullAddress, offset, read } from 'koji:unsafe'
+import { cString, cText } from 'koji:core'
 
 extern function fileno(file: Address): CInt
 extern function fclose(file: Address): CInt
@@ -11,6 +11,20 @@ extern function closedir(directory: Address): CInt
 extern function chmod(path: Address, mode: CInt): CInt
 extern function clock_gettime(clock: CInt, time: Address): CInt
 extern function uname(buffer: Address): CInt
+extern function posix_spawnp(pid: Address, file: Address, actions: Address, attributes: Address, arguments: Address, environment: Address): CInt
+extern function posix_spawn_file_actions_init(actions: Address): CInt
+extern function posix_spawn_file_actions_destroy(actions: Address): CInt
+extern function posix_spawn_file_actions_adddup2(actions: Address, fd: CInt, target: CInt): CInt
+extern function posix_spawn_file_actions_addopen(actions: Address, fd: CInt, path: Address, flags: CInt, mode: CInt): CInt
+extern function posix_spawn_file_actions_addchdir_np(actions: Address, path: Address): CInt
+extern function signal(number: CInt, handler: Address): Address
+extern function pipe(fds: Address): CInt
+extern function close(fd: CInt): CInt
+extern function fcntl(fd: CInt, command: CInt, argument: CVariadic): CInt
+extern function readv(fd: CInt, buffers: Address, count: CInt): int
+extern function writev(fd: CInt, buffers: Address, count: CInt): int
+extern function getcwd(buffer: Address, size: CSize): Address
+extern function rmdir(path: Address): CInt
 
 // The mode of fopen for 'r', 'w' or 'a': `e`, the descriptor is not given to the programs this one
 // runs.
@@ -61,4 +75,76 @@ export function posixArchitectureName(field: int): string {
     immut name = cText(offset(buffer, 4 * field))
     free(buffer)
     return name
+}
+
+// A program started (posix_spawnp, which searches PATH): its arguments of C, its environment, its
+// directory (or none), the descriptor of its input (-1 this one's, -2 /dev/null), of its output and
+// of its errors (-1 this one's); its pid, or minus the error.
+export function posixSpawn(argv: Address, variables: Address, directory: Address, input: int, output: int, errors: int): int {
+    immut actions = allocate(256)
+    posix_spawn_file_actions_init(actions)
+
+    if (input == -2) {
+        immut devNull = cString('/dev/null')
+        posix_spawn_file_actions_addopen(actions, 0, devNull, 0, 0)
+        free(devNull)
+    } else {
+        if (input >= 0) { posix_spawn_file_actions_adddup2(actions, input, 0) }
+    }
+
+    if (output >= 0) { posix_spawn_file_actions_adddup2(actions, output, 1) }
+
+    if (errors >= 0) { posix_spawn_file_actions_adddup2(actions, errors, 2) }
+
+    if (not isNull(directory)) { posix_spawn_file_actions_addchdir_np(actions, directory) }
+
+    immut pid = allocate(8)
+    immut program: Address = read(argv, 0)
+    immut code = posix_spawnp(pid, program, actions, nullAddress(), argv, variables)
+    posix_spawn_file_actions_destroy(actions)
+    free(actions)
+    immut started: int = read(pid, 0)
+    free(pid)
+    return if (code != 0) { -code } else { started & 0xFFFFFFFF }
+}
+
+// A pipe whose ends the programs this one runs do not get (FD_CLOEXEC), at `ends` (two ints of C).
+export function posixPipe(ends: Address): boolean {
+    if (pipe(ends) != 0) { return false }
+
+    immut both: int = read(ends, 0)
+    fcntl(both & 0xFFFFFFFF, 2, 1)
+    fcntl((both >> 32) & 0xFFFFFFFF, 2, 1)
+    return true
+}
+
+export function posixClose(fd: int) {
+    close(fd)
+}
+
+export function posixReadVector(fd: int, buffers: Address, count: int): int {
+    return readv(fd, buffers, count)
+}
+
+export function posixWriteVector(fd: int, buffers: Address, count: int): int {
+    return writev(fd, buffers, count)
+}
+
+// The current directory in `buffer`, ended by 0: whether it fit.
+export function posixCurrentDirectory(buffer: Address, size: int): boolean {
+    return not isNull(getcwd(buffer, size))
+}
+
+// SIGPIPE ignored (SIG_IGN), the handler it replaced given; and that handler again.
+export function posixIgnorePipeSignal(): Address {
+    return signal(13, offset(nullAddress(), 1))
+}
+
+export function posixRestorePipeSignal(handler: Address) {
+    signal(13, handler)
+}
+
+// rmdir: whether the empty directory is gone.
+export function posixRemoveDirectory(cPath: Address): boolean {
+    return rmdir(cPath) == 0
 }
