@@ -709,6 +709,9 @@ function Emitter.binary(mut self, dest: int, op: string, left: MValue, right: MV
     immut target = self.target(dest)
 
     match (op) {
+        // Unsigned (the words taken as from 0 to 2^64 - 1, the divisor not 0): udiv target, first,
+        // divisor.
+        'udiv' => self.word32(0x9AC00800 | self.valueRegister(right, sb) << 16 | first << 5 | target)
         other if (other == 'div' or other == 'rem') => {
             immut divisor = self.valueRegister(right, sb)
 

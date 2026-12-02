@@ -605,7 +605,7 @@ function countsBefore(positions: int[], end: int): int[] {
 // results or through an address), so that no range across or at it may have them.
 function clobbers(instruction: MInstruction): boolean {
     return match (instruction) {
-        MBinary(_, op, _, _, _) => op == 'div' or op == 'rem'
+        MBinary(_, op, _, _, _) => op == 'div' or op == 'rem' or op == 'udiv'
         MWide(_, _, _, _) => true
         MMachine(_, _, _) => true
         MCall(MIndirect(_), _, _) => true
