@@ -9,7 +9,7 @@
 import system
 import { cText } from 'koji:core'
 import { SocketNumbers } from 'koji:sockets'
-import { Address, CInt, CSize, allocate, distance, floatControl, free, isNull, nullAddress, offset, read, taskEntry, write } from 'koji:unsafe'
+import { Address, CInt, CSize, Never, allocate, distance, floatControl, free, isNull, nullAddress, offset, read, taskEntry, write } from 'koji:unsafe'
 
 // The C library of Windows (ucrtbase).
 extern function windowsWrite(fd: CInt, bytes: Address, size: CInt): CInt from '_write'
@@ -194,6 +194,8 @@ extern function koji_windows_waitpid(pid: int, status: Address, options: CInt): 
 
 extern function VirtualAlloc(address: Address, size: CSize, kind: CInt, protection: CInt): Address
 extern function GetProcessHeap(): Address
+extern function exit(code: CInt): Never
+extern function abort(): Never
 extern function strerror(code: CInt): Address
 extern function clearerr(stream: Address)
 extern function ferror(stream: Address): CInt
@@ -638,4 +640,13 @@ export function streamFailed(stream: Address): boolean {
 // The text of an error of the system (strerror).
 export function errorText(code: int): string {
     return cText(strerror(code))
+}
+
+// The end of the process (exit of C, which writes out its buffers), and its end by abort.
+export function exitProcess(code: int): Never {
+    exit(code)
+}
+
+export function abortProcess(): Never {
+    abort()
 }

@@ -26,7 +26,7 @@ import { rootCount, roots } from 'koji:roots'
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function compareBytes(a: Address, b: Address, size: CSize): int from 'koji_bytes_compare'
 extern function textLength(text: Address): int from 'koji_bytes_length'
-extern function getenv(name: Address): Address
+extern function koji_environment_value(name: Address): Address
 // Windows (ucrtbase): `time` is `_time64` there.
 
 // The results of a verification: why a chain is not trusted.
@@ -1427,7 +1427,7 @@ function addDirectory(mut authorities: Authority[], path: string) {
 // The value of an environment variable, '' when it is not set.
 function environment(name: string): string {
     immut cName = cString(name)
-    immut value = getenv(cName)
+    immut value = koji_environment_value(cName)
     free(cName)
     return if (isNull(value)) { '' } else { textOfC(value) }
 }

@@ -14123,7 +14123,7 @@ function f30 env(l0: Str): Record(4)
   b2:
     l3 = call f71(l0)
     l4 = l3
-    l5 = getenv([Value(Local(4))])
+    l5 = koji_environment_value([Value(Local(4))])
     l6 = l5
     koji_unsafe_free([Value(Local(4))])
     l7 = IntCompare(Equal) l6, 0
@@ -14283,8 +14283,8 @@ function f34 leave(l0: Int): Void
     branch l5, b4, b5
   b3:
     l7 = l1
-    exit([Value(Local(7))])
-    return
+    koji_process_exit([Value(Local(7))])
+    unreachable
   b4:
     l6 = IntNeg 2147483648
     l3 = l6
@@ -34960,7 +34960,7 @@ function f36 env(l0: Str): Record(9)
   b2:
     l3 = call f77(l0)
     l4 = l3
-    l5 = getenv([Value(Local(4))])
+    l5 = koji_environment_value([Value(Local(4))])
     l6 = l5
     koji_unsafe_free([Value(Local(4))])
     l7 = IntCompare(Equal) l6, 0
@@ -35120,8 +35120,8 @@ function f40 leave(l0: Int): Void
     branch l5, b4, b5
   b3:
     l7 = l1
-    exit([Value(Local(7))])
-    return
+    koji_process_exit([Value(Local(7))])
+    unreachable
   b4:
     l6 = IntNeg 2147483648
     l3 = l6
@@ -42524,7 +42524,7 @@ function f44 env(l0: Str): Record(8)
   b2:
     l3 = call f85(l0)
     l4 = l3
-    l5 = getenv([Value(Local(4))])
+    l5 = koji_environment_value([Value(Local(4))])
     l6 = l5
     koji_unsafe_free([Value(Local(4))])
     l7 = IntCompare(Equal) l6, 0
@@ -42684,8 +42684,8 @@ function f48 leave(l0: Int): Void
     branch l5, b4, b5
   b3:
     l7 = l1
-    exit([Value(Local(7))])
-    return
+    koji_process_exit([Value(Local(7))])
+    unreachable
   b4:
     l6 = IntNeg 2147483648
     l3 = l6
@@ -58572,7 +58572,7 @@ function f36 env(l0: Str): Record(9)
   b2:
     l3 = call f77(l0)
     l4 = l3
-    l5 = getenv([Value(Local(4))])
+    l5 = koji_environment_value([Value(Local(4))])
     l6 = l5
     koji_unsafe_free([Value(Local(4))])
     l7 = IntCompare(Equal) l6, 0
@@ -58732,8 +58732,8 @@ function f40 leave(l0: Int): Void
     branch l5, b4, b5
   b3:
     l7 = l1
-    exit([Value(Local(7))])
-    return
+    koji_process_exit([Value(Local(7))])
+    unreachable
   b4:
     l6 = IntNeg 2147483648
     l3 = l6

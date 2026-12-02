@@ -28,11 +28,14 @@ export type Linker = {
 }
 
 // How the variable of C `environ` is reached: through the table of the linker, its address from a
-// function of the system, or from a function of C (by the convention of C calls).
+// function of the system, or from a function of C (by the convention of C calls); or the
+// environment itself, which the entry of the program keeps (`koji_environment`) from the stack the
+// kernel gives (Linux).
 export type EnvironmentAccess = {
     ThroughTable
     FromFunction(name: string)
     FromCFunction(name: string)
+    FromEntry
 }
 
 // How a program on arm64 knows whether the processor has the instructions of AES and PMULL: they

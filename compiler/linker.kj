@@ -292,9 +292,12 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
 
     if (not defined.has('main')) { return Err("no 'main' to start") }
 
+    // Whether the runtime starts the program itself (koji_linux_start, native.kj), rather than the
+    // C library (__libc_start_main).
+    immut own = defined.has('koji_linux_start')
     // The symbols of the shared libraries: those no object defines.
-    mut externals: string[] = ['__libc_start_main']
-    mut externalIndex: Map[string, int] = ['__libc_start_main': 0]
+    mut externals: string[] = if (own) { [] } else { ['__libc_start_main'] }
+    mut externalIndex: Map[string, int] = if (own) { [:] } else { ['__libc_start_main': 0] }
 
     for input in inputs {
         for relocation in input.relocations {
@@ -506,7 +509,13 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         // :lo12:main; bl __libc_start_main; brk 0
         immut mainAddress = definedAddress('main', inputs, addresses, defined)
         immut startAt = base + textAt
-        immut words = [0xD280001D, 0xD280001E, 0xAA0003E5, 0xF94003E1, 0x910023E2, 0x910003E6, 0xD2800003, 0xD2800004, adrp(0, startAt + 32, mainAddress), 0x91000000 | (mainAddress & 0xFFF) << 10, 0x94000000 | ((stubsAt - (startAt + 40)) >> 2 & 0x3FFFFFF), 0xD4200000]
+        mut words = [0xD280001D, 0xD280001E, 0xAA0003E5, 0xF94003E1, 0x910023E2, 0x910003E6, 0xD2800003, 0xD2800004, adrp(0, startAt + 32, mainAddress), 0x91000000 | (mainAddress & 0xFFF) << 10, 0x94000000 | ((stubsAt - (startAt + 40)) >> 2 & 0x3FFFFFF), 0xD4200000]
+
+        // The start of the runtime: mov x29, 0; mov x30, 0; mov x0, sp; bl koji_linux_start; brk 0.
+        if (own) {
+            immut startCode = definedAddress('koji_linux_start', inputs, addresses, defined)
+            words = [0xD280001D, 0xD280001E, 0x910003E0, 0x94000000 | ((startCode - (startAt + 12)) >> 2 & 0x3FFFFFF), 0xD4200000]
+        }
 
         for i in range(words.length()) {
             patch32(mut text, 4 * i, words[i])
@@ -529,6 +538,13 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     append(mut start, [0xFF, 0x15])
     putInt32(mut start, gotAddress - (base + textAt + start.length() + 4))
     start.push(0xF4)
+
+    // The start of the runtime: xor ebp, ebp; mov rdi, rsp; and rsp, -16; call koji_linux_start; hlt.
+    if (own and not arm) {
+        start = [0x31, 0xED, 0x48, 0x89, 0xE7, 0x48, 0x83, 0xE4, 0xF0, 0xE8]
+        putInt32(mut start, definedAddress('koji_linux_start', inputs, addresses, defined) - (base + textAt + start.length() + 4))
+        start.push(0xF4)
+    }
 
     for i in range(start.length()) {
         if (not arm) { text[i] = start[i] }

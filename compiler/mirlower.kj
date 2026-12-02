@@ -19,7 +19,7 @@ import { lastUses, defs, uses, terminatorUses, successors, targetReads } from 'l
 import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
 import { borrowedLocals, changes } from 'borrow.kj'
 import { floatWord, decimalBits } from 'constants.kj'
-import { armFeatures, targetArm, windowsCalls } from 'systems.kj'
+import { armFeatures, kernelCalls, targetArm, windowsCalls } from 'systems.kj'
 import { AlwaysThere, FromAuxiliaryVector, NoArmBuild } from 'platform.kj'
 
 // What the lowering needs to know of the object: the offsets of the globals (in .bss), of the
@@ -3178,7 +3178,14 @@ function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: S
             AlwaysThere => self.current.push(MMove(local, MImm(1)))
             FromAuxiliaryVector => {
                 immut capabilities = self.temporary()
-                self.current.push(MCall(MExternal('getauxval'), [MImm(16)], [capabilities]))
+
+                // Where the program starts itself, its entry kept AT_HWCAP (native.kj).
+                if (kernelCalls()) {
+                    self.current.push(MLoad(capabilities, MSymbol('koji_hardware', 0), 8))
+                } else {
+                    self.current.push(MCall(MExternal('getauxval'), [MImm(16)], [capabilities]))
+                }
+
                 self.current.push(MBinary(capabilities, 'shr', MReg(capabilities), MImm(3), -1))
                 self.current.push(MBinary(capabilities, 'and', MReg(capabilities), MImm(3), -1))
                 self.current.push(MSet(local, 'eq', MReg(capabilities), MImm(3)))

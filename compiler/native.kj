@@ -27,7 +27,7 @@ import { emitX64, x64Registers } from 'x64.kj'
 import { emitA64, a64Registers } from 'a64.kj'
 import { ObjectFile, ObjectRelocation, ObjectSymbol, append, utf8 } from 'objects.kj'
 import { environmentAccess, errnoFunction, kernelCalls, objectOf, ownEntry, sleepsInMilliseconds, stackLimitsInThread, targetArm, threadAdapters, variadicsOnStack, windowsCalls } from 'systems.kj'
-import { ThroughTable, FromFunction, FromCFunction } from 'platform.kj'
+import { ThroughTable, FromFunction, FromCFunction, FromEntry } from 'platform.kj'
 import system
 
 immut rsi = 6
@@ -315,6 +315,62 @@ function Native.runtimeCode(mut self): Export[] {
         }
     }
 
+    // Where the program starts itself (Linux): `_start` (linker.kj) calls koji_linux_start with the
+    // stack the kernel gave, its words the count of the arguments, the arguments and a 0, the
+    // variables of the environment and a 0, then the auxiliary vector (pairs of a type and a value,
+    // up to a type 0). It keeps the environment (`koji_environment`) and the capabilities of the
+    // processor (AT_HWCAP, 16: `koji_hardware`), calls `main`, then ends the process with its
+    // result (exit_group).
+    if (kernelCalls()) {
+        self.alignData(8)
+        immut environmentWord = self.data.length()
+        self.dataWord(0)
+        exported.push({ name: 'koji_environment', at: environmentWord, size: 8, section: 3 })
+        immut hardwareWord = self.data.length()
+        self.dataWord(0)
+        exported.push({ name: 'koji_hardware', at: hardwareWord, size: 8, section: 3 })
+        mut start = builder('koji_linux_start', [false], [])
+        immut stack = start.params[0]
+        immut count = start.register(false)
+        immut arguments = start.register(false)
+        immut variables = start.register(false)
+        immut walking = start.register(false)
+        immut kind = start.register(false)
+        immut result = start.register(false)
+        start.add(MLoad(count, MBase(stack, 0), 8))
+        start.add(MBinary(arguments, 'add', MReg(stack), MImm(8), -1))
+        start.add(MBinary(variables, 'shl', MReg(count), MImm(3), -1))
+        start.add(MBinary(variables, 'add', MReg(variables), MReg(arguments), -1))
+        start.add(MBinary(variables, 'add', MReg(variables), MImm(8), -1))
+        start.add(MStore(MSymbol('koji_environment', 0), MReg(variables), 8))
+        // Past the variables and their 0, the auxiliary vector.
+        start.add(MMove(walking, MReg(variables)))
+        immut skip = start.newBlock()
+        immut auxiliary = start.newBlock()
+        immut notEnd = start.newBlock()
+        immut found = start.newBlock()
+        immut advance = start.newBlock()
+        immut run = start.newBlock()
+        start.end(MJump(skip), skip)
+        immut variable = start.register(false)
+        start.add(MLoad(variable, MBase(walking, 0), 8))
+        start.add(MBinary(walking, 'add', MReg(walking), MImm(8), -1))
+        start.end(MBranch('eq', MReg(variable), MImm(0), auxiliary, skip), auxiliary)
+        start.add(MLoad(kind, MBase(walking, 0), 8))
+        start.end(MBranch('eq', MReg(kind), MImm(0), run, notEnd), notEnd)
+        start.end(MBranch('eq', MReg(kind), MImm(16), found, advance), found)
+        immut hardware = start.register(false)
+        start.add(MLoad(hardware, MBase(walking, 8), 8))
+        start.add(MStore(MSymbol('koji_hardware', 0), MReg(hardware), 8))
+        start.end(MJump(run), advance)
+        start.add(MBinary(walking, 'add', MReg(walking), MImm(16), -1))
+        start.end(MJump(auxiliary), run)
+        start.add(MCall(MExternal('main'), [MReg(count), MReg(arguments)], [result]))
+        start.add(MCall(MExternal('koji_system_call'), [MImm(if (self.arm) { 94 } else { 231 }), MReg(result), MImm(0), MImm(0), MImm(0), MImm(0), MImm(0)], []))
+        start.end(MReturn([]), -1)
+        exported.push(self.exportCode(start))
+    }
+
     // The data: the heads of the pool (18 words), whether it is off, the test to run (-1).
     self.alignData(8)
     immut pool = self.data.length()
@@ -357,6 +413,7 @@ function Native.runtimeCode(mut self): Export[] {
         ThroughTable => environment.add(MLoad(place, MGot('environ'), 8))
         FromFunction(name) => environment.add(MCall(MExternal(name), [], [place]))
         FromCFunction(name) => environment.add(MCall(MVariadic(name, 0), [], [place]))
+        FromEntry => environment.add(MAddressOf(place, MSymbol('koji_environment', 0)))
     }
 
     environment.add(MLoad(value, MBase(place, 0), 8))

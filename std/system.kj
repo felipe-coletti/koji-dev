@@ -2,15 +2,15 @@
 // operating system (see doc/standard-library/system.md). `exit` is checked by the compiler, which
 // calls `leave` here (a function of Koji cannot say that it never returns).
 
-import { Address, CInt, CSize, Location, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
+import { Address, CInt, CSize, Location, Never, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, hasNul, isUtf8, textOf } from 'koji:core'
 import { architectureName, executableInto, kernelName } from 'koji:host'
 
 // The C library.
 extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function koji_system_error(code: int): string
-extern function getenv(name: Address): Address
-extern function exit(code: CInt)
+extern function koji_environment_value(name: Address): Address
+extern function koji_process_exit(code: int): Never
 extern function posix_spawnp(pid: Address, file: Address, actions: Address, attributes: Address, arguments: Address, environment: Address): CInt
 extern function posix_spawn_file_actions_init(actions: Address): CInt
 extern function posix_spawn_file_actions_destroy(actions: Address): CInt
@@ -126,7 +126,7 @@ export function env(name: string): Option[string] {
     if (hasNul(name)) { return None }
 
     immut cName = cString(name)
-    immut value = getenv(cName)
+    immut value = koji_environment_value(cName)
     free(cName)
 
     if (isNull(value)) { return None }
@@ -194,7 +194,7 @@ function executablePath(): Option[string] {
 // `system.exit(code)`: ends the program (a code beyond those of C is the nearest one).
 function leave(code: int) {
     immut clamped = if (code > 2147483647) { 2147483647 } else { if (code < -2147483648) { -2147483648 } else { code } }
-    exit(clamped)
+    koji_process_exit(clamped)
 }
 
 // A program to run, and how: what it reads, in which directory, with which environment.

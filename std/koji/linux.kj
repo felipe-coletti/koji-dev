@@ -9,13 +9,15 @@ import system
 import { SocketNumbers } from 'koji:sockets'
 import { posixDnsMessage, posixStackStart, posixThreadStart } from 'koji:posix'
 import { cString, cText } from 'koji:core'
-import { Address, CInt, CSize, allocate, charOfCode, distance, free, nullAddress, offset, read, valgrind, write } from 'koji:unsafe'
+import { Address, CInt, CSize, Never, allocate, charOfCode, distance, free, nullAddress, offset, read, valgrind, write } from 'koji:unsafe'
 
 extern function koji_system_errno(): CInt
 extern function errnoLocation(): Address from '__errno_location'
 // A call of the kernel: its number and up to six arguments (words), its result or minus the error
 // (written by the compiler: native.kj).
 extern function koji_system_call(number: int, a: int, b: int, c: int, d: int, e: int, f: int): int
+// The call that does not return (exit_group).
+extern function koji_system_end(number: int, a: int, b: int, c: int, d: int, e: int, f: int): Never from 'koji_system_call'
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function findByte(bytes: Address, value: int, size: CSize): Address from 'koji_bytes_find'
 
@@ -832,4 +834,16 @@ export function errorText(code: int): string {
 // uname, for the public modules (koji:linuxhost): its record at `buffer`.
 extern function koji_linux_uname(buffer: Address): int {
     return kernel(koji_system_call(forProcessor(63, 160), word(buffer), 0, 0, 0, 0, 0))
+}
+
+// The end of the process (exit_group), and its end by SIGABRT (kill of itself, then exit_group
+// with 134, should the signal be caught).
+export function exitProcess(code: int): Never {
+    koji_system_end(forProcessor(231, 94), code, 0, 0, 0, 0, 0)
+}
+
+export function abortProcess(): Never {
+    immut pid = koji_system_call(forProcessor(39, 172), 0, 0, 0, 0, 0, 0)
+    koji_system_call(forProcessor(62, 129), pid, 6, 0, 0, 0, 0)
+    exitProcess(134)
 }

@@ -4,8 +4,8 @@
 // (koji:posix), with the numbers of a BSD.
 
 import { SocketNumbers } from 'koji:sockets'
-import { posixAccept, posixBind, posixClose, posixConnect, posixDirectoryNames, posixDnsMessage, posixErrorText, posixListen, posixNanoseconds, posixOpenRead, posixOptionGet, posixOptionOn, posixOptionSet, posixOutputReady, posixPagesFree, posixPagesNew, posixPagesRelease, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixSocket, posixStackFree, posixStackNew, posixStackStart, posixStream, posixStreamClearError, posixStreamFailed, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
-import { Address, CInt, nullAddress, read, write } from 'koji:unsafe'
+import { posixAbort, posixAccept, posixBind, posixClose, posixConnect, posixDirectoryNames, posixDnsMessage, posixErrorText, posixExit, posixListen, posixNanoseconds, posixOpenRead, posixOptionGet, posixOptionOn, posixOptionSet, posixOutputReady, posixPagesFree, posixPagesNew, posixPagesRelease, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixSocket, posixStackFree, posixStackNew, posixStackStart, posixStream, posixStreamClearError, posixStreamFailed, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
+import { Address, Never, CInt, nullAddress, read, write } from 'koji:unsafe'
 
 extern function kqueue(): CInt
 extern function kevent(poller: CInt, changes: Address, changeCount: CInt, events: Address, capacity: CInt, timeout: Address): CInt
@@ -274,4 +274,12 @@ export function certificateFiles(path: string): string[] {
 // The text of an error of the system.
 export function errorText(code: int): string {
     return posixErrorText(code)
+}
+
+export function exitProcess(code: int): Never {
+    posixExit(code)
+}
+
+export function abortProcess(): Never {
+    posixAbort()
 }

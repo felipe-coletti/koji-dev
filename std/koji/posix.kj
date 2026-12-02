@@ -5,7 +5,7 @@
 
 import system
 import { cString, cText } from 'koji:core'
-import { Address, CInt, CSize, CVariadic, allocate, distance, floatControl, free, nullAddress, offset, read, taskEntry, valgrind, write } from 'koji:unsafe'
+import { Address, CInt, CSize, CVariadic, Never, allocate, distance, floatControl, free, nullAddress, offset, read, taskEntry, valgrind, write } from 'koji:unsafe'
 
 extern function mmap(address: Address, size: CSize, protection: CInt, flags: CInt, fd: CInt, at: int): Address
 extern function munmap(address: Address, size: CSize): CInt
@@ -32,6 +32,8 @@ extern function closedir(directory: Address): CInt
 extern function send(fd: CInt, bytes: Address, size: CSize, flags: CInt): int
 extern function recv(fd: CInt, bytes: Address, size: CSize, flags: CInt): int
 extern function close(fd: CInt): CInt
+extern function exit(code: CInt): Never
+extern function abort(): Never
 extern function open(path: Address, flags: CInt, mode: CVariadic): CInt
 extern function setsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: CInt): CInt
 extern function socket(domain: CInt, kind: CInt, protocol: CInt): CInt
@@ -311,4 +313,13 @@ export function posixDirectoryNames(path: string, nameAt: int): string[] {
 
     closedir(directory)
     return names
+}
+
+// The end of the process (exit of C), and its end by SIGABRT (abort).
+export function posixExit(code: int): Never {
+    exit(code)
+}
+
+export function posixAbort(): Never {
+    abort()
 }

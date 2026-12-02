@@ -1160,3 +1160,31 @@ extern function koji_string_free(text: Address) {
 extern function koji_find_bytes(haystack: Address, haystackSize: CSize, needle: Address, needleSize: CSize): Address {
     return findBytes(haystack, haystackSize, needle, needleSize)
 }
+
+// The environment of the program (native.kj: a list of texts of C, `NAME=value`, ended by a 0).
+extern function koji_system_environment(): Address
+
+// The value of the variable `name` of the environment (a text of C), or none (getenv): it touches
+// no global and allocates nothing, so that the allocator may ask it before anything starts.
+extern function koji_environment_value(name: Address): Address {
+    immut variables = koji_system_environment()
+
+    if (isNull(variables)) { return nullAddress() }
+
+    immut size = koji_bytes_length(name)
+    mut at = 0
+
+    while (true) {
+        immut variable: Address = read(variables, at)
+
+        if (isNull(variable)) { return nullAddress() }
+
+        immut equals: byte = read(variable, size)
+
+        if (equals == 61 and sameBytes(variable, name, size)) { return offset(variable, size + 1) }
+
+        at += 8
+    }
+
+    return nullAddress()
+}
