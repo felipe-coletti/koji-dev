@@ -78,3 +78,8 @@ export function executableInto(buffer: Address, size: int): int {
 export function architectureName(): string {
     return 'x86_64'
 }
+
+// The name of the system: Windows has no `uname`.
+export function kernelName(): string {
+    return 'Windows'
+}

@@ -6,9 +6,8 @@
 import { Address, CInt, CSize, Location, Never, allocate, free, isNull, locationAddress, newString, nullAddress, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, isUtf8 } from 'koji:core'
 import system
-import { errnoPlace, inputStream, streamClearError, streamFailed, writevNow } from 'koji:os'
+import { errnoPlace, errorText, inputStream, streamClearError, streamFailed, writevNow } from 'koji:os'
 
-extern function strerror(code: CInt): Address
 extern function exit(code: CInt): Never
 extern function koji_blocking_getline(line: Address, capacity: Address, stream: Address): int
 extern function koji_blocking_fread(target: Address, size: CSize, count: CSize, file: Address): CSize
@@ -179,7 +178,12 @@ function writtenNow(fd: int, text: string, ending: boolean): int {
 function message(code: int): string {
     if (code == -1) { return 'failed to write whole buffer' }
 
-    return `${cText(strerror(code))} (os error ${code})`
+    return `${errorText(code)} (os error ${code})`
+}
+
+// The text of an error of the system, for the public modules (file, system, http).
+extern function koji_system_error(code: int): string {
+    return message(code)
 }
 
 // `input(prompt)`: a line of the standard input without its line break; `status` becomes 1 at the

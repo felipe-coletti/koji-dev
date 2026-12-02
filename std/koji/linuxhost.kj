@@ -2,15 +2,17 @@
 // is on Linux (each system has one, with the same functions: koji:macoshost, koji:windowshost).
 // Compiled with the programs: no globals.
 
-import { Address, CInt, CSize, free } from 'koji:unsafe'
-import { cString } from 'koji:core'
-import { posixArchitectureName, posixChangeMode, posixClock, posixOpenMode } from 'koji:posixhost'
+import { Address, CInt, CSize, allocate, free, offset } from 'koji:unsafe'
+import { cString, cText } from 'koji:core'
+import { posixChangeMode, posixClock, posixOpenMode } from 'koji:posixhost'
 
 extern function readlink(path: Address, buffer: Address, size: CSize): int
 // The streams and directories of the runtime on Linux (koji:linux).
 extern function koji_linux_fclose(stream: Address): int
 extern function koji_linux_fileno(stream: Address): int
 extern function koji_linux_closedir(directory: Address): int
+// uname by the kernel (koji:linux).
+extern function koji_linux_uname(buffer: Address): int
 
 export function openMode(kind: string): string {
     return posixOpenMode(kind)
@@ -69,7 +71,22 @@ export function executableInto(buffer: Address, size: int): int {
     return if (length == size) { -2 } else { length }
 }
 
-// The name of the processor (uname: fields of 65 bytes).
+// A field of the record of uname (by the kernel: fields of 65 bytes), the first the name of the
+// system, the fifth that of the processor.
+function unameField(field: int): string {
+    immut buffer = allocate(4096)
+    koji_linux_uname(buffer)
+    immut name = cText(offset(buffer, 65 * field))
+    free(buffer)
+    return name
+}
+
+// The name of the processor.
 export function architectureName(): string {
-    return posixArchitectureName(65)
+    return unameField(4)
+}
+
+// The name of the system.
+export function kernelName(): string {
+    return unameField(0)
 }

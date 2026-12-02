@@ -44,6 +44,15 @@ export function posixClock(id: int): decimal {
     return decimal(seconds) + decimal(nanoseconds) / 1000000000
 }
 
+// The name of the system that `uname` gives: the first field of its record.
+export function posixKernelName(): string {
+    immut buffer = allocate(4096)
+    uname(buffer)
+    immut name = cText(buffer)
+    free(buffer)
+    return name
+}
+
 // The name of the processor that `uname` gives: the fifth field of its record, whose fields have
 // `field` bytes on the system.
 export function posixArchitectureName(field: int): string {

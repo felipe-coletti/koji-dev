@@ -4,13 +4,12 @@
 
 import { Address, CInt, CSize, Location, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, hasNul, isUtf8, textOf } from 'koji:core'
-import { architectureName, executableInto } from 'koji:host'
+import { architectureName, executableInto, kernelName } from 'koji:host'
 
 // The C library.
 extern function textLength(text: Address): int from 'koji_bytes_length'
-extern function strerror(code: CInt): Address
+extern function koji_system_error(code: int): string
 extern function getenv(name: Address): Address
-extern function uname(name: Address): CInt
 extern function exit(code: CInt)
 extern function posix_spawnp(pid: Address, file: Address, actions: Address, attributes: Address, arguments: Address, environment: Address): CInt
 extern function posix_spawn_file_actions_init(actions: Address): CInt
@@ -418,7 +417,7 @@ function failure(command: string, code: int): SystemError {
 
     if (code == 1 or code == 13) { return PermissionDenied(command) }
 
-    return Io(command, `${cText(strerror(code))} (os error ${code})`)
+    return Io(command, koji_system_error(code))
 }
 
 // Waits for the program `pid` to end: its exit code, or -1 if a signal stopped it.
@@ -791,10 +790,7 @@ function systemNamed(): OperatingSystem {
     // Windows has no `uname` (the native backend knows the system it compiles for).
     if (os == Windows) { return Windows }
 
-    immut buffer = allocate(4096)
-    uname(buffer)
-    immut name = cText(buffer)
-    free(buffer)
+    immut name = kernelName()
 
     return match (name) {
         'Linux' => Linux

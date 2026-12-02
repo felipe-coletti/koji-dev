@@ -3,7 +3,7 @@
 // Compiled with the programs: no globals.
 
 import { Address, CInt, CSize, allocate, free, write } from 'koji:unsafe'
-import { posixArchitectureName, posixChangeMode, posixClock, posixCloseDirectory, posixCloseFile, posixDescriptor, posixOpenMode } from 'koji:posixhost'
+import { posixArchitectureName, posixChangeMode, posixClock, posixCloseDirectory, posixCloseFile, posixDescriptor, posixKernelName, posixOpenMode } from 'koji:posixhost'
 
 extern function executablePathInto(buffer: Address, size: Address): CInt from '_NSGetExecutablePath'
 extern function textLength(text: Address): int from 'koji_bytes_length'
@@ -66,4 +66,9 @@ export function executableInto(buffer: Address, size: int): int {
 // The name of the processor (uname: fields of 256 bytes).
 export function architectureName(): string {
     return posixArchitectureName(256)
+}
+
+// The name of the system (uname).
+export function kernelName(): string {
+    return posixKernelName()
 }

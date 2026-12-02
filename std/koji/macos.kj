@@ -4,7 +4,7 @@
 // (koji:posix), with the numbers of a BSD.
 
 import { SocketNumbers } from 'koji:sockets'
-import { posixClose, posixDirectoryNames, posixDnsMessage, posixNanoseconds, posixOpenRead, posixOptionOn, posixOutputReady, posixPagesFree, posixPagesNew, posixPagesRelease, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixStackFree, posixStackNew, posixStackStart, posixStream, posixStreamClearError, posixStreamFailed, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
+import { posixAccept, posixBind, posixClose, posixConnect, posixDirectoryNames, posixDnsMessage, posixErrorText, posixListen, posixNanoseconds, posixOpenRead, posixOptionGet, posixOptionOn, posixOptionSet, posixOutputReady, posixPagesFree, posixPagesNew, posixPagesRelease, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixSocket, posixStackFree, posixStackNew, posixStackStart, posixStream, posixStreamClearError, posixStreamFailed, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
 import { Address, CInt, nullAddress, read, write } from 'koji:unsafe'
 
 extern function kqueue(): CInt
@@ -139,6 +139,35 @@ export function receiveNow(fd: int, bytes: Address, size: int): int {
     return posixReceive(fd, bytes, size, 0x80)
 }
 
+// The calls of the sockets.
+export function socketOpen(domain: int, kind: int, protocol: int): int {
+    return posixSocket(domain, kind, protocol)
+}
+
+export function socketConnect(fd: int, address: Address, length: int): int {
+    return posixConnect(fd, address, length)
+}
+
+export function socketBind(fd: int, address: Address, length: int): int {
+    return posixBind(fd, address, length)
+}
+
+export function socketListen(fd: int, backlog: int): int {
+    return posixListen(fd, backlog)
+}
+
+export function socketAccept(fd: int): int {
+    return posixAccept(fd)
+}
+
+export function socketOptionSet(fd: int, level: int, name: int, value: Address, length: int): int {
+    return posixOptionSet(fd, level, name, value, length)
+}
+
+export function socketOptionGet(fd: int, level: int, name: int, value: Address, length: Address): int {
+    return posixOptionGet(fd, level, name, value, length)
+}
+
 // The error of a call of the sockets, already in errno.
 export function keepSocketError(error: int) {}
 
@@ -240,4 +269,9 @@ export function systemRandom(bytes: Address, size: int): boolean {
 // The files of a directory of certificates (`d_name` at 21 in a `struct dirent`).
 export function certificateFiles(path: string): string[] {
     return posixDirectoryNames(path, 21)
+}
+
+// The text of an error of the system.
+export function errorText(code: int): string {
+    return posixErrorText(code)
 }

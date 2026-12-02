@@ -7,6 +7,7 @@
 // entries of a directory (by _findfirst64), `waitpid`.
 
 import system
+import { cText } from 'koji:core'
 import { SocketNumbers } from 'koji:sockets'
 import { Address, CInt, CSize, allocate, distance, floatControl, free, isNull, nullAddress, offset, read, taskEntry, write } from 'koji:unsafe'
 
@@ -193,6 +194,7 @@ extern function koji_windows_waitpid(pid: int, status: Address, options: CInt): 
 
 extern function VirtualAlloc(address: Address, size: CSize, kind: CInt, protection: CInt): Address
 extern function GetProcessHeap(): Address
+extern function strerror(code: CInt): Address
 extern function clearerr(stream: Address)
 extern function ferror(stream: Address): CInt
 extern function HeapAlloc(heap: Address, flags: CInt, size: CSize): Address
@@ -394,6 +396,13 @@ function pipeWaiting(fd: int): boolean {
 extern function WSAStartup(version: CInt, data: Address): CInt
 extern function WSAGetLastError(): CInt
 extern function closesocket(fd: CInt): CInt
+extern function socket(domain: CInt, kind: CInt, protocol: CInt): CInt
+extern function connect(fd: CInt, address: Address, length: CInt): CInt
+extern function bind(fd: CInt, address: Address, length: CInt): CInt
+extern function listen(fd: CInt, backlog: CInt): CInt
+extern function accept(fd: CInt, address: Address, length: Address): CInt
+extern function setsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: CInt): CInt
+extern function getsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: Address): CInt
 extern function ioctlsocket(fd: CInt, command: CInt, argument: Address): CInt
 extern function windowsErrnoPlace(): Address from '_errno'
 // They give an int of C (32 bits), not a size.
@@ -444,6 +453,35 @@ export function sendNow(fd: int, bytes: Address, size: int): int {
 
 export function receiveNow(fd: int, bytes: Address, size: int): int {
     return windowsRecvC(fd, bytes, size, 0)
+}
+
+// The calls of the sockets, by Winsock.
+export function socketOpen(domain: int, kind: int, protocol: int): int {
+    return socket(domain, kind, protocol)
+}
+
+export function socketConnect(fd: int, address: Address, length: int): int {
+    return connect(fd, address, length)
+}
+
+export function socketBind(fd: int, address: Address, length: int): int {
+    return bind(fd, address, length)
+}
+
+export function socketListen(fd: int, backlog: int): int {
+    return listen(fd, backlog)
+}
+
+export function socketAccept(fd: int): int {
+    return accept(fd, nullAddress(), nullAddress())
+}
+
+export function socketOptionSet(fd: int, level: int, name: int, value: Address, length: int): int {
+    return setsockopt(fd, level, name, value, length)
+}
+
+export function socketOptionGet(fd: int, level: int, name: int, value: Address, length: Address): int {
+    return getsockopt(fd, level, name, value, length)
 }
 
 // The error of a call of the sockets (Winsock's own) in errno, which a function of C reads after
@@ -595,4 +633,9 @@ export function streamClearError(stream: Address) {
 
 export function streamFailed(stream: Address): boolean {
     return ferror(stream) != 0
+}
+
+// The text of an error of the system (strerror).
+export function errorText(code: int): string {
+    return cText(strerror(code))
 }

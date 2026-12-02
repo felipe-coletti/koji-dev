@@ -21,7 +21,7 @@ extern function koji_blocking_mkdir(path: Address, mode: CInt): CInt
 extern function rmdir(path: Address): CInt
 // Windows (ucrtbase), and the library there (koji:windows).
 extern function textLength(text: Address): int from 'koji_bytes_length'
-extern function strerror(code: CInt): Address
+extern function koji_system_error(code: int): string
 extern function koji_system_errno(): CInt
 
 export type Mode = {
@@ -388,7 +388,7 @@ function failure(path: string, code: int): FileError {
 
     if (code == 21) { return IsDirectory(path) }
 
-    return Io(path, `${cText(strerror(code))} (os error ${code})`)
+    return Io(path, koji_system_error(code))
 }
 
 // A path with a NUL, which the system cannot take.

@@ -34,7 +34,14 @@ extern function recv(fd: CInt, bytes: Address, size: CSize, flags: CInt): int
 extern function close(fd: CInt): CInt
 extern function open(path: Address, flags: CInt, mode: CVariadic): CInt
 extern function setsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: CInt): CInt
+extern function socket(domain: CInt, kind: CInt, protocol: CInt): CInt
+extern function connect(fd: CInt, address: Address, length: CInt): CInt
+extern function bind(fd: CInt, address: Address, length: CInt): CInt
+extern function listen(fd: CInt, backlog: CInt): CInt
+extern function accept(fd: CInt, address: Address, length: Address): CInt
+extern function getsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: Address): CInt
 extern function gai_strerror(code: CInt): Address
+extern function strerror(code: CInt): Address
 
 // A stack of `size` bytes above a guard of `guard` that the program cannot touch (PROT_NONE),
 // readable and writable (PROT_READ | PROT_WRITE), with the flags of the mapping of the system: its
@@ -225,6 +232,35 @@ export function posixReceive(fd: int, bytes: Address, size: int, flags: int): in
     return recv(fd, bytes, size, flags)
 }
 
+// The calls of the sockets of POSIX, for koji:net (through the module of each system).
+export function posixSocket(domain: int, kind: int, protocol: int): int {
+    return socket(domain, kind, protocol)
+}
+
+export function posixConnect(fd: int, address: Address, length: int): int {
+    return connect(fd, address, length)
+}
+
+export function posixBind(fd: int, address: Address, length: int): int {
+    return bind(fd, address, length)
+}
+
+export function posixListen(fd: int, backlog: int): int {
+    return listen(fd, backlog)
+}
+
+export function posixAccept(fd: int): int {
+    return accept(fd, nullAddress(), nullAddress())
+}
+
+export function posixOptionSet(fd: int, level: int, name: int, value: Address, length: int): int {
+    return setsockopt(fd, level, name, value, length)
+}
+
+export function posixOptionGet(fd: int, level: int, name: int, value: Address, length: Address): int {
+    return getsockopt(fd, level, name, value, length)
+}
+
 export function posixClose(fd: int) {
     close(fd)
 }
@@ -233,6 +269,11 @@ export function posixClose(fd: int) {
 // descriptor, or -1.
 export function posixOpenRead(path: Address, flags: int): int {
     return open(path, flags, 0)
+}
+
+// The text of an error of the system (strerror).
+export function posixErrorText(code: int): string {
+    return cText(strerror(code))
 }
 
 export function posixDnsMessage(code: int): Address {
