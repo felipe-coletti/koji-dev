@@ -6,12 +6,9 @@
 
 import system
 import { SocketNumbers } from 'koji:sockets'
-import { accepted, afterConnect, closeSocket, dnsMessage, errnoPlace, keepSocketError, noPipeSignal, privateSocket, receiveNow, sendNow, setWaiting, socketAccept, socketBind, socketConnect, socketError, socketListen, socketNumbers, socketOpen, socketOptionGet, socketOptionSet, socketsStart } from 'koji:os'
+import { accepted, afterConnect, closeSocket, dnsMessage, namesFind, namesFree, errnoPlace, keepSocketError, noPipeSignal, privateSocket, receiveNow, sendNow, setWaiting, socketAccept, socketBind, socketConnect, socketError, socketListen, socketNumbers, socketOpen, socketOptionGet, socketOptionSet, socketsStart } from 'koji:os'
 import { Address, CInt, CSize, allocate, free, isNull, nullAddress, offset, read, write } from 'koji:unsafe'
 
-// Finding the addresses of a host waits for the network: a thread that helps makes the call.
-extern blocking function getaddrinfo(node: Address, service: Address, hints: Address, found: Address): CInt
-extern function freeaddrinfo(found: Address)
 extern function koji_system_errno(): CInt
 extern function koji_task_wait_fd(fd: int, writing: boolean, deadline: int): int
 extern function koji_monotonic_nanoseconds(): int
@@ -57,19 +54,12 @@ function private(fd: int): int {
 // -1 for an error of DNS (the code of `gai_strerror` in `*code`), -2 for one of the connection
 // (errno in `*code`), -3 when it took too long.
 extern function koji_net_connect(host: Address, port: Address, seconds: int, code: Address): int {
-    // `struct addrinfo` hints: SOCK_STREAM; the list found; a word for getsockopt and its size.
-    immut hints = allocate(48)
-
-    for word in range(6) {
-        write(hints, 8 * word, 0)
-    }
-
-    write(hints, 8, 1)
+    // The addresses of the host for a stream (a list of `struct addrinfo`: koji:os); a word for
+    // getsockopt and its size.
     startSockets()
     immut found = allocate(8)
     write(found, 0, nullAddress())
-    immut failure = getaddrinfo(host, port, hints, found)
-    free(hints)
+    immut failure = namesFind(host, port, found)
 
     if (failure != 0) {
         free(found)
@@ -129,7 +119,7 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
     }
 
     free(option)
-    freeaddrinfo(first)
+    namesFree(first)
 
     if (result >= 0) { return result }
 

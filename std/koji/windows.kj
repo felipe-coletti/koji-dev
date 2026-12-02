@@ -398,6 +398,9 @@ function pipeWaiting(fd: int): boolean {
 extern function WSAStartup(version: CInt, data: Address): CInt
 extern function WSAGetLastError(): CInt
 extern function closesocket(fd: CInt): CInt
+// Finding the addresses of a host waits for the network: a thread that helps makes the call.
+extern blocking function getaddrinfo(node: Address, service: Address, hints: Address, found: Address): CInt
+extern function freeaddrinfo(found: Address)
 extern function socket(domain: CInt, kind: CInt, protocol: CInt): CInt
 extern function connect(fd: CInt, address: Address, length: CInt): CInt
 extern function bind(fd: CInt, address: Address, length: CInt): CInt
@@ -507,6 +510,25 @@ export function noPipeSignal(fd: int) {}
 // The place of errno (_errno).
 export function errnoPlace(): Address {
     return windowsErrnoPlace()
+}
+
+// The addresses of `host` at `port` for a stream (getaddrinfo of Winsock, SOCK_STREAM): their list
+// at `found`, and 0, or the error of the names.
+export function namesFind(host: Address, port: Address, found: Address): int {
+    immut hints = allocate(48)
+
+    for word in range(6) {
+        write(hints, 8 * word, 0)
+    }
+
+    write(hints, 8, 1)
+    immut failure = getaddrinfo(host, port, hints, found)
+    free(hints)
+    return failure
+}
+
+export function namesFree(first: Address) {
+    freeaddrinfo(first)
 }
 
 // The message of an error of the names (Windows has no `gai_strerror` in its DLLs): the code of

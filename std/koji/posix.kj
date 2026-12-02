@@ -43,6 +43,9 @@ extern function listen(fd: CInt, backlog: CInt): CInt
 extern function accept(fd: CInt, address: Address, length: Address): CInt
 extern function getsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: Address): CInt
 extern function gai_strerror(code: CInt): Address
+// Finding the addresses of a host waits for the network: a thread that helps makes the call.
+extern blocking function getaddrinfo(node: Address, service: Address, hints: Address, found: Address): CInt
+extern function freeaddrinfo(found: Address)
 extern function strerror(code: CInt): Address
 
 // A stack of `size` bytes above a guard of `guard` that the program cannot touch (PROT_NONE),
@@ -276,6 +279,25 @@ export function posixOpenRead(path: Address, flags: int): int {
 // The text of an error of the system (strerror).
 export function posixErrorText(code: int): string {
     return cText(strerror(code))
+}
+
+// The addresses of `host` at `port` (texts of C) for a stream (getaddrinfo, SOCK_STREAM): their list
+// at `found`, and 0, or the error of the names.
+export function posixNamesFind(host: Address, port: Address, found: Address): int {
+    immut hints = allocate(48)
+
+    for word in range(6) {
+        write(hints, 8 * word, 0)
+    }
+
+    write(hints, 8, 1)
+    immut failure = getaddrinfo(host, port, hints, found)
+    free(hints)
+    return failure
+}
+
+export function posixNamesFree(first: Address) {
+    freeaddrinfo(first)
 }
 
 export function posixDnsMessage(code: int): Address {
