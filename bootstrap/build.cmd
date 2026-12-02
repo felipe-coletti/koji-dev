@@ -15,9 +15,23 @@ powershell -NoProfile -Command "$in = [IO.File]::OpenRead('bootstrap\seed\kojic-
 echo building the runtime with the seed
 build\stage1.exe library -o build\libkoji_stage1.a || exit /b 1
 
-echo building kojic from compiler\
+echo debugging the seed
+build\stage1.exe version
+echo version: %ERRORLEVEL%
+dir build
+echo print('hi') > build\hi.kj
 set KOJI_RUNTIME=%CD%\build\libkoji_stage1.a
-build\stage1.exe build compiler/main.kj -o build\kojic.exe || exit /b 1
+build\stage1.exe check build\hi.kj
+echo check: %ERRORLEVEL%
+build\stage1.exe build build\hi.kj -o build\hi.exe
+echo build hi: %ERRORLEVEL%
+build\hi.exe
+echo hi: %ERRORLEVEL%
+build\stage1.exe check compiler/main.kj
+echo check compiler: %ERRORLEVEL%
+build\stage1.exe build compiler/main.kj -o build\kojic.exe
+echo build compiler: %ERRORLEVEL%
+exit /b 1
 set KOJI_RUNTIME=
 
 echo building the runtime with kojic
