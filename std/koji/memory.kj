@@ -16,8 +16,8 @@
 // the first given blocks. A page whose blocks are all free goes to the pages of no class (but the
 // last page with room of its class, which stays), which serve any class next: the memory a program
 // gave back in blocks of one size serves blocks of another, as `free` of C makes it. Beyond 8
-// pages of no class, the memory of a page goes back to the system (`pagesRelease`), its addresses
-// kept for when it is needed again.
+// pages of no class, the memory of a page goes back to the system (`pagesRelease`), but for its
+// first page of the system, which holds its header, its addresses kept for when it is needed again.
 //
 // Larger blocks are pages of their own, rounded to 4 KB, kept when they are freed (up to 16 of them
 // and 16 MB, the memory of those beyond the first 8 MB given back to the system) for the next large
@@ -234,7 +234,7 @@ function newPage(index: int): Address {
         immut released: int = read(page, pageReleased)
 
         if (released == 1) {
-            pagesReuse(page, pageBytes)
+            pagesReuse(offset(page, systemPage), pageBytes - systemPage)
         } else {
             setStateWord(emptyHeldWord, stateWord(emptyHeldWord) - 1)
         }
@@ -322,9 +322,12 @@ extern function koji_heap_free(block: Address) {
     setStateAddress(emptyWord, page)
     setStateWord(emptyCountWord, stateWord(emptyCountWord) + 1)
 
+    // Its first page of the system, with the header (its place in the list, that it was given
+    // back), stays: on Windows the rest is no memory until it is taken again, and on Linux its bytes
+    // come back as zeros.
     if (stateWord(emptyHeldWord) >= emptyKept) {
-        pagesRelease(page, pageBytes)
         write(page, pageReleased, 1)
+        pagesRelease(offset(page, systemPage), pageBytes - systemPage)
     } else {
         write(page, pageReleased, 0)
         setStateWord(emptyHeldWord, stateWord(emptyHeldWord) + 1)
