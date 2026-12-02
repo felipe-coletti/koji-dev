@@ -313,6 +313,21 @@ function Native.runtimeCode(mut self): Export[] {
         } else {
             exported.push(self.stub('koji_system_call', [0x48, 0x89, 0xF8, 0x48, 0x89, 0xF7, 0x48, 0x89, 0xD6, 0x48, 0x89, 0xCA, 0x4D, 0x89, 0xC2, 0x4D, 0x89, 0xC8, 0x4C, 0x8B, 0x4C, 0x24, 0x08, 0x0F, 0x05, 0xC3]))
         }
+
+        // A thread of the kernel (clone with `flags`, its stack's top `stack`) that runs `code` with
+        // `state`, as C calls functions, then ends (exit); the caller is given its id, or minus the
+        // error. The code and the state go on the new stack before the call, which the new thread
+        // starts on with nowhere to return: it takes them from there. x86-64: sub rsi, 16; mov [rsi],
+        // rdx; mov [rsi + 8], rcx; mov eax, 56; xor edx, edx; xor r10d, r10d; xor r8d, r8d; syscall;
+        // test rax, rax; jnz parent; pop rax; pop rdi; xor ebp, ebp; call rax; mov eax, 60; xor
+        // edi, edi; syscall; hlt; parent: ret. arm64: stp x2, x3, [x1, -16]!; mov x8, 220; mov x2,
+        // xzr; mov x3, xzr; mov x4, xzr; svc 0; cbnz x0, parent; ldp x9, x0, [sp], 16; mov x29, 0;
+        // mov x30, 0; blr x9; mov x0, 0; mov x8, 93; svc 0; brk 0; parent: ret.
+        if (self.arm) {
+            exported.push(self.stub('koji_thread_clone', wordBytes([0xA9BF0C22, 0xD2801B88, 0xAA1F03E2, 0xAA1F03E3, 0xAA1F03E4, 0xD4000001, 0xB5000120, 0xA8C103E9, 0xD280001D, 0xD280001E, 0xD63F0120, 0xD2800000, 0xD2800BA8, 0xD4000001, 0xD4200000, 0xD65F03C0])))
+        } else {
+            exported.push(self.stub('koji_thread_clone', [0x48, 0x83, 0xEE, 0x10, 0x48, 0x89, 0x16, 0x48, 0x89, 0x4E, 0x08, 0xB8, 0x38, 0x00, 0x00, 0x00, 0x31, 0xD2, 0x45, 0x31, 0xD2, 0x45, 0x31, 0xC0, 0x0F, 0x05, 0x48, 0x85, 0xC0, 0x75, 0x10, 0x58, 0x5F, 0x31, 0xED, 0xFF, 0xD0, 0xB8, 0x3C, 0x00, 0x00, 0x00, 0x31, 0xFF, 0x0F, 0x05, 0xF4, 0xC3]))
+        }
     }
 
     // Where the program starts itself (Linux): `_start` (linker.kj) calls koji_linux_start with the
