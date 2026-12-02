@@ -680,6 +680,18 @@ test 'koji_links_executables_itself' {
     assert(ran.status == 0, ran.stderr)
 }
 
+// On Linux the clock is read by the vDSO, without entering the kernel: under strace (where there is
+// one), no clock_gettime among the calls, the clocks right all the same.
+test 'the_clocks_are_read_by_the_vdso' {
+    if (not onLinuxX64 or not available('strace')) { return }
+
+    immut source = 'import time\n\nimmut start = time.monotonic()\nmut last = start\n\nfor i in range(1000) {\n    immut now = time.monotonic()\n\n    if (now < last) { print(\'backwards\') }\n\n    last = now\n}\n\ntime.sleep(0.01)\nprint(time.monotonic() - start >= 0.01)\nprint(time.now() > 1700000000.0)\n'
+    immut executable = built('vdso', source, [:])
+    immut traced = finish(system.command('strace', ['-f', '-e', 'trace=clock_gettime', executable]))
+    assert(traced.stdout == 'true\ntrue\n', traced.stdout + traced.stderr)
+    assert(not ('clock_gettime(' in traced.stderr), traced.stderr)
+}
+
 // The types of the program headers of an executable of ELF (PT_INTERP is 3, PT_DYNAMIC 2).
 function segmentKinds(bytes: byte[]): int[] {
     mut kinds: int[] = []

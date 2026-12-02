@@ -341,6 +341,15 @@ function Native.runtimeCode(mut self): Export[] {
             exported.push(self.stub('koji_system_call', [0x48, 0x89, 0xF8, 0x48, 0x89, 0xF7, 0x48, 0x89, 0xD6, 0x48, 0x89, 0xCA, 0x4D, 0x89, 0xC2, 0x4D, 0x89, 0xC8, 0x4C, 0x8B, 0x4C, 0x24, 0x08, 0x0F, 0x05, 0xC3]))
         }
 
+        // A function of the vDSO at the address `code`, with two arguments, as C calls functions:
+        // its result. x86-64: mov rax, rdi; mov rdi, rsi; mov rsi, rdx; jmp rax. arm64: mov x16,
+        // x0; mov x0, x1; mov x1, x2; br x16.
+        if (self.arm) {
+            exported.push(self.stub('koji_vdso_call', wordBytes([0xAA0003F0, 0xAA0103E0, 0xAA0203E1, 0xD61F0200])))
+        } else {
+            exported.push(self.stub('koji_vdso_call', [0x48, 0x89, 0xF8, 0x48, 0x89, 0xF7, 0x48, 0x89, 0xD6, 0xFF, 0xE0]))
+        }
+
         // A thread of the kernel (clone with `flags`, its stack's top `stack`) that runs `code` with
         // `state`, as C calls functions, then ends (exit); the caller is given its id, or minus the
         // error. The code and the state go on the new stack before the call, which the new thread
@@ -375,6 +384,13 @@ function Native.runtimeCode(mut self): Export[] {
         self.dataWord(0)
         exported.push({ name: 'koji_errno', at: errnoWord, size: 8, section: 3 })
         exported.push(self.addressFunction('koji_errno_place', 'koji_errno'))
+        // The vDSO (koji:linux): its address (0 where the kernel gave none), then its clock_gettime
+        // once looked for (0 not yet, 1 none).
+        immut vdsoWords = self.data.length()
+        self.dataWord(0)
+        self.dataWord(0)
+        exported.push({ name: 'koji_vdso', at: vdsoWords, size: 16, section: 3 })
+        exported.push(self.addressFunction('koji_vdso_place', 'koji_vdso'))
         mut start = builder('koji_linux_start', [false], [])
         immut stack = start.params[0]
         immut count = start.register(false)
@@ -625,17 +641,21 @@ function Native.runtimeCode(mut self): Export[] {
     return exported
 }
 
-// Keeps the capabilities of the processor (AT_HWCAP, 16, of the auxiliary vector past the variables of
-// the environment at `variables` and their 0) in `koji_hardware`; the code goes on in a block of
-// its own after it.
+// Keeps what the runtime takes of the auxiliary vector (pairs of a type and a value, up to a type 0)
+// past the variables of the environment at `variables` and their 0: the capabilities of the
+// processor (AT_HWCAP, 16) in `koji_hardware`, the address of the vDSO (AT_SYSINFO_EHDR, 33) in
+// `koji_vdso`. The code goes on in a block of its own after it.
 function Native.keepHardware(self, mut start: MBuilder, variables: int) {
     immut walking = start.register(false)
     immut kind = start.register(false)
+    immut value = start.register(false)
     start.add(MMove(walking, MReg(variables)))
     immut skip = start.newBlock()
     immut auxiliary = start.newBlock()
     immut notEnd = start.newBlock()
-    immut found = start.newBlock()
+    immut notHardware = start.newBlock()
+    immut hardware = start.newBlock()
+    immut vdso = start.newBlock()
     immut advance = start.newBlock()
     immut run = start.newBlock()
     start.end(MJump(skip), skip)
@@ -644,12 +664,14 @@ function Native.keepHardware(self, mut start: MBuilder, variables: int) {
     start.add(MBinary(walking, 'add', MReg(walking), MImm(8), -1))
     start.end(MBranch('eq', MReg(variable), MImm(0), auxiliary, skip), auxiliary)
     start.add(MLoad(kind, MBase(walking, 0), 8))
+    start.add(MLoad(value, MBase(walking, 8), 8))
     start.end(MBranch('eq', MReg(kind), MImm(0), run, notEnd), notEnd)
-    start.end(MBranch('eq', MReg(kind), MImm(16), found, advance), found)
-    immut hardware = start.register(false)
-    start.add(MLoad(hardware, MBase(walking, 8), 8))
-    start.add(MStore(MSymbol('koji_hardware', 0), MReg(hardware), 8))
-    start.end(MJump(run), advance)
+    start.end(MBranch('eq', MReg(kind), MImm(16), hardware, notHardware), notHardware)
+    start.end(MBranch('eq', MReg(kind), MImm(33), vdso, advance), hardware)
+    start.add(MStore(MSymbol('koji_hardware', 0), MReg(value), 8))
+    start.end(MJump(advance), vdso)
+    start.add(MStore(MSymbol('koji_vdso', 0), MReg(value), 8))
+    start.end(MJump(advance), advance)
     start.add(MBinary(walking, 'add', MReg(walking), MImm(16), -1))
     start.end(MJump(auxiliary), run)
 }

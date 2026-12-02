@@ -28,6 +28,9 @@ extern function koji_thread_clone(flags: int, stack: Address, code: Address, sta
 // libraries, else -1 (native.kj, in the object of the program).
 extern function koji_c_thread_start(code: Address, state: Address, place: Address): int
 extern function koji_environment_value(name: Address): Address
+// The vDSO: its address and its clock_gettime (native.kj), and a call of one of its functions.
+extern function vdsoPlace(): Address from 'koji_vdso_place'
+extern function koji_vdso_call(code: int, a: int, b: int): int
 extern function koji_task_wait_fd(fd: int, writing: boolean, deadline: int): int
 extern function koji_monotonic_nanoseconds(): int
 
@@ -75,12 +78,110 @@ function control(fd: int, command: int, argument: int): int {
     return kernel(koji_system_call(forProcessor(72, 25), fd, command, argument, 0, 0, 0))
 }
 
-// clock_gettime of `clock`, a `struct timespec` at `words`: its nanoseconds.
+// clock_gettime of `clock`, a `struct timespec` at `words`: its nanoseconds. By the vDSO, which reads
+// the clock without entering the kernel, where it has the function; else by the kernel.
 function clockNanoseconds(clock: int, words: Address): int {
-    kernel(koji_system_call(forProcessor(228, 113), clock, word(words), 0, 0, 0, 0))
+    immut fast = vdsoClock()
+
+    if (fast == 0 or koji_vdso_call(fast, clock, word(words)) != 0) { kernel(koji_system_call(forProcessor(228, 113), clock, word(words), 0, 0, 0, 0)) }
+
     immut seconds: int = read(words, 0)
     immut nanoseconds: int = read(words, 8)
     return seconds * 1000000000 + nanoseconds
+}
+
+// The clock_gettime of the vDSO (__vdso_clock_gettime; __kernel_clock_gettime on arm64), looked for
+// once: its address, or 0 where the kernel gave no vDSO (valgrind gives none) or it has none.
+function vdsoClock(): int {
+    immut place = vdsoPlace()
+    immut known: int = read(place, 8)
+
+    if (known != 0) { return if (known == 1) { 0 } else { known } }
+
+    immut base: int = read(place, 0)
+    immut found = if (base == 0) { 0 } else { vdsoSymbol(base, forProcessor(0, 1)) }
+    write(place, 8, if (found == 0) { 1 } else { found })
+    return found
+}
+
+// The address of a function the vDSO at `base` (an object of ELF, in memory) defines, by its table of
+// symbols and their hashes (DT_HASH, which the vDSO of x86-64 and of arm64 have): `which` 0 for
+// __vdso_clock_gettime, 1 for __kernel_clock_gettime. 0 when it has none.
+function vdsoSymbol(base: int, which: int): int {
+    immut elf = addressOf(base)
+    immut headers: int = read(elf, 32)
+    immut count = unsignedAt(elf, 56, 2)
+    // The difference between the addresses of the object and those its headers say (from the
+    // segment loaded at the start of the file), and its dynamic section.
+    mut bias = -1
+    mut dynamic = 0
+
+    for i in range(count) {
+        immut at = headers + 56 * i
+        immut kind = unsignedAt(elf, at, 4)
+        immut fileOffset: int = read(elf, at + 8)
+        immut virtual: int = read(elf, at + 16)
+
+        if (kind == 1 and bias == -1) { bias = base + fileOffset - virtual }
+
+        if (kind == 2) { dynamic = virtual }
+    }
+
+    if (bias == -1 or dynamic == 0) { return 0 }
+
+    mut strings = 0
+    mut symbols = 0
+    mut hashes = 0
+    mut entry = addressOf(bias + dynamic)
+
+    while (true) {
+        immut tag: int = read(entry, 0)
+        immut value: int = read(entry, 8)
+
+        if (tag == 0) { break }
+
+        if (tag == 4) { hashes = bias + value }
+
+        if (tag == 5) { strings = bias + value }
+
+        if (tag == 6) { symbols = bias + value }
+
+        entry = offset(entry, 16)
+    }
+
+    if (strings == 0 or symbols == 0 or hashes == 0) { return 0 }
+
+    immut wanted = if (which == 0) { '__vdso_clock_gettime' } else { '__kernel_clock_gettime' }
+    immut total = unsignedAt(addressOf(hashes), 4, 4)
+
+    // Each symbol (an Elf64_Sym: its name at 0, its type and binding at 4, its section at 6, its
+    // value at 8): a function, defined, of the name.
+    for i in range(1, total) {
+        immut symbol = addressOf(symbols + 24 * i)
+        immut info = unsignedAt(symbol, 4, 1)
+        immut section = unsignedAt(symbol, 6, 2)
+
+        if (info & 0xF != 2 or section == 0) { continue }
+
+        if (cText(addressOf(strings + unsignedAt(symbol, 0, 4))) == wanted) {
+            immut value: int = read(symbol, 8)
+            return bias + value
+        }
+    }
+
+    return 0
+}
+
+// An unsigned number of `width` bytes (little-endian) at `at`.
+function unsignedAt(block: Address, at: int, width: int): int {
+    mut value = 0
+
+    for i in range(width) {
+        immut part: byte = read(block, at + i)
+        value = value | int(part) << (8 * i)
+    }
+
+    return value
 }
 
 // O_NONBLOCK.
