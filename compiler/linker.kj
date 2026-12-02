@@ -1,12 +1,14 @@
 // The linker of Koji (see "A linker of Koji's own" in doc/internals.md): the executable of the objects
-// of ELF of a program and of its runtime library, for Linux on x86-64 or arm64, linked dynamically with the
-// C library of the system (its functions resolved by the dynamic loader when the program starts),
-// without the linker of the system. Archives (`kojic library`) are read and written here too.
+// of ELF of a program and of its runtime library, for Linux on x86-64 or arm64, without the linker
+// of the system. A program that calls the kernel itself and no shared library is static; one that
+// calls shared libraries (`foreign`, or the C library) is linked dynamically with them, their
+// functions resolved by the dynamic loader when the program starts. Archives (`kojic library`) are
+// read and written here too.
 //
 // The executable is not position-independent: it is loaded at 0x400000, in four segments (the
 // headers and what the dynamic loader reads; the code; the constants; the data, the table of
-// addresses of the C library and the zeros). Its entry, `_start`, calls `__libc_start_main` with
-// `main`, as the start files of C do. The functions of the shared libraries are called through
+// addresses of the shared libraries and the zeros). Its entry, `_start`, calls the runtime's own
+// start (koji_linux_start), or `__libc_start_main` with `main`, as the start files of C do. The functions of the shared libraries are called through
 // stubs (`jmp [rip + entry]`; on arm64 `adrp`, `ldr` and `br`) and an entry each in the table of
 // addresses (the GOT), which the dynamic loader fills when the program starts (`BIND_NOW`). On
 // arm64 the segments are aligned for pages of 64 KB, the largest its systems use.
@@ -313,6 +315,11 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         }
     }
 
+    // A program that starts itself and calls no library is static: the kernel loads it and starts
+    // it, with no dynamic loader (no PT_INTERP, no PT_DYNAMIC, no library needed).
+    immut alone = own and externals.length() == 0
+    immut needed: string[] = if (alone) { [] } else { libraries }
+
     // The sections of the objects in those of the executable, each at its alignment.
     mut sizes: Map[string, int] = ['text': 0, 'rodata': 0, 'data': 0, 'bss': 0]
     // The code first has `_start` and the stubs of the external functions.
@@ -359,7 +366,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     mut dynstr: byte[] = [0]
     mut neededAt: int[] = []
 
-    for library in libraries {
+    for library in needed {
         neededAt.push(dynstr.length())
         append(mut dynstr, bytesOf(library))
         dynstr.push(0)
@@ -404,8 +411,8 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     }
 
     immut relaSize = 24 * (externals.length() + dataExternal)
-    // The headers: the ELF header, then 8 program headers.
-    immut headerCount = 8
+    // The headers: the ELF header, then 8 program headers (6 for a static program).
+    immut headerCount = if (alone) { 6 } else { 8 }
     immut headers = 64 + 56 * headerCount
     immut interpAt = headers
     immut hashAt = align(interpAt + interpreter.length() + 1, 8)
@@ -439,7 +446,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
 
     immut gotSize = 8 * (externals.length() + localGotKeys.length())
     immut dynamicAt = align(gotAt + gotSize, 8)
-    immut dynamicCount = libraries.length() + 12
+    immut dynamicCount = needed.length() + 12
     immut dataEnd = dynamicAt + 16 * dynamicCount
     immut bssAt = align(dataEnd, 16)
     immut bssEnd = bssAt + sizes['bss']
@@ -778,12 +785,16 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     // memory, alignment.
     mut programs: byte[] = []
     programHeader(mut programs, 6, 4, 64, 56 * headerCount, 8)
-    programHeader(mut programs, 3, 4, interpAt, interpreter.length() + 1, 1)
+
+    if (not alone) { programHeader(mut programs, 3, 4, interpAt, interpreter.length() + 1, 1) }
+
     loadHeader(mut programs, 4, 0, firstEnd, firstEnd, page)
     loadHeader(mut programs, 5, textAt, sizes['text'], sizes['text'], page)
     loadHeader(mut programs, 4, rodataAt, sizes['rodata'] + 1, sizes['rodata'] + 1, page)
     loadHeader(mut programs, 6, dataAt, dataEnd - dataAt, bssEnd - dataAt, page)
-    programHeader(mut programs, 2, 6, dynamicAt, dynamic.length(), 8)
+
+    if (not alone) { programHeader(mut programs, 2, 6, dynamicAt, dynamic.length(), 8) }
+
     // PT_GNU_STACK: a stack that does not execute.
     mut stack: byte[] = []
     putInt32(mut stack, 0x6474E551)

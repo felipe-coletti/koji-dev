@@ -335,7 +335,8 @@ function Native.runtimeCode(mut self): Export[] {
     // variables of the environment and a 0, then the auxiliary vector (pairs of a type and a value,
     // up to a type 0). It keeps the environment (`koji_environment`) and the capabilities of the
     // processor (AT_HWCAP, 16: `koji_hardware`), calls `main`, then ends the process with its
-    // result (exit_group).
+    // result (exit_group). errno is a word of its own (`koji_errno`): one is enough, since all the
+    // Koji of a program runs on its one thread and the threads that help never touch it.
     if (kernelCalls()) {
         self.alignData(8)
         immut environmentWord = self.data.length()
@@ -344,6 +345,10 @@ function Native.runtimeCode(mut self): Export[] {
         immut hardwareWord = self.data.length()
         self.dataWord(0)
         exported.push({ name: 'koji_hardware', at: hardwareWord, size: 8, section: 3 })
+        immut errnoWord = self.data.length()
+        self.dataWord(0)
+        exported.push({ name: 'koji_errno', at: errnoWord, size: 8, section: 3 })
+        exported.push(self.addressFunction('koji_errno_place', 'koji_errno'))
         mut start = builder('koji_linux_start', [false], [])
         immut stack = start.params[0]
         immut count = start.register(false)
@@ -611,9 +616,15 @@ function Native.runtimeCode(mut self): Export[] {
     return exported
 }
 
-// The function of the C library that gives the address of errno.
-function Native.errnoFunction(self): string {
-    return errnoFunction()
+// The address of errno into `place`: the program's own word where it calls the kernel itself, else
+// what the function of the C library for it gives.
+function Native.errnoPlace(self, mut code: MBuilder, place: int) {
+    if (kernelCalls()) {
+        code.add(MAddressOf(place, MSymbol('koji_errno', 0)))
+        return
+    }
+
+    code.add(MCall(self.c(errnoFunction(), 0), [], [place]))
 }
 
 // The bytes of instructions of 4 bytes (arm64), little-endian.
@@ -714,7 +725,7 @@ function Native.threadsCode(mut self): Export[] {
 
     // Where the jobs call the kernel, they keep their error in the job themselves.
     if (not kernelCalls()) {
-        helper.add(MCall(self.c(self.errnoFunction(), 0), [], [place]))
+        self.errnoPlace(mut helper, place)
         helper.add(MLoad(error, MBase(place, 0), 4))
         helper.add(MUnary(error, 'sext32', MReg(error), -1))
         helper.add(MStore(MBase(job, 64), MReg(error), 8))
@@ -807,7 +818,7 @@ function Native.threadsCode(mut self): Export[] {
     if (kernelCalls()) {
         immut place = blocking.register(false)
         immut error = blocking.register(false)
-        blocking.add(MCall(self.c(self.errnoFunction(), 0), [], [place]))
+        self.errnoPlace(mut blocking, place)
         blocking.add(MLoad(error, MBase(given, 64), 4))
         blocking.add(MStore(MBase(place, 0), MReg(error), 4))
     }
@@ -816,7 +827,7 @@ function Native.threadsCode(mut self): Export[] {
     immut errno = blocking.register(false)
     immut kept = blocking.register(false)
     blocking.add(MCall(MExternal('koji_task_offload'), [MReg(given)], []))
-    blocking.add(MCall(self.c(self.errnoFunction(), 0), [], [errno]))
+    self.errnoPlace(mut blocking, errno)
     blocking.add(MLoad(kept, MBase(given, 64), 4))
     blocking.add(MStore(MBase(errno, 0), MReg(kept), 4))
     blocking.end(MJump(finished), finished)
@@ -971,7 +982,7 @@ function Native.unlessInterrupted(mut self, mut code: MBuilder, again: int, othe
 
     immut place = code.register(false)
     immut error = code.register(false)
-    code.add(MCall(self.c(self.errnoFunction(), 0), [], [place]))
+    self.errnoPlace(mut code, place)
     code.add(MLoad(error, MBase(place, 0), 4))
     code.end(MBranch('eq', MReg(error), MImm(4), again, otherwise), -1)
 }
