@@ -59,7 +59,8 @@ export type SystemDescription = {
     // Whether, on arm64, the arguments after the fixed ones of a variadic function of C go on the
     // stack (rather than in registers).
     variadicsOnStack: boolean
-    // The function of the C library that gives the address of errno.
+    // The function of the C library that gives the address of errno ('' where the runtime keeps its
+    // own: kernelCalls).
     errnoFunction: string
     // Whether the system starts a program at an entry of its own, with no arguments (those of C from
     // its C library), rather than the start files of C calling `main`.

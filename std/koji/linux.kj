@@ -1,9 +1,9 @@
 // `koji:linux`: Linux for the runtime, the module `koji:os` is on Linux (each system has one, with
 // the same functions: koji:macos, koji:windows; the compiler takes the one of its target, and the
-// common modules know no system). Its poller is epoll. It calls the kernel itself where it has
-// been written so (`koji_system_call`: the calls of Linux are its stable interface), and the rest
-// it shares with macOS (koji:posix, through the C library), with its own numbers; the plan is the
-// kernel alone (see "The C library only where the system asks for it" in doc/internals.md).
+// common modules know no system). Its poller is epoll. It calls the kernel itself, never the C
+// library (`koji_system_call`: the calls of Linux are its stable interface; see "The C library only
+// where the system asks for it" in doc/internals.md); of koji:posix it takes only the start of the
+// stack of a task, which calls nothing.
 
 import system
 import { SocketNumbers } from 'koji:sockets'
