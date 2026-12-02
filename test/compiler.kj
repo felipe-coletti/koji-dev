@@ -465,7 +465,8 @@ test 'code_for_one_system' {
 test 'foreign_functions_of_the_libraries_of_the_system' {
     immut directory = scratch('foreign')
     immut written = path.join(directory, 'foreign.txt')
-    immut source = `import task
+    immut source = `import system
+import task
 import time
 
 foreign 'c' {
@@ -482,6 +483,7 @@ foreign 'c' {
     blocking function usleep(microseconds: CInt): CInt
     function pthread_self(): CLong
     blocking function helperSelf(): CLong from 'pthread_self'
+    function setenv(name: string, value: string, overwrite: CInt): CInt
 }
 
 foreign 'm' {
@@ -527,6 +529,10 @@ immut selves = task.all([() => helperSelf(), () => {
     return 0
 }])
 print(selves[0] != pthread_self())
+
+// A variable of the environment that a function of C adds, which the library sees.
+setenv('KOJI_SET_BY_C', 'set', 1)
+print(system.env('KOJI_SET_BY_C'))
 print(abs(3000000000))
 `
     immut executable = built('foreign', source, [:])
@@ -537,8 +543,8 @@ print(abs(3000000000))
     mut command = system.command(executable, [])
     command.environment['KOJI_FOREIGN_TEST'] = 'yes'
     immut ran = finish(command)
-    assert(ran.stdout == '6\n3\nSome(\'yes\')\nNone\n42\n255\ntrue\n0\ntrue\n10\ntrue\ntrue\n', ran.stdout)
-    assert(ran.stderr.endsWith(':63: argument 1 (\'value\') of \'abs\' must be from -2147483648 to 2147483647, found 3000000000\n'), ran.stderr)
+    assert(ran.stdout == '6\n3\nSome(\'yes\')\nNone\n42\n255\ntrue\n0\ntrue\n10\ntrue\ntrue\nSome(\'set\')\n', ran.stdout)
+    assert(ran.stderr.endsWith(':69: argument 1 (\'value\') of \'abs\' must be from -2147483648 to 2147483647, found 3000000000\n'), ran.stderr)
     assert(readFile(written) == 'written by Koji\n')
     // What a foreign function cannot take.
     immut wrong = checked('foreign_wrong', 'foreign \'c\' {\n    function qsort(items: int[], count: CSize)\n}\n')

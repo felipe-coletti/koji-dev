@@ -220,6 +220,22 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
 
             threads.end(MReturn([MReg(made)]), -1)
             exported.push(native.exportCode(threads))
+            // The variables of the environment: those the program was started with
+            // (`koji_environment`), or, where the C library started it, its `environ`, which its
+            // functions change (`setenv` of a foreign block).
+            mut environment = builder('koji_system_environment', [], [false])
+            immut place = environment.register(false)
+            immut value = environment.register(false)
+
+            if (calling) {
+                environment.add(MLoad(place, MGot('environ'), 8))
+            } else {
+                environment.add(MAddressOf(place, MSymbol('koji_environment', 0)))
+            }
+
+            environment.add(MLoad(value, MBase(place, 0), 8))
+            environment.end(MReturn([MReg(value)]), -1)
+            exported.push(native.exportCode(environment))
         }
 
         // Windows starts a program at its entry, with no arguments: those of C from the C library
@@ -449,21 +465,24 @@ function Native.runtimeCode(mut self): Export[] {
     switchOff.end(MReturn([]), -1)
     exported.push(self.exportCode(switchOff))
     // The variable of C `environ`, through the table of the linker (on macOS, its address from
-    // _NSGetEnviron).
+    // _NSGetEnviron). Where the program starts itself (Linux), the object of the program has it.
     mut environment = builder('koji_system_environment', [], [false])
     immut place = environment.register(false)
     immut value = environment.register(false)
+    mut fromLibrary = true
 
     match (environmentAccess()) {
         ThroughTable => environment.add(MLoad(place, MGot('environ'), 8))
         FromFunction(name) => environment.add(MCall(MExternal(name), [], [place]))
         FromCFunction(name) => environment.add(MCall(MVariadic(name, 0), [], [place]))
-        FromEntry => environment.add(MAddressOf(place, MSymbol('koji_environment', 0)))
+        FromEntry => fromLibrary = false
     }
 
-    environment.add(MLoad(value, MBase(place, 0), 8))
-    environment.end(MReturn([MReg(value)]), -1)
-    exported.push(self.exportCode(environment))
+    if (fromLibrary) {
+        environment.add(MLoad(value, MBase(place, 0), 8))
+        environment.end(MReturn([MReg(value)]), -1)
+        exported.push(self.exportCode(environment))
+    }
 
     // A description of items (KojiElementType): its size, then its functions retain, release,
     // repr, equal, compare, hash and display (0 for none).
