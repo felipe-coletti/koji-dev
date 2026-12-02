@@ -643,6 +643,9 @@ test 'kojic_fmt_writes_the_style_of_koji' {
     writeFile(path.join(directory, 'broken.kj'), 'function (')
     immut broken = kojicWith(directory, ['fmt', 'broken.kj'], [:])
     assert(broken.status == 1 and 'broken.kj' in broken.stderr and readFile(path.join(directory, 'broken.kj')) == 'function (', broken.stderr)
+    // The tests of the formatter itself (compiler/format.kj), which only this one runs.
+    immut own = kojicWith(root, ['test', 'compiler/format.kj'], [:])
+    assert(own.status == 0, own.stdout + own.stderr)
 }
 
 // The code of Koji is in its own style: `kojic fmt --check` finds nothing to write again (but the
