@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.2.4 (preview)
+
+A preview of Koji that fixes the allocator of 0.2.3, whose pages given back to the system could
+crash a large program on Windows and grow the addresses of one on Linux.
+Expect breaking changes before 1.0.
+
+### Getting it
+
+Download the package of your platform below, unpack it and put its directory on your `PATH`:
+
+| Platform | Package |
+| --- | --- |
+| Linux, x86-64 | `koji-0.2.4-linux-x64.tar.gz` |
+| Linux, arm64 | `koji-0.2.4-linux-arm64.tar.gz` |
+| macOS, Apple silicon | `koji-0.2.4-macos-arm64.tar.gz` |
+| macOS, Intel | `koji-0.2.4-macos-x64.tar.gz` |
+| Windows, x86-64 | `koji-0.2.4-windows-x64.zip` |
+
+`SHA256SUMS` has the checksums of the packages. For VS Code, the extension
+[Koji](https://marketplace.visualstudio.com/items?itemName=koji-language.koji) (also on
+[Open VSX](https://open-vsx.org/extension/koji-language/koji)) colors the code and runs the
+language server of `kojic`.
+
+### The runtime
+
+-   A page of the allocator whose blocks were all free, beyond the 8 it keeps, gave its memory back
+    to the system, header included, then had its header written and read: on Windows an access
+    violation (building the compiler met it), on Linux the pages after it in their list lost, so
+    that each round of allocations took new ones (four rounds of texts took 511 MB of addresses
+    rather than 76 MB). The first 4 KB of such a page, with its header, now stay.
+
+### Feedback
+
+Issues and ideas are welcome at https://github.com/koji-language/koji/issues.
+
 ## 0.2.3 (preview)
 
 A preview of Koji with memory of its own: programs take their memory from an allocator written in
