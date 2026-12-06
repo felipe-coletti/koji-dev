@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### The standard library
+
+-   `json.parse` now rejects escape sequences that JSON does not define and unescaped control characters in strings, rather than accepting them as text.
 ## 0.3.0 (preview)
 
 A preview of Koji whose programs on Linux need nothing of the C library: a program that calls no
