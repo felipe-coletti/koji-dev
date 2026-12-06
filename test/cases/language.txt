@@ -150,6 +150,21 @@ immut imut = 1
 print(imut)
 ---- output
 1
+==== strings_are_closed #1
+---- source (no line break at the end)
+immut name = 'Ana
+---- error
+syntax error: test.kj:1:14: unterminated string: the file ends before it is closed
+    1 | immut name = 'Ana
+      |              ^
+==== strings_are_closed #2
+---- source
+immut name = 'Ana'
+print(`Hi, ${name}
+---- error
+syntax error: test.kj:2:7: unterminated template string: the file ends before it is closed
+    2 | print(`Hi, ${name}
+      |       ^
 ==== imut_is_deeply_immutable #1
 ---- source
 type Person = {

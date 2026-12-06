@@ -70,11 +70,11 @@
 (at 21 (immut label string (match (call (member (name translations) length)) (arm (literal (int 0)) _ (string 'empty')) (arm (bind n) (binary < (name n) (int 3)) (string 'small')) (arm (wildcard) _ (string 'large')))))
 (at 27 (call (name print) (name label)))
 ==== test/lexer/edge.kj
-error: syntax error: line 1:58: expected member name after '.', found 3
+error: syntax error: line 2:62: unterminated string: the file ends before it is closed
 ==== test/lexer/edge2.kj
 error: syntax error: line 2: unexpected character '$'
 ==== test/lexer/edge3.kj
-(at 1 (assign = (name s) (string 'unterminated')))
+error: syntax error: line 1:5: unterminated string: the file ends before it is closed
 ==== test/lexer/edge4.kj
 ==== test/lexer/edge5.kj
 (at 1 (assign = (name x) (binary + (binary + (binary + (binary + (decimal 1e400) (decimal 1.5e308)) (decimal 1e-400)) (decimal 2.5E999)) (decimal 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792.0))))
@@ -103,7 +103,7 @@ error: syntax error: line 1:1: declare 'x' with 'mut' or 'immut': 'mut x: ... = 
 ==== parser cases #10
 (at 1 (immut x _ (match (name y) (arm (literal (int 0)) _ (int 1)) (arm (literal (int -1)) _ (int 2)))))
 ==== parser cases #11
-(at 1 (string 'unterminated\n'))
+error: syntax error: line 1:1: unterminated string: the file ends before it is closed
 ==== parser cases #12
 error: syntax error: line 1: unexpected character '#'
 ==== parser cases #13
@@ -114,3 +114,7 @@ error: syntax error: line 1: unexpected character '#'
 (at 1 (immut x _ (match (name y) (arm (literal (decimal -9223372036854775808)) _ (int 1)))))
 ==== parser cases #16
 (at 1 (immut x _ (match (name y) (arm (literal (decimal -1e400)) _ (int 2)))))
+==== parser cases #17
+error: syntax error: line 1:11: unterminated string: the file ends before it is closed
+==== parser cases #18
+error: syntax error: line 1:11: unterminated template string: the file ends before it is closed

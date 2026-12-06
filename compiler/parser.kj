@@ -203,6 +203,7 @@ export function describe(token: Token): string {
         Keyword(name) => `'${name}'`
         Symbol(text) => `'${text}'`
         Illegal(c) => `'${c}'`
+        Unterminated(what) => `an unterminated ${what}`
         End => 'the end of the file'
     }
 }
@@ -1691,6 +1692,7 @@ export function parseFrom(source: string, firstId: int): Result[ParsedFile, stri
     for spanned in tokens {
         match (spanned.token) {
             Illegal(c) => return Err(`line ${spanned.line}: unexpected character '${c}'`)
+            Unterminated(what) => return Err(`line ${spanned.line}:${spanned.column}: unterminated ${what}: the file ends before it is closed`)
             _ => {}
         }
     }

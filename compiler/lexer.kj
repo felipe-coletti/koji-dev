@@ -19,6 +19,9 @@ export type Token = {
     Keyword(name: string)
     Symbol(text: string)
     Illegal(character: char)
+    // A string or a template string that the file ends in, without its closing quote: 'string' or
+    // 'template string'.
+    Unterminated(what: string)
     End
 }
 
@@ -282,7 +285,7 @@ function Lexer.text(mut self, quote: char): Token {
 
         if (c == quote) {
             self.advance()
-            break
+            return StringLiteral(text)
         }
 
         if (c == '\\') {
@@ -305,7 +308,7 @@ function Lexer.text(mut self, quote: char): Token {
         }
     }
 
-    return StringLiteral(text)
+    return Unterminated('string')
 }
 
 function Lexer.template(mut self): Token {
@@ -317,7 +320,7 @@ function Lexer.template(mut self): Token {
 
         if (c == '`') {
             self.advance()
-            break
+            return TemplateString(raw)
         }
 
         raw += string(c)
@@ -329,7 +332,7 @@ function Lexer.template(mut self): Token {
         }
     }
 
-    return TemplateString(raw)
+    return Unterminated('template string')
 }
 
 // The characters of each long symbol.
@@ -430,6 +433,7 @@ export function dump(token: Token): string {
         Keyword(name) => `Keyword ${name}`
         Symbol(text) => `Symbol ${text}`
         Illegal(c) => `Illegal ${string(c).debug()}`
+        Unterminated(what) => `Unterminated ${what}`
         End => 'End'
     }
 }
