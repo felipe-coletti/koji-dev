@@ -1,11 +1,28 @@
 // The bits of constants, as the processors hold them: a float of 64 bits (IEEE 754) and a decimal
 // (koji_decimal_literal of the prelude), for the native backend and its machine IR.
 
-foreign 'm' {
-    function frexp(value: float, mut exponent: CInt): float
+// `magnitude` (above 0) as a fraction in [0.5, 1) times 2 to `exponent` (frexp of C): halved or
+// doubled until it is there, which is exact.
+function fractionOf(magnitude: float, mut exponent: int): float {
+    mut fraction = magnitude
+    immut half = float(0.5)
+    immut one = float(1)
+    immut two = float(2)
+
+    while (fraction >= one) {
+        fraction = fraction / two
+        exponent += 1
+    }
+
+    while (fraction < half) {
+        fraction = fraction * two
+        exponent -= 1
+    }
+
+    return fraction
 }
 
-// The 8 bytes of a float (IEEE 754, little-endian), from its mantissa and exponent (frexp).
+// The 8 bytes of a float (IEEE 754, little-endian), from its mantissa and exponent.
 export function floatBits(number: float): byte[] {
     mut bytes: byte[] = []
 
@@ -20,7 +37,7 @@ export function floatBits(number: float): byte[] {
     immut negative = number < float(0)
     immut magnitude = if (negative) { -number } else { number }
     mut exponent = 0
-    immut fraction = frexp(magnitude, mut exponent)
+    immut fraction = fractionOf(magnitude, mut exponent)
     // magnitude = fraction * 2^exponent, fraction in [0.5, 1): 1.f * 2^(exponent - 1).
     mut biased = exponent - 1 + 1023
     mut mantissa = int(fraction * float(9007199254740992))

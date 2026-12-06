@@ -1,0 +1,40 @@
+# Checks the links of the Markdown files (README, doc/, the guides): the files and the headings
+# they point to in the repository, and the pages they point to outside it. It runs when a pull
+# request or a push changes a Markdown file, and each Monday, since a page outside can disappear
+# without any change here.
+name: Links
+
+on:
+  push:
+    paths: ['**.md', '.github/workflows/links.yml']
+  pull_request:
+    paths: ['**.md', '.github/workflows/links.yml']
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      # lychee-action v2.9.0, pinned to its commit (a tag can be moved).
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8
+        with:
+          args: >-
+            --no-progress
+            --include-fragments
+            --max-retries 3
+            --retry-wait-time 5
+            --accept 200,206,429
+            --exclude '^https?://(www\.)?example\.(com|org)'
+            --exclude-path build
+            './**/*.md'
+          fail: true
+        env:
+          # Requests to GitHub with the token of the run, which GitHub limits much less.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

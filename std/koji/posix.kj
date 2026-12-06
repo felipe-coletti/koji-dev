@@ -5,7 +5,7 @@
 
 import system
 import { cString, cText } from 'koji:core'
-import { Address, CInt, CSize, CVariadic, allocate, distance, floatControl, free, nullAddress, offset, read, taskEntry, valgrind, write } from 'koji:unsafe'
+import { Address, CInt, CSize, CVariadic, Never, allocate, distance, floatControl, free, nullAddress, offset, read, taskEntry, valgrind, write } from 'koji:unsafe'
 
 extern function mmap(address: Address, size: CSize, protection: CInt, flags: CInt, fd: CInt, at: int): Address
 extern function munmap(address: Address, size: CSize): CInt
@@ -22,6 +22,8 @@ extern function systemRead(fd: CInt, bytes: Address, size: CSize): int from 'rea
 extern function systemWrite(fd: CInt, bytes: Address, size: CSize): int from 'write'
 extern function writev(fd: CInt, buffers: Address, count: CInt): int
 extern function fdopen(fd: CInt, mode: Address): Address
+extern function clearerr(stream: Address)
+extern function ferror(stream: Address): CInt
 extern function time(place: Address): int
 extern function getentropy(buffer: Address, size: CSize): CInt
 extern function opendir(path: Address): Address
@@ -30,8 +32,21 @@ extern function closedir(directory: Address): CInt
 extern function send(fd: CInt, bytes: Address, size: CSize, flags: CInt): int
 extern function recv(fd: CInt, bytes: Address, size: CSize, flags: CInt): int
 extern function close(fd: CInt): CInt
+extern function exit(code: CInt): Never
+extern function abort(): Never
+extern function open(path: Address, flags: CInt, mode: CVariadic): CInt
 extern function setsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: CInt): CInt
+extern function socket(domain: CInt, kind: CInt, protocol: CInt): CInt
+extern function connect(fd: CInt, address: Address, length: CInt): CInt
+extern function bind(fd: CInt, address: Address, length: CInt): CInt
+extern function listen(fd: CInt, backlog: CInt): CInt
+extern function accept(fd: CInt, address: Address, length: Address): CInt
+extern function getsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: Address): CInt
 extern function gai_strerror(code: CInt): Address
+// Finding the addresses of a host waits for the network: a thread that helps makes the call.
+extern blocking function getaddrinfo(node: Address, service: Address, hints: Address, found: Address): CInt
+extern function freeaddrinfo(found: Address)
+extern function strerror(code: CInt): Address
 
 // A stack of `size` bytes above a guard of `guard` that the program cannot touch (PROT_NONE),
 // readable and writable (PROT_READ | PROT_WRITE), with the flags of the mapping of the system: its
@@ -155,6 +170,15 @@ export function posixStream(fd: int, mode: Address): Address {
     return fdopen(fd, mode)
 }
 
+// The error of a stream of C forgotten (clearerr), and whether it has one (ferror).
+export function posixStreamClearError(stream: Address) {
+    clearerr(stream)
+}
+
+export function posixStreamFailed(stream: Address): boolean {
+    return ferror(stream) != 0
+}
+
 // The seconds since 1970, now.
 export function posixSeconds(): int {
     return time(nullAddress())
@@ -213,8 +237,67 @@ export function posixReceive(fd: int, bytes: Address, size: int, flags: int): in
     return recv(fd, bytes, size, flags)
 }
 
+// The calls of the sockets of POSIX, for koji:net (through the module of each system).
+export function posixSocket(domain: int, kind: int, protocol: int): int {
+    return socket(domain, kind, protocol)
+}
+
+export function posixConnect(fd: int, address: Address, length: int): int {
+    return connect(fd, address, length)
+}
+
+export function posixBind(fd: int, address: Address, length: int): int {
+    return bind(fd, address, length)
+}
+
+export function posixListen(fd: int, backlog: int): int {
+    return listen(fd, backlog)
+}
+
+export function posixAccept(fd: int): int {
+    return accept(fd, nullAddress(), nullAddress())
+}
+
+export function posixOptionSet(fd: int, level: int, name: int, value: Address, length: int): int {
+    return setsockopt(fd, level, name, value, length)
+}
+
+export function posixOptionGet(fd: int, level: int, name: int, value: Address, length: Address): int {
+    return getsockopt(fd, level, name, value, length)
+}
+
 export function posixClose(fd: int) {
     close(fd)
+}
+
+// A file opened to read (`flags`: O_RDONLY | O_CLOEXEC, their numbers on the system): its
+// descriptor, or -1.
+export function posixOpenRead(path: Address, flags: int): int {
+    return open(path, flags, 0)
+}
+
+// The text of an error of the system (strerror).
+export function posixErrorText(code: int): string {
+    return cText(strerror(code))
+}
+
+// The addresses of `host` at `port` (texts of C) for a stream (getaddrinfo, SOCK_STREAM): their list
+// at `found`, and 0, or the error of the names.
+export function posixNamesFind(host: Address, port: Address, found: Address): int {
+    immut hints = allocate(48)
+
+    for word in range(6) {
+        write(hints, 8 * word, 0)
+    }
+
+    write(hints, 8, 1)
+    immut failure = getaddrinfo(host, port, hints, found)
+    free(hints)
+    return failure
+}
+
+export function posixNamesFree(first: Address) {
+    freeaddrinfo(first)
 }
 
 export function posixDnsMessage(code: int): Address {
@@ -252,4 +335,13 @@ export function posixDirectoryNames(path: string, nameAt: int): string[] {
 
     closedir(directory)
     return names
+}
+
+// The end of the process (exit of C), and its end by SIGABRT (abort).
+export function posixExit(code: int): Never {
+    exit(code)
+}
+
+export function posixAbort(): Never {
+    abort()
 }

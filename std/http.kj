@@ -9,7 +9,7 @@ import time
 import { Address, CInt, CSize, allocate, free, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, isSpace, textOf } from 'koji:core'
 
-extern function strerror(code: CInt): Address
+extern function koji_system_error(code: int): string
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function koji_net_connect(host: Address, port: Address, seconds: int, code: Address): int
 extern function koji_net_dns_message(code: int): Address
@@ -283,7 +283,7 @@ function sendAll(connection: Connection, text: string): int {
 
 // The text of an error of the system, as Rust shows it.
 function systemMessage(code: int): string {
-    return `${cText(strerror(code))} (os error ${code})`
+    return koji_system_error(code)
 }
 
 // The error of a failed read (`got`, below 0: -errno, or a problem of TLS).

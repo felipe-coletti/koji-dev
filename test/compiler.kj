@@ -465,7 +465,8 @@ test 'code_for_one_system' {
 test 'foreign_functions_of_the_libraries_of_the_system' {
     immut directory = scratch('foreign')
     immut written = path.join(directory, 'foreign.txt')
-    immut source = `import task
+    immut source = `import system
+import task
 import time
 
 foreign 'c' {
@@ -480,6 +481,9 @@ foreign 'c' {
     function getentropy(mut buffer: byte[], size: CSize): CInt
     function size(text: string): CSize from 'strlen'
     blocking function usleep(microseconds: CInt): CInt
+    function pthread_self(): CLong
+    blocking function helperSelf(): CLong from 'pthread_self'
+    function setenv(name: string, value: string, overwrite: CInt): CInt
 }
 
 foreign 'm' {
@@ -518,14 +522,29 @@ task.group((tasks) => {
 })
 print(ticks.get())
 print(time.monotonic() - start >= 0.2)
+
+// A thread that helps is a thread of the C library, with its own storage (errno, its allocator's).
+immut selves = task.all([() => helperSelf(), () => {
+    time.sleep(0.05)
+    return 0
+}])
+print(selves[0] != pthread_self())
+
+// A variable of the environment that a function of C adds, which the library sees.
+setenv('KOJI_SET_BY_C', 'set', 1)
+print(system.env('KOJI_SET_BY_C'))
 print(abs(3000000000))
 `
     immut executable = built('foreign', source, [:])
+
+    // On Linux the libraries make it dynamic: the C library starts it.
+    if (system.os == system.Linux) { assert(3 in segmentKinds(readBytes(executable)), 'a program with foreign functions has a PT_INTERP') }
+
     mut command = system.command(executable, [])
     command.environment['KOJI_FOREIGN_TEST'] = 'yes'
     immut ran = finish(command)
-    assert(ran.stdout == '6\n3\nSome(\'yes\')\nNone\n42\n255\ntrue\n0\ntrue\n10\ntrue\n', ran.stdout)
-    assert(ran.stderr.endsWith(':54: argument 1 (\'value\') of \'abs\' must be from -2147483648 to 2147483647, found 3000000000\n'), ran.stderr)
+    assert(ran.stdout == '6\n3\nSome(\'yes\')\nNone\n42\n255\ntrue\n0\ntrue\n10\ntrue\ntrue\nSome(\'set\')\n', ran.stdout)
+    assert(ran.stderr.endsWith(':69: argument 1 (\'value\') of \'abs\' must be from -2147483648 to 2147483647, found 3000000000\n'), ran.stderr)
     assert(readFile(written) == 'written by Koji\n')
     // What a foreign function cannot take.
     immut wrong = checked('foreign_wrong', 'foreign \'c\' {\n    function qsort(items: int[], count: CSize)\n}\n')
@@ -622,10 +641,6 @@ test 'packages_from_repositories_of_git_at_the_versions_mvs_chooses' {
     assert(packages(['run', 'main.kj']).stdout.endsWith('v1.0.1\nX\n'))
 }
 
-// Koji's linker (compiler/linker.kj), without the linker of the system (KOJI_LINKER=koji makes a
-// failure an error instead of a fallback): an executable of the program and of the native library,
-// linked dynamically with the C library, that runs (under valgrind), with tasks, files and the
-// threads of the runtime.
 // `kojic fmt` (compiler/format.kj): a file written again in the style of Koji, and `--check`,
 // which lists it before and fails, and not after.
 test 'kojic_fmt_writes_the_style_of_koji' {
@@ -643,6 +658,9 @@ test 'kojic_fmt_writes_the_style_of_koji' {
     writeFile(path.join(directory, 'broken.kj'), 'function (')
     immut broken = kojicWith(directory, ['fmt', 'broken.kj'], [:])
     assert(broken.status == 1 and 'broken.kj' in broken.stderr and readFile(path.join(directory, 'broken.kj')) == 'function (', broken.stderr)
+    // The tests of the formatter itself (compiler/format.kj), which only this one runs.
+    immut own = kojicWith(root, ['test', 'compiler/format.kj'], [:])
+    assert(own.status == 0, own.stdout + own.stderr)
 }
 
 // The code of Koji is in its own style: `kojic fmt --check` finds nothing to write again (but the
@@ -652,13 +670,54 @@ test 'the_code_of_koji_is_in_its_style' {
     assert(checked.status == 0, `run kojic fmt on these files:\n${checked.stdout}${checked.stderr}`)
 }
 
+// Koji's linker (compiler/linker.kj), without the linker of the system (KOJI_LINKER=koji makes a
+// failure an error instead of a fallback): an executable of the program and of the native library,
+// static (it calls the kernel itself), that runs (under valgrind), with tasks, files and the
+// threads of the runtime.
 test 'koji_links_executables_itself' {
     if (not onLinuxX64) { return }
 
     immut source = 'import file\nimport task\nimport time\n\nmut results: int[] = []\n\ntask.group((group) => {\n    for i in range(3) {\n        group.spawn(() => {\n            time.sleep(0.1 * (3 - i))\n            results.push(i)\n        })\n    }\n\n    group.spawn(() => {\n        print(file.exists(\'/\'))\n    })\n})\n\nprint(results)\nprint(`${7 / 2} ${\'héllo\'.upper()}`)\n'
-    immut ran = runBuilt(built('own_linker', source, ['KOJI_LINKER': 'koji']), true)
+    immut executable = built('own_linker', source, ['KOJI_LINKER': 'koji'])
+    immut kinds = segmentKinds(readBytes(executable))
+    assert(not (3 in kinds) and not (2 in kinds), `a static executable has no PT_INTERP and no PT_DYNAMIC: ${kinds}`)
+    immut ran = runBuilt(executable, true)
     assert(ran.stdout == 'true\n[2, 1, 0]\n3 HÉLLO\n', ran.stdout)
     assert(ran.status == 0, ran.stderr)
+}
+
+// On Linux the clock is read by the vDSO, without entering the kernel: under strace (where there is
+// one), no clock_gettime among the calls, the clocks right all the same.
+test 'the_clocks_are_read_by_the_vdso' {
+    if (not onLinuxX64 or not available('strace')) { return }
+
+    immut source = 'import time\n\nimmut start = time.monotonic()\nmut last = start\n\nfor i in range(1000) {\n    immut now = time.monotonic()\n\n    if (now < last) { print(\'backwards\') }\n\n    last = now\n}\n\ntime.sleep(0.01)\nprint(time.monotonic() - start >= 0.01)\nprint(time.now() > 1700000000.0)\n'
+    immut executable = built('vdso', source, [:])
+    immut traced = finish(system.command('strace', ['-f', '-e', 'trace=clock_gettime', executable]))
+    assert(traced.stdout == 'true\ntrue\n', traced.stdout + traced.stderr)
+    assert(not ('clock_gettime(' in traced.stderr), traced.stderr)
+}
+
+// The types of the program headers of an executable of ELF (PT_INTERP is 3, PT_DYNAMIC 2).
+function segmentKinds(bytes: byte[]): int[] {
+    mut kinds: int[] = []
+    immut table = littleEndian(bytes, 32, 8)
+
+    for i in range(littleEndian(bytes, 56, 2)) {
+        kinds.push(littleEndian(bytes, table + 56 * i, 4))
+    }
+
+    return kinds
+}
+
+function littleEndian(bytes: byte[], at: int, width: int): int {
+    mut value = 0
+
+    for i in range(width) {
+        value = value | int(bytes[at + i]) << (8 * i)
+    }
+
+    return value
 }
 
 // Koji's linker with the shared libraries of blocks `foreign` (libz, where it is): found in the

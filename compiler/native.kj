@@ -26,8 +26,8 @@ import { allocate } from 'mirregs.kj'
 import { emitX64, x64Registers } from 'x64.kj'
 import { emitA64, a64Registers } from 'a64.kj'
 import { ObjectFile, ObjectRelocation, ObjectSymbol, append, utf8 } from 'objects.kj'
-import { environmentAccess, errnoFunction, objectOf, ownEntry, sleepsInMilliseconds, stackLimitsInThread, targetArm, threadAdapters, variadicsOnStack, windowsCalls } from 'systems.kj'
-import { ThroughTable, FromFunction, FromCFunction } from 'platform.kj'
+import { environmentAccess, errnoFunction, kernelCalls, objectOf, ownEntry, sleepsInMilliseconds, stackLimitsInThread, targetArm, threadAdapters, variadicsOnStack, windowsCalls } from 'systems.kj'
+import { ThroughTable, FromFunction, FromCFunction, FromEntry } from 'platform.kj'
 import system
 
 immut rsi = 6
@@ -174,9 +174,11 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
     } else {
         // The runtime first (with argc and argv), then the program. `kojic test`: the number of the
         // test to run, the last argument (taken from argc).
-        mut code = builder('main', [false, false], [false])
+        mut code = builder('main', [false, false, false], [false])
         immut count = code.params[0]
         immut arguments = code.params[1]
+
+        if (kernelCalls()) { code.add(MCall(MExternal('koji_linux_keep'), [MReg(code.params[2])], [])) }
 
         if (program.testing) {
             immut held = code.slot(8)
@@ -194,6 +196,47 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
         code.end(MReturn([MImm(0)]), -1)
         native.emitCode(code.code())
         exported.push({ name: 'main', at: mainStart, size: native.code.length() - mainStart, section: 1 })
+
+        // Linux: how the runtime starts its threads (threadStart of std/koji/linux.kj). A program
+        // that calls shared libraries (`foreign`) starts them as the C library does
+        // (pthread_create, its result), each with its storage of a thread, since the code of those
+        // libraries runs on them (`blocking`); another by the kernel (-1).
+        if (kernelCalls()) {
+            mut calling = false
+
+            for each in program.externs {
+                if (each.library != '') { calling = true }
+            }
+
+            mut threads = builder('koji_c_thread_start', [false, false, false], [false])
+            immut made = threads.register(false)
+
+            if (calling) {
+                threads.add(MCall(MExternal('pthread_create'), [MReg(threads.params[2]), MImm(0), MReg(threads.params[0]), MReg(threads.params[1])], [made]))
+                threads.add(MUnary(made, 'sext32', MReg(made), -1))
+            } else {
+                threads.add(MMove(made, MImm(-1)))
+            }
+
+            threads.end(MReturn([MReg(made)]), -1)
+            exported.push(native.exportCode(threads))
+            // The variables of the environment: those the program was started with
+            // (`koji_environment`), or, where the C library started it, its `environ`, which its
+            // functions change (`setenv` of a foreign block).
+            mut environment = builder('koji_system_environment', [], [false])
+            immut place = environment.register(false)
+            immut value = environment.register(false)
+
+            if (calling) {
+                environment.add(MLoad(place, MGot('environ'), 8))
+            } else {
+                environment.add(MAddressOf(place, MSymbol('koji_environment', 0)))
+            }
+
+            environment.add(MLoad(value, MBase(place, 0), 8))
+            environment.end(MReturn([MReg(value)]), -1)
+            exported.push(native.exportCode(environment))
+        }
 
         // Windows starts a program at its entry, with no arguments: those of C from the C library
         // (ucrtbase), `main` with them, then `exit` with its result (which writes out the buffers
@@ -302,6 +345,93 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push({ name: 'koji_task_entry', at: entry, size: self.code.length() - entry, section: 1 })
     }
 
+    // A call of the kernel, where programs may make them (Linux): its number and up to six
+    // arguments as a function of C takes them (the seventh on the stack on x86-64), in the
+    // registers of the kernel's convention; its result, or minus the error. x86-64: mov rax, rdi;
+    // mov rdi, rsi; mov rsi, rdx; mov rdx, rcx; mov r10, r8; mov r8, r9; mov r9, [rsp + 8];
+    // syscall; ret. arm64: mov x8, x0; mov x0, x1 ... mov x5, x6; svc #0; ret.
+    if (kernelCalls()) {
+        if (self.arm) {
+            exported.push(self.stub('koji_system_call', wordBytes([0xAA0003E8, 0xAA0103E0, 0xAA0203E1, 0xAA0303E2, 0xAA0403E3, 0xAA0503E4, 0xAA0603E5, 0xD4000001, 0xD65F03C0])))
+        } else {
+            exported.push(self.stub('koji_system_call', [0x48, 0x89, 0xF8, 0x48, 0x89, 0xF7, 0x48, 0x89, 0xD6, 0x48, 0x89, 0xCA, 0x4D, 0x89, 0xC2, 0x4D, 0x89, 0xC8, 0x4C, 0x8B, 0x4C, 0x24, 0x08, 0x0F, 0x05, 0xC3]))
+        }
+
+        // A function of the vDSO at the address `code`, with two arguments, as C calls functions:
+        // its result. x86-64: mov rax, rdi; mov rdi, rsi; mov rsi, rdx; jmp rax. arm64: mov x16,
+        // x0; mov x0, x1; mov x1, x2; br x16.
+        if (self.arm) {
+            exported.push(self.stub('koji_vdso_call', wordBytes([0xAA0003F0, 0xAA0103E0, 0xAA0203E1, 0xD61F0200])))
+        } else {
+            exported.push(self.stub('koji_vdso_call', [0x48, 0x89, 0xF8, 0x48, 0x89, 0xF7, 0x48, 0x89, 0xD6, 0xFF, 0xE0]))
+        }
+
+        // A thread of the kernel (clone with `flags`, its stack's top `stack`) that runs `code` with
+        // `state`, as C calls functions, then ends (exit); the caller is given its id, or minus the
+        // error. The code and the state go on the new stack before the call, which the new thread
+        // starts on with nowhere to return: it takes them from there. x86-64: sub rsi, 16; mov [rsi],
+        // rdx; mov [rsi + 8], rcx; mov eax, 56; xor edx, edx; xor r10d, r10d; xor r8d, r8d; syscall;
+        // test rax, rax; jnz parent; pop rax; pop rdi; xor ebp, ebp; call rax; mov eax, 60; xor
+        // edi, edi; syscall; hlt; parent: ret. arm64: stp x2, x3, [x1, -16]!; mov x8, 220; mov x2,
+        // xzr; mov x3, xzr; mov x4, xzr; svc 0; cbnz x0, parent; ldp x9, x0, [sp], 16; mov x29, 0;
+        // mov x30, 0; blr x9; mov x0, 0; mov x8, 93; svc 0; brk 0; parent: ret.
+        if (self.arm) {
+            exported.push(self.stub('koji_thread_clone', wordBytes([0xA9BF0C22, 0xD2801B88, 0xAA1F03E2, 0xAA1F03E3, 0xAA1F03E4, 0xD4000001, 0xB5000120, 0xA8C103E9, 0xD280001D, 0xD280001E, 0xD63F0120, 0xD2800000, 0xD2800BA8, 0xD4000001, 0xD4200000, 0xD65F03C0])))
+        } else {
+            exported.push(self.stub('koji_thread_clone', [0x48, 0x83, 0xEE, 0x10, 0x48, 0x89, 0x16, 0x48, 0x89, 0x4E, 0x08, 0xB8, 0x38, 0x00, 0x00, 0x00, 0x31, 0xD2, 0x45, 0x31, 0xD2, 0x45, 0x31, 0xC0, 0x0F, 0x05, 0x48, 0x85, 0xC0, 0x75, 0x10, 0x58, 0x5F, 0x31, 0xED, 0xFF, 0xD0, 0xB8, 0x3C, 0x00, 0x00, 0x00, 0x31, 0xFF, 0x0F, 0x05, 0xF4, 0xC3]))
+        }
+    }
+
+    // Where the program starts itself (Linux): `_start` (linker.kj) calls koji_linux_start with the
+    // stack the kernel gave, its words the count of the arguments, the arguments and a 0, the
+    // variables of the environment and a 0, then the auxiliary vector (pairs of a type and a value,
+    // up to a type 0). It calls `main` with the count, the arguments and the variables, as the C
+    // library does, then ends the process with its result (exit_group). errno is a word of its own (`koji_errno`): one is enough, since all the
+    // Koji of a program runs on its one thread and the threads that help never touch it.
+    if (kernelCalls()) {
+        self.alignData(8)
+        immut environmentWord = self.data.length()
+        self.dataWord(0)
+        exported.push({ name: 'koji_environment', at: environmentWord, size: 8, section: 3 })
+        immut hardwareWord = self.data.length()
+        self.dataWord(0)
+        exported.push({ name: 'koji_hardware', at: hardwareWord, size: 8, section: 3 })
+        immut errnoWord = self.data.length()
+        self.dataWord(0)
+        exported.push({ name: 'koji_errno', at: errnoWord, size: 8, section: 3 })
+        exported.push(self.addressFunction('koji_errno_place', 'koji_errno'))
+        // The vDSO (koji:linux): its address (0 where the kernel gave none), then its clock_gettime
+        // once looked for (0 not yet, 1 none).
+        immut vdsoWords = self.data.length()
+        self.dataWord(0)
+        self.dataWord(0)
+        exported.push({ name: 'koji_vdso', at: vdsoWords, size: 16, section: 3 })
+        exported.push(self.addressFunction('koji_vdso_place', 'koji_vdso'))
+        mut start = builder('koji_linux_start', [false], [])
+        immut stack = start.params[0]
+        immut count = start.register(false)
+        immut arguments = start.register(false)
+        immut variables = start.register(false)
+        immut result = start.register(false)
+        start.add(MLoad(count, MBase(stack, 0), 8))
+        start.add(MBinary(arguments, 'add', MReg(stack), MImm(8), -1))
+        start.add(MBinary(variables, 'shl', MReg(count), MImm(3), -1))
+        start.add(MBinary(variables, 'add', MReg(variables), MReg(arguments), -1))
+        start.add(MBinary(variables, 'add', MReg(variables), MImm(8), -1))
+        start.add(MCall(MExternal('main'), [MReg(count), MReg(arguments), MReg(variables)], [result]))
+        start.add(MCall(MExternal('koji_system_call'), [MImm(if (self.arm) { 94 } else { 231 }), MReg(result), MImm(0), MImm(0), MImm(0), MImm(0), MImm(0)], []))
+        start.end(MReturn([]), -1)
+        exported.push(self.exportCode(start))
+        // `main` keeps the environment and the capabilities of the processor first, from the
+        // variables it is given: by koji_linux_start, or by the C library (as its third argument)
+        // where the program calls shared libraries (`foreign`) and the C library starts it.
+        mut keep = builder('koji_linux_keep', [false], [])
+        keep.add(MStore(MSymbol('koji_environment', 0), MReg(keep.params[0]), 8))
+        self.keepHardware(mut keep, keep.params[0])
+        keep.end(MReturn([]), -1)
+        exported.push(self.exportCode(keep))
+    }
+
     // The data: the heads of the pool (18 words), whether it is off, the test to run (-1).
     self.alignData(8)
     immut pool = self.data.length()
@@ -335,20 +465,24 @@ function Native.runtimeCode(mut self): Export[] {
     switchOff.end(MReturn([]), -1)
     exported.push(self.exportCode(switchOff))
     // The variable of C `environ`, through the table of the linker (on macOS, its address from
-    // _NSGetEnviron).
+    // _NSGetEnviron). Where the program starts itself (Linux), the object of the program has it.
     mut environment = builder('koji_system_environment', [], [false])
     immut place = environment.register(false)
     immut value = environment.register(false)
+    mut fromLibrary = true
 
     match (environmentAccess()) {
         ThroughTable => environment.add(MLoad(place, MGot('environ'), 8))
         FromFunction(name) => environment.add(MCall(MExternal(name), [], [place]))
         FromCFunction(name) => environment.add(MCall(MVariadic(name, 0), [], [place]))
+        FromEntry => fromLibrary = false
     }
 
-    environment.add(MLoad(value, MBase(place, 0), 8))
-    environment.end(MReturn([MReg(value)]), -1)
-    exported.push(self.exportCode(environment))
+    if (fromLibrary) {
+        environment.add(MLoad(value, MBase(place, 0), 8))
+        environment.end(MReturn([MReg(value)]), -1)
+        exported.push(self.exportCode(environment))
+    }
 
     // A description of items (KojiElementType): its size, then its functions retain, release,
     // repr, equal, compare, hash and display (0 for none).
@@ -526,9 +660,50 @@ function Native.runtimeCode(mut self): Export[] {
     return exported
 }
 
-// The function of the C library that gives the address of errno.
-function Native.errnoFunction(self): string {
-    return errnoFunction()
+// Keeps what the runtime takes of the auxiliary vector (pairs of a type and a value, up to a type 0)
+// past the variables of the environment at `variables` and their 0: the capabilities of the
+// processor (AT_HWCAP, 16) in `koji_hardware`, the address of the vDSO (AT_SYSINFO_EHDR, 33) in
+// `koji_vdso`. The code goes on in a block of its own after it.
+function Native.keepHardware(self, mut start: MBuilder, variables: int) {
+    immut walking = start.register(false)
+    immut kind = start.register(false)
+    immut value = start.register(false)
+    start.add(MMove(walking, MReg(variables)))
+    immut skip = start.newBlock()
+    immut auxiliary = start.newBlock()
+    immut notEnd = start.newBlock()
+    immut notHardware = start.newBlock()
+    immut hardware = start.newBlock()
+    immut vdso = start.newBlock()
+    immut advance = start.newBlock()
+    immut run = start.newBlock()
+    start.end(MJump(skip), skip)
+    immut variable = start.register(false)
+    start.add(MLoad(variable, MBase(walking, 0), 8))
+    start.add(MBinary(walking, 'add', MReg(walking), MImm(8), -1))
+    start.end(MBranch('eq', MReg(variable), MImm(0), auxiliary, skip), auxiliary)
+    start.add(MLoad(kind, MBase(walking, 0), 8))
+    start.add(MLoad(value, MBase(walking, 8), 8))
+    start.end(MBranch('eq', MReg(kind), MImm(0), run, notEnd), notEnd)
+    start.end(MBranch('eq', MReg(kind), MImm(16), hardware, notHardware), notHardware)
+    start.end(MBranch('eq', MReg(kind), MImm(33), vdso, advance), hardware)
+    start.add(MStore(MSymbol('koji_hardware', 0), MReg(value), 8))
+    start.end(MJump(advance), vdso)
+    start.add(MStore(MSymbol('koji_vdso', 0), MReg(value), 8))
+    start.end(MJump(advance), advance)
+    start.add(MBinary(walking, 'add', MReg(walking), MImm(16), -1))
+    start.end(MJump(auxiliary), run)
+}
+
+// The address of errno into `place`: the program's own word where it calls the kernel itself, else
+// what the function of the C library for it gives.
+function Native.errnoPlace(self, mut code: MBuilder, place: int) {
+    if (kernelCalls()) {
+        code.add(MAddressOf(place, MSymbol('koji_errno', 0)))
+        return
+    }
+
+    code.add(MCall(self.c(errnoFunction(), 0), [], [place]))
 }
 
 // The bytes of instructions of 4 bytes (arm64), little-endian.
@@ -614,10 +789,10 @@ function Native.threadsCode(mut self): Export[] {
     immut count = helper.register(false)
     helper.add(MLoad(pipe, MBase(helper.params[0], 0), 4))
     helper.add(MAddressOf(address, MSlot(held, 0)))
-    helper.add(MCall(self.c('read', 3), [MReg(pipe), MReg(address), MImm(8)], [count]))
+    helper.add(self.systemCall('read', [MReg(pipe), MReg(address), MImm(8)], [count]))
     helper.end(MBranch('eq', MReg(count), MImm(8), got, short), short)
     helper.end(MBranch('ge', MReg(count), MImm(0), done, failed), failed)
-    self.unlessInterrupted(mut helper, taking, done)
+    self.unlessInterrupted(mut helper, taking, done, count)
     helper.block = got
     helper.order.push(got)
     immut called = helper.register(false)
@@ -626,10 +801,15 @@ function Native.threadsCode(mut self): Export[] {
     helper.add(MLoad(job, MSlot(held, 0), 8))
     helper.add(MLoad(called, MBase(job, 0), 8))
     helper.add(MCall(MIndirect(MReg(called)), [MReg(job)], []))
-    helper.add(MCall(self.c(self.errnoFunction(), 0), [], [place]))
-    helper.add(MLoad(error, MBase(place, 0), 4))
-    helper.add(MUnary(error, 'sext32', MReg(error), -1))
-    helper.add(MStore(MBase(job, 64), MReg(error), 8))
+
+    // Where the jobs call the kernel, they keep their error in the job themselves.
+    if (not kernelCalls()) {
+        self.errnoPlace(mut helper, place)
+        helper.add(MLoad(error, MBase(place, 0), 4))
+        helper.add(MUnary(error, 'sext32', MReg(error), -1))
+        helper.add(MStore(MBase(job, 64), MReg(error), 8))
+    }
+
     helper.end(MJump(give), give)
     immut back = helper.register(false)
     immut where = helper.register(false)
@@ -637,9 +817,9 @@ function Native.threadsCode(mut self): Export[] {
     helper.add(MStore(MSlot(held, 0), MReg(job), 8))
     helper.add(MLoad(back, MBase(helper.params[0], 24), 4))
     helper.add(MAddressOf(where, MSlot(held, 0)))
-    helper.add(MCall(self.c('write', 3), [MReg(back), MReg(where), MImm(8)], [wrote]))
+    helper.add(self.systemCall('write', [MReg(back), MReg(where), MImm(8)], [wrote]))
     helper.end(MBranch('ge', MReg(wrote), MImm(0), taking, unwritten), unwritten)
-    self.unlessInterrupted(mut helper, give, taking)
+    self.unlessInterrupted(mut helper, give, taking, wrote)
     helper.block = done
     helper.order.push(done)
     helper.end(MReturn([MImm(0)]), -1)
@@ -665,9 +845,9 @@ function Native.threadsCode(mut self): Export[] {
     immut read = ticker.register(false)
     ticker.add(MLoad(wake, MBase(ticker.params[0], 40), 4))
     ticker.add(MAddressOf(buffer, MSlot(oneByte, 0)))
-    ticker.add(MCall(self.c('read', 3), [MReg(wake), MReg(buffer), MImm(1)], [read]))
+    ticker.add(self.systemCall('read', [MReg(wake), MReg(buffer), MImm(1)], [read]))
     ticker.end(MBranch('ge', MReg(read), MImm(0), tick, unread), unread)
-    self.unlessInterrupted(mut ticker, tick, stopped)
+    self.unlessInterrupted(mut ticker, tick, stopped, read)
     ticker.block = sleep
     ticker.order.push(sleep)
     immut span = ticker.register(false)
@@ -679,7 +859,8 @@ function Native.threadsCode(mut self): Export[] {
     if (sleepsInMilliseconds()) {
         ticker.add(MCall(MVariadic('Sleep', 1), [MImm(10)], []))
     } else {
-        ticker.add(MCall(MExternal('nanosleep'), [MReg(span), MImm(0)], []))
+        immut slept = ticker.register(false)
+        ticker.add(self.systemCall('nanosleep', [MReg(span), MImm(0)], [slept]))
     }
 
     ticker.add(MLoad(still, MBase(ticker.params[0], 32), 8))
@@ -711,11 +892,21 @@ function Native.threadsCode(mut self): Export[] {
     immut run = blocking.register(false)
     blocking.add(MLoad(run, MBase(given, 0), 8))
     blocking.add(MCall(MIndirect(MReg(run)), [MReg(given)], []))
+
+    // A job that calls the kernel keeps its error in the job, here too: errno then the job's.
+    if (kernelCalls()) {
+        immut place = blocking.register(false)
+        immut error = blocking.register(false)
+        self.errnoPlace(mut blocking, place)
+        blocking.add(MLoad(error, MBase(given, 64), 4))
+        blocking.add(MStore(MBase(place, 0), MReg(error), 4))
+    }
+
     blocking.end(MJump(finished), away)
     immut errno = blocking.register(false)
     immut kept = blocking.register(false)
     blocking.add(MCall(MExternal('koji_task_offload'), [MReg(given)], []))
-    blocking.add(MCall(self.c(self.errnoFunction(), 0), [], [errno]))
+    self.errnoPlace(mut blocking, errno)
     blocking.add(MLoad(kept, MBase(given, 64), 4))
     blocking.add(MStore(MBase(errno, 0), MReg(kept), 4))
     blocking.end(MJump(finished), finished)
@@ -741,9 +932,18 @@ function Native.threadsCode(mut self): Export[] {
         }
 
         immut value = code.register(false)
-        code.add(MCall(self.job(name, shape[0]), args, [value]))
 
-        if (shape[1] == 1) { code.add(MUnary(value, 'sext32', MReg(value), -1)) }
+        // Where the jobs call the kernel, the function of the job is given the job, where it keeps
+        // its error, and gives a word.
+        if (kernelCalls()) {
+            mut withJob: MValue[] = [MReg(code.params[0])]
+            withJob += args
+            code.add(MCall(MExternal(`koji_linux_${name}`), withJob, [value]))
+        } else {
+            code.add(MCall(self.job(name, shape[0]), args, [value]))
+
+            if (shape[1] == 1) { code.add(MUnary(value, 'sext32', MReg(value), -1)) }
+        }
 
         code.add(MStore(MBase(code.params[0], 56), MReg(value), 8))
         code.end(MReturn([]), -1)
@@ -852,12 +1052,35 @@ function Native.saveXmm(mut self, register: int, offset: int, opcode: int) {
 }
 
 // The open block of a call that failed: again (`again`) when errno is EINTR, else `otherwise`.
-function Native.unlessInterrupted(mut self, mut code: MBuilder, again: int, otherwise: int) {
+function Native.unlessInterrupted(mut self, mut code: MBuilder, again: int, otherwise: int, result: int) {
+    // A call of the kernel gives minus the error itself.
+    if (kernelCalls()) {
+        code.end(MBranch('eq', MReg(result), MImm(-4), again, otherwise), -1)
+        return
+    }
+
     immut place = code.register(false)
     immut error = code.register(false)
-    code.add(MCall(self.c(self.errnoFunction(), 0), [], [place]))
+    self.errnoPlace(mut code, place)
     code.add(MLoad(error, MBase(place, 0), 4))
     code.end(MBranch('eq', MReg(error), MImm(4), again, otherwise), -1)
+}
+
+// A call of the threads that help and of the ticker (read, write, nanosleep): of the kernel where
+// programs make them (Linux: an error is then minus its number), else of the C library.
+function Native.systemCall(self, name: string, args: MValue[], results: int[]): MInstruction {
+    if (not kernelCalls()) { return MCall(self.c(name, args.length()), args, results) }
+
+    immut numbers: Map[string, int[]] = ['read': [0, 63], 'write': [1, 64], 'nanosleep': [35, 101]]
+    immut number = numbers[name][if (self.arm) { 1 } else { 0 }]
+    mut all: MValue[] = [MImm(number)]
+    all += args
+
+    while (all.length() < 7) {
+        all.push(MImm(0))
+    }
+
+    return MCall(MExternal('koji_system_call'), all, results)
 }
 
 // A function of the runtime of these bytes, aligned on 16 bytes.

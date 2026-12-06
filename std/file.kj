@@ -2,7 +2,7 @@
 // move-only: it is closed when it is dropped, and `close()` drops it.
 
 import system
-import { changeMode, closeDirectory, descriptor, directoryRefused, entryNameAt, openMode } from 'koji:host'
+import { changeMode, closeDirectory, closeFile, descriptor, directoryRefused, entryNameAt, openMode, removeDirectory } from 'koji:host'
 import { Address, CInt, CSize, Location, allocate, free, isNull, newString, offset, panicAt, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, hasNul, isUtf8, textOf } from 'koji:core'
 
@@ -10,7 +10,6 @@ import { cString, cText, hasNul, isUtf8, textOf } from 'koji:core'
 // `open`), then read and written through its descriptor, without the buffers of `FILE`. The calls
 // that may wait are made by a thread that helps while other tasks run (`koji_blocking_*`).
 extern function koji_blocking_fopen(path: Address, mode: Address): Address
-extern function fclose(file: Address): CInt
 // `read` and `write` of C, with one buffer (`read` and `write` are those of `koji:unsafe` here).
 extern function koji_blocking_readv(fd: CInt, buffers: Address, count: CInt): int
 extern function koji_blocking_writev(fd: CInt, buffers: Address, count: CInt): int
@@ -19,10 +18,9 @@ extern function koji_blocking_readdir(directory: Address): Address
 extern function koji_blocking_access(path: Address, mode: CInt): CInt
 extern function koji_blocking_unlink(path: Address): CInt
 extern function koji_blocking_mkdir(path: Address, mode: CInt): CInt
-extern function rmdir(path: Address): CInt
 // Windows (ucrtbase), and the library there (koji:windows).
 extern function textLength(text: Address): int from 'koji_bytes_length'
-extern function strerror(code: CInt): Address
+extern function koji_system_error(code: int): string
 extern function koji_system_errno(): CInt
 
 export type Mode = {
@@ -66,7 +64,7 @@ function File.display(self): string {
 }
 
 function File.drop(mut self) {
-    fclose(self.handle)
+    closeFile(self.handle)
 }
 
 // Opens the file at `path` in `mode`.
@@ -286,7 +284,7 @@ export function removeDir(path: string): Result[void, FileError] {
     if (hasNul(path)) { return Err(invalidPath(path)) }
 
     immut cPath = cString(path)
-    immut removed = rmdir(cPath) == 0
+    immut removed = removeDirectory(cPath)
     immut code = koji_system_errno()
     free(cPath)
 
@@ -389,7 +387,7 @@ function failure(path: string, code: int): FileError {
 
     if (code == 21) { return IsDirectory(path) }
 
-    return Io(path, `${cText(strerror(code))} (os error ${code})`)
+    return Io(path, koji_system_error(code))
 }
 
 // A path with a NUL, which the system cannot take.

@@ -240,11 +240,14 @@ function lastCode(line: Line): Option[Piece] {
 }
 
 // Whether a line goes on from the one before it: it starts with a binary operator, `and`, `or` or
-// `.`, or the one before ends with one.
-function goesOn(line: Line, previous: Option[Line]): boolean {
+// `.`, or the one before ends with one. Right inside the braces of a `match` (`inArms`), a line
+// break ends the expression of an arm (as the parser reads it: armExpression), so a line that
+// starts with an operator is an arm of its own (`-2 => ...`), and only a line before that ends with
+// one goes on.
+function goesOn(line: Line, previous: Option[Line], inArms: boolean): boolean {
     immut first = line.pieces[0]
 
-    if (isSymbol(first, binary) or isSymbol(first, ['.', '..', '?']) or isKeyword(first, ['and', 'or'])) { return true }
+    if (not inArms and (isSymbol(first, binary) or isSymbol(first, ['.', '..', '?']) or isKeyword(first, ['and', 'or']))) { return true }
 
     return match (previous) {
         Some(before) => match (lastCode(before)) {
@@ -260,6 +263,8 @@ function goesOn(line: Line, previous: Option[Line]): boolean {
 // closing; one more for a line that goes on from the one before.
 function indentLines(mut lines: Line[]) {
     mut levels: int[] = []
+    // For each bracket open, whether it is the brace of a `match`, whose lines are its arms.
+    mut arms: boolean[] = []
     mut previous: Option[Line] = None
 
     for i in range(lines.length()) {
@@ -273,15 +278,29 @@ function indentLines(mut lines: Line[]) {
         } else {
             indent = if (levels.length() == 0) { 0 } else { levels[levels.length() - 1] + 1 }
 
-            if (not first.comment and goesOn(line, previous)) { indent += 1 }
+            immut inArms = arms.length() > 0 and arms[arms.length() - 1]
+
+            if (not first.comment and goesOn(line, previous, inArms)) { indent += 1 }
         }
 
         lines[i].indent = indent
+        mut matched = false
 
         for piece in line.pieces {
-            if (isSymbol(piece, openers)) { levels.push(indent) }
+            if (isKeyword(piece, ['match'])) { matched = true }
 
-            if (isSymbol(piece, closers) and levels.length() > 0) { levels.pop() }
+            if (isSymbol(piece, openers)) {
+                levels.push(indent)
+                // The brace after `match (...)`: its arms inside.
+                arms.push(matched and isSymbol(piece, ['{']))
+
+                if (isSymbol(piece, ['{'])) { matched = false }
+            }
+
+            if (isSymbol(piece, closers) and levels.length() > 0) {
+                levels.pop()
+                arms.pop()
+            }
         }
 
         lines[i].depthAfter = levels.length()
@@ -487,6 +506,11 @@ test 'comments' {
 test 'lines that go on, templates, maps and ranges' {
     immut source = 'immut ok = a()\nand b()\nimmut m: Map[string, int] = [:]\nprint(`a\n  ${x}`, items[1..], m[\'k\'])\n'
     assert(format(source) == Ok('immut ok = a()\n    and b()\nimmut m: Map[string, int] = [:]\nprint(`a\n  ${x}`, items[1..], m[\'k\'])\n'), format(source).debug())
+}
+
+test 'arms that start with an operator' {
+    immut source = 'immut text = match (code) {\n-2 => \'a\'\n-3 => -1 +\n2\n_ => \'c\'\n}\n'
+    assert(format(source) == Ok('immut text = match (code) {\n    -2 => \'a\'\n    -3 => -1 +\n        2\n    _ => \'c\'\n}\n'), format(source).debug())
 }
 
 test 'words of the language as names' {

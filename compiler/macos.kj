@@ -4,5 +4,5 @@
 import { SystemDescription, MachO, BsdArchive, MachLinker, FromFunction, AlwaysThere } from 'platform.kj'
 
 export function macosSystem(): SystemDescription {
-    return { name: 'macos', object: MachO, archive: BsdArchive, linker: MachLinker, windowsCalls: false, variadicsOnStack: true, errnoFunction: '__error', ownEntry: false, threadAdapters: false, environment: FromFunction('_NSGetEnviron'), sleepsInMilliseconds: false, stackLimitsInThread: false, armFeatures: AlwaysThere }
+    return { name: 'macos', object: MachO, archive: BsdArchive, linker: MachLinker, windowsCalls: false, variadicsOnStack: true, errnoFunction: '__error', ownEntry: false, threadAdapters: false, environment: FromFunction('_NSGetEnviron'), sleepsInMilliseconds: false, stackLimitsInThread: false, armFeatures: AlwaysThere, kernelCalls: false }
 }
