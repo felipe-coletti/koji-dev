@@ -6,19 +6,9 @@
 
 import system
 import { SocketNumbers } from 'koji:sockets'
-import { accepted, afterConnect, closeSocket, dnsMessage, errnoPlace, keepSocketError, noPipeSignal, privateSocket, receiveNow, sendNow, setWaiting, socketError, socketNumbers, socketsStart } from 'koji:os'
+import { accepted, afterConnect, closeSocket, dnsMessage, namesFind, namesFree, errnoPlace, keepSocketError, noPipeSignal, privateSocket, receiveNow, sendNow, setWaiting, socketAccept, socketBind, socketConnect, socketError, socketListen, socketNumbers, socketOpen, socketOptionGet, socketOptionSet, socketsStart } from 'koji:os'
 import { Address, CInt, CSize, allocate, free, isNull, nullAddress, offset, read, write } from 'koji:unsafe'
 
-extern function socket(domain: CInt, kind: CInt, protocol: CInt): CInt
-extern function connect(fd: CInt, address: Address, length: CInt): CInt
-extern function bind(fd: CInt, address: Address, length: CInt): CInt
-extern function listen(fd: CInt, backlog: CInt): CInt
-extern function accept(fd: CInt, address: Address, length: Address): CInt
-extern function setsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: CInt): CInt
-extern function getsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: Address): CInt
-// Finding the addresses of a host waits for the network: a thread that helps makes the call.
-extern blocking function getaddrinfo(node: Address, service: Address, hints: Address, found: Address): CInt
-extern function freeaddrinfo(found: Address)
 extern function koji_system_errno(): CInt
 extern function koji_task_wait_fd(fd: int, writing: boolean, deadline: int): int
 extern function koji_monotonic_nanoseconds(): int
@@ -64,19 +54,12 @@ function private(fd: int): int {
 // -1 for an error of DNS (the code of `gai_strerror` in `*code`), -2 for one of the connection
 // (errno in `*code`), -3 when it took too long.
 extern function koji_net_connect(host: Address, port: Address, seconds: int, code: Address): int {
-    // `struct addrinfo` hints: SOCK_STREAM; the list found; a word for getsockopt and its size.
-    immut hints = allocate(48)
-
-    for word in range(6) {
-        write(hints, 8 * word, 0)
-    }
-
-    write(hints, 8, 1)
+    // The addresses of the host for a stream (a list of `struct addrinfo`: koji:os); a word for
+    // getsockopt and its size.
     startSockets()
     immut found = allocate(8)
     write(found, 0, nullAddress())
-    immut failure = getaddrinfo(host, port, hints, found)
-    free(hints)
+    immut failure = namesFind(host, port, found)
 
     if (failure != 0) {
         free(found)
@@ -92,7 +75,7 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
     mut result = -2
 
     while (not isNull(address)) {
-        immut fd = private(socket(cInt(address, 4), cInt(address, 8), cInt(address, 12)))
+        immut fd = private(socketOpen(cInt(address, 4), cInt(address, 8), cInt(address, 12)))
 
         if (fd < 0) {
             error = netError()
@@ -102,7 +85,7 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
             setWaiting(fd, false)
             // The address: after the length (and the name on a BSD and on Windows).
             immut place: Address = read(address, numbers.addressAt)
-            mut connected = connect(fd, place, cInt(address, 16))
+            mut connected = socketConnect(fd, place, cInt(address, 16))
 
             if (connected != 0 and netError() == numbers.inProgress) {
                 immut waited = koji_task_wait_fd(fd, true, koji_monotonic_nanoseconds() + seconds * 1000000000)
@@ -113,7 +96,7 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
                     error = if (waited > 0) { numbers.timedOut } else { koji_system_errno() }
                 } else {
                     // SO_ERROR: the outcome of the connection.
-                    error = if (getsockopt(fd, numbers.level, numbers.socketError, option, offset(option, 8)) != 0) { netError() } else { cInt(option, 0) }
+                    error = if (socketOptionGet(fd, numbers.level, numbers.socketError, option, offset(option, 8)) != 0) { netError() } else { cInt(option, 0) }
                 }
 
                 connected = if (error == 0) { 0 } else { -1 }
@@ -136,7 +119,7 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
     }
 
     free(option)
-    freeaddrinfo(first)
+    namesFree(first)
 
     if (result >= 0) { return result }
 
@@ -223,7 +206,7 @@ extern function koji_net_receive(fd: int, bytes: Address, size: int): int {
 extern function koji_net_listen(port: int, code: Address): int {
     // AF_INET, SOCK_STREAM
     startSockets()
-    immut fd = private(socket(2, 1, 0))
+    immut fd = private(socketOpen(2, 1, 0))
 
     if (fd < 0) {
         write(code, 0, netError())
@@ -234,7 +217,7 @@ extern function koji_net_listen(port: int, code: Address): int {
     // the order of the network), the address 0.
     immut on = allocate(8)
     write(on, 0, 1)
-    setsockopt(fd, numbers.level, numbers.reuseAddress, on, 4)
+    socketOptionSet(fd, numbers.level, numbers.reuseAddress, on, 4)
     free(on)
     immut address = allocate(16)
     write(address, 0, 0)
@@ -254,7 +237,7 @@ extern function koji_net_listen(port: int, code: Address): int {
     write(address, 2, high)
     write(address, 3, low)
 
-    if (bind(fd, address, 16) != 0 or listen(fd, 1024) != 0) {
+    if (socketBind(fd, address, 16) != 0 or socketListen(fd, 1024) != 0) {
         free(address)
         write(code, 0, netError())
         closeSocket(fd)
@@ -270,7 +253,7 @@ extern function koji_net_listen(port: int, code: Address): int {
 // (errno says why).
 extern function koji_net_accept(listener: int): int {
     while (true) {
-        immut fd = private(accept(listener, nullAddress(), nullAddress()))
+        immut fd = private(socketAccept(listener))
 
         if (fd >= 0) {
             // The BSDs give it the flags of the socket that listens (Windows too, which keeps it).

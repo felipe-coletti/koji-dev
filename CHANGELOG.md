@@ -5,6 +5,69 @@
 ### The standard library
 
 -   `json.parse` now rejects escape sequences that JSON does not define and unescaped control characters in strings, rather than accepting them as text.
+## 0.3.0 (preview)
+
+A preview of Koji whose programs on Linux need nothing of the C library: a program that calls no
+shared library is a static executable, which the kernel starts and which calls the kernel itself,
+so that the same file runs on any distribution of Linux. Programs on macOS and Windows do not
+change. Expect breaking changes before 1.0.
+
+```sh
+$ kojic build hello.kj
+$ file hello
+hello: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked
+```
+
+### Getting it
+
+Download the package of your platform below, unpack it and put its directory on your `PATH`:
+
+| Platform | Package |
+| --- | --- |
+| Linux, x86-64 | `koji-0.3.0-linux-x64.tar.gz` |
+| Linux, arm64 | `koji-0.3.0-linux-arm64.tar.gz` |
+| macOS, Apple silicon | `koji-0.3.0-macos-arm64.tar.gz` |
+| macOS, Intel | `koji-0.3.0-macos-x64.tar.gz` |
+| Windows, x86-64 | `koji-0.3.0-windows-x64.zip` |
+
+`SHA256SUMS` has the checksums of the packages. For VS Code, the extension
+[Koji](https://marketplace.visualstudio.com/items?itemName=koji-language.koji) (also on
+[Open VSX](https://open-vsx.org/extension/koji-language/koji)) colors the code and runs the
+language server of `kojic`.
+
+### Linux without the C library
+
+-   A program that calls no shared library (no `foreign` block) is a static executable: no
+    dynamic loader, no library needed. It starts at its own entry, keeps its environment, and ends
+    by the kernel. `kojic` itself is one.
+-   The runtime calls the kernel for everything it asks of the system: memory, the poller, pipes,
+    files, directories, sockets, the programs a program runs (`system.run`, `system.capture`), the
+    threads that help, random bytes and the name of the system. The clocks are read through the
+    vDSO, without entering the kernel.
+-   **The names of hosts are found by a resolver of Koji's own**: a name that is an address is
+    that address; else `/etc/hosts` gives it; else DNS, asked of the servers of
+    `/etc/resolv.conf` (its domains of search, `timeout` and `attempts`), by TCP when the answer
+    does not fit in UDP, while the other tasks go on. What `nsswitch.conf` adds (mDNS, LDAP,
+    `systemd-resolved` through NSS rather than through its server in `/etc/resolv.conf`) is not
+    seen: a name only these give is no longer found.
+-   A program with `foreign` blocks is linked dynamically, as before, and is started by the C
+    library, whose threads run its blocking foreign functions; the variables a C function adds
+    to the environment (`setenv`) are seen by `system.env`.
+
+### The runtime
+
+-   Dividing decimals is much faster: the division of 128 bits goes by words of 64 bits
+    rather than bit by bit (a million readings of `time.monotonic` take 0.3 s rather than 1.85 s).
+
+### Tools
+
+-   `kojic fmt` keeps a `match` arm that starts with an operator (`-2 => ...`) in place, rather
+    than indenting it as the continuation of the line above.
+-   The links of the Markdown files are checked by CI, and each week.
+
+### Feedback
+
+Issues and ideas are welcome at https://github.com/koji-language/koji/issues.
 
 ## 0.2.4 (preview)
 

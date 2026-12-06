@@ -4353,8 +4353,8 @@ function Lowerer.stdCall(mut self, mut builder: Builder, call: Node, module: str
             runner = 'koji_unsafe_valgrind'
             arguments = [self.stdValue(mut builder, args, 0, IntTy)?, self.stdValue(mut builder, args, 1, IntTy)?, self.stdValue(mut builder, args, 2, IntTy)?, self.stdValue(mut builder, args, 3, IntTy)?]
         }
-        'koji:unsafe.wordProduct' => {
-            runner = 'koji_unsafe_word_product'
+        other if (other == 'koji:unsafe.wordProduct' or other == 'koji:unsafe.wordQuotient') => {
+            runner = if (name == 'wordProduct') { 'koji_unsafe_word_product' } else { 'koji_unsafe_word_quotient' }
             arguments = [self.stdValue(mut builder, args, 0, U128Ty)?, self.stdValue(mut builder, args, 1, U128Ty)?]
         }
         'koji:unsafe.wide' => {

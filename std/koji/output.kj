@@ -6,14 +6,10 @@
 import { Address, CInt, CSize, Location, Never, allocate, free, isNull, locationAddress, newString, nullAddress, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, isUtf8 } from 'koji:core'
 import system
-import { errnoPlace, inputStream, writevNow } from 'koji:os'
+import { errnoPlace, errorText, exitProcess, inputStream, streamClearError, streamFailed, writevNow } from 'koji:os'
 
-extern function strerror(code: CInt): Address
-extern function exit(code: CInt): Never
 extern function koji_blocking_getline(line: Address, capacity: Address, stream: Address): int
-extern function ferror(stream: Address): CInt
 extern function koji_blocking_fread(target: Address, size: CSize, count: CSize, file: Address): CSize
-extern function clearerr(stream: Address)
 // The place of errno (under names of their own: <errno.h> declares them otherwise).
 // Windows (ucrtbase), and the library there (koji:windows).
 // With other tasks alive (koji:task), a write that could wait is made by a thread that helps.
@@ -99,7 +95,7 @@ extern function koji_fail(here: Location, text: string): Never {
 // the exit code 1.
 function end(kind: string, here: Location, text: string): Never {
     writtenNow(2, `${kind}: ${cText(locationAddress(here))}: ${text}`, true)
-    exit(1)
+    exitProcess(1)
 }
 
 // Writes the bytes of `text`, and a line break when `ending`, to `fd`: 0, or the error of the
@@ -181,7 +177,12 @@ function writtenNow(fd: int, text: string, ending: boolean): int {
 function message(code: int): string {
     if (code == -1) { return 'failed to write whole buffer' }
 
-    return `${cText(strerror(code))} (os error ${code})`
+    return `${errorText(code)} (os error ${code})`
+}
+
+// The text of an error of the system, for the public modules (file, system, http).
+extern function koji_system_error(code: int): string {
+    return message(code)
 }
 
 // `input(prompt)`: a line of the standard input without its line break; `status` becomes 1 at the
@@ -201,13 +202,13 @@ extern function koji_read_line(prompt: string, here: Location, status: Address):
         return ''
     }
 
-    clearerr(input)
+    streamClearError(input)
     immut size = koji_blocking_getline(line, offset(line, 8), input)
 
     if (size < 0) {
         immut code = koji_system_errno()
 
-        if (ferror(input) != 0 and code != 9) { end('panic', here, `cannot read input: ${message(code)}`) }
+        if (streamFailed(input) and code != 9) { end('panic', here, `cannot read input: ${message(code)}`) }
 
         write(status, 0, 1)
         return ''
@@ -246,7 +247,7 @@ extern function koji_read_bytes(count: int, here: Location, status: Address): st
         if (got == 0) {
             immut code = koji_system_errno()
 
-            if (ferror(input) != 0 and code != 9) { end('panic', here, `cannot read input: ${message(code)}`) }
+            if (streamFailed(input) and code != 9) { end('panic', here, `cannot read input: ${message(code)}`) }
 
             break
         }
@@ -285,4 +286,9 @@ extern function koji_system_errno(): CInt {
     }
 
     return if (value >= 0x80000000) { value - 0x100000000 } else { value }
+}
+
+// The end of the process with `code`, for the public modules (system.exit).
+extern function koji_process_exit(code: int): Never {
+    exitProcess(code)
 }

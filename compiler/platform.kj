@@ -28,11 +28,14 @@ export type Linker = {
 }
 
 // How the variable of C `environ` is reached: through the table of the linker, its address from a
-// function of the system, or from a function of C (by the convention of C calls).
+// function of the system, or from a function of C (by the convention of C calls); or the
+// environment itself, which the entry of the program keeps (`koji_environment`) from the stack the
+// kernel gives (Linux).
 export type EnvironmentAccess = {
     ThroughTable
     FromFunction(name: string)
     FromCFunction(name: string)
+    FromEntry
 }
 
 // How a program on arm64 knows whether the processor has the instructions of AES and PMULL: they
@@ -56,7 +59,8 @@ export type SystemDescription = {
     // Whether, on arm64, the arguments after the fixed ones of a variadic function of C go on the
     // stack (rather than in registers).
     variadicsOnStack: boolean
-    // The function of the C library that gives the address of errno.
+    // The function of the C library that gives the address of errno ('' where the runtime keeps its
+    // own: kernelCalls).
     errnoFunction: string
     // Whether the system starts a program at an entry of its own, with no arguments (those of C from
     // its C library), rather than the start files of C calling `main`.
@@ -71,4 +75,7 @@ export type SystemDescription = {
     // block of the thread (whose functions check them).
     stackLimitsInThread: boolean
     armFeatures: ArmFeatures
+    // Whether the calls of the kernel are a stable interface that programs may use themselves (by
+    // `koji_system_call`, rather than through the C library): Linux's are.
+    kernelCalls: boolean
 }

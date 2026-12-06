@@ -2,14 +2,31 @@
 // is on Linux (each system has one, with the same functions: koji:macoshost, koji:windowshost).
 // Compiled with the programs: no globals.
 
-import { Address, CInt, CSize, free } from 'koji:unsafe'
-import { cString } from 'koji:core'
-import { posixArchitectureName, posixChangeMode, posixClock, posixCloseDirectory, posixDescriptor, posixOpenMode } from 'koji:posixhost'
+import { Address, CInt, CSize, allocate, distance, free, nullAddress, offset } from 'koji:unsafe'
+import { cString, cText } from 'koji:core'
 
-extern function readlink(path: Address, buffer: Address, size: CSize): int
+// The streams and directories of the runtime on Linux (koji:linux).
+extern function koji_linux_fclose(stream: Address): int
+extern function koji_linux_fileno(stream: Address): int
+extern function koji_linux_closedir(directory: Address): int
+// uname, and the rest by the kernel (koji:linux).
+extern function koji_linux_uname(buffer: Address): int
+extern function koji_linux_spawn(argv: Address, variables: Address, directory: Address, input: int, output: int, errors: int): int
+extern function koji_linux_pipe(ends: Address): int
+extern function koji_linux_close(fd: int): int
+extern function koji_linux_read_vector(fd: int, buffers: Address, count: int): int
+extern function koji_linux_write_vector(fd: int, buffers: Address, count: int): int
+extern function koji_linux_current_directory(buffer: Address, size: int): int
+extern function koji_linux_pipe_signal(handler: int): int
+extern function koji_linux_change_mode(path: Address, mode: int): int
+extern function koji_linux_read_link(path: Address, buffer: Address, size: int): int
+extern function koji_linux_clock(clock: int): int
+extern function koji_linux_remove_directory(path: Address): int
 
+// The mode of fopen for 'r', 'w' or 'a': `e`, the descriptor is not given to the programs this one
+// runs.
 export function openMode(kind: string): string {
-    return posixOpenMode(kind)
+    return `${kind}e`
 }
 
 // Whether fopen of a directory fails with EACCES (where the others open it, and say EISDIR when
@@ -18,8 +35,12 @@ export function directoryRefused(): boolean {
     return false
 }
 
+export function closeFile(handle: Address) {
+    koji_linux_fclose(handle)
+}
+
 export function descriptor(handle: Address): int {
-    return posixDescriptor(handle)
+    return koji_linux_fileno(handle)
 }
 
 // Where `d_name` is in a `struct dirent`.
@@ -28,11 +49,11 @@ export function entryNameAt(): int {
 }
 
 export function closeDirectory(directory: Address) {
-    posixCloseDirectory(directory)
+    koji_linux_closedir(directory)
 }
 
 export function changeMode(cPath: Address, mode: int): boolean {
-    return posixChangeMode(cPath, mode)
+    return koji_linux_change_mode(cPath, mode) == 0
 }
 
 // Whether `\` separates parts too, and a drive starts a path (`C:\`).
@@ -42,18 +63,22 @@ export function backslashes(): boolean {
 
 // CLOCK_MONOTONIC, CLOCK_REALTIME, in seconds.
 export function monotonicSeconds(): decimal {
-    return posixClock(1)
+    return seconds(koji_linux_clock(1))
 }
 
 export function realtimeSeconds(): decimal {
-    return posixClock(0)
+    return seconds(koji_linux_clock(0))
+}
+
+function seconds(nanoseconds: int): decimal {
+    return decimal(nanoseconds / 1000000000) + decimal(nanoseconds % 1000000000) / 1000000000
 }
 
 // The path of the executable in `buffer` (`size` bytes): its length, or -2 when the buffer is too
 // small, or -1 where the system cannot tell it (/proc/self/exe).
 export function executableInto(buffer: Address, size: int): int {
     immut path = cString('/proc/self/exe')
-    immut length = readlink(path, buffer, size)
+    immut length = koji_linux_read_link(path, buffer, size)
     free(path)
 
     if (length < 0) { return -1 }
@@ -61,7 +86,61 @@ export function executableInto(buffer: Address, size: int): int {
     return if (length == size) { -2 } else { length }
 }
 
-// The name of the processor (uname: fields of 65 bytes).
+// A field of the record of uname (by the kernel: fields of 65 bytes), the first the name of the
+// system, the fifth that of the processor.
+function unameField(field: int): string {
+    immut buffer = allocate(4096)
+    koji_linux_uname(buffer)
+    immut name = cText(offset(buffer, 65 * field))
+    free(buffer)
+    return name
+}
+
+// The name of the processor.
 export function architectureName(): string {
-    return posixArchitectureName(65)
+    return unameField(4)
+}
+
+// The name of the system.
+export function kernelName(): string {
+    return unameField(0)
+}
+
+// The programs this one runs (system).
+export function spawnProcess(argv: Address, variables: Address, directory: Address, input: int, output: int, errors: int): int {
+    return koji_linux_spawn(argv, variables, directory, input, output, errors)
+}
+
+export function pipeEnds(ends: Address): boolean {
+    return koji_linux_pipe(ends) == 0
+}
+
+export function closeDescriptor(fd: int) {
+    koji_linux_close(fd)
+}
+
+export function readVector(fd: int, buffers: Address, count: int): int {
+    return koji_linux_read_vector(fd, buffers, count)
+}
+
+export function writeVector(fd: int, buffers: Address, count: int): int {
+    return koji_linux_write_vector(fd, buffers, count)
+}
+
+export function currentDirectoryInto(buffer: Address, size: int): boolean {
+    return koji_linux_current_directory(buffer, size) >= 0
+}
+
+// SIGPIPE ignored (SIG_IGN), the handler it replaced given; and that handler again.
+export function ignorePipeSignal(): Address {
+    return offset(nullAddress(), koji_linux_pipe_signal(1))
+}
+
+export function restorePipeSignal(handler: Address) {
+    koji_linux_pipe_signal(distance(nullAddress(), handler))
+}
+
+// rmdir: whether the empty directory is gone.
+export function removeDirectory(cPath: Address): boolean {
+    return koji_linux_remove_directory(cPath) == 0
 }

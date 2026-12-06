@@ -569,7 +569,7 @@ function Emitter.binary(mut self, dest: int, op: string, left: MValue, right: MV
         return
     }
 
-    if (op == 'div' or op == 'rem') {
+    if (op == 'div' or op == 'rem' or op == 'udiv') {
         self.loadValue(rax, left)
         // The divisor in rcx (a constant, or one in the frame).
         immut divisor = match (right) {
@@ -597,7 +597,14 @@ function Emitter.binary(mut self, dest: int, op: string, left: MValue, right: MV
             self.patchHere(go)
         }
 
-        // cqo; idiv divisor
+        // Unsigned (the words taken as from 0 to 2^64 - 1, the divisor not 0): xor edx, edx; div
+        // divisor. Else cqo; idiv divisor.
+        if (op == 'udiv') {
+            self.bytes([0x31, 0xD2, rex(0, divisor), 0xF7, 0xF0 | (divisor & 7)])
+            self.finish(dest, rax)
+            return
+        }
+
         self.bytes([0x48, 0x99, rex(0, divisor), 0xF7, 0xF8 | (divisor & 7)])
         self.finish(dest, if (op == 'div') { rax } else { rdx })
         return

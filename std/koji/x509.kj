@@ -16,7 +16,7 @@
 // Everything here is public: nothing needs constant time.
 
 import system
-import { certificateFiles, seconds } from 'koji:os'
+import { certificateFiles, fileClose, fileOpen, fileRead, seconds } from 'koji:os'
 import { Address, CInt, CSize, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { digest, digestSize } from 'koji:sha'
 import { verifyPkcs1, verifyPss } from 'koji:rsa'
@@ -26,10 +26,7 @@ import { rootCount, roots } from 'koji:roots'
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function compareBytes(a: Address, b: Address, size: CSize): int from 'koji_bytes_compare'
 extern function textLength(text: Address): int from 'koji_bytes_length'
-extern function getenv(name: Address): Address
-extern function fopen(path: Address, mode: Address): Address
-extern function fread(target: Address, size: CSize, count: CSize, file: Address): CSize
-extern function fclose(file: Address): CInt
+extern function koji_environment_value(name: Address): Address
 // Windows (ucrtbase): `time` is `_time64` there.
 
 // The results of a verification: why a chain is not trusted.
@@ -1382,11 +1379,9 @@ type Contents = {
 }
 
 function readFile(path: Address): Contents {
-    immut mode = cString('rb')
-    immut file = fopen(path, mode)
-    free(mode)
+    immut file = fileOpen(path)
 
-    if (isNull(file)) { return { bytes: nullAddress(), size: 0 } }
+    if (file < 0) { return { bytes: nullAddress(), size: 0 } }
 
     mut capacity = 65536
     mut bytes = allocate(capacity)
@@ -1398,14 +1393,14 @@ function readFile(path: Address): Contents {
             bytes = resize(bytes, capacity)
         }
 
-        immut got = fread(offset(bytes, size), 1, capacity - size, file)
+        immut got = fileRead(file, offset(bytes, size), capacity - size)
 
-        if (got == 0) { break }
+        if (got <= 0) { break }
 
         size += got
     }
 
-    fclose(file)
+    fileClose(file)
     return { bytes: bytes, size: size }
 }
 
@@ -1432,7 +1427,7 @@ function addDirectory(mut authorities: Authority[], path: string) {
 // The value of an environment variable, '' when it is not set.
 function environment(name: string): string {
     immut cName = cString(name)
-    immut value = getenv(cName)
+    immut value = koji_environment_value(cName)
     free(cName)
     return if (isNull(value)) { '' } else { textOfC(value) }
 }

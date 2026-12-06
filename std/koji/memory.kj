@@ -41,11 +41,10 @@
 // header is then the size asked for.
 
 import { Address, CSize, Never, allocate, distance, free, isNull, nullAddress, offset, read, resize, valgrind, write } from 'koji:unsafe'
-import { pagesFree, pagesNew, pagesRelease, pagesResize, pagesReuse } from 'koji:os'
+import { abortProcess, pagesFree, pagesNew, pagesRelease, pagesResize, pagesReuse } from 'koji:os'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
-extern function getenv(name: Address): Address
-extern function abort(): Never
+extern function koji_environment_value(name: Address): Address
 // The heads of the lists, and whether the pool is off (koji:prelude).
 extern function koji_pool_heads(): Address
 extern function koji_pool_is_off(): boolean
@@ -221,7 +220,7 @@ function newPage(index: int): Address {
                 at = pagesNew(chunkBytes)
             }
 
-            if (isNull(at)) { abort() }
+            if (isNull(at)) { abortProcess() }
 
             setStateAddress(chunkWord + 1, offset(at, size))
         }
@@ -409,7 +408,7 @@ function largeBlock(size: int): Address {
     } else {
         start = pagesNew(pages)
 
-        if (isNull(start)) { abort() }
+        if (isNull(start)) { abortProcess() }
     }
 
     immut block = offset(start, headerSize)
@@ -473,7 +472,7 @@ function unreusedBlock(size: int): Address {
         kind = (total + systemPage - 1) / systemPage * systemPage
         start = pagesNew(kind)
 
-        if (isNull(start)) { abort() }
+        if (isNull(start)) { abortProcess() }
 
         valgrind(noAccess, distance(nullAddress(), start), kind, 0)
     } else {
@@ -483,7 +482,7 @@ function unreusedBlock(size: int): Address {
         if (isNull(start) or distance(start, end) < total) {
             start = pagesNew(chunkBytes)
 
-            if (isNull(start)) { abort() }
+            if (isNull(start)) { abortProcess() }
 
             valgrind(noAccess, distance(nullAddress(), start), chunkBytes, 0)
             setStateAddress(regionWord + 1, offset(start, chunkBytes))
@@ -523,7 +522,7 @@ extern function koji_pool_start() {
     // "KOJI_POOL", without allocating from the pool: its bytes, then a 0.
     write(name, 0, 0x4F4F505F494A4F4B)
     write(name, 8, 0x4C)
-    immut value = getenv(name)
+    immut value = koji_environment_value(name)
     free(name)
 
     if (isNull(value)) { return }
@@ -538,7 +537,7 @@ extern function koji_pool_start() {
 function systemBlock(words: int): Address {
     immut block = allocate(if (words > 0) { words * 8 } else { 8 })
 
-    if (isNull(block)) { abort() }
+    if (isNull(block)) { abortProcess() }
 
     return block
 }
@@ -598,7 +597,7 @@ extern function koji_pool_resize(block: Address, words: CSize, newWords: CSize):
     if (off or (words > pooled and newWords > pooled)) {
         immut grown = resize(block, if (newWords > 0) { newWords * 8 } else { 8 })
 
-        if (isNull(grown)) { abort() }
+        if (isNull(grown)) { abortProcess() }
 
         return grown
     }
