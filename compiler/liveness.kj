@@ -7,6 +7,20 @@ import { Operand, Place, Target, Instruction, Terminator, IrFunction } from 'ir.
 // For each block, and each instruction in it, the locals it reads that are not read after it (by a
 // later one, by the terminator or by another block).
 export function lastUses(routine: IrFunction): int[][][] {
+    return liveness(routine).lasts
+}
+
+// For each block, the locals live at its start (read in it, or after it, before they are written).
+export function liveAtStart(routine: IrFunction): Set[int][] {
+    return liveness(routine).starts
+}
+
+type Liveness = {
+    lasts: int[][][]
+    starts: Set[int][]
+}
+
+function liveness(routine: IrFunction): Liveness {
     immut count = routine.blocks.length()
     immut locals = routine.locals.length()
     // For each block, the blocks before it, and the locals it reads before writing them; for
@@ -122,6 +136,7 @@ export function lastUses(routine: IrFunction): int[][][] {
     }
 
     mut result: int[][][] = []
+    mut starts: Set[int][] = []
 
     for index in range(count) {
         immut block = routine.blocks[index]
@@ -165,14 +180,19 @@ export function lastUses(routine: IrFunction): int[][][] {
             }
         }
 
+        mut start: Set[int] = Set.from([])
+
         for local in set {
+            if (live[local]) { start.add(local) }
+
             live[local] = false
         }
 
         result.push(lasts)
+        starts.push(start)
     }
 
-    return result
+    return { lasts: result, starts: starts }
 }
 
 export function successors(terminator: Terminator): int[] {

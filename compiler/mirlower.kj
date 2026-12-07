@@ -15,7 +15,7 @@
 
 import { Ty, Operand, Place, Target, Instruction, Terminator, IrFunction, IrProgram, StdArg, isManaged, itemOf, tyText } from 'ir.kj'
 import { MValue, MAddress, MCallee, MInstruction, MTerminator, MBlock, MPanic, MFunctionCode } from 'mir.kj'
-import { lastUses, defs, uses, terminatorUses, successors, targetReads } from 'liveness.kj'
+import { lastUses, liveAtStart, defs, uses, terminatorUses, successors, targetReads } from 'liveness.kj'
 import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
 import { borrowedLocals, changes } from 'borrow.kj'
 import { floatWord, decimalBits } from 'constants.kj'
@@ -630,6 +630,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
 
     immut heldIn = self.heldAtBlocks()
     immut calls = makesCalls(routine)
+    immut starts = liveAtStart(routine)
 
     for block in range(routine.blocks.length()) {
         self.startPiece(block)
@@ -648,6 +649,17 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
             }
 
             if (preemptible and calls) { self.current.push(MPreempt) }
+        }
+
+        // A reference held on the way in by a local that is no longer read: released here, rather
+        // than when the local is next written (the list a `for` went through, after the loop,
+        // would be shared until then, and changing the list would copy it). It is emptied, for
+        // the paths that still count it held.
+        for local in bitMembers(self.held) {
+            if (not owned[local] or writeback[local] or starts[block].has(local)) { continue }
+
+            self.current.push(MRelease(MReg(local), kindOf(routine.locals[local].ty)))
+            self.current.push(MMove(local, MImm(0)))
         }
 
         immut instructions = routine.blocks[block].instructions

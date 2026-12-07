@@ -541,6 +541,50 @@ print(points[0].name, points.length())
 a! 0
 cd 1
 d 1
+==== lists_let_go_after_a_loop_over_them
+---- source
+function longest(words: string[]): string {
+    mut best = ''
+
+    for word in words {
+        if (word.length() > best.length()) { best = word }
+    }
+
+    return best
+}
+
+function firstLong(words: string[]): string {
+    mut found = ''
+
+    for word in words {
+        if (word.length() < 3) { continue }
+
+        found = word
+        break
+    }
+
+    return found
+}
+
+mut words: string[] = []
+mut picked: string[] = []
+
+for i in range(6) {
+    words.push('ab' * i)
+    picked.push(longest(words))
+    picked.push(firstLong(words))
+
+    for outer in words {
+        for inner in [outer, outer + '!'] {
+            if (inner.length() == 5) { picked.push(inner) }
+        }
+    }
+}
+
+words[0] = 'changed'
+print(picked.length(), picked[picked.length() - 1], words[0], longest(words))
+---- output
+16 abab! changed ababababab
 ==== items_set_in_place #1
 ---- source
 mut words = ['a', 'b', 'c']
