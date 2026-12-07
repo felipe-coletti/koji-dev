@@ -1,15 +1,40 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (preview)
+
+A preview of Koji that fixes two bugs of reading text: JSON strings with escapes that JSON does not
+define, and strings of Koji that the file ends in. Expect breaking changes before 1.0.
+
+### Getting it
+
+Download the package of your platform below, unpack it and put its directory on your `PATH`:
+
+| Platform | Package |
+| --- | --- |
+| Linux, x86-64 | `koji-0.3.1-linux-x64.tar.gz` |
+| Linux, arm64 | `koji-0.3.1-linux-arm64.tar.gz` |
+| macOS, Apple silicon | `koji-0.3.1-macos-arm64.tar.gz` |
+| macOS, Intel | `koji-0.3.1-macos-x64.tar.gz` |
+| Windows, x86-64 | `koji-0.3.1-windows-x64.zip` |
+
+`SHA256SUMS` has the checksums of the packages. For VS Code, the extension
+[Koji](https://marketplace.visualstudio.com/items?itemName=koji-language.koji) (also on
+[Open VSX](https://open-vsx.org/extension/koji-language/koji)) colors the code and runs the
+language server of `kojic`.
 
 ### The standard library
 
--   `json.parse` now rejects escape sequences that JSON does not define and unescaped control characters in strings, rather than accepting them as text.
+-   `json.parse` now rejects escape sequences that JSON does not define and unescaped control
+    characters in strings, rather than accepting them as text.
 
 ### The compiler
 
 -   A string or a template string that the file ends in without its closing quote is a syntax
     error where it starts, rather than a string of the rest of the file.
+
+### Feedback
+
+Issues and ideas are welcome at https://github.com/koji-language/koji/issues.
 
 ## 0.3.0 (preview)
 
