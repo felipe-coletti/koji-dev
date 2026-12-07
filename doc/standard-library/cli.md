@@ -25,7 +25,7 @@ for i in range(parsed.number('times')) {
 }
 ```
 
-```
+```text
 $ greet -l --times 2 ana
 HELLO, ANA
 HELLO, ANA

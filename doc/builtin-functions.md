@@ -119,7 +119,7 @@ immut total = [2, 3, 4].length()
 assert(total == 4, 'three items and one more')
 ```
 
-```
+```text
 panic: main.kj:2: assertion failed: total == 4 (three items and one more)
   left:  3
   right: 4

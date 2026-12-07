@@ -6,7 +6,7 @@ A program can use the modules of others: **packages**, which are repositories of
 
 A directory with a `koji.mod` is a **module**: the program in it (and in its subdirectories) and the packages it requires.
 
-```
+```text
 module github.com/ana/agenda
 
 require github.com/bia/toml v1.4.0
@@ -18,7 +18,7 @@ require github.com/caio/colors v0.3.2
 
 The commands write it:
 
-```
+```sh
 kojic init github.com/ana/agenda     # a koji.mod in the current directory
 kojic add github.com/bia/toml        # requires the latest version (or `github.com/bia/toml@v1.4.0`)
 kojic update                         # requires the latest version of each module (or `kojic update <module>`)
@@ -46,7 +46,7 @@ A version is a tag of semver: `v1.4.0`, `v2.0.0-beta.1`. Each module (the progra
 
 A new major version changes what the module offers, so it is a module of its own: from `v2`, the path of the module ends with its major version.
 
-```
+```text
 module github.com/bia/toml/v2
 ```
 
@@ -66,7 +66,7 @@ The packages are downloaded once, into `~/.cache/koji/packages` (or `$XDG_CACHE_
 
 A package can call code that is not Koji through [foreign functions](ffi.md), which Koji cannot check. A program builds with such a package only if its `koji.mod` allows it:
 
-```
+```text
 allow foreign github.com/caio/sqlite
 ```
 
@@ -76,7 +76,7 @@ The program's own foreign blocks need no leave.
 
 `replace` takes a module from a directory instead of its repository, for changing a package and the program that uses it together:
 
-```
+```text
 replace github.com/bia/toml => ../toml
 ```
 
@@ -86,7 +86,7 @@ Only the `koji.mod` of the program is read for `replace` and `allow foreign`: th
 
 A package is a repository with a `koji.mod`: a version is a tag.
 
-```
+```sh
 git tag v1.0.0
 git push origin v1.0.0
 ```
