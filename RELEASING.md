@@ -13,6 +13,9 @@
         of `CHANGELOG.md` if it was published with none;
     -   or pushed (`git tag v0.3.1 && git push origin v0.3.1`): the workflow makes a draft release
         with the packages and the notes, to read and publish on GitHub.
+    Make it only once the commit of the version is merged into `main`, and check, in Draft a new
+    release, that the last commit of Target is that one: a tag made before it fails the check of
+    the version, and the ruleset "releases" keeps tags `v*` from being deleted or moved.
 5.  The site ([koji-website](https://github.com/koji-language/koji-website)) is built every day
     with the last release and the documentation of its tag: the new version is there by the next
     day, or at once by running its workflow Pages by hand.
