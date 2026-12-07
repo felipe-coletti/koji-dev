@@ -71,7 +71,7 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         self.slots.push(-size)
     }
 
-    for spill in range(allocation.spillCount) {
+    for _ in range(allocation.spillCount) {
         size += 8
         self.spills.push(-size)
     }
@@ -1077,7 +1077,7 @@ function Emitter.parallelMove(mut self, given: int[], targets: Place[]) {
     mut sources = given
     mut done: boolean[] = []
 
-    for source in sources {
+    for _ in sources {
         done.push(false)
     }
 

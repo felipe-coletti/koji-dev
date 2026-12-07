@@ -624,7 +624,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         }
     }
 
-    for block in routine.blocks {
+    for _ in routine.blocks {
         self.blocks.push({ instructions: [], terminator: MUnreachable })
     }
 
@@ -711,7 +711,7 @@ function tagOnlyLocals(program: IrProgram, routine: IrFunction): int[] {
     mut writes: int[] = []
     mut compared: boolean[] = []
 
-    for local in range(count) {
+    for _ in range(count) {
         variants.push(-1)
         writes.push(0)
         compared.push(true)
@@ -1175,7 +1175,7 @@ function Lowering.layout(self): int[] {
 
     mut cold: int[][] = []
 
-    for block in range(count) {
+    for _ in range(count) {
         cold.push([])
     }
 
@@ -1202,7 +1202,7 @@ function Lowering.layout(self): int[] {
 function Lowering.ordered(self, order: int[]): MBlock[] {
     mut place: int[] = []
 
-    for id in range(self.blocks.length()) {
+    for _ in range(self.blocks.length()) {
         place.push(0)
     }
 
@@ -1264,14 +1264,14 @@ function Lowering.heldAtBlocks(mut self): int[][] {
     mut none: int[] = []
     mut all: int[] = []
 
-    for word in range(words) {
+    for _ in range(words) {
         none.push(0)
         all.push(-1)
     }
 
     mut heldIn: int[][] = []
 
-    for block in routine.blocks {
+    for _ in routine.blocks {
         heldIn.push(none)
     }
 
@@ -1542,7 +1542,7 @@ function Lowering.charAdded(self, block: int, position: int): boolean {
     }
 
     return match (instructions[position + 1]) {
-        BinaryIns(dest, 'StrConcat', left, LocalOp(right), _) if (right == local and left != LocalOp(local)) => local in self.live[block][position + 1] and self.movedBy(instructions[position + 1], block, position + 1).length() > 0
+        BinaryIns(_, 'StrConcat', left, LocalOp(right), _) if (right == local and left != LocalOp(local)) => local in self.live[block][position + 1] and self.movedBy(instructions[position + 1], block, position + 1).length() > 0
         _ => false
     }
 }
@@ -1685,7 +1685,7 @@ function Lowering.addressOf(mut self, at: MAddress): MValue {
 function Lowering.register(mut self, value: MValue): int {
     return match (value) {
         MReg(id) => id
-        MImm(number) => {
+        MImm(_) => {
             immut id = self.temporary()
             self.current.push(MMove(id, value))
             id
@@ -2046,7 +2046,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             mut word = 0
             mut written: boolean[] = []
 
-            for index in range(total) {
+            for _ in range(total) {
                 written.push(false)
             }
 
@@ -2485,7 +2485,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.current.push(MSet(dest, condition, MReg(variant), MImm(known)))
         }
         RecordNewIns(dest, _, _) if (self.tagOnly[dest] >= 0) => {}
-        BinaryIns(dest, op, left, right, line) if (objectComparison(op) != '') => {
+        BinaryIns(dest, op, left, right, _) if (objectComparison(op) != '') => {
             immut first = self.value(left)
             immut second = self.value(right)
             immut condition = objectComparison(op)

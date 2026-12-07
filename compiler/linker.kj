@@ -131,7 +131,7 @@ export function archiveNamed(objects: byte[][], names: string[][]): byte[] {
     putBigEndian(mut table, count)
 
     for i in range(objects.length()) {
-        for name in names[i] {
+        for _ in names[i] {
             putBigEndian(mut table, offsets[i])
         }
     }
@@ -1110,7 +1110,7 @@ function place(mut out: byte[], at: int, bytes: byte[]) {
 }
 
 function putZeros(mut out: byte[], count: int) {
-    for i in range(count) {
+    for _ in range(count) {
         out.push(0)
     }
 }

@@ -5,7 +5,6 @@
 
 import { Address, CInt, CSize, Location, Never, allocate, free, isNull, locationAddress, newString, nullAddress, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, isUtf8 } from 'koji:core'
-import system
 import { errnoPlace, errorText, exitProcess, inputStream, streamClearError, streamFailed, writevNow } from 'koji:os'
 
 extern function koji_blocking_getline(line: Address, capacity: Address, stream: Address): int

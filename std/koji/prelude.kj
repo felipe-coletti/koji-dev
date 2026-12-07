@@ -17,9 +17,8 @@
 // name, the number of fields, their names, their descriptions, their types of records, where each
 // field starts) and the functions that free and show it.
 
-import system
 import { jobsDone, outputReady, pipeOf, pipeWithoutWaiting, threadStart, writeNow } from 'koji:os'
-import { Address, CInt, CSize, CVariadic, Location, Never, U128, blankString, charOfCode, decimalHigh, decimalLow, decimalOf, distance, highWord, isNull, leadingZeros, lowWord, nullAddress, offset, panicAt, read, stringBytes, wide, wordProduct, wordQuotient, write } from 'koji:unsafe'
+import { Address, CInt, CSize, Location, Never, U128, blankString, charOfCode, decimalHigh, decimalLow, decimalOf, distance, highWord, isNull, leadingZeros, lowWord, nullAddress, offset, panicAt, read, stringBytes, wide, wordProduct, wordQuotient, write } from 'koji:unsafe'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 // Windows (ucrtbase, kernel32).
@@ -257,7 +256,7 @@ extern function koji_map_length(map: Address): int {
 extern function koji_byte_pow(base: byte, exponent: byte, here: Location): byte {
     mut result = 1
 
-    for i in range(int(exponent)) {
+    for _ in range(int(exponent)) {
         result *= int(base)
 
         if (result > 255) { panicAt(here, 'byte overflow') }
@@ -388,7 +387,7 @@ extern function koji_unsafe_wide_to_float(value: U128): float {
     immut two = float(2)
     mut scale = float(1)
 
-    for i in range(shift) {
+    for _ in range(shift) {
         scale *= two
     }
 

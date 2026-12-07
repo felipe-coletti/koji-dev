@@ -220,7 +220,7 @@ function machBytes(arm: boolean, given: byte[], rodata: byte[], givenData: byte[
     putInt32(mut out, ordered.length())
     putInt32(mut out, undefined.length())
 
-    for word in range(14) {
+    for _ in range(14) {
         putInt32(mut out, 0)
     }
 
@@ -276,7 +276,7 @@ function section(mut out: byte[], name: string, segment: string, address: int, s
     putInt32(mut out, count)
     putInt32(mut out, flags)
 
-    for word in range(3) {
+    for _ in range(3) {
         putInt32(mut out, 0)
     }
 }
@@ -482,7 +482,7 @@ function machGlobals(bytes: byte[]): string[] {
     immut count = number(bytes, 16, 4)
     mut at = 32
 
-    for i in range(count) {
+    for _ in range(count) {
         immut command = number(bytes, at, 4)
 
         // LC_SYMTAB: the symbols (16 bytes each) and their names.

@@ -6,7 +6,7 @@
 // counter blocks, the hash of the additional data, the ciphertext and their sizes, and the tag
 // (compared with no early exit).
 
-import { Address, CInt, CSize, U128, aesAvailable, aesLastRound, aesRound, allocate, carrylessProduct, free, highWord, lowWord, nullAddress, offset, read, reverseBytes, wide, write } from 'koji:unsafe'
+import { Address, CSize, U128, aesAvailable, aesLastRound, aesRound, allocate, carrylessProduct, free, highWord, lowWord, nullAddress, offset, read, reverseBytes, wide, write } from 'koji:unsafe'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'

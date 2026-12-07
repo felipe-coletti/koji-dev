@@ -3,6 +3,7 @@
 ----
 function test() {
  mut localVar = 2
+ print(localVar)
 }
 print(localVar)
 ----

@@ -4,6 +4,7 @@
 import file
 import system
 import { Node, Pattern, TypeExpr, TypeDef, Param, TypeParam, Field, Arm, Entry, ObjectEntry, Span, parseFrom, annotated } from 'parser.kj'
+import { tokenize, isDot } from 'lexer.kj'
 import { Type, TypeKind, TypeInfo, FieldType, VariantInfo, unconstrained, equatable, orderable, constraintName, isNumeric, mixesFloatAndDecimal, containsUnknown, anyUnknown, fillUnknown, substitute, signatureParams, assignable, join, namedParts, display, displayAll, fieldsOf, variantsOf, findField } from 'types.kj'
 import { decimalLiteral } from 'decimal.kj'
 import { foreignModule } from 'foreign.kj'
@@ -83,19 +84,21 @@ type Symbol = {
     decl: Option[int]
     // The line where it is declared.
     line: int
+    // For a binding (the `for` variable): how it must be read (see `Unread`).
+    unread: Option[string]
 }
 
 function valueSymbol(ty: Type, isConst: boolean): Symbol {
     return {
         ty: ty, isConst: isConst, isImut: false, kind: ValueSymbol, owner: None, modes: [], reason: None,
-        borrowed: None, narrowed: false, generics: 0, constraints: [], decl: None, line: 0
+        borrowed: None, narrowed: false, generics: 0, constraints: [], decl: None, line: 0, unread: None
     }
 }
 
 function builtinSymbol(name: string): Symbol {
     return {
         ty: VoidType, isConst: true, isImut: true, kind: BuiltinSymbol(name), owner: None, modes: [], reason: None,
-        borrowed: None, narrowed: false, generics: 0, constraints: [], decl: None, line: 0
+        borrowed: None, narrowed: false, generics: 0, constraints: [], decl: None, line: 0, unread: None
     }
 }
 
@@ -108,10 +111,23 @@ type TypeRef = {
 type Scope = {
     vars: Map[string, Symbol]
     types: Map[string, TypeRef]
+    // Its local variables not read yet (an error at its end), and the number of errors when it
+    // began (after an error in it, a variable may only seem unread).
+    unread: Map[string, Unread]
+    errors: int
 }
 
 function emptyScope(): Scope {
-    return { vars: [:], types: [:] }
+    return { vars: [:], types: [:], unread: [:], errors: 0 }
+}
+
+// A local variable not read yet: how it was declared (`variable`, `for`, `for mut <list>` or
+// `match`), where, and whether it was changed.
+type Unread = {
+    kind: string
+    span: Span
+    line: int
+    changed: boolean
 }
 
 type ModuleInfo = {
@@ -303,6 +319,9 @@ type Checker = {
     builtinArgs: Node[]
     // The type arguments of the last generic call checked, until the call records them.
     typeArgs: Option[Type[]]
+    // The node of the variable at the root of the assignment target being checked: it is not
+    // read (`points` in `points[i].x = 1`), or -1.
+    writeRoot: int
     tables: Tables
     state: ModuleState
     // The id of the first node of the next module parsed.
@@ -426,7 +445,7 @@ function Checker.create(): Checker {
     }
     return {
         table: table, builtins: builtins, modules: [], moduleByPath: [:], stdlib: [:], loading: [], loaded: [],
-        methods: [:], lastArgTypes: [], errors: [], recovered: Set.from([]), builtinArgs: [], typeArgs: None, tables: emptyTables(), state: emptyState(), nextId: 0,
+        methods: [:], lastArgTypes: [], errors: [], recovered: Set.from([]), builtinArgs: [], typeArgs: None, writeRoot: -1, tables: emptyTables(), state: emptyState(), nextId: 0,
         moveOnly: [:]
     }
 }
@@ -491,7 +510,7 @@ function Checker.constructors(self, id: int): Constructor[] {
             for each in variants {
                 mut unknown: Type[] = []
 
-                for i in range(info.params) {
+                for _ in range(info.params) {
                     unknown.push(UnknownType)
                 }
 
@@ -505,7 +524,7 @@ function Checker.constructors(self, id: int): Constructor[] {
                 immut ty = if (each.fields.length() == 0) { value } else { FunctionType(params, value) }
                 immut symbol: Symbol = {
                     ty: ty, isConst: true, isImut: true, kind: ConstructorSymbol(id, each.name), owner: None, modes: [],
-                    reason: None, borrowed: None, narrowed: false, generics: 0, constraints: [], decl: None, line: 0
+                    reason: None, borrowed: None, narrowed: false, generics: 0, constraints: [], decl: None, line: 0, unread: None
                 }
                 result.push({ name: each.name, symbol: symbol })
             }
@@ -982,7 +1001,115 @@ function Checker.lastScope(self): int {
 }
 
 function Checker.pushScope(mut self) {
-    self.state.scopes.push(emptyScope())
+    mut scope = emptyScope()
+    scope.errors = self.errors.length()
+    self.state.scopes.push(scope)
+}
+
+// A local variable of the current scope, which must be read before its end. Not those of the
+// module (they may be read by its functions, or exported), nor `_`, nor a move-only value: holding
+// it until the end of the scope, where it is dropped, is a use (a connection kept open).
+function Checker.noteLocal(mut self, name: string, kind: string, ty: Type) {
+    if (name.startsWith('_') or self.lastScope() <= 1 or self.isMoveOnly(ty)) { return }
+
+    self.state.scopes[self.lastScope()].unread[name] = { kind: kind, span: self.state.span, line: self.state.line, changed: false }
+}
+
+// The variable `name` is read.
+function Checker.noteRead(mut self, name: string) {
+    match (self.scopeOf(name)) {
+        Some(index) => self.state.scopes[index].unread.remove(name)
+        None => {}
+    }
+}
+
+// The variable `name` is changed (which is not reading it).
+function Checker.noteChange(mut self, name: string) {
+    match (self.scopeOf(name)) {
+        Some(index) => {
+            match (self.state.scopes[index].unread.get(name)) {
+                Some(found) => {
+                    mut changed = found
+                    changed.changed = true
+                    self.state.scopes[index].unread[name] = changed
+                }
+                None => {}
+            }
+        }
+        None => {}
+    }
+}
+
+// The name at the root of an assignment target (`points` in `points[i].x = 1`).
+function targetRoot(target: Node): Option[Node] {
+    mut node = target
+
+    while (true) {
+        match (unlocated(node).kind) {
+            Name(_) => return Some(node)
+            Member(object, _) => node = object
+            IndexNode(inner, _) => node = inner
+            _ => return None
+        }
+    }
+
+    return None
+}
+
+// Every local variable of the current scope must be read by its end: one that is not is left
+// over, or a mistake (a change to a copy, which is lost).
+function Checker.ensureRead(mut self): Result[void, string] {
+    immut scope = self.state.scopes[self.lastScope()]
+
+    if (scope.unread.length() == 0 or self.errors.length() > scope.errors) { return Ok() }
+
+    mut names = scope.unread.keys()
+    names.sortBy((a, b) => {
+        immut x = scope.unread[a]
+        immut y = scope.unread[b]
+
+        if (x.span.line != y.span.line) { return x.span.line < y.span.line }
+
+        if (x.span.column != y.span.column) { return x.span.column < y.span.column }
+
+        return a < b
+    })
+    mut messages: string[] = []
+
+    for name in names {
+        immut unread = scope.unread[name]
+        // `for mut points`: the list is named in the message.
+        immut forMut = unread.kind.startsWith('for mut ')
+        immut kind = if (forMut) { 'for mut' } else { unread.kind }
+        immut list = if (forMut) { unread.kind[8..] } else { '' }
+        immut message = match (kind) {
+            'for mut' => if (unread.changed) {
+                `'${name}' is changed but never read: 'for mut' changes a copy of each item, not the list (to change the list, go by index: 'for i in range(${list}.length()) { ${list}[i] = ... }')`
+            } else {
+                `the 'for' variable '${name}' is never read: write 'for _ in ...' (or remove the loop)`
+            }
+            'for' => `the 'for' variable '${name}' is never read: write 'for _ in ...' (or remove the loop)`
+            'match' => `'${name}' is bound but never read: write '_' in its place`
+            _ => if (unread.changed) {
+                `'${name}' is changed but never read: remove it (changing a variable is not reading it)`
+            } else {
+                `'${name}' is declared but never read: remove it (or name it '_' to discard the value)`
+            }
+        }
+        immut savedSpan = self.state.span
+        immut savedLine = self.state.line
+        self.state.span = if (unread.span.line == unread.line) { unread.span } else { noSpan() }
+        self.state.line = unread.line
+        messages.push(self.failure(message))
+        self.state.span = savedSpan
+        self.state.line = savedLine
+    }
+
+    for i in range(1, messages.length()) {
+        self.errors.push(messages[i])
+    }
+
+    return Err(messages[0])
 }
 
 function Checker.popScope(mut self) {
@@ -1151,6 +1278,7 @@ function Checker.ensureInferred(mut self): Result[void, string] {
 // Ends a scope of variables: they must all have known types.
 function Checker.endScope(mut self): Result[void, string] {
     self.ensureInferred()?
+    self.ensureRead()?
     self.popScope()
     return Ok()
 }
@@ -1170,8 +1298,17 @@ function Checker.setLine(mut self, node: Node) {
 
 // The statements of a module checked, and what it exports.
 function Checker.moduleBody(mut self, statements: Node[], display: string): Result[ModuleInfo, string] {
+    immut before = self.errors.length()
     self.checkStatements(statements, None)?
     self.ensureInferred()?
+
+    // After an error, an import may only seem unused. The modules the compiler writes are left
+    // out: that of the library imports its modules only to compile them (see `checkLibrary`), and
+    // those of foreign blocks have the same imports each (compiler/foreign.kj).
+    immut written = self.state.path == 'std:library' or self.state.path.startsWith(foreignPath(''))
+
+    if (self.errors.length() == before and not written) { self.ensureImportsUsed(statements)? }
+
     immut moduleScope = self.state.scopes[1]
     return self.moduleExports(statements, moduleScope, display)
 }
@@ -1559,6 +1696,137 @@ function Checker.importNames(mut self, moduleId: int, wanted: string[]): Result[
     }
 
     return Ok()
+}
+
+// Every import must be used: its name (or, for a sum type, one of its constructors) is written
+// somewhere else in the module. A name after a `.` is a member, not the import.
+function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, string] {
+    mut imports: Node[] = []
+
+    for statement in statements {
+        match (unlocated(statement).kind) {
+            ImportModule(_, _) => imports.push(statement)
+            ImportNames(_, _) => imports.push(statement)
+            _ => {}
+        }
+    }
+
+    if (imports.length() == 0) { return Ok() }
+
+    // The names written outside the imports.
+    mut skipped: int[] = []
+
+    for statement in imports {
+        for line in range(statement.span.line, statement.span.endLine + 1) {
+            skipped.push(line)
+        }
+    }
+
+    mut written: Set[string] = Set.from([])
+    writtenNames(self.state.lines.join('\n'), Set.from(skipped), mut written)
+
+    mut messages: string[] = []
+
+    for statement in imports {
+        immut names = match (unlocated(statement).kind) {
+            ImportModule(name, _) => [name]
+            ImportNames(names, _) => names
+            _ => []
+        }
+
+        for name in names {
+            if (written.has(name)) { continue }
+
+            mut used = false
+
+            match (self.state.scopes[1].types.get(name)) {
+                Some(KnownType(NamedType(id, _))) => {
+                    match (variantsOf(self.table, id)) {
+                        Some(variants) => {
+                            for variant in variants {
+                                if (written.has(variant.name)) { used = true }
+                            }
+                        }
+                        None => {}
+                    }
+                }
+                _ => {}
+            }
+
+            if (not used) { messages.push(self.failureAt(statement, `'${name}' is imported but never used: remove it from the import`)) }
+        }
+    }
+
+    if (messages.length() == 0) { return Ok() }
+
+    for i in range(1, messages.length()) {
+        self.errors.push(messages[i])
+    }
+
+    return Err(messages[0])
+}
+
+// The names written in `source` (not after a `.`, nor on the lines `skipped`), with those of the
+// `${...}` of its template strings.
+function writtenNames(source: string, skipped: Set[int], mut written: Set[string]) {
+    mut afterDot = false
+
+    for spanned in tokenize(source) {
+        match (spanned.token) {
+            Identifier(name) => {
+                if (not afterDot and not skipped.has(spanned.line)) { written.add(name) }
+            }
+            TemplateString(raw) => {
+                for part in interpolated(raw) {
+                    writtenNames(part, Set.from([]), mut written)
+                }
+            }
+            _ => {}
+        }
+
+        afterDot = isDot(spanned.token)
+    }
+}
+
+// The code of the `${...}` of the text of a template string.
+function interpolated(raw: string): string[] {
+    immut chars = raw.chars()
+    mut parts: string[] = []
+    mut i = 0
+
+    while (i + 1 < chars.length()) {
+        if (chars[i] == '\\') {
+            i += 2
+            continue
+        }
+
+        if (chars[i] != '$' or chars[i + 1] != '{') {
+            i += 1
+            continue
+        }
+
+        mut depth = 1
+        mut end = i + 2
+
+        while (end < chars.length() and depth > 0) {
+            if (chars[end] == '{') { depth += 1 }
+
+            if (chars[end] == '}') { depth -= 1 }
+
+            end += 1
+        }
+
+        mut part = ''
+
+        for c in chars[i + 2..end - 1] {
+            part += string(c)
+        }
+
+        parts.push(part)
+        i = end
+    }
+
+    return parts
 }
 
 // Written types
@@ -2435,8 +2703,6 @@ function Checker.equatableIn(mut self, ty: Type, mut visited: Set[int]): boolean
         None => return true
     }
 
-    immut b = self.builtins
-
     match (self.table[parts.id].kind) {
         ParamKind(constraint) => return constraint >= equatable
         BuiltinKind(_, _) => return false
@@ -2500,7 +2766,7 @@ function Checker.ensureCopyableArgs(mut self, args: Type[]): Result[void, string
 function unknowns(count: int): Type[] {
     mut types: Type[] = []
 
-    for i in range(count) {
+    for _ in range(count) {
         types.push(UnknownType)
     }
 
@@ -2930,6 +3196,11 @@ function Checker.checkBlock(mut self, node: Node, expected: Option[Type], bindin
         mut symbol = binding.symbol
         symbol.line = self.state.line
         self.state.scopes[self.lastScope()].vars[binding.name] = symbol
+
+        match (binding.symbol.unread) {
+            Some(kind) => self.noteLocal(binding.name, kind, symbol.ty)
+            None => {}
+        }
     }
 
     immut inner = unlocated(node)
@@ -2992,6 +3263,7 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
             symbol.isImut = isImmut
             symbol.decl = Some(nodeId(node))
             self.declare(name, symbol)?
+            self.noteLocal(name, 'variable', variableType)
             return Ok(VoidType)
         }
         Assign(op, target, value) => {
@@ -3089,6 +3361,12 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
             symbol.isImut = not isMut
             symbol.reason = Some("the 'for' variable is immut (use 'for mut' to change it)")
             symbol.borrowed = Some("the 'for' variable")
+            // `for mut` with the name of the list, when it has one (for the message).
+            immut list = match (unlocated(iterable).kind) {
+                Name(name) => name
+                _ => 'items'
+            }
+            symbol.unread = Some(if (isMut) { `for mut ${list}` } else { 'for' })
             self.state.loopScopes.push(self.state.scopes.length())
             self.checkBlock(body, None, [{ name: variable, symbol: symbol }])?
             self.state.loopScopes.pop()
@@ -3196,6 +3474,7 @@ function Checker.checkAssign(mut self, node: Node, target: Node, op: string, val
 
             immut newType = self.checkAssignedValue(symbol.ty, op, value, name)?
             self.consume(value, newType)?
+            self.noteChange(name)
 
             if (self.isMoveOnly(symbol.ty)) {
                 // The old value is dropped, and a moved variable gets a value again.
@@ -3219,7 +3498,7 @@ function Checker.checkAssign(mut self, node: Node, target: Node, op: string, val
         }
         IndexNode(inner, index) => {
             self.ensureContentsMutable(inner)?
-            immut container = self.checkValue(inner, None)?
+            immut container = self.checkTargetValue(target, inner)?
             immut indexType = self.checkValue(index, None)?
             mut element = UnknownType
 
@@ -3263,7 +3542,7 @@ function Checker.checkAssign(mut self, node: Node, target: Node, op: string, val
         }
         Member(object, name) => {
             self.ensureContentsMutable(object)?
-            immut objectType = self.checkValue(object, None)?
+            immut objectType = self.checkTargetValue(target, object)?
             mut fieldType = UnknownType
 
             match (objectType) {
@@ -3298,6 +3577,33 @@ function Checker.checkAssign(mut self, node: Node, target: Node, op: string, val
         }
         _ => return Err(self.failure('invalid assignment target'))
     }
+}
+
+// The value whose field or element an assignment changes (`points[i]` in `points[i].x = 1`):
+// the variable at its root is changed, not read.
+function Checker.checkTargetValue(mut self, target: Node, inner: Node): Result[Type, string] {
+    immut root = targetRoot(target)
+    immut saved = self.writeRoot
+
+    match (root) {
+        Some(node) => self.writeRoot = nodeId(node)
+        None => {}
+    }
+
+    immut checked = self.checkValue(inner, None)
+    self.writeRoot = saved
+
+    match (root) {
+        Some(node) => {
+            match (unlocated(node).kind) {
+                Name(name) => self.noteChange(name)
+                _ => {}
+            }
+        }
+        None => {}
+    }
+
+    return checked
 }
 
 function isModule(ty: Type): boolean {
@@ -3397,6 +3703,8 @@ function Checker.checkMutPlace(mut self, place: Node, receiver: Option[string]):
                 None => {}
             }
 
+            // Given to a function (which may read it): read.
+            self.noteRead(name)
             self.ensureNotCaptured(name)?
             self.ensureNotMoved(name)?
 
@@ -3749,6 +4057,8 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
         Name(name) => {
             self.typeArgs = None
             immut ty = self.checkIdentifier(name, expected)?
+
+            if (nodeId(node) != self.writeRoot) { self.noteRead(name) }
 
             // A generic function used as a value: the type arguments it takes.
             match (self.typeArgs) {
@@ -4578,6 +4888,8 @@ function Checker.checkCall(mut self, node: Node, callee: Node, args: Node[], exp
         Name(name) => {
             match (self.lookup(name)) {
                 Some(symbol) => {
+                    if (symbol.kind == ValueSymbol) { self.noteRead(name) }
+
                     match (symbol.kind) {
                         BuiltinSymbol(builtin) => return self.checkBuiltinCall(builtin, args, expected)
                         ConstructorSymbol(id, variantName) => return self.checkConstructor(id, variantName, args, expected)
@@ -5997,6 +6309,7 @@ function Checker.checkPattern(mut self, pattern: Pattern, ty: Type): Result[void
             if (self.state.borrowingMatch) { symbol.borrowed = Some("bound by 'match' to a part of a variable") }
 
             self.state.scopes[self.lastScope()].vars[name] = symbol
+            self.noteLocal(name, 'match', ty)
             return Ok()
         }
         VariantPattern(name, args) => {
@@ -6170,7 +6483,7 @@ function Checker.missingPattern(self, types: Type[], rows: Pattern[][]): Option[
                     if (self.irrefutable(head, first)) {
                         mut wildcards: Pattern[] = []
 
-                        for fieldType in constructor.fields {
+                        for _ in constructor.fields {
                             wildcards.push(Wildcard)
                         }
 
@@ -6244,7 +6557,7 @@ function Checker.missingPattern(self, types: Type[], rows: Pattern[][]): Option[
                     } else {
                         mut blanks: string[] = []
 
-                        for fieldType in constructor.fields {
+                        for _ in constructor.fields {
                             blanks.push('_')
                         }
 

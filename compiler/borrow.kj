@@ -64,7 +64,7 @@ export function constantGlobals(program: IrProgram): boolean[] {
     mut copies: int[] = []
     mut changed: boolean[] = []
 
-    for global in program.globals {
+    for _ in program.globals {
         copies.push(0)
         changed.push(false)
     }
@@ -150,7 +150,7 @@ export function borrowedLocals(routine: IrFunction, params: boolean[], constants
     mut reads: int[] = []
     mut sources: int[][] = []
 
-    for local in range(routine.locals.length()) {
+    for _ in range(routine.locals.length()) {
         writes.push(0)
         reads.push(0)
         sources.push([])
@@ -222,7 +222,7 @@ function shortBorrows(routine: IrFunction, writes: int[], mut flags: boolean[]) 
     mut firstRead: int[] = []
     mut lastRead: int[] = []
 
-    for local in range(locals) {
+    for _ in range(locals) {
         readBlock.push(-1)
         firstRead.push(-1)
         lastRead.push(-1)
@@ -251,7 +251,7 @@ function shortBorrows(routine: IrFunction, writes: int[], mut flags: boolean[]) 
     mut candidates: boolean[] = []
     mut sources: int[] = []
 
-    for local in range(locals) {
+    for _ in range(locals) {
         candidates.push(false)
         sources.push(-1)
     }
@@ -338,7 +338,7 @@ type Read = {
 function owned(count: int): boolean[] {
     mut flags: boolean[] = []
 
-    for i in range(count) {
+    for _ in range(count) {
         flags.push(false)
     }
 

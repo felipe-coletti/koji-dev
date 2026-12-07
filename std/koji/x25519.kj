@@ -5,7 +5,7 @@
 // top of a product folded in times 19 (2^255 = 19). The Montgomery ladder of the RFC swaps its points
 // with masks, so that nothing depends on the bits of the secret scalar (no branch, no address).
 
-import { Address, CSize, U128, allocate, free, lowWord, offset, read, wide, wordProduct, write } from 'koji:unsafe'
+import { Address, CSize, U128, allocate, free, lowWord, read, wide, wordProduct, write } from 'koji:unsafe'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 
@@ -121,7 +121,7 @@ function square(o: Address, a: Address) {
 function squareTimes(o: Address, a: Address, n: int) {
     square(o, a)
 
-    for i in range(n - 1) {
+    for _ in range(n - 1) {
         square(o, o)
     }
 }

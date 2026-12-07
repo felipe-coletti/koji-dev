@@ -140,7 +140,7 @@ import task
 immut visits = task.shared(0)
 
 task.group((tasks) => {
-    for i in range(100) {
+    for _ in range(100) {
         tasks.spawn(() => visits.update((n) => n + 1))
     }
 })

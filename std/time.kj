@@ -3,7 +3,6 @@
 // 0000-01-01 00:00:00 UTC, the epoch of Koji (in the proleptic Gregorian calendar).
 
 import math
-import system
 import { monotonicSeconds, realtimeSeconds } from 'koji:host'
 
 // `int clock_gettime(clockid_t clock, struct timespec *time)`: a `timespec` is two 8-byte words,

@@ -27,7 +27,7 @@ export function floatBits(number: float): byte[] {
     mut bytes: byte[] = []
 
     if (number == float(0)) {
-        for i in range(8) {
+        for _ in range(8) {
             bytes.push(0)
         }
 

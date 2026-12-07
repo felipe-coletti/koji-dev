@@ -15,7 +15,6 @@
 //
 // Everything here is public: nothing needs constant time.
 
-import system
 import { certificateFiles, fileClose, fileOpen, fileRead, seconds } from 'koji:os'
 import { Address, CInt, CSize, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { digest, digestSize } from 'koji:sha'
@@ -1491,7 +1490,7 @@ function builtInAuthorities(): Authority[] {
     unbase64(text, 0, size, bytes)
     mut at = 0
 
-    for i in range(rootCount) {
+    for _ in range(rootCount) {
         immut subjectSize = byteAt(bytes, at) * 256 + byteAt(bytes, at + 1)
         immut subjectStart = at + 2
         immut keyStart = subjectStart + subjectSize

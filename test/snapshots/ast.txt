@@ -107,7 +107,7 @@ error: syntax error: line 1:1: unterminated string: the file ends before it is c
 ==== parser cases #12
 error: syntax error: line 1: unexpected character '#'
 ==== parser cases #13
-(at 1 (for mut x (list (int 1)) (block (at 1 (assign += (name x) (int 1))))))
+(at 1 (for mut x (list (int 1)) (block (at 2 (assign += (name x) (int 1))) (at 3 (call (name print) (name x))))))
 ==== parser cases #14
 (at 1 (immut x _ (decimal 9223372036854775808)))
 ==== parser cases #15

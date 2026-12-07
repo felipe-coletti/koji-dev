@@ -1,10 +1,9 @@
 // The `file` module: files and directories (see doc/standard-library/file.md). A `File` is
 // move-only: it is closed when it is dropped, and `close()` drops it.
 
-import system
 import { changeMode, closeDirectory, closeFile, descriptor, directoryRefused, entryNameAt, openMode, removeDirectory } from 'koji:host'
-import { Address, CInt, CSize, Location, allocate, free, isNull, newString, offset, panicAt, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
-import { cString, cText, hasNul, isUtf8, textOf } from 'koji:core'
+import { Address, CInt, Location, allocate, free, isNull, newString, offset, panicAt, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
+import { cString, hasNul, isUtf8, textOf } from 'koji:core'
 
 // The C library. A file is opened with `fopen` (which takes no variadic arguments, unlike
 // `open`), then read and written through its descriptor, without the buffers of `FILE`. The calls

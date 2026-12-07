@@ -5,7 +5,7 @@ import file
 import path
 import system
 import task
-import { Listener, acceptConnection, closeSocket, finish, kojic, listenLocally, onWindows, receive, root, run, scratch, send, writeFile } from 'koji.kj'
+import { Listener, acceptConnection, closeSocket, finish, kojic, listenLocally, onWindows, receive, run, scratch, send, writeFile } from 'koji.kj'
 
 // Runs `source` as test.kj in a directory of its own: what it printed, and its exit code.
 function runProgram(source: string): system.Output {

@@ -7,7 +7,7 @@ import path
 import system
 import task
 import time
-import { Listener, acceptConnection, closeSocket, compiler, exchange, finish, hasValgrind, kojic, lastLine, listenLocally, readFile, receive, removeAll, root, runBuilt, runWine, scratch, send, trimEnd, writeFile } from 'koji.kj'
+import { acceptConnection, closeSocket, compiler, exchange, finish, hasValgrind, kojic, lastLine, listenLocally, readFile, receive, removeAll, root, runBuilt, runWine, scratch, send, trimEnd, writeFile } from 'koji.kj'
 
 // A command of the compiler in `directory`, with variables of the environment.
 function kojicWith(directory: string, args: string[], variables: Map[string, string]): system.Output {
@@ -372,7 +372,7 @@ test 'a_server_answers_requests_in_tasks' {
     immut port = free.port
     closeSocket(free.fd)
     immut executable = builtFile('server')
-    immut results = task.all([
+    task.all([
         () => finish(system.command(executable, [string(port)])).stdout,
         () => {
             immut echo = exchange(port, 'POST /echo?q=a%20b+c HTTP/1.1\r\nHost: here\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello')
@@ -512,7 +512,7 @@ immut ticks = task.shared(0)
 immut start = time.monotonic()
 task.group((tasks) => {
     tasks.spawn(() => {
-        for i in range(10) {
+        for _ in range(10) {
             time.sleep(0.01)
             ticks.update((n) => n + 1)
         }
@@ -691,7 +691,7 @@ test 'koji_links_executables_itself' {
 test 'the_clocks_are_read_by_the_vdso' {
     if (not onLinuxX64 or not available('strace')) { return }
 
-    immut source = 'import time\n\nimmut start = time.monotonic()\nmut last = start\n\nfor i in range(1000) {\n    immut now = time.monotonic()\n\n    if (now < last) { print(\'backwards\') }\n\n    last = now\n}\n\ntime.sleep(0.01)\nprint(time.monotonic() - start >= 0.01)\nprint(time.now() > 1700000000.0)\n'
+    immut source = 'import time\n\nimmut start = time.monotonic()\nmut last = start\n\nfor _ in range(1000) {\n    immut now = time.monotonic()\n\n    if (now < last) { print(\'backwards\') }\n\n    last = now\n}\n\ntime.sleep(0.01)\nprint(time.monotonic() - start >= 0.01)\nprint(time.now() > 1700000000.0)\n'
     immut executable = built('vdso', source, [:])
     immut traced = finish(system.command('strace', ['-f', '-e', 'trace=clock_gettime', executable]))
     assert(traced.stdout == 'true\ntrue\n', traced.stdout + traced.stderr)

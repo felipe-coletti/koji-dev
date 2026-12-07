@@ -46,12 +46,118 @@ print(globalVar) // 1 (global variable accessible outside the function)
 ---- source (no line break at the end)
 function test() {
  mut localVar = 2
+ print(localVar)
 }
 print(localVar)
 ---- error
-type error: test.kj:4:7: undefined variable 'localVar'
-    4 | print(localVar)
+type error: test.kj:5:7: undefined variable 'localVar'
+    5 | print(localVar)
       |       ^^^^^^^^
+==== unread_variables_are_errors #1
+---- source (no line break at the end)
+function total(prices: int[]): int {
+    mut sum = 0
+    immut count = prices.length()
+
+    for price in prices {
+        sum += price
+    }
+
+    return sum
+}
+
+print(total([1, 2]))
+---- error
+type error: test.kj:3:5: 'count' is declared but never read: remove it (or name it '_' to discard the value)
+    3 |     immut count = prices.length()
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+==== unread_variables_are_errors #2
+---- source (no line break at the end)
+function count(words: string[]): int {
+    mut seen = 0
+    seen += 1
+    return words.length()
+}
+
+print(count([]))
+---- error
+type error: test.kj:2:5: 'seen' is changed but never read: remove it (changing a variable is not reading it)
+    2 |     mut seen = 0
+      |     ^^^^^^^^^^^^
+==== unread_variables_are_errors #3
+---- source (no line break at the end)
+function count(words: string[]): int {
+    mut found = 0
+
+    for word in words {
+        found += 1
+    }
+
+    return found
+}
+
+print(count([]))
+---- error
+type error: test.kj:4:5: the 'for' variable 'word' is never read: write 'for _ in ...' (or remove the loop)
+    4 |     for word in words {
+      |     ^^^^^^^^^^^^^^^^^^^
+==== unread_variables_are_errors #4
+---- source (no line break at the end)
+type Point = { x: int, y: int }
+
+mut points: Point[] = [{ x: 1, y: 2 }]
+
+for mut point in points {
+    point.x = 0
+}
+
+print(points)
+---- error
+type error: test.kj:5:1: 'point' is changed but never read: 'for mut' changes a copy of each item, not the list (to change the list, go by index: 'for i in range(points.length()) { points[i] = ... }')
+    5 | for mut point in points {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^
+==== unread_variables_are_errors #5
+---- source (no line break at the end)
+immut answer: Option[int] = Some(42)
+
+match (answer) {
+    Some(value) => print('found')
+    None => print('none')
+}
+---- error
+type error: test.kj:4: 'value' is bound but never read: write '_' in its place
+==== variables_read_or_held
+---- source
+import json
+
+type Lock = { name: string }
+
+function Lock.drop(mut self) {
+    print(`unlocked ${self.name}`)
+}
+
+function work(items: int[]): int {
+    immut guard: Lock = { name: 'work' }
+    immut _ = items.length()
+    mut total = 0
+
+    for _ in items {
+        total += 1
+    }
+
+    for mut item in items {
+        item *= 2
+        total += item
+    }
+
+    immut double = (n: int) => n * 2
+    return double(total)
+}
+
+print(work([1, 2]), json.parse('1') is Ok)
+---- output
+unlocked work
+16 true
 ==== functions_can_update_globals
 ---- source
 mut count = 0
@@ -1996,7 +2102,7 @@ mut kept = 0
 for size in [100, 200, 400, 100] {
     mut texts: string[] = []
 
-    for i in range(3000) {
+    for _ in range(3000) {
         mut text = ''
 
         for _ in range(size / 10) {
@@ -2047,7 +2153,7 @@ for i in range(40) {
     items.insert(0, i)
 }
 
-for i in range(20) {
+for _ in range(20) {
     items.removeAt(0)
 }
 
@@ -2150,7 +2256,7 @@ immut tax: decimal = 0.2
 print(price + tax, price + tax == 0.3)
 print(0.1 + 0.2)
 mut total: decimal = 0
-for i in range(10) {
+for _ in range(10) {
     total += 0.1
 }
 print(total, total == 1)
@@ -2555,7 +2661,7 @@ show('(?i)(?<=ABC)d', 'abcd ABCD')
 show('(?<=a)', 'aXa')
 // Matching stays proportional to the length of the text.
 mut long = ''
-for i in range(20000) {
+for _ in range(20000) {
     long += 'a'
 }
 long += 'b'
@@ -4127,7 +4233,7 @@ true
 ---- source
 mut text = ''
 
-for i in range(1000) {
+for _ in range(1000) {
     text += 'x'
 }
 

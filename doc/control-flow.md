@@ -90,6 +90,22 @@ for mut row in rows {
 print(rows) // [[1, 2], [3, 4]]
 ```
 
+The variable must be read (see [Variable Types](variable-types.md#variables-must-be-read)): write `for _ in` when only the number of rounds matters. A `for mut` variable that is changed but never read is an error, since the change would be lost; to change the items of the list, go by index:
+
+```koji
+type Point = { x: int, y: int }
+
+mut points: Point[] = [{ x: 1, y: 2 }]
+
+for mut point in points {
+    point.x = 0 // Error! 'point' is changed but never read: 'for mut' changes a copy of each item, not the list
+}
+
+for i in range(points.length()) {
+    points[i].x = 0
+}
+```
+
 ### `while` Loop
 
 Repeats a block of code while a condition is true.

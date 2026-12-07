@@ -67,7 +67,7 @@ function MBuilder.slot(mut self, bytes: int): int {
 function MBuilder.code(self): MFunctionCode {
     mut place: int[] = []
 
-    for block in self.blocks {
+    for _ in self.blocks {
         place.push(-1)
     }
 

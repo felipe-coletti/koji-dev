@@ -40,7 +40,7 @@
 // that it sees each error of memory (the tests run their programs so). The first word of the
 // header is then the size asked for.
 
-import { Address, CSize, Never, allocate, distance, free, isNull, nullAddress, offset, read, resize, valgrind, write } from 'koji:unsafe'
+import { Address, CSize, allocate, distance, free, isNull, nullAddress, offset, read, resize, valgrind, write } from 'koji:unsafe'
 import { abortProcess, pagesFree, pagesNew, pagesRelease, pagesResize, pagesReuse } from 'koji:os'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'

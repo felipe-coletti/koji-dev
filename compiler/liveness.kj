@@ -15,11 +15,11 @@ export function lastUses(routine: IrFunction): int[][][] {
     mut readFirst: int[][] = []
     mut writtenIn: int[][] = []
 
-    for index in range(count) {
+    for _ in range(count) {
         predecessors.push([])
     }
 
-    for local in range(locals) {
+    for _ in range(locals) {
         readFirst.push([])
         writtenIn.push([])
     }
@@ -28,7 +28,7 @@ export function lastUses(routine: IrFunction): int[][][] {
     mut seen: int[] = []
     mut written: int[] = []
 
-    for local in range(locals) {
+    for _ in range(locals) {
         seen.push(-1)
         written.push(-1)
     }
@@ -74,7 +74,7 @@ export function lastUses(routine: IrFunction): int[][][] {
     mut inStamp: int[] = []
     mut writes: int[] = []
 
-    for index in range(count) {
+    for _ in range(count) {
         liveOut.push([])
         outStamp.push(-1)
         inStamp.push(-1)
@@ -117,7 +117,7 @@ export function lastUses(routine: IrFunction): int[][][] {
     // after the block through `set`).
     mut live: boolean[] = []
 
-    for local in range(locals) {
+    for _ in range(locals) {
         live.push(false)
     }
 
@@ -139,7 +139,7 @@ export function lastUses(routine: IrFunction): int[][][] {
 
         mut lasts: int[][] = []
 
-        for i in range(block.instructions.length()) {
+        for _ in range(block.instructions.length()) {
             lasts.push([])
         }
 

@@ -4,7 +4,7 @@
 // five limbs of 26 bits, whose products fit in an int. Nothing depends on the value of a secret:
 // no branch, no address (the tag is compared with no early exit).
 
-import { Address, CInt, CSize, allocate, free, offset, read, write } from 'koji:unsafe'
+import { Address, CSize, allocate, free, offset, read, write } from 'koji:unsafe'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
