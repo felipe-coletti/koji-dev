@@ -136,6 +136,20 @@ test 'errors_are_reported_before_compiling' {
     assert(output.stderr.startsWith('type error: '), output.stderr)
 }
 
+// `file.isLink`: a link, to a directory or to a file, is one (even when what it points to is gone);
+// a directory, a file and nothing are not.
+test 'file_tells_the_links' {
+    immut directory = scratch('links')
+    writeFile(path.join(directory, 'real/inside.txt'), 'text')
+    mut links = system.command('sh', ['-c', 'ln -s real to-dir && ln -s real/inside.txt to-file && ln -s gone dangling && ln -s / to-root'])
+    links.directory = directory
+    immut linked = finish(links)
+    assert(linked.status == 0, linked.stderr)
+    writeFile(path.join(directory, 'main.kj'), 'import file\n\nfor name in [\'real\', \'real/inside.txt\', \'to-dir\', \'to-file\', \'dangling\', \'to-root\', \'nothing\'] {\n    print(name, file.isLink(name))\n}\n')
+    immut output = kojicWith(directory, ['run', 'main.kj'], [:])
+    assert(output.stdout == 'real false\nreal/inside.txt false\nto-dir true\nto-file true\ndangling true\nto-root true\nnothing false\n', output.stdout)
+}
+
 // A source that is not UTF-8 (here in Latin-1, as some editors save it): the place of its first
 // byte that is not, and what to do, for the program and for a module it imports.
 test 'a_source_that_is_not_utf8_says_where' {

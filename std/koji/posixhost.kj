@@ -25,6 +25,7 @@ extern function readv(fd: CInt, buffers: Address, count: CInt): int
 extern function writev(fd: CInt, buffers: Address, count: CInt): int
 extern function getcwd(buffer: Address, size: CSize): Address
 extern function rmdir(path: Address): CInt
+extern function readlink(path: Address, buffer: Address, size: CSize): int
 
 // The mode of fopen for 'r', 'w' or 'a': `e`, the descriptor is not given to the programs this one
 // runs.
@@ -147,4 +148,12 @@ export function posixRestorePipeSignal(handler: Address) {
 // rmdir: whether the empty directory is gone.
 export function posixRemoveDirectory(cPath: Address): boolean {
     return rmdir(cPath) == 0
+}
+
+// Whether the path is a symbolic link (readlink reads one, and fails on anything else).
+export function posixIsLink(cPath: Address): boolean {
+    immut buffer = allocate(8)
+    immut length = readlink(cPath, buffer, 8)
+    free(buffer)
+    return length >= 0
 }

@@ -13,6 +13,7 @@ extern function koji_windows_closedir(directory: Address): CInt
 extern function koji_monotonic_nanoseconds(): int
 extern function GetSystemTimePreciseAsFileTime(time: Address)
 extern function GetModuleFileNameA(module: Address, buffer: Address, size: CInt): CInt
+extern function GetFileAttributesA(path: Address): CInt
 
 // The mode of fopen for 'r', 'w' or 'a': `b`, the bytes as they are (no line breaks of two
 // characters), `N`, not given to the programs this one runs.
@@ -120,4 +121,11 @@ export function restorePipeSignal(handler: Address) {}
 // rmdir: whether the empty directory is gone (_rmdir).
 export function removeDirectory(cPath: Address): boolean {
     return windowsRmdir(cPath) == 0
+}
+
+// Whether the path is a symbolic link, or another reparse point (a junction): its attributes
+// have FILE_ATTRIBUTE_REPARSE_POINT (none: INVALID_FILE_ATTRIBUTES, -1).
+export function isLinkAt(cPath: Address): boolean {
+    immut attributes = GetFileAttributesA(cPath)
+    return attributes != -1 and (attributes & 0x400) != 0
 }

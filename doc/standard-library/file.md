@@ -44,6 +44,9 @@ The `file` module provides functionality for working with files. It is written i
 -   `exists(path: string) -> boolean`  
     Whether a file or directory exists at `path`.
 
+-   `isLink(path: string) -> boolean`  
+    Whether `path` is a symbolic link (on Windows, also a junction), whatever it points to. `list` lists a link to a directory like a directory: a walk through the directories skips links so that it does not come back where it started.
+
 -   `createDir(path: string) -> Result[void, FileError]`  
     Creates the directory at `path`, along with any missing parent directories. If it already exists, nothing changes.
 

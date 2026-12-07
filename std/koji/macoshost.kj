@@ -3,7 +3,7 @@
 // Compiled with the programs: no globals.
 
 import { Address, CInt, allocate, free, write } from 'koji:unsafe'
-import { posixArchitectureName, posixChangeMode, posixClock, posixClose, posixCloseDirectory, posixCloseFile, posixCurrentDirectory, posixDescriptor, posixIgnorePipeSignal, posixKernelName, posixOpenMode, posixPipe, posixReadVector, posixRemoveDirectory, posixRestorePipeSignal, posixSpawn, posixWriteVector } from 'koji:posixhost'
+import { posixArchitectureName, posixChangeMode, posixClock, posixClose, posixCloseDirectory, posixCloseFile, posixCurrentDirectory, posixDescriptor, posixIgnorePipeSignal, posixKernelName, posixOpenMode, posixPipe, posixReadVector, posixIsLink, posixRemoveDirectory, posixRestorePipeSignal, posixSpawn, posixWriteVector } from 'koji:posixhost'
 
 extern function executablePathInto(buffer: Address, size: Address): CInt from '_NSGetExecutablePath'
 extern function textLength(text: Address): int from 'koji_bytes_length'
@@ -108,4 +108,9 @@ export function restorePipeSignal(handler: Address) {
 
 export function removeDirectory(cPath: Address): boolean {
     return posixRemoveDirectory(cPath)
+}
+
+// Whether the path is a symbolic link.
+export function isLinkAt(cPath: Address): boolean {
+    return posixIsLink(cPath)
 }

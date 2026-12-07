@@ -13419,10 +13419,10 @@ function f0 main(): Void
     l23 = BoolToStr l22
     l24 = StrConcat l20, s15
     l25 = StrConcat l24, l23
-    l26 = call f87(s16, s17)
+    l26 = call f88(s16, s17)
     l27 = StrConcat l25, s15
     l28 = StrConcat l27, l26
-    l29 = call f88(s18)
+    l29 = call f89(s18)
     l30 = RecordToStr l29
     l31 = StrConcat l28, s15
     l32 = StrConcat l31, l30
@@ -14058,7 +14058,7 @@ function f35 executableInto(l0: Int, l1: Int): Int
     local l9: Bool
     local l10: Int
   b0:
-    l2 = call f66(s9)
+    l2 = call f67(s9)
     l3 = l2
     l4 = koji_linux_read_link([Value(Local(3)), Value(Local(0)), Value(Local(1))])
     l5 = l4
@@ -14095,7 +14095,7 @@ function f36 unameField(l0: Int): Str
     l3 = koji_linux_uname([Value(Local(2))])
     l4 = IntMul 65, l0
     l5 = koji_unsafe_offset([Value(Local(2)), Value(Local(4))])
-    l6 = call f67(l5)
+    l6 = call f68(l5)
     l7 = l6
     koji_unsafe_free([Value(Local(2))])
     return l7
@@ -14176,7 +14176,22 @@ function f47 removeDirectory(l0: Int): Bool
     l2 = IntCompare(Equal) l1, 0
     return l2
 
-function f48 trim(l0: Str): Str
+function f48 isLinkAt(l0: Int): Bool
+    local l1: Int
+    local l2: Int // buffer
+    local l3: Int
+    local l4: Int // length
+    local l5: Bool
+  b0:
+    l1 = koji_unsafe_allocate([Value(Int(8))])
+    l2 = l1
+    l3 = koji_linux_read_link([Value(Local(0)), Value(Local(2)), Value(Int(8))])
+    l4 = l3
+    koji_unsafe_free([Value(Local(2))])
+    l5 = IntCompare(GreaterEqual) l4, 0
+    return l5
+
+function f49 trim(l0: Str): Str
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -14194,9 +14209,9 @@ function f48 trim(l0: Str): Str
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f49(l2, 0, l4)
+    l5 = call f50(l2, 0, l4)
     l6 = l5
-    l7 = call f50(l2, l6, l4)
+    l7 = call f51(l2, l6, l4)
     l8 = l7
     l10 = IntCompare(Equal) l6, 0
     l9 = l10
@@ -14210,10 +14225,10 @@ function f48 trim(l0: Str): Str
   b3:
     return l0
   b4:
-    l12 = call f51(l2, l6, l8)
+    l12 = call f52(l2, l6, l8)
     return l12
 
-function f49 spaceEnd(l0: Int, l1: Int, l2: Int): Int
+function f50 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     local l3: Int // at
     local l4: Bool
     local l5: Byte
@@ -14244,14 +14259,14 @@ function f49 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     return l3
   b4:
     l8 = ByteToInt l6
-    l9 = call f61(l8)
+    l9 = call f62(l8)
     l10 = Not l9
     branch l10, b6, b7
   b5:
-    l12 = call f59(l0, l3)
+    l12 = call f60(l0, l3)
     l13 = l12
-    l14 = call f60(l0, l3, l13)
-    l15 = call f61(l14)
+    l14 = call f61(l0, l3, l13)
+    l15 = call f62(l14)
     l16 = Not l15
     branch l16, b8, b9
   b6:
@@ -14267,7 +14282,7 @@ function f49 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     l3 = l17
     goto b1
 
-function f50 spaceStart(l0: Int, l1: Int, l2: Int): Int
+function f51 spaceStart(l0: Int, l1: Int, l2: Int): Int
     local l3: Int // at
     local l4: Bool
     local l5: Int
@@ -14302,7 +14317,7 @@ function f50 spaceStart(l0: Int, l1: Int, l2: Int): Int
     return l3
   b4:
     l9 = ByteToInt l7
-    l10 = call f61(l9)
+    l10 = call f62(l9)
     l11 = Not l10
     branch l11, b6, b7
   b5:
@@ -14316,7 +14331,7 @@ function f50 spaceStart(l0: Int, l1: Int, l2: Int): Int
     l3 = l12
     goto b1
   b8:
-    l15 = call f58(l0, l14)
+    l15 = call f59(l0, l14)
     branch l15, b9, b10
   b9:
     l16 = IntSub l14, 1
@@ -14324,8 +14339,8 @@ function f50 spaceStart(l0: Int, l1: Int, l2: Int): Int
     goto b8
   b10:
     l17 = IntSub l3, l14
-    l18 = call f60(l0, l14, l17)
-    l19 = call f61(l18)
+    l18 = call f61(l0, l14, l17)
+    l19 = call f62(l18)
     l20 = Not l19
     branch l20, b11, b12
   b11:
@@ -14334,7 +14349,7 @@ function f50 spaceStart(l0: Int, l1: Int, l2: Int): Int
     l3 = l14
     goto b1
 
-function f51 copyBytes(l0: Int, l1: Int, l2: Int): Str
+function f52 copyBytes(l0: Int, l1: Int, l2: Int): Str
     local l3: Int
     local l4: Int
     local l5: Str
@@ -14354,7 +14369,7 @@ function f51 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
-function f52 startsWith(l0: Str, l1: Str): Bool
+function f53 startsWith(l0: Str, l1: Str): Bool
     local l2: Int
     local l3: Int // size
     local l4: Int
@@ -14378,7 +14393,7 @@ function f52 startsWith(l0: Str, l1: Str): Bool
     l9 = IntCompare(Equal) l8, 0
     return l9
 
-function f53 endsWith(l0: Str, l1: Str): Bool
+function f54 endsWith(l0: Str, l1: Str): Bool
     local l2: Int
     local l3: Int // size
     local l4: Int
@@ -14408,7 +14423,7 @@ function f53 endsWith(l0: Str, l1: Str): Bool
     l12 = IntCompare(Equal) l11, 0
     return l12
 
-function f54 indexOf(l0: Str, l1: Str): Record(3)
+function f55 indexOf(l0: Str, l1: Str): Record(3)
     local l2: Int
     local l3: Int // bytes
     local l4: Int
@@ -14428,7 +14443,7 @@ function f54 indexOf(l0: Str, l1: Str): Record(3)
   b0:
     l2 = koji_unsafe_string_bytes([Value(Local(0))])
     l3 = l2
-    l4 = call f57(l0, l1, 0)
+    l4 = call f58(l0, l1, 0)
     l5 = l4
     l6 = IntCompare(Less) l5, 0
     branch l6, b1, b2
@@ -14446,7 +14461,7 @@ function f54 indexOf(l0: Str, l1: Str): Record(3)
     l12, l13 = range_next l10, l9, 1, l11
     branch l12, b4, b5
   b4:
-    l14 = call f58(l3, l13)
+    l14 = call f59(l3, l13)
     l15 = Not l14
     branch l15, b6, b7
   b5:
@@ -14459,7 +14474,7 @@ function f54 indexOf(l0: Str, l1: Str): Record(3)
   b7:
     goto b3
 
-function f55 split(l0: Str, l1: Str, l2: Int): List(Str)
+function f56 split(l0: Str, l1: Str, l2: Int): List(Str)
     local l3: Int
     local l4: Bool
     local l5: Int
@@ -14496,7 +14511,7 @@ function f55 split(l0: Str, l1: Str, l2: Int): List(Str)
   b3:
     branch true, b4, b5
   b4:
-    l10 = call f57(l0, l1, l9)
+    l10 = call f58(l0, l1, l9)
     l11 = l10
     l12 = IntCompare(Less) l11, 0
     branch l12, b6, b7
@@ -14519,7 +14534,7 @@ function f55 split(l0: Str, l1: Str, l2: Int): List(Str)
     l9 = l17
     goto b3
 
-function f56 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
+function f57 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     local l4: Int
     local l5: Bool
     local l6: Int
@@ -14551,7 +14566,7 @@ function f56 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     koji_std_panic([Value(Str(6)), Place(Local(3))])
     unreachable
   b2:
-    l6 = call f57(l0, l1, 0)
+    l6 = call f58(l0, l1, 0)
     l7 = l6
     l8 = IntCompare(Less) l7, 0
     branch l8, b3, b4
@@ -14577,7 +14592,7 @@ function f56 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     l19 = koji_unsafe_string_size([Value(Local(1))])
     l20 = IntAdd l7, l19
     l12 = l20
-    l21 = call f57(l0, l1, l12)
+    l21 = call f58(l0, l1, l12)
     l7 = l21
     goto b5
   b7:
@@ -14589,7 +14604,7 @@ function f56 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     l11 = l26
     return l11
 
-function f57 find(l0: Str, l1: Str, l2: Int): Int
+function f58 find(l0: Str, l1: Str, l2: Int): Int
     local l3: Int
     local l4: Int // bytes
     local l5: Int
@@ -14628,7 +14643,7 @@ function f57 find(l0: Str, l1: Str, l2: Int): Int
   b3:
     return l14
 
-function f58 isContinuation(l0: Int, l1: Int): Bool
+function f59 isContinuation(l0: Int, l1: Int): Bool
     local l2: Byte
     local l3: Byte // b
     local l4: Byte
@@ -14640,7 +14655,7 @@ function f58 isContinuation(l0: Int, l1: Int): Bool
     l5 = ByteCompare(Equal) l4, 128
     return l5
 
-function f59 widthAt(l0: Int, l1: Int): Int
+function f60 widthAt(l0: Int, l1: Int): Int
     local l2: Byte
     local l3: Byte // b
     local l4: Bool
@@ -14666,7 +14681,7 @@ function f59 widthAt(l0: Int, l1: Int): Int
   b6:
     return 4
 
-function f60 codeAt(l0: Int, l1: Int, l2: Int): Int
+function f61 codeAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Byte
     local l4: Byte // first
     local l5: Bool
@@ -14725,7 +14740,7 @@ function f60 codeAt(l0: Int, l1: Int, l2: Int): Int
   b5:
     return l11
 
-function f61 isSpace(l0: Int): Bool
+function f62 isSpace(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -14840,7 +14855,7 @@ function f61 isSpace(l0: Int): Bool
   b26:
     return l15
 
-function f62 textOf(l0: Int, l1: Int): Str
+function f63 textOf(l0: Int, l1: Int): Str
     local l2: Str // out
     local l3: Int // start
     local l4: Int // at
@@ -14872,7 +14887,7 @@ function f62 textOf(l0: Int, l1: Int): Str
     l5 = IntCompare(Less) l4, l1
     branch l5, b2, b3
   b2:
-    l6 = call f64(l0, l4, l1)
+    l6 = call f65(l0, l4, l1)
     l7 = l6
     l8 = IntCompare(Greater) l7, 0
     branch l8, b4, b5
@@ -14916,7 +14931,7 @@ function f62 textOf(l0: Int, l1: Int): Str
   b11:
     return l2
 
-function f63 isUtf8(l0: Int, l1: Int): Bool
+function f64 isUtf8(l0: Int, l1: Int): Bool
     local l2: Int // at
     local l3: Bool
     local l4: Int
@@ -14930,7 +14945,7 @@ function f63 isUtf8(l0: Int, l1: Int): Bool
     l3 = IntCompare(Less) l2, l1
     branch l3, b2, b3
   b2:
-    l4 = call f64(l0, l2, l1)
+    l4 = call f65(l0, l2, l1)
     l5 = l4
     l6 = IntCompare(Less) l5, 0
     branch l6, b4, b5
@@ -14943,7 +14958,7 @@ function f63 isUtf8(l0: Int, l1: Int): Bool
     l2 = l7
     goto b1
 
-function f64 validAt(l0: Int, l1: Int, l2: Int): Int
+function f65 validAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Int
     local l4: Int // first
     local l5: Bool
@@ -14986,7 +15001,7 @@ function f64 validAt(l0: Int, l1: Int, l2: Int): Int
     local l42: Bool
     local l43: Int
   b0:
-    l3 = call f65(l0, l1, l2)
+    l3 = call f66(l0, l1, l2)
     l4 = l3
     l5 = IntCompare(Less) l4, 128
     branch l5, b1, b2
@@ -15066,7 +15081,7 @@ function f64 validAt(l0: Int, l1: Int, l2: Int): Int
     goto b24
   b24:
     l24 = IntAdd l1, 1
-    l25 = call f65(l0, l24, l2)
+    l25 = call f66(l0, l24, l2)
     l26 = l25
     l28 = IntCompare(Less) l26, l7
     l27 = l28
@@ -15092,7 +15107,7 @@ function f64 validAt(l0: Int, l1: Int, l2: Int): Int
     branch l35, b30, b31
   b30:
     l37 = IntAdd l1, l36
-    l38 = call f65(l0, l37, l2)
+    l38 = call f66(l0, l37, l2)
     l39 = l38
     l41 = IntCompare(Less) l39, 128
     l40 = l41
@@ -15111,7 +15126,7 @@ function f64 validAt(l0: Int, l1: Int, l2: Int): Int
   b35:
     goto b29
 
-function f65 byteAt(l0: Int, l1: Int, l2: Int): Int
+function f66 byteAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Bool
     local l4: Int
     local l5: Byte
@@ -15129,7 +15144,7 @@ function f65 byteAt(l0: Int, l1: Int, l2: Int): Int
     l7 = ByteToInt l6
     return l7
 
-function f66 cString(l0: Str): Int
+function f67 cString(l0: Str): Int
     local l1: Int
     local l2: Int // size
     local l3: Int
@@ -15171,15 +15186,15 @@ function f66 cString(l0: Str): Int
     koji_unsafe_write_byte([Value(Local(5)), Value(Local(2)), Value(Local(15))])
     return l5
 
-function f67 cText(l0: Int): Str
+function f68 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
     l1 = textLength([Value(Local(0))])
-    l2 = call f62(l0, l1)
+    l2 = call f63(l0, l1)
     return l2
 
-function f68 hasNul(l0: Str): Bool
+function f69 hasNul(l0: Str): Bool
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -15205,7 +15220,7 @@ function f68 hasNul(l0: Str): Bool
     branch l7, b2, b3
   b2:
     l9 = koji_unsafe_string_size([Value(Local(0))])
-    l10 = call f65(l2, l8, l9)
+    l10 = call f66(l2, l8, l9)
     l11 = IntCompare(Equal) l10, 0
     branch l11, b4, b5
   b3:
@@ -15215,7 +15230,7 @@ function f68 hasNul(l0: Str): Bool
   b5:
     goto b1
 
-function f69 chars(l0: Str): List(Char)
+function f70 chars(l0: Str): List(Char)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -15269,9 +15284,9 @@ function f69 chars(l0: Str): List(Char)
     l10 = l16
     goto b6
   b5:
-    l17 = call f59(l2, l10)
+    l17 = call f60(l2, l10)
     l18 = l17
-    l19 = call f60(l2, l10, l18)
+    l19 = call f61(l2, l10, l18)
     koji_unsafe_write_int([Value(Local(8)), Value(Int(0)), Value(Local(19))])
     l20 = IntAdd l10, l18
     l10 = l20
@@ -15283,7 +15298,7 @@ function f69 chars(l0: Str): List(Char)
     l9 = l22
     goto b1
 
-function f70 charOf(l0: Int): Record(4)
+function f71 charOf(l0: Int): Record(4)
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -15326,7 +15341,7 @@ function f70 charOf(l0: Int): Record(4)
     l10 = record variant 0 (l9)
     return l10
 
-function f71 intOf(l0: Str): Record(6)
+function f72 intOf(l0: Str): Record(6)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -15384,9 +15399,9 @@ function f71 intOf(l0: Str): Record(6)
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f49(l2, 0, l4)
+    l5 = call f50(l2, 0, l4)
     l6 = l5
-    l7 = call f50(l2, l6, l4)
+    l7 = call f51(l2, l6, l4)
     l8 = l7
     l9 = l6
     l10 = false
@@ -15507,7 +15522,7 @@ function f71 intOf(l0: Str): Record(6)
     l52 = record variant 0 (l50)
     return l52
 
-function f72 floatOf(l0: Str): Record(7)
+function f73 floatOf(l0: Str): Record(7)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -15558,9 +15573,9 @@ function f72 floatOf(l0: Str): Record(7)
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f49(l2, 0, l4)
+    l5 = call f50(l2, 0, l4)
     l6 = l5
-    l7 = call f50(l2, l6, l4)
+    l7 = call f51(l2, l6, l4)
     l8 = l7
     l9 = l6
     goto b1
@@ -15573,19 +15588,19 @@ function f72 floatOf(l0: Str): Record(7)
     l9 = l17
     goto b1
   b3:
-    l19 = call f65(l2, l9, l8)
+    l19 = call f66(l2, l9, l8)
     l20 = IntCompare(Equal) l19, 48
     l18 = l20
     branch l18, b8, b9
   b4:
-    l13 = call f65(l2, l9, l8)
+    l13 = call f66(l2, l9, l8)
     l14 = IntCompare(Equal) l13, 43
     l12 = l14
     branch l12, b7, b6
   b5:
     branch l10, b2, b3
   b6:
-    l15 = call f65(l2, l9, l8)
+    l15 = call f66(l2, l9, l8)
     l16 = IntCompare(Equal) l15, 45
     l12 = l16
     goto b7
@@ -15594,7 +15609,7 @@ function f72 floatOf(l0: Str): Record(7)
     goto b5
   b8:
     l21 = IntAdd l9, 1
-    l22 = call f65(l2, l21, l8)
+    l22 = call f66(l2, l21, l8)
     l23 = IntCompare(Equal) l22, 120
     l18 = l23
     goto b9
@@ -15602,15 +15617,15 @@ function f72 floatOf(l0: Str): Record(7)
     branch l18, b10, b11
   b10:
     l24 = 0
-    l25 = call f51(l2, l6, l8)
-    l26 = call f78(l25, l24) writeback 1 -> l24
+    l25 = call f52(l2, l6, l8)
+    l26 = call f79(l25, l24) writeback 1 -> l24
     l27 = l26
     l28 = IntCompare(Equal) l24, 1
     branch l28, b12, b13
   b11:
     l35 = IntToFloat 0
     l36 = l35
-    l37 = call f73(l2, l6, l8, l36) writeback 3 -> l36
+    l37 = call f74(l2, l6, l8, l36) writeback 3 -> l36
     l38 = l37
     l39 = IntCompare(Equal) l38, 1
     branch l39, b16, b17
@@ -15643,7 +15658,7 @@ function f72 floatOf(l0: Str): Record(7)
     l45 = record variant 0 (l36)
     return l45
 
-function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
+function f74 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     local l4: Int // at
     local l5: Bool // negative
     local l6: Bool
@@ -15752,14 +15767,14 @@ function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l6 = l7
     branch l6, b1, b2
   b1:
-    l8 = call f65(l0, l4, l2)
-    l9 = call f77(l8)
+    l8 = call f66(l0, l4, l2)
+    l9 = call f78(l8)
     l6 = l9
     goto b2
   b2:
     branch l6, b3, b4
   b3:
-    l10 = call f65(l0, l4, l2)
+    l10 = call f66(l0, l4, l2)
     l11 = IntCompare(Equal) l10, 45
     l5 = l11
     l12 = IntAdd l4, 1
@@ -15777,9 +15792,9 @@ function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l18 = l19
     branch l18, b8, b9
   b6:
-    l22 = call f65(l0, l4, l2)
+    l22 = call f66(l0, l4, l2)
     l23 = IntSub l22, 48
-    call f74(l23, l13, l14, l15, l16, false) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
+    call f75(l23, l13, l14, l15, l16, false) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
     l24 = IntAdd l17, 1
     l17 = l24
     l25 = IntAdd l4, 1
@@ -15787,12 +15802,12 @@ function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     goto b5
   b7:
     l26 = 0
-    l27 = call f65(l0, l4, l2)
+    l27 = call f66(l0, l4, l2)
     l28 = IntCompare(Equal) l27, 46
     branch l28, b10, b11
   b8:
-    l20 = call f65(l0, l4, l2)
-    l21 = call f75(l20)
+    l20 = call f66(l0, l4, l2)
+    l21 = call f76(l20)
     l18 = l21
     goto b9
   b9:
@@ -15810,9 +15825,9 @@ function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l30 = l31
     branch l30, b15, b16
   b13:
-    l34 = call f65(l0, l4, l2)
+    l34 = call f66(l0, l4, l2)
     l35 = IntSub l34, 48
-    call f74(l35, l13, l14, l15, l16, true) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
+    call f75(l35, l13, l14, l15, l16, true) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
     l36 = IntAdd l26, 1
     l26 = l36
     l37 = IntAdd l4, 1
@@ -15821,8 +15836,8 @@ function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b14:
     goto b11
   b15:
-    l32 = call f65(l0, l4, l2)
-    l33 = call f75(l32)
+    l32 = call f66(l0, l4, l2)
+    l33 = call f76(l32)
     l30 = l33
     goto b16
   b16:
@@ -15837,12 +15852,12 @@ function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     return 1
   b20:
     l41 = 0
-    l43 = call f65(l0, l4, l2)
+    l43 = call f66(l0, l4, l2)
     l44 = IntCompare(Equal) l43, 101
     l42 = l44
     branch l42, b22, b21
   b21:
-    l45 = call f65(l0, l4, l2)
+    l45 = call f66(l0, l4, l2)
     l46 = IntCompare(Equal) l45, 69
     l42 = l46
     goto b22
@@ -15859,14 +15874,14 @@ function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l72 = IntCompare(NotEqual) l4, l2
     branch l72, b42, b43
   b25:
-    l51 = call f65(l0, l4, l2)
-    l52 = call f77(l51)
+    l51 = call f66(l0, l4, l2)
+    l52 = call f78(l51)
     l49 = l52
     goto b26
   b26:
     branch l49, b27, b28
   b27:
-    l53 = call f65(l0, l4, l2)
+    l53 = call f66(l0, l4, l2)
     l54 = IntCompare(Equal) l53, 45
     l48 = l54
     l55 = IntAdd l4, 1
@@ -15877,8 +15892,8 @@ function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l56 = l57
     branch l56, b29, b30
   b29:
-    l58 = call f65(l0, l4, l2)
-    l59 = call f75(l58)
+    l58 = call f66(l0, l4, l2)
+    l59 = call f76(l58)
     l56 = l59
     goto b30
   b30:
@@ -15898,15 +15913,15 @@ function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b35:
     branch l48, b40, b41
   b36:
-    l63 = call f65(l0, l4, l2)
-    l64 = call f75(l63)
+    l63 = call f66(l0, l4, l2)
+    l64 = call f76(l63)
     l61 = l64
     goto b37
   b37:
     branch l61, b34, b35
   b38:
     l66 = IntMul l41, 10
-    l67 = call f65(l0, l4, l2)
+    l67 = call f66(l0, l4, l2)
     l68 = IntAdd l66, l67
     l69 = IntSub l68, 48
     l41 = l69
@@ -15972,7 +15987,7 @@ function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l85 = l74
     goto b54
   b54:
-    l88 = call f76(l85)
+    l88 = call f77(l85)
     l89 = l88
     l91 = IntCompare(Less) l74, 0
     branch l91, b55, b56
@@ -16009,7 +16024,7 @@ function f73 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b64:
     return 0
 
-function f74 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): Void
+function f75 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): Void
     local l6: Bool
     local l7: Int
     local l8: Int
@@ -16056,7 +16071,7 @@ function f74 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): 
   b10:
     return
 
-function f75 isDigit(l0: Int): Bool
+function f76 isDigit(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -16071,7 +16086,7 @@ function f75 isDigit(l0: Int): Bool
   b2:
     return l1
 
-function f76 tenTo(l0: Int): Float
+function f77 tenTo(l0: Int): Float
     local l1: Float
     local l2: Float // result
     local l3: Int
@@ -16100,7 +16115,7 @@ function f76 tenTo(l0: Int): Float
   b3:
     return l2
 
-function f77 isSign(l0: Int): Bool
+function f78 isSign(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -16115,7 +16130,7 @@ function f77 isSign(l0: Int): Bool
   b2:
     return l1
 
-function f78 hexFloat(l0: Str, l1: Int): Float
+function f79 hexFloat(l0: Str, l1: Int): Float
     local l2: List(Char)
     local l3: List(Char) // chars
     local l4: Int // at
@@ -16328,7 +16343,7 @@ function f78 hexFloat(l0: Str, l1: Int): Float
     local l211: Float
     local l212: Float
   b0:
-    l2 = call f69(l0)
+    l2 = call f70(l0)
     l3 = l2
     l4 = 0
     l5 = false
@@ -16450,7 +16465,7 @@ function f78 hexFloat(l0: Str, l1: Int): Float
     l54 = IntAdd l35, 1
     l55 = l54
     l56 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(55)), Mode(0), Value(Int(0)), Location(627)])
-    l57 = call f71(l56)
+    l57 = call f72(l56)
     l58 = l57
     l59 = RecordTag l58
     l60 = IntCompare(Equal) l59, 0
@@ -16467,7 +16482,7 @@ function f78 hexFloat(l0: Str, l1: Int): Float
     l72 = IntAdd l35, 1
     l73 = l72
     l74 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(73)), Mode(0), Value(Int(0)), Location(637)])
-    l75 = call f48(l74)
+    l75 = call f49(l74)
     l76 = IntAdd l35, 1
     l77 = l76
     l78 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(77)), Mode(0), Value(Int(0)), Location(637)])
@@ -16579,7 +16594,7 @@ function f78 hexFloat(l0: Str, l1: Int): Float
     goto b55
   b59:
     l111 = l3[l109]
-    l112 = call f79(l111)
+    l112 = call f80(l111)
     l113 = l112
     l114 = IntCompare(Less) l113, 0
     branch l114, b60, b61
@@ -16791,15 +16806,15 @@ function f78 hexFloat(l0: Str, l1: Int): Float
     l204 = koji_unsafe_wide_to_float([Value(Local(158))])
     l205 = FloatMul l136, l204
     l206 = IntDiv l159, 2
-    l207 = call f80(l206)
+    l207 = call f81(l206)
     l208 = FloatMul l205, l207
     l209 = IntDiv l159, 2
     l210 = IntSub l159, l209
-    l211 = call f80(l210)
+    l211 = call f81(l210)
     l212 = FloatMul l208, l211
     return l212
 
-function f79 hexValue(l0: Char): Int
+function f80 hexValue(l0: Char): Int
     local l1: Int
     local l2: Int // code
     local l3: Bool
@@ -16860,7 +16875,7 @@ function f79 hexValue(l0: Char): Int
     l15 = IntNeg 1
     return l15
 
-function f80 powerOfTwo(l0: Int): Float
+function f81 powerOfTwo(l0: Int): Float
     local l1: Float
     local l2: Float // result
     local l3: Float
@@ -16933,13 +16948,13 @@ function f80 powerOfTwo(l0: Int): Float
   b13:
     return l16
 
-function f81 readLine(l0: Int): Record(8)
+function f82 readLine(l0: Int): Record(8)
     local l1: Record(8)
   b0:
-    l1 = call f82(s2, l0)
+    l1 = call f83(s2, l0)
     return l1
 
-function f82 readLineAfter(l0: Str, l1: Int): Record(8)
+function f83 readLineAfter(l0: Str, l1: Int): Record(8)
     local l2: Int
     local l3: Int // status
     local l4: Str
@@ -16967,7 +16982,7 @@ function f82 readLineAfter(l0: Str, l1: Int): Record(8)
     l10 = record variant 0 (l5)
     return l10
 
-function f83 decimalOf(l0: Str): Record(9)
+function f84 decimalOf(l0: Str): Record(9)
     local l1: Int
     local l2: Int // status
     local l3: Decimal
@@ -17006,7 +17021,7 @@ function f83 decimalOf(l0: Str): Record(9)
     l13 = record variant 0 (l4)
     return l13
 
-function f84 dropped(l0: Int, l1: Int): Bool
+function f85 dropped(l0: Int, l1: Int): Bool
     local l2: Bool
     local l3: Int
     local l4: Bool
@@ -17025,7 +17040,7 @@ function f84 dropped(l0: Int, l1: Int): Bool
     l6 = IntCompare(Equal) l1, 1
     return l6
 
-function f85 separator(l0: Char): Bool
+function f86 separator(l0: Char): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -17049,14 +17064,14 @@ function f85 separator(l0: Char): Bool
     l1 = l3
     goto b2
 
-function f86 endsWithSeparator(l0: Str): Bool
+function f87 endsWithSeparator(l0: Str): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
     local l4: Bool
     local l5: Bool
   b0:
-    l2 = call f53(l0, s0)
+    l2 = call f54(l0, s0)
     l1 = l2
     branch l1, b2, b1
   b1:
@@ -17066,14 +17081,14 @@ function f86 endsWithSeparator(l0: Str): Bool
   b2:
     return l1
   b3:
-    l5 = call f53(l0, s1)
+    l5 = call f54(l0, s1)
     l3 = l5
     goto b4
   b4:
     l1 = l3
     goto b2
 
-function f87 join(l0: Str, l1: Str): Str
+function f88 join(l0: Str, l1: Str): Str
     local l2: Bool
     local l3: Bool
     local l4: Bool
@@ -17082,7 +17097,7 @@ function f87 join(l0: Str, l1: Str): Str
     local l7: Str
     local l8: Str
   b0:
-    l2 = call f92(l1)
+    l2 = call f93(l1)
     branch l2, b1, b2
   b1:
     return l1
@@ -17091,7 +17106,7 @@ function f87 join(l0: Str, l1: Str): Str
     l3 = l4
     branch l3, b4, b3
   b3:
-    l5 = call f86(l0)
+    l5 = call f87(l0)
     l3 = l5
     goto b4
   b4:
@@ -17104,7 +17119,7 @@ function f87 join(l0: Str, l1: Str): Str
     l8 = StrConcat l7, l1
     return l8
 
-function f88 parent(l0: Str): Record(8)
+function f89 parent(l0: Str): Record(8)
     local l1: List(Char)
     local l2: List(Char) // chars
     local l3: Int
@@ -17127,10 +17142,10 @@ function f88 parent(l0: Str): Record(8)
     local l20: Str
     local l21: Record(8)
   b0:
-    l1 = call f69(l0)
+    l1 = call f70(l0)
     l2 = l1
     l3 = ListLength l2
-    l4 = call f93(l2, l3)
+    l4 = call f94(l2, l3)
     l5 = l4
     l7 = IntCompare(Equal) l5, 0
     l6 = l7
@@ -17143,7 +17158,7 @@ function f88 parent(l0: Str): Record(8)
     branch l6, b5, b6
   b3:
     l10 = l2[0]
-    l11 = call f85(l10)
+    l11 = call f86(l10)
     l8 = l11
     goto b4
   b4:
@@ -17153,9 +17168,9 @@ function f88 parent(l0: Str): Record(8)
     l12 = record variant 1 ()
     return l12
   b6:
-    l13 = call f94(l2, l5)
+    l13 = call f95(l2, l5)
     l14 = l13
-    l15 = call f93(l2, l14)
+    l15 = call f94(l2, l14)
     l16 = l15
     l17 = IntCompare(Equal) l16, 0
     branch l17, b7, b8
@@ -17168,7 +17183,7 @@ function f88 parent(l0: Str): Record(8)
     l21 = record variant 0 (l20)
     return l21
 
-function f89 name(l0: Str): Record(8)
+function f90 name(l0: Str): Record(8)
     local l1: List(Char)
     local l2: List(Char) // chars
     local l3: Int
@@ -17193,10 +17208,10 @@ function f89 name(l0: Str): Record(8)
     local l22: Record(8)
     local l23: Record(8)
   b0:
-    l1 = call f69(l0)
+    l1 = call f70(l0)
     l2 = l1
     l3 = ListLength l2
-    l4 = call f93(l2, l3)
+    l4 = call f94(l2, l3)
     l5 = l4
     l7 = IntCompare(Equal) l5, 0
     l6 = l7
@@ -17209,7 +17224,7 @@ function f89 name(l0: Str): Record(8)
     branch l6, b5, b6
   b3:
     l10 = l2[0]
-    l11 = call f85(l10)
+    l11 = call f86(l10)
     l8 = l11
     goto b4
   b4:
@@ -17219,7 +17234,7 @@ function f89 name(l0: Str): Record(8)
     l12 = record variant 1 ()
     return l12
   b6:
-    l13 = call f94(l2, l5)
+    l13 = call f95(l2, l5)
     l14 = l13
     l15 = l14
     l16 = l5
@@ -17241,7 +17256,7 @@ function f89 name(l0: Str): Record(8)
     l23 = record variant 0 (l18)
     return l23
 
-function f90 stem(l0: Str): Record(8)
+function f91 stem(l0: Str): Record(8)
     local l1: Record(8)
     local l2: Record(8)
     local l3: Record(8)
@@ -17260,7 +17275,7 @@ function f90 stem(l0: Str): Record(8)
     local l16: Bool
     local l17: Record(8)
   b0:
-    l2 = call f89(l0)
+    l2 = call f90(l0)
     l3 = l2
     l4 = RecordTag l3
     l5 = IntCompare(Equal) l4, 0
@@ -17274,7 +17289,7 @@ function f90 stem(l0: Str): Record(8)
   b3:
     l6 = l3.0
     l7 = l6
-    l8 = call f95(l7)
+    l8 = call f96(l7)
     l9 = l8
     l10 = IntCompare(LessEqual) l9, 0
     branch l10, b4, b5
@@ -17294,7 +17309,7 @@ function f90 stem(l0: Str): Record(8)
     l1 = l17
     goto b1
 
-function f91 extension(l0: Str): Record(8)
+function f92 extension(l0: Str): Record(8)
     local l1: Record(8)
     local l2: Record(8)
     local l3: Record(8)
@@ -17314,7 +17329,7 @@ function f91 extension(l0: Str): Record(8)
     local l17: Bool
     local l18: Record(8)
   b0:
-    l2 = call f89(l0)
+    l2 = call f90(l0)
     l3 = l2
     l4 = RecordTag l3
     l5 = IntCompare(Equal) l4, 0
@@ -17328,7 +17343,7 @@ function f91 extension(l0: Str): Record(8)
   b3:
     l6 = l3.0
     l7 = l6
-    l8 = call f95(l7)
+    l8 = call f96(l7)
     l9 = l8
     l10 = IntCompare(LessEqual) l9, 0
     branch l10, b4, b5
@@ -17349,7 +17364,7 @@ function f91 extension(l0: Str): Record(8)
     l1 = l18
     goto b1
 
-function f92 isAbsolute(l0: Str): Bool
+function f93 isAbsolute(l0: Str): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -17366,7 +17381,7 @@ function f92 isAbsolute(l0: Str): Bool
     local l14: Char
     local l15: Bool
   b0:
-    l1 = call f52(l0, s0)
+    l1 = call f53(l0, s0)
     branch l1, b1, b2
   b1:
     return true
@@ -17377,9 +17392,9 @@ function f92 isAbsolute(l0: Str): Bool
   b3:
     return false
   b4:
-    l4 = call f69(l0)
+    l4 = call f70(l0)
     l5 = l4
-    l7 = call f52(l0, s1)
+    l7 = call f53(l0, s1)
     l6 = l7
     branch l6, b6, b5
   b5:
@@ -17399,14 +17414,14 @@ function f92 isAbsolute(l0: Str): Bool
     branch l8, b9, b10
   b9:
     l14 = l5[2]
-    l15 = call f85(l14)
+    l15 = call f86(l14)
     l8 = l15
     goto b10
   b10:
     l6 = l8
     goto b6
 
-function f93 trimmedEnd(l0: List(Char), l1: Int): Int
+function f94 trimmedEnd(l0: List(Char), l1: Int): Int
     local l2: Int // at
     local l3: Bool
     local l4: Bool
@@ -17434,7 +17449,7 @@ function f93 trimmedEnd(l0: List(Char), l1: Int): Int
   b2:
     l5 = IntSub l2, 1
     l6 = l0[l5]
-    l7 = call f85(l6)
+    l7 = call f86(l6)
     l4 = l7
     branch l4, b4, b5
   b3:
@@ -17465,7 +17480,7 @@ function f93 trimmedEnd(l0: List(Char), l1: Int): Int
   b10:
     l16 = IntSub l2, 2
     l17 = l0[l16]
-    l18 = call f85(l17)
+    l18 = call f86(l17)
     l10 = l18
     goto b11
   b11:
@@ -17477,7 +17492,7 @@ function f93 trimmedEnd(l0: List(Char), l1: Int): Int
   b13:
     goto b3
 
-function f94 partStart(l0: List(Char), l1: Int): Int
+function f95 partStart(l0: List(Char), l1: Int): Int
     local l2: Int // at
     local l3: Bool
     local l4: Bool
@@ -17502,14 +17517,14 @@ function f94 partStart(l0: List(Char), l1: Int): Int
   b4:
     l5 = IntSub l2, 1
     l6 = l0[l5]
-    l7 = call f85(l6)
+    l7 = call f86(l6)
     l8 = Not l7
     l3 = l8
     goto b5
   b5:
     branch l3, b2, b3
 
-function f95 lastDot(l0: Str): Int
+function f96 lastDot(l0: Str): Int
     local l1: Int
     local l2: Int // found
     local l3: Int // position
@@ -17526,7 +17541,7 @@ function f95 lastDot(l0: Str): Int
     l1 = IntNeg 1
     l2 = l1
     l3 = 0
-    l4 = call f69(l0)
+    l4 = call f70(l0)
     l5 = l4
     l6 = ListLength l5
     l7 = 0
@@ -31105,11 +31120,11 @@ function f0 main(): Void
     call f4()
     l0 = call f16(s42)
     l1 = BoolToStr l0
-    l2 = call f93()
+    l2 = call f95()
     l3 = ListToStr l2
     l4 = StrConcat l1, s9
     l5 = StrConcat l4, l3
-    l6 = call f96(s43)
+    l6 = call f98(s43)
     l7 = RecordTag l6
     l8 = IntCompare(Equal) l7, 0
     l9 = BoolToStr l8
@@ -31160,13 +31175,13 @@ function f4 system (module)(): Void
     g3 = true
     call f3()
     call f2()
-    l0 = call f115()
+    l0 = call f117()
     g4 = l0
     koji_unsafe_mark_shared([Value(Global(4))])
-    l1 = call f116()
+    l1 = call f118()
     g5 = l1
     koji_unsafe_mark_shared([Value(Global(5))])
-    l2 = call f99()
+    l2 = call f101()
     g6 = l2
     koji_unsafe_mark_shared([Value(Global(6))])
     return
@@ -31285,7 +31300,7 @@ function f7 File.drop(l0: Record(1)): Void
     local l1: Int
   b0:
     l1 = l0.0
-    call f33(l1)
+    call f34(l1)
     return
 
 function f8 open(l0: Str, l1: Record(2)): Record(3)
@@ -31325,22 +31340,22 @@ function f8 open(l0: Str, l1: Record(2)): Record(3)
     local l35: Record(1)
     local l36: Record(3)
   b0:
-    l2 = call f75(l0)
+    l2 = call f77(l0)
     branch l2, b1, b2
   b1:
-    l3 = call f28(l0)
+    l3 = call f29(l0)
     l4 = record variant 1 (l3)
     return l4
   b2:
-    l5 = call f73(l0)
+    l5 = call f75(l0)
     l6 = l5
     l8 = l1
     l9 = RecordTag l8
     l10 = IntCompare(Equal) l9, 0
     branch l10, b5, b4
   b3:
-    l15 = call f31(l7)
-    l16 = call f73(l15)
+    l15 = call f32(l7)
+    l16 = call f75(l15)
     l17 = l16
     l18 = koji_blocking_fopen([Value(Local(6)), Value(Local(17))])
     l19 = l18
@@ -31369,7 +31384,7 @@ function f8 open(l0: Str, l1: Record(2)): Record(3)
     l7 = s35
     goto b3
   b10:
-    l25 = call f32()
+    l25 = call f33()
     l24 = l25
     branch l24, b12, b13
   b11:
@@ -31388,7 +31403,7 @@ function f8 open(l0: Str, l1: Record(2)): Record(3)
     l23 = l24
     branch l23, b14, b15
   b14:
-    l27 = call f18(l6)
+    l27 = call f19(l6)
     l23 = l27
     goto b15
   b15:
@@ -31402,7 +31417,7 @@ function f8 open(l0: Str, l1: Record(2)): Record(3)
     l29 = l21
     goto b18
   b18:
-    l30 = call f27(l0, l29)
+    l30 = call f28(l0, l29)
     l31 = record variant 1 (l30)
     return l31
 
@@ -31458,7 +31473,7 @@ function f9 File.read(l0: Record(1), l1: Int): Record(4)
     unreachable
   b2:
     l8 = l0.0
-    l9 = call f34(l8)
+    l9 = call f35(l8)
     l10 = l9
     l11 = 8192
     l12 = koji_unsafe_allocate([Value(Local(11))])
@@ -31472,7 +31487,7 @@ function f9 File.read(l0: Record(1), l1: Int): Record(4)
     l16 = IntCompare(Less) l15, 4096
     branch l16, b6, b7
   b5:
-    l32 = call f70(l13, l14)
+    l32 = call f72(l13, l14)
     l33 = Not l32
     branch l33, b14, b15
   b6:
@@ -31484,7 +31499,7 @@ function f9 File.read(l0: Record(1), l1: Int): Record(4)
   b7:
     l19 = koji_unsafe_offset([Value(Local(13)), Value(Local(14))])
     l20 = IntSub l11, l14
-    l21 = call f29(false, l10, l19, l20)
+    l21 = call f30(false, l10, l19, l20)
     l22 = l21
     l23 = IntCompare(Less) l22, 0
     branch l23, b8, b9
@@ -31501,7 +31516,7 @@ function f9 File.read(l0: Record(1), l1: Int): Record(4)
   b11:
     koji_unsafe_free([Value(Local(13))])
     l27 = l0.1
-    l28 = call f27(l27, l25)
+    l28 = call f28(l27, l25)
     l29 = record variant 1 (l28)
     return l29
   b12:
@@ -31568,7 +31583,7 @@ function f10 File.readBytes(l0: Record(1), l1: Int): Record(5)
     unreachable
   b2:
     l8 = l0.0
-    l9 = call f34(l8)
+    l9 = call f35(l8)
     l10 = l9
     l11 = koji_unsafe_allocate([Value(Int(65536))])
     l12 = l11
@@ -31578,7 +31593,7 @@ function f10 File.readBytes(l0: Record(1), l1: Int): Record(5)
   b3:
     branch true, b4, b5
   b4:
-    l15 = call f29(false, l10, l12, 65536)
+    l15 = call f30(false, l10, l12, 65536)
     l16 = l15
     l17 = IntCompare(Less) l16, 0
     branch l17, b6, b7
@@ -31599,7 +31614,7 @@ function f10 File.readBytes(l0: Record(1), l1: Int): Record(5)
   b9:
     koji_unsafe_free([Value(Local(12))])
     l21 = l0.1
-    l22 = call f27(l21, l19)
+    l22 = call f28(l21, l19)
     l23 = record variant 1 (l22)
     return l23
   b10:
@@ -31724,7 +31739,7 @@ function f13 File.writeAt(l0: Record(1), l1: Int, l2: Int): Record(6)
     local l20: Record(6)
   b0:
     l3 = l0.0
-    l4 = call f34(l3)
+    l4 = call f35(l3)
     l5 = l4
     l6 = 0
     goto b1
@@ -31734,7 +31749,7 @@ function f13 File.writeAt(l0: Record(1), l1: Int, l2: Int): Record(6)
   b2:
     l8 = koji_unsafe_offset([Value(Local(1)), Value(Local(6))])
     l9 = IntSub l2, l6
-    l10 = call f29(true, l5, l8, l9)
+    l10 = call f30(true, l5, l8, l9)
     l11 = l10
     l12 = IntCompare(Less) l11, 0
     branch l12, b4, b5
@@ -31754,13 +31769,13 @@ function f13 File.writeAt(l0: Record(1), l1: Int, l2: Int): Record(6)
     goto b1
   b7:
     l16 = l0.1
-    l17 = call f27(l16, l14)
+    l17 = call f28(l16, l14)
     l18 = record variant 1 (l17)
     return l18
 
 function f14 File.close(l0: Record(1)): Void
   b0:
-    drop l0 with f119
+    drop l0 with f121
     return
 
 function f15 list(l0: Str): Record(7)
@@ -31793,14 +31808,14 @@ function f15 list(l0: Str): Record(7)
     local l27: Bool
     local l28: Record(7)
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
-    l2 = call f28(l0)
+    l2 = call f29(l0)
     l3 = record variant 1 (l2)
     return l3
   b2:
-    l4 = call f73(l0)
+    l4 = call f75(l0)
     l5 = l4
     l6 = koji_blocking_opendir([Value(Local(5))])
     l7 = l6
@@ -31810,11 +31825,11 @@ function f15 list(l0: Str): Record(7)
     l10 = IntCompare(Equal) l7, 0
     branch l10, b3, b4
   b3:
-    l11 = call f27(l0, l9)
+    l11 = call f28(l0, l9)
     l12 = record variant 1 (l11)
     return l12
   b4:
-    l13 = call f35()
+    l13 = call f36()
     l14 = l13
     l15 = list []
     l16 = l15
@@ -31827,7 +31842,7 @@ function f15 list(l0: Str): Record(7)
     l19 = IntCompare(Equal) l18, 0
     branch l19, b8, b9
   b7:
-    call f36(l7)
+    call f37(l7)
     sort l16
     l28 = record variant 0 (l16)
     return l28
@@ -31837,7 +31852,7 @@ function f15 list(l0: Str): Record(7)
     l20 = koji_unsafe_offset([Value(Local(18)), Value(Local(14))])
     l21 = l20
     l22 = textLength([Value(Local(21))])
-    l23 = call f69(l21, l22)
+    l23 = call f71(l21, l22)
     l24 = l23
     l26 = StrCompare(NotEqual) l24, s38
     l25 = l26
@@ -31858,15 +31873,34 @@ function f16 exists(l0: Str): Bool
     local l1: Bool
     local l2: Bool
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
     return false
   b2:
-    l2 = call f26(l0)
+    l2 = call f27(l0)
     return l2
 
-function f17 remove(l0: Str): Record(6)
+function f17 isLink(l0: Str): Bool
+    local l1: Bool
+    local l2: Int
+    local l3: Int // cPath
+    local l4: Bool
+    local l5: Bool // found
+  b0:
+    l1 = call f77(l0)
+    branch l1, b1, b2
+  b1:
+    return false
+  b2:
+    l2 = call f75(l0)
+    l3 = l2
+    l4 = call f56(l3)
+    l5 = l4
+    koji_unsafe_free([Value(Local(3))])
+    return l5
+
+function f18 remove(l0: Str): Record(6)
     local l1: Bool
     local l2: Record(0)
     local l3: Record(6)
@@ -31882,14 +31916,14 @@ function f17 remove(l0: Str): Record(6)
     local l13: Record(6)
     local l14: Record(6)
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
-    l2 = call f28(l0)
+    l2 = call f29(l0)
     l3 = record variant 1 (l2)
     return l3
   b2:
-    l4 = call f73(l0)
+    l4 = call f75(l0)
     l5 = l4
     l6 = koji_blocking_unlink([Value(Local(5))])
     l7 = IntCompare(Equal) l6, 0
@@ -31900,14 +31934,14 @@ function f17 remove(l0: Str): Record(6)
     l11 = Not l8
     branch l11, b3, b4
   b3:
-    l12 = call f27(l0, l10)
+    l12 = call f28(l0, l10)
     l13 = record variant 1 (l12)
     return l13
   b4:
     l14 = record variant 0 (0)
     return l14
 
-function f18 opensAsDirectory(l0: Int): Bool
+function f19 opensAsDirectory(l0: Int): Bool
     local l1: Int
     local l2: Int // directory
     local l3: Bool
@@ -31919,10 +31953,10 @@ function f18 opensAsDirectory(l0: Int): Bool
   b1:
     return false
   b2:
-    call f36(l2)
+    call f37(l2)
     return true
 
-function f19 removeDir(l0: Str): Record(6)
+function f20 removeDir(l0: Str): Record(6)
     local l1: Bool
     local l2: Record(0)
     local l3: Record(6)
@@ -31937,16 +31971,16 @@ function f19 removeDir(l0: Str): Record(6)
     local l12: Record(6)
     local l13: Record(6)
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
-    l2 = call f28(l0)
+    l2 = call f29(l0)
     l3 = record variant 1 (l2)
     return l3
   b2:
-    l4 = call f73(l0)
+    l4 = call f75(l0)
     l5 = l4
-    l6 = call f54(l5)
+    l6 = call f55(l5)
     l7 = l6
     l8 = koji_system_errno([])
     l9 = l8
@@ -31954,14 +31988,14 @@ function f19 removeDir(l0: Str): Record(6)
     l10 = Not l7
     branch l10, b3, b4
   b3:
-    l11 = call f27(l0, l9)
+    l11 = call f28(l0, l9)
     l12 = record variant 1 (l11)
     return l12
   b4:
     l13 = record variant 0 (0)
     return l13
 
-function f20 setPermissions(l0: Str, l1: Int): Record(6)
+function f21 setPermissions(l0: Str, l1: Int): Record(6)
     local l2: Bool
     local l3: Record(0)
     local l4: Record(6)
@@ -31976,16 +32010,16 @@ function f20 setPermissions(l0: Str, l1: Int): Record(6)
     local l13: Record(6)
     local l14: Record(6)
   b0:
-    l2 = call f75(l0)
+    l2 = call f77(l0)
     branch l2, b1, b2
   b1:
-    l3 = call f28(l0)
+    l3 = call f29(l0)
     l4 = record variant 1 (l3)
     return l4
   b2:
-    l5 = call f73(l0)
+    l5 = call f75(l0)
     l6 = l5
-    l7 = call f37(l6, l1)
+    l7 = call f38(l6, l1)
     l8 = l7
     l9 = koji_system_errno([])
     l10 = l9
@@ -31993,30 +32027,30 @@ function f20 setPermissions(l0: Str, l1: Int): Record(6)
     l11 = Not l8
     branch l11, b3, b4
   b3:
-    l12 = call f27(l0, l10)
+    l12 = call f28(l0, l10)
     l13 = record variant 1 (l12)
     return l13
   b4:
     l14 = record variant 0 (0)
     return l14
 
-function f21 createDir(l0: Str): Record(6)
+function f22 createDir(l0: Str): Record(6)
     local l1: Bool
     local l2: Record(0)
     local l3: Record(6)
     local l4: Record(6)
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
-    l2 = call f28(l0)
+    l2 = call f29(l0)
     l3 = record variant 1 (l2)
     return l3
   b2:
-    l4 = call f22(l0)
+    l4 = call f23(l0)
     return l4
 
-function f22 createAll(l0: Str): Record(6)
+function f23 createAll(l0: Str): Record(6)
     local l1: Bool
     local l2: Record(6)
     local l3: Int
@@ -32050,7 +32084,7 @@ function f22 createAll(l0: Str): Record(6)
     l2 = record variant 0 (0)
     return l2
   b2:
-    l3 = call f23(l0)
+    l3 = call f24(l0)
     l4 = l3
     l5 = IntCompare(Equal) l4, 0
     branch l5, b3, b4
@@ -32061,11 +32095,11 @@ function f22 createAll(l0: Str): Record(6)
     l7 = IntCompare(NotEqual) l4, 2
     branch l7, b5, b6
   b5:
-    l8 = call f25(l0)
+    l8 = call f26(l0)
     branch l8, b7, b8
   b6:
-    l12 = call f24(l0)
-    l13 = call f22(l12)
+    l12 = call f25(l0)
+    l13 = call f23(l12)
     l14 = l13
     l15 = RecordTag l14
     l16 = IntCompare(Equal) l15, 0
@@ -32074,7 +32108,7 @@ function f22 createAll(l0: Str): Record(6)
     l9 = record variant 0 (0)
     return l9
   b8:
-    l10 = call f27(l0, l4)
+    l10 = call f28(l0, l4)
     l11 = record variant 1 (l10)
     return l11
   b9:
@@ -32082,13 +32116,13 @@ function f22 createAll(l0: Str): Record(6)
     l18 = record variant 1 (l17)
     return l18
   b10:
-    l19 = call f23(l0)
+    l19 = call f24(l0)
     l20 = l19
     l22 = IntCompare(Equal) l20, 0
     l21 = l22
     branch l21, b12, b11
   b11:
-    l23 = call f25(l0)
+    l23 = call f26(l0)
     l21 = l23
     goto b12
   b12:
@@ -32097,11 +32131,11 @@ function f22 createAll(l0: Str): Record(6)
     l24 = record variant 0 (0)
     return l24
   b14:
-    l25 = call f27(l0, l20)
+    l25 = call f28(l0, l20)
     l26 = record variant 1 (l25)
     return l26
 
-function f23 makeDirectory(l0: Str): Int
+function f24 makeDirectory(l0: Str): Int
     local l1: Int
     local l2: Int // cPath
     local l3: Int
@@ -32111,7 +32145,7 @@ function f23 makeDirectory(l0: Str): Int
     local l7: Int // code
     local l8: Int
   b0:
-    l1 = call f73(l0)
+    l1 = call f75(l0)
     l2 = l1
     l3 = koji_blocking_mkdir([Value(Local(2)), Value(Int(511))])
     l4 = IntCompare(Equal) l3, 0
@@ -32129,7 +32163,7 @@ function f23 makeDirectory(l0: Str): Int
   b3:
     return l8
 
-function f24 parentOf(l0: Str): Str
+function f25 parentOf(l0: Str): Str
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -32171,7 +32205,7 @@ function f24 parentOf(l0: Str): Str
     goto b6
   b4:
     l7 = IntSub l4, 1
-    l8 = call f30(l2, l7)
+    l8 = call f31(l2, l7)
     l9 = IntCompare(Equal) l8, 47
     l5 = l9
     goto b5
@@ -32189,7 +32223,7 @@ function f24 parentOf(l0: Str): Str
     goto b11
   b9:
     l13 = IntSub l4, 1
-    l14 = call f30(l2, l13)
+    l14 = call f31(l2, l13)
     l15 = IntCompare(NotEqual) l14, 47
     l11 = l15
     goto b10
@@ -32208,29 +32242,29 @@ function f24 parentOf(l0: Str): Str
     return l23
   b14:
     l19 = IntSub l4, 1
-    l20 = call f30(l2, l19)
+    l20 = call f31(l2, l19)
     l21 = IntCompare(Equal) l20, 47
     l17 = l21
     goto b15
   b15:
     branch l17, b12, b13
 
-function f25 isDirectory(l0: Str): Bool
+function f26 isDirectory(l0: Str): Bool
     local l1: Str
     local l2: Bool
   b0:
     l1 = StrConcat l0, s40
-    l2 = call f26(l1)
+    l2 = call f27(l1)
     return l2
 
-function f26 reachable(l0: Str): Bool
+function f27 reachable(l0: Str): Bool
     local l1: Int
     local l2: Int // cPath
     local l3: Int
     local l4: Bool
     local l5: Bool // found
   b0:
-    l1 = call f73(l0)
+    l1 = call f75(l0)
     l2 = l1
     l3 = koji_blocking_access([Value(Local(2)), Value(Int(0))])
     l4 = IntCompare(Equal) l3, 0
@@ -32238,7 +32272,7 @@ function f26 reachable(l0: Str): Bool
     koji_unsafe_free([Value(Local(2))])
     return l5
 
-function f27 failure(l0: Str, l1: Int): Record(0)
+function f28 failure(l0: Str, l1: Int): Record(0)
     local l2: Bool
     local l3: Record(0)
     local l4: Bool
@@ -32279,13 +32313,13 @@ function f27 failure(l0: Str, l1: Int): Record(0)
     l11 = record variant 4 (l0, l10)
     return l11
 
-function f28 invalidPath(l0: Str): Record(0)
+function f29 invalidPath(l0: Str): Record(0)
     local l1: Record(0)
   b0:
     l1 = record variant 4 (l0, s41)
     return l1
 
-function f29 transfer(l0: Bool, l1: Int, l2: Int, l3: Int): Int
+function f30 transfer(l0: Bool, l1: Int, l2: Int, l3: Int): Int
     local l4: Int
     local l5: Int // vector
     local l6: Int
@@ -32311,7 +32345,7 @@ function f29 transfer(l0: Bool, l1: Int, l2: Int, l3: Int): Int
     koji_unsafe_free([Value(Local(5))])
     return l9
 
-function f30 byteAt(l0: Int, l1: Int): Int
+function f31 byteAt(l0: Int, l1: Int): Int
     local l2: Byte
     local l3: Byte // b
     local l4: Int
@@ -32321,39 +32355,39 @@ function f30 byteAt(l0: Int, l1: Int): Int
     l4 = ByteToInt l3
     return l4
 
-function f31 openMode(l0: Str): Str
+function f32 openMode(l0: Str): Str
     local l1: Str
   b0:
     l1 = StrConcat l0, s24
     return l1
 
-function f32 directoryRefused(): Bool
+function f33 directoryRefused(): Bool
   b0:
     return false
 
-function f33 closeFile(l0: Int): Void
+function f34 closeFile(l0: Int): Void
     local l1: Int
   b0:
     l1 = koji_linux_fclose([Value(Local(0))])
     return
 
-function f34 descriptor(l0: Int): Int
+function f35 descriptor(l0: Int): Int
     local l1: Int
   b0:
     l1 = koji_linux_fileno([Value(Local(0))])
     return l1
 
-function f35 entryNameAt(): Int
+function f36 entryNameAt(): Int
   b0:
     return 19
 
-function f36 closeDirectory(l0: Int): Void
+function f37 closeDirectory(l0: Int): Void
     local l1: Int
   b0:
     l1 = koji_linux_closedir([Value(Local(0))])
     return
 
-function f37 changeMode(l0: Int, l1: Int): Bool
+function f38 changeMode(l0: Int, l1: Int): Bool
     local l2: Int
     local l3: Bool
   b0:
@@ -32361,27 +32395,27 @@ function f37 changeMode(l0: Int, l1: Int): Bool
     l3 = IntCompare(Equal) l2, 0
     return l3
 
-function f38 backslashes(): Bool
+function f39 backslashes(): Bool
   b0:
     return false
 
-function f39 monotonicSeconds(): Decimal
+function f40 monotonicSeconds(): Decimal
     local l0: Int
     local l1: Decimal
   b0:
     l0 = koji_linux_clock([Value(Int(1))])
-    l1 = call f41(l0)
+    l1 = call f42(l0)
     return l1
 
-function f40 realtimeSeconds(): Decimal
+function f41 realtimeSeconds(): Decimal
     local l0: Int
     local l1: Decimal
   b0:
     l0 = koji_linux_clock([Value(Int(0))])
-    l1 = call f41(l0)
+    l1 = call f42(l0)
     return l1
 
-function f41 seconds(l0: Int): Decimal
+function f42 seconds(l0: Int): Decimal
     local l1: Int
     local l2: Decimal
     local l3: Int
@@ -32399,7 +32433,7 @@ function f41 seconds(l0: Int): Decimal
     l7 = DecimalAdd l2, l6
     return l7
 
-function f42 executableInto(l0: Int, l1: Int): Int
+function f43 executableInto(l0: Int, l1: Int): Int
     local l2: Int
     local l3: Int // path
     local l4: Int
@@ -32410,7 +32444,7 @@ function f42 executableInto(l0: Int, l1: Int): Int
     local l9: Bool
     local l10: Int
   b0:
-    l2 = call f73(s25)
+    l2 = call f75(s25)
     l3 = l2
     l4 = koji_linux_read_link([Value(Local(3)), Value(Local(0)), Value(Local(1))])
     l5 = l4
@@ -32433,7 +32467,7 @@ function f42 executableInto(l0: Int, l1: Int): Int
   b5:
     return l8
 
-function f43 unameField(l0: Int): Str
+function f44 unameField(l0: Int): Str
     local l1: Int
     local l2: Int // buffer
     local l3: Int
@@ -32447,30 +32481,30 @@ function f43 unameField(l0: Int): Str
     l3 = koji_linux_uname([Value(Local(2))])
     l4 = IntMul 65, l0
     l5 = koji_unsafe_offset([Value(Local(2)), Value(Local(4))])
-    l6 = call f74(l5)
+    l6 = call f76(l5)
     l7 = l6
     koji_unsafe_free([Value(Local(2))])
     return l7
 
-function f44 architectureName(): Str
+function f45 architectureName(): Str
     local l0: Str
   b0:
-    l0 = call f43(4)
+    l0 = call f44(4)
     return l0
 
-function f45 kernelName(): Str
+function f46 kernelName(): Str
     local l0: Str
   b0:
-    l0 = call f43(0)
+    l0 = call f44(0)
     return l0
 
-function f46 spawnProcess(l0: Int, l1: Int, l2: Int, l3: Int, l4: Int, l5: Int): Int
+function f47 spawnProcess(l0: Int, l1: Int, l2: Int, l3: Int, l4: Int, l5: Int): Int
     local l6: Int
   b0:
     l6 = koji_linux_spawn([Value(Local(0)), Value(Local(1)), Value(Local(2)), Value(Local(3)), Value(Local(4)), Value(Local(5))])
     return l6
 
-function f47 pipeEnds(l0: Int): Bool
+function f48 pipeEnds(l0: Int): Bool
     local l1: Int
     local l2: Bool
   b0:
@@ -32478,25 +32512,25 @@ function f47 pipeEnds(l0: Int): Bool
     l2 = IntCompare(Equal) l1, 0
     return l2
 
-function f48 closeDescriptor(l0: Int): Void
+function f49 closeDescriptor(l0: Int): Void
     local l1: Int
   b0:
     l1 = koji_linux_close([Value(Local(0))])
     return
 
-function f49 readVector(l0: Int, l1: Int, l2: Int): Int
+function f50 readVector(l0: Int, l1: Int, l2: Int): Int
     local l3: Int
   b0:
     l3 = koji_linux_read_vector([Value(Local(0)), Value(Local(1)), Value(Local(2))])
     return l3
 
-function f50 writeVector(l0: Int, l1: Int, l2: Int): Int
+function f51 writeVector(l0: Int, l1: Int, l2: Int): Int
     local l3: Int
   b0:
     l3 = koji_linux_write_vector([Value(Local(0)), Value(Local(1)), Value(Local(2))])
     return l3
 
-function f51 currentDirectoryInto(l0: Int, l1: Int): Bool
+function f52 currentDirectoryInto(l0: Int, l1: Int): Bool
     local l2: Int
     local l3: Bool
   b0:
@@ -32504,7 +32538,7 @@ function f51 currentDirectoryInto(l0: Int, l1: Int): Bool
     l3 = IntCompare(GreaterEqual) l2, 0
     return l3
 
-function f52 ignorePipeSignal(): Int
+function f53 ignorePipeSignal(): Int
     local l0: Int
     local l1: Int
   b0:
@@ -32512,7 +32546,7 @@ function f52 ignorePipeSignal(): Int
     l1 = koji_unsafe_offset([Value(Int(0)), Value(Local(0))])
     return l1
 
-function f53 restorePipeSignal(l0: Int): Void
+function f54 restorePipeSignal(l0: Int): Void
     local l1: Int
     local l2: Int
   b0:
@@ -32520,7 +32554,7 @@ function f53 restorePipeSignal(l0: Int): Void
     l2 = koji_linux_pipe_signal([Value(Local(1))])
     return
 
-function f54 removeDirectory(l0: Int): Bool
+function f55 removeDirectory(l0: Int): Bool
     local l1: Int
     local l2: Bool
   b0:
@@ -32528,7 +32562,22 @@ function f54 removeDirectory(l0: Int): Bool
     l2 = IntCompare(Equal) l1, 0
     return l2
 
-function f55 trim(l0: Str): Str
+function f56 isLinkAt(l0: Int): Bool
+    local l1: Int
+    local l2: Int // buffer
+    local l3: Int
+    local l4: Int // length
+    local l5: Bool
+  b0:
+    l1 = koji_unsafe_allocate([Value(Int(8))])
+    l2 = l1
+    l3 = koji_linux_read_link([Value(Local(0)), Value(Local(2)), Value(Int(8))])
+    l4 = l3
+    koji_unsafe_free([Value(Local(2))])
+    l5 = IntCompare(GreaterEqual) l4, 0
+    return l5
+
+function f57 trim(l0: Str): Str
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -32546,9 +32595,9 @@ function f55 trim(l0: Str): Str
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f56(l2, 0, l4)
+    l5 = call f58(l2, 0, l4)
     l6 = l5
-    l7 = call f57(l2, l6, l4)
+    l7 = call f59(l2, l6, l4)
     l8 = l7
     l10 = IntCompare(Equal) l6, 0
     l9 = l10
@@ -32562,10 +32611,10 @@ function f55 trim(l0: Str): Str
   b3:
     return l0
   b4:
-    l12 = call f58(l2, l6, l8)
+    l12 = call f60(l2, l6, l8)
     return l12
 
-function f56 spaceEnd(l0: Int, l1: Int, l2: Int): Int
+function f58 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     local l3: Int // at
     local l4: Bool
     local l5: Byte
@@ -32596,14 +32645,14 @@ function f56 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     return l3
   b4:
     l8 = ByteToInt l6
-    l9 = call f68(l8)
+    l9 = call f70(l8)
     l10 = Not l9
     branch l10, b6, b7
   b5:
-    l12 = call f66(l0, l3)
+    l12 = call f68(l0, l3)
     l13 = l12
-    l14 = call f67(l0, l3, l13)
-    l15 = call f68(l14)
+    l14 = call f69(l0, l3, l13)
+    l15 = call f70(l14)
     l16 = Not l15
     branch l16, b8, b9
   b6:
@@ -32619,7 +32668,7 @@ function f56 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     l3 = l17
     goto b1
 
-function f57 spaceStart(l0: Int, l1: Int, l2: Int): Int
+function f59 spaceStart(l0: Int, l1: Int, l2: Int): Int
     local l3: Int // at
     local l4: Bool
     local l5: Int
@@ -32654,7 +32703,7 @@ function f57 spaceStart(l0: Int, l1: Int, l2: Int): Int
     return l3
   b4:
     l9 = ByteToInt l7
-    l10 = call f68(l9)
+    l10 = call f70(l9)
     l11 = Not l10
     branch l11, b6, b7
   b5:
@@ -32668,7 +32717,7 @@ function f57 spaceStart(l0: Int, l1: Int, l2: Int): Int
     l3 = l12
     goto b1
   b8:
-    l15 = call f65(l0, l14)
+    l15 = call f67(l0, l14)
     branch l15, b9, b10
   b9:
     l16 = IntSub l14, 1
@@ -32676,8 +32725,8 @@ function f57 spaceStart(l0: Int, l1: Int, l2: Int): Int
     goto b8
   b10:
     l17 = IntSub l3, l14
-    l18 = call f67(l0, l14, l17)
-    l19 = call f68(l18)
+    l18 = call f69(l0, l14, l17)
+    l19 = call f70(l18)
     l20 = Not l19
     branch l20, b11, b12
   b11:
@@ -32686,7 +32735,7 @@ function f57 spaceStart(l0: Int, l1: Int, l2: Int): Int
     l3 = l14
     goto b1
 
-function f58 copyBytes(l0: Int, l1: Int, l2: Int): Str
+function f60 copyBytes(l0: Int, l1: Int, l2: Int): Str
     local l3: Int
     local l4: Int
     local l5: Str
@@ -32706,7 +32755,7 @@ function f58 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
-function f59 startsWith(l0: Str, l1: Str): Bool
+function f61 startsWith(l0: Str, l1: Str): Bool
     local l2: Int
     local l3: Int // size
     local l4: Int
@@ -32730,7 +32779,7 @@ function f59 startsWith(l0: Str, l1: Str): Bool
     l9 = IntCompare(Equal) l8, 0
     return l9
 
-function f60 endsWith(l0: Str, l1: Str): Bool
+function f62 endsWith(l0: Str, l1: Str): Bool
     local l2: Int
     local l3: Int // size
     local l4: Int
@@ -32760,7 +32809,7 @@ function f60 endsWith(l0: Str, l1: Str): Bool
     l12 = IntCompare(Equal) l11, 0
     return l12
 
-function f61 indexOf(l0: Str, l1: Str): Record(8)
+function f63 indexOf(l0: Str, l1: Str): Record(8)
     local l2: Int
     local l3: Int // bytes
     local l4: Int
@@ -32780,7 +32829,7 @@ function f61 indexOf(l0: Str, l1: Str): Record(8)
   b0:
     l2 = koji_unsafe_string_bytes([Value(Local(0))])
     l3 = l2
-    l4 = call f64(l0, l1, 0)
+    l4 = call f66(l0, l1, 0)
     l5 = l4
     l6 = IntCompare(Less) l5, 0
     branch l6, b1, b2
@@ -32798,7 +32847,7 @@ function f61 indexOf(l0: Str, l1: Str): Record(8)
     l12, l13 = range_next l10, l9, 1, l11
     branch l12, b4, b5
   b4:
-    l14 = call f65(l3, l13)
+    l14 = call f67(l3, l13)
     l15 = Not l14
     branch l15, b6, b7
   b5:
@@ -32811,7 +32860,7 @@ function f61 indexOf(l0: Str, l1: Str): Record(8)
   b7:
     goto b3
 
-function f62 split(l0: Str, l1: Str, l2: Int): List(Str)
+function f64 split(l0: Str, l1: Str, l2: Int): List(Str)
     local l3: Int
     local l4: Bool
     local l5: Int
@@ -32848,7 +32897,7 @@ function f62 split(l0: Str, l1: Str, l2: Int): List(Str)
   b3:
     branch true, b4, b5
   b4:
-    l10 = call f64(l0, l1, l9)
+    l10 = call f66(l0, l1, l9)
     l11 = l10
     l12 = IntCompare(Less) l11, 0
     branch l12, b6, b7
@@ -32871,7 +32920,7 @@ function f62 split(l0: Str, l1: Str, l2: Int): List(Str)
     l9 = l17
     goto b3
 
-function f63 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
+function f65 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     local l4: Int
     local l5: Bool
     local l6: Int
@@ -32903,7 +32952,7 @@ function f63 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     koji_std_panic([Value(Str(22)), Place(Local(3))])
     unreachable
   b2:
-    l6 = call f64(l0, l1, 0)
+    l6 = call f66(l0, l1, 0)
     l7 = l6
     l8 = IntCompare(Less) l7, 0
     branch l8, b3, b4
@@ -32929,7 +32978,7 @@ function f63 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     l19 = koji_unsafe_string_size([Value(Local(1))])
     l20 = IntAdd l7, l19
     l12 = l20
-    l21 = call f64(l0, l1, l12)
+    l21 = call f66(l0, l1, l12)
     l7 = l21
     goto b5
   b7:
@@ -32941,7 +32990,7 @@ function f63 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     l11 = l26
     return l11
 
-function f64 find(l0: Str, l1: Str, l2: Int): Int
+function f66 find(l0: Str, l1: Str, l2: Int): Int
     local l3: Int
     local l4: Int // bytes
     local l5: Int
@@ -32980,7 +33029,7 @@ function f64 find(l0: Str, l1: Str, l2: Int): Int
   b3:
     return l14
 
-function f65 isContinuation(l0: Int, l1: Int): Bool
+function f67 isContinuation(l0: Int, l1: Int): Bool
     local l2: Byte
     local l3: Byte // b
     local l4: Byte
@@ -32992,7 +33041,7 @@ function f65 isContinuation(l0: Int, l1: Int): Bool
     l5 = ByteCompare(Equal) l4, 128
     return l5
 
-function f66 widthAt(l0: Int, l1: Int): Int
+function f68 widthAt(l0: Int, l1: Int): Int
     local l2: Byte
     local l3: Byte // b
     local l4: Bool
@@ -33018,7 +33067,7 @@ function f66 widthAt(l0: Int, l1: Int): Int
   b6:
     return 4
 
-function f67 codeAt(l0: Int, l1: Int, l2: Int): Int
+function f69 codeAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Byte
     local l4: Byte // first
     local l5: Bool
@@ -33077,7 +33126,7 @@ function f67 codeAt(l0: Int, l1: Int, l2: Int): Int
   b5:
     return l11
 
-function f68 isSpace(l0: Int): Bool
+function f70 isSpace(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -33192,7 +33241,7 @@ function f68 isSpace(l0: Int): Bool
   b26:
     return l15
 
-function f69 textOf(l0: Int, l1: Int): Str
+function f71 textOf(l0: Int, l1: Int): Str
     local l2: Str // out
     local l3: Int // start
     local l4: Int // at
@@ -33224,7 +33273,7 @@ function f69 textOf(l0: Int, l1: Int): Str
     l5 = IntCompare(Less) l4, l1
     branch l5, b2, b3
   b2:
-    l6 = call f71(l0, l4, l1)
+    l6 = call f73(l0, l4, l1)
     l7 = l6
     l8 = IntCompare(Greater) l7, 0
     branch l8, b4, b5
@@ -33268,7 +33317,7 @@ function f69 textOf(l0: Int, l1: Int): Str
   b11:
     return l2
 
-function f70 isUtf8(l0: Int, l1: Int): Bool
+function f72 isUtf8(l0: Int, l1: Int): Bool
     local l2: Int // at
     local l3: Bool
     local l4: Int
@@ -33282,7 +33331,7 @@ function f70 isUtf8(l0: Int, l1: Int): Bool
     l3 = IntCompare(Less) l2, l1
     branch l3, b2, b3
   b2:
-    l4 = call f71(l0, l2, l1)
+    l4 = call f73(l0, l2, l1)
     l5 = l4
     l6 = IntCompare(Less) l5, 0
     branch l6, b4, b5
@@ -33295,7 +33344,7 @@ function f70 isUtf8(l0: Int, l1: Int): Bool
     l2 = l7
     goto b1
 
-function f71 validAt(l0: Int, l1: Int, l2: Int): Int
+function f73 validAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Int
     local l4: Int // first
     local l5: Bool
@@ -33338,7 +33387,7 @@ function f71 validAt(l0: Int, l1: Int, l2: Int): Int
     local l42: Bool
     local l43: Int
   b0:
-    l3 = call f72(l0, l1, l2)
+    l3 = call f74(l0, l1, l2)
     l4 = l3
     l5 = IntCompare(Less) l4, 128
     branch l5, b1, b2
@@ -33418,7 +33467,7 @@ function f71 validAt(l0: Int, l1: Int, l2: Int): Int
     goto b24
   b24:
     l24 = IntAdd l1, 1
-    l25 = call f72(l0, l24, l2)
+    l25 = call f74(l0, l24, l2)
     l26 = l25
     l28 = IntCompare(Less) l26, l7
     l27 = l28
@@ -33444,7 +33493,7 @@ function f71 validAt(l0: Int, l1: Int, l2: Int): Int
     branch l35, b30, b31
   b30:
     l37 = IntAdd l1, l36
-    l38 = call f72(l0, l37, l2)
+    l38 = call f74(l0, l37, l2)
     l39 = l38
     l41 = IntCompare(Less) l39, 128
     l40 = l41
@@ -33463,7 +33512,7 @@ function f71 validAt(l0: Int, l1: Int, l2: Int): Int
   b35:
     goto b29
 
-function f72 byteAt(l0: Int, l1: Int, l2: Int): Int
+function f74 byteAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Bool
     local l4: Int
     local l5: Byte
@@ -33481,7 +33530,7 @@ function f72 byteAt(l0: Int, l1: Int, l2: Int): Int
     l7 = ByteToInt l6
     return l7
 
-function f73 cString(l0: Str): Int
+function f75 cString(l0: Str): Int
     local l1: Int
     local l2: Int // size
     local l3: Int
@@ -33523,15 +33572,15 @@ function f73 cString(l0: Str): Int
     koji_unsafe_write_byte([Value(Local(5)), Value(Local(2)), Value(Local(15))])
     return l5
 
-function f74 cText(l0: Int): Str
+function f76 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
     l1 = textLength([Value(Local(0))])
-    l2 = call f69(l0, l1)
+    l2 = call f71(l0, l1)
     return l2
 
-function f75 hasNul(l0: Str): Bool
+function f77 hasNul(l0: Str): Bool
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -33557,7 +33606,7 @@ function f75 hasNul(l0: Str): Bool
     branch l7, b2, b3
   b2:
     l9 = koji_unsafe_string_size([Value(Local(0))])
-    l10 = call f72(l2, l8, l9)
+    l10 = call f74(l2, l8, l9)
     l11 = IntCompare(Equal) l10, 0
     branch l11, b4, b5
   b3:
@@ -33567,7 +33616,7 @@ function f75 hasNul(l0: Str): Bool
   b5:
     goto b1
 
-function f76 chars(l0: Str): List(Char)
+function f78 chars(l0: Str): List(Char)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -33621,9 +33670,9 @@ function f76 chars(l0: Str): List(Char)
     l10 = l16
     goto b6
   b5:
-    l17 = call f66(l2, l10)
+    l17 = call f68(l2, l10)
     l18 = l17
-    l19 = call f67(l2, l10, l18)
+    l19 = call f69(l2, l10, l18)
     koji_unsafe_write_int([Value(Local(8)), Value(Int(0)), Value(Local(19))])
     l20 = IntAdd l10, l18
     l10 = l20
@@ -33635,7 +33684,7 @@ function f76 chars(l0: Str): List(Char)
     l9 = l22
     goto b1
 
-function f77 charOf(l0: Int): Record(9)
+function f79 charOf(l0: Int): Record(9)
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -33678,7 +33727,7 @@ function f77 charOf(l0: Int): Record(9)
     l10 = record variant 0 (l9)
     return l10
 
-function f78 intOf(l0: Str): Record(11)
+function f80 intOf(l0: Str): Record(11)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -33736,9 +33785,9 @@ function f78 intOf(l0: Str): Record(11)
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f56(l2, 0, l4)
+    l5 = call f58(l2, 0, l4)
     l6 = l5
-    l7 = call f57(l2, l6, l4)
+    l7 = call f59(l2, l6, l4)
     l8 = l7
     l9 = l6
     l10 = false
@@ -33859,7 +33908,7 @@ function f78 intOf(l0: Str): Record(11)
     l52 = record variant 0 (l50)
     return l52
 
-function f79 floatOf(l0: Str): Record(12)
+function f81 floatOf(l0: Str): Record(12)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -33910,9 +33959,9 @@ function f79 floatOf(l0: Str): Record(12)
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f56(l2, 0, l4)
+    l5 = call f58(l2, 0, l4)
     l6 = l5
-    l7 = call f57(l2, l6, l4)
+    l7 = call f59(l2, l6, l4)
     l8 = l7
     l9 = l6
     goto b1
@@ -33925,19 +33974,19 @@ function f79 floatOf(l0: Str): Record(12)
     l9 = l17
     goto b1
   b3:
-    l19 = call f72(l2, l9, l8)
+    l19 = call f74(l2, l9, l8)
     l20 = IntCompare(Equal) l19, 48
     l18 = l20
     branch l18, b8, b9
   b4:
-    l13 = call f72(l2, l9, l8)
+    l13 = call f74(l2, l9, l8)
     l14 = IntCompare(Equal) l13, 43
     l12 = l14
     branch l12, b7, b6
   b5:
     branch l10, b2, b3
   b6:
-    l15 = call f72(l2, l9, l8)
+    l15 = call f74(l2, l9, l8)
     l16 = IntCompare(Equal) l15, 45
     l12 = l16
     goto b7
@@ -33946,7 +33995,7 @@ function f79 floatOf(l0: Str): Record(12)
     goto b5
   b8:
     l21 = IntAdd l9, 1
-    l22 = call f72(l2, l21, l8)
+    l22 = call f74(l2, l21, l8)
     l23 = IntCompare(Equal) l22, 120
     l18 = l23
     goto b9
@@ -33954,15 +34003,15 @@ function f79 floatOf(l0: Str): Record(12)
     branch l18, b10, b11
   b10:
     l24 = 0
-    l25 = call f58(l2, l6, l8)
-    l26 = call f85(l25, l24) writeback 1 -> l24
+    l25 = call f60(l2, l6, l8)
+    l26 = call f87(l25, l24) writeback 1 -> l24
     l27 = l26
     l28 = IntCompare(Equal) l24, 1
     branch l28, b12, b13
   b11:
     l35 = IntToFloat 0
     l36 = l35
-    l37 = call f80(l2, l6, l8, l36) writeback 3 -> l36
+    l37 = call f82(l2, l6, l8, l36) writeback 3 -> l36
     l38 = l37
     l39 = IntCompare(Equal) l38, 1
     branch l39, b16, b17
@@ -33995,7 +34044,7 @@ function f79 floatOf(l0: Str): Record(12)
     l45 = record variant 0 (l36)
     return l45
 
-function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
+function f82 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     local l4: Int // at
     local l5: Bool // negative
     local l6: Bool
@@ -34104,14 +34153,14 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l6 = l7
     branch l6, b1, b2
   b1:
-    l8 = call f72(l0, l4, l2)
-    l9 = call f84(l8)
+    l8 = call f74(l0, l4, l2)
+    l9 = call f86(l8)
     l6 = l9
     goto b2
   b2:
     branch l6, b3, b4
   b3:
-    l10 = call f72(l0, l4, l2)
+    l10 = call f74(l0, l4, l2)
     l11 = IntCompare(Equal) l10, 45
     l5 = l11
     l12 = IntAdd l4, 1
@@ -34129,9 +34178,9 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l18 = l19
     branch l18, b8, b9
   b6:
-    l22 = call f72(l0, l4, l2)
+    l22 = call f74(l0, l4, l2)
     l23 = IntSub l22, 48
-    call f81(l23, l13, l14, l15, l16, false) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
+    call f83(l23, l13, l14, l15, l16, false) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
     l24 = IntAdd l17, 1
     l17 = l24
     l25 = IntAdd l4, 1
@@ -34139,12 +34188,12 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     goto b5
   b7:
     l26 = 0
-    l27 = call f72(l0, l4, l2)
+    l27 = call f74(l0, l4, l2)
     l28 = IntCompare(Equal) l27, 46
     branch l28, b10, b11
   b8:
-    l20 = call f72(l0, l4, l2)
-    l21 = call f82(l20)
+    l20 = call f74(l0, l4, l2)
+    l21 = call f84(l20)
     l18 = l21
     goto b9
   b9:
@@ -34162,9 +34211,9 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l30 = l31
     branch l30, b15, b16
   b13:
-    l34 = call f72(l0, l4, l2)
+    l34 = call f74(l0, l4, l2)
     l35 = IntSub l34, 48
-    call f81(l35, l13, l14, l15, l16, true) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
+    call f83(l35, l13, l14, l15, l16, true) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
     l36 = IntAdd l26, 1
     l26 = l36
     l37 = IntAdd l4, 1
@@ -34173,8 +34222,8 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b14:
     goto b11
   b15:
-    l32 = call f72(l0, l4, l2)
-    l33 = call f82(l32)
+    l32 = call f74(l0, l4, l2)
+    l33 = call f84(l32)
     l30 = l33
     goto b16
   b16:
@@ -34189,12 +34238,12 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     return 1
   b20:
     l41 = 0
-    l43 = call f72(l0, l4, l2)
+    l43 = call f74(l0, l4, l2)
     l44 = IntCompare(Equal) l43, 101
     l42 = l44
     branch l42, b22, b21
   b21:
-    l45 = call f72(l0, l4, l2)
+    l45 = call f74(l0, l4, l2)
     l46 = IntCompare(Equal) l45, 69
     l42 = l46
     goto b22
@@ -34211,14 +34260,14 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l72 = IntCompare(NotEqual) l4, l2
     branch l72, b42, b43
   b25:
-    l51 = call f72(l0, l4, l2)
-    l52 = call f84(l51)
+    l51 = call f74(l0, l4, l2)
+    l52 = call f86(l51)
     l49 = l52
     goto b26
   b26:
     branch l49, b27, b28
   b27:
-    l53 = call f72(l0, l4, l2)
+    l53 = call f74(l0, l4, l2)
     l54 = IntCompare(Equal) l53, 45
     l48 = l54
     l55 = IntAdd l4, 1
@@ -34229,8 +34278,8 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l56 = l57
     branch l56, b29, b30
   b29:
-    l58 = call f72(l0, l4, l2)
-    l59 = call f82(l58)
+    l58 = call f74(l0, l4, l2)
+    l59 = call f84(l58)
     l56 = l59
     goto b30
   b30:
@@ -34250,15 +34299,15 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b35:
     branch l48, b40, b41
   b36:
-    l63 = call f72(l0, l4, l2)
-    l64 = call f82(l63)
+    l63 = call f74(l0, l4, l2)
+    l64 = call f84(l63)
     l61 = l64
     goto b37
   b37:
     branch l61, b34, b35
   b38:
     l66 = IntMul l41, 10
-    l67 = call f72(l0, l4, l2)
+    l67 = call f74(l0, l4, l2)
     l68 = IntAdd l66, l67
     l69 = IntSub l68, 48
     l41 = l69
@@ -34324,7 +34373,7 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l85 = l74
     goto b54
   b54:
-    l88 = call f83(l85)
+    l88 = call f85(l85)
     l89 = l88
     l91 = IntCompare(Less) l74, 0
     branch l91, b55, b56
@@ -34361,7 +34410,7 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b64:
     return 0
 
-function f81 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): Void
+function f83 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): Void
     local l6: Bool
     local l7: Int
     local l8: Int
@@ -34408,7 +34457,7 @@ function f81 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): 
   b10:
     return
 
-function f82 isDigit(l0: Int): Bool
+function f84 isDigit(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -34423,7 +34472,7 @@ function f82 isDigit(l0: Int): Bool
   b2:
     return l1
 
-function f83 tenTo(l0: Int): Float
+function f85 tenTo(l0: Int): Float
     local l1: Float
     local l2: Float // result
     local l3: Int
@@ -34452,7 +34501,7 @@ function f83 tenTo(l0: Int): Float
   b3:
     return l2
 
-function f84 isSign(l0: Int): Bool
+function f86 isSign(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -34467,7 +34516,7 @@ function f84 isSign(l0: Int): Bool
   b2:
     return l1
 
-function f85 hexFloat(l0: Str, l1: Int): Float
+function f87 hexFloat(l0: Str, l1: Int): Float
     local l2: List(Char)
     local l3: List(Char) // chars
     local l4: Int // at
@@ -34680,7 +34729,7 @@ function f85 hexFloat(l0: Str, l1: Int): Float
     local l211: Float
     local l212: Float
   b0:
-    l2 = call f76(l0)
+    l2 = call f78(l0)
     l3 = l2
     l4 = 0
     l5 = false
@@ -34802,7 +34851,7 @@ function f85 hexFloat(l0: Str, l1: Int): Float
     l54 = IntAdd l35, 1
     l55 = l54
     l56 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(55)), Mode(0), Value(Int(0)), Location(627)])
-    l57 = call f78(l56)
+    l57 = call f80(l56)
     l58 = l57
     l59 = RecordTag l58
     l60 = IntCompare(Equal) l59, 0
@@ -34819,7 +34868,7 @@ function f85 hexFloat(l0: Str, l1: Int): Float
     l72 = IntAdd l35, 1
     l73 = l72
     l74 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(73)), Mode(0), Value(Int(0)), Location(637)])
-    l75 = call f55(l74)
+    l75 = call f57(l74)
     l76 = IntAdd l35, 1
     l77 = l76
     l78 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(77)), Mode(0), Value(Int(0)), Location(637)])
@@ -34931,7 +34980,7 @@ function f85 hexFloat(l0: Str, l1: Int): Float
     goto b55
   b59:
     l111 = l3[l109]
-    l112 = call f86(l111)
+    l112 = call f88(l111)
     l113 = l112
     l114 = IntCompare(Less) l113, 0
     branch l114, b60, b61
@@ -35143,15 +35192,15 @@ function f85 hexFloat(l0: Str, l1: Int): Float
     l204 = koji_unsafe_wide_to_float([Value(Local(158))])
     l205 = FloatMul l136, l204
     l206 = IntDiv l159, 2
-    l207 = call f87(l206)
+    l207 = call f89(l206)
     l208 = FloatMul l205, l207
     l209 = IntDiv l159, 2
     l210 = IntSub l159, l209
-    l211 = call f87(l210)
+    l211 = call f89(l210)
     l212 = FloatMul l208, l211
     return l212
 
-function f86 hexValue(l0: Char): Int
+function f88 hexValue(l0: Char): Int
     local l1: Int
     local l2: Int // code
     local l3: Bool
@@ -35212,7 +35261,7 @@ function f86 hexValue(l0: Char): Int
     l15 = IntNeg 1
     return l15
 
-function f87 powerOfTwo(l0: Int): Float
+function f89 powerOfTwo(l0: Int): Float
     local l1: Float
     local l2: Float // result
     local l3: Float
@@ -35285,13 +35334,13 @@ function f87 powerOfTwo(l0: Int): Float
   b13:
     return l16
 
-function f88 readLine(l0: Int): Record(13)
+function f90 readLine(l0: Int): Record(13)
     local l1: Record(13)
   b0:
-    l1 = call f89(s6, l0)
+    l1 = call f91(s6, l0)
     return l1
 
-function f89 readLineAfter(l0: Str, l1: Int): Record(13)
+function f91 readLineAfter(l0: Str, l1: Int): Record(13)
     local l2: Int
     local l3: Int // status
     local l4: Str
@@ -35319,7 +35368,7 @@ function f89 readLineAfter(l0: Str, l1: Int): Record(13)
     l10 = record variant 0 (l5)
     return l10
 
-function f90 decimalOf(l0: Str): Record(14)
+function f92 decimalOf(l0: Str): Record(14)
     local l1: Int
     local l2: Int // status
     local l3: Decimal
@@ -35358,7 +35407,7 @@ function f90 decimalOf(l0: Str): Record(14)
     l13 = record variant 0 (l4)
     return l13
 
-function f91 dropped(l0: Int, l1: Int): Bool
+function f93 dropped(l0: Int, l1: Int): Bool
     local l2: Bool
     local l3: Int
     local l4: Bool
@@ -35377,7 +35426,7 @@ function f91 dropped(l0: Int, l1: Int): Bool
     l6 = IntCompare(Equal) l1, 1
     return l6
 
-function f92 SystemError.display(l0: Record(15)): Str
+function f94 SystemError.display(l0: Record(15)): Str
     local l1: Str
     local l2: Record(15)
     local l3: Int
@@ -35443,7 +35492,7 @@ function f92 SystemError.display(l0: Record(15)): Str
     l1 = l23
     goto b1
 
-function f93 args(): List(Str)
+function f95 args(): List(Str)
     local l0: List(Str)
     local l1: List(Str) // found
     local l2: Int
@@ -35468,13 +35517,13 @@ function f93 args(): List(Str)
     branch l6, b2, b3
   b2:
     l8 = koji_system_argument([Value(Local(7))])
-    l9 = call f74(l8)
+    l9 = call f76(l8)
     push l1, l9
     goto b1
   b3:
     return l1
 
-function f94 readInput(l0: Int, l1: Int): Record(13)
+function f96 readInput(l0: Int, l1: Int): Record(13)
     local l2: Int
     local l3: Int // status
     local l4: Str
@@ -35507,12 +35556,12 @@ function f94 readInput(l0: Int, l1: Int): Record(13)
   b3:
     return l8
 
-function f95 writeOutput(l0: Str, l1: Int): Void
+function f97 writeOutput(l0: Str, l1: Int): Void
   b0:
     koji_write([Value(Local(0)), Value(Local(1))])
     return
 
-function f96 env(l0: Str): Record(13)
+function f98 env(l0: Str): Record(13)
     local l1: Bool
     local l2: Record(13)
     local l3: Int
@@ -35529,13 +35578,13 @@ function f96 env(l0: Str): Record(13)
     local l14: Str
     local l15: Record(13)
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
     l2 = record variant 1 ()
     return l2
   b2:
-    l3 = call f73(l0)
+    l3 = call f75(l0)
     l4 = l3
     l5 = koji_environment_value([Value(Local(4))])
     l6 = l5
@@ -35548,7 +35597,7 @@ function f96 env(l0: Str): Record(13)
   b4:
     l9 = textLength([Value(Local(6))])
     l10 = l9
-    l11 = call f70(l6, l10)
+    l11 = call f72(l6, l10)
     l12 = Not l11
     branch l12, b5, b6
   b5:
@@ -35559,7 +35608,7 @@ function f96 env(l0: Str): Record(13)
     l15 = record variant 0 (l14)
     return l15
 
-function f97 currentDirectory(): Record(13)
+function f99 currentDirectory(): Record(13)
     local l0: Int // size
     local l1: Bool
     local l2: Int
@@ -35580,14 +35629,14 @@ function f97 currentDirectory(): Record(13)
   b2:
     l2 = koji_unsafe_allocate([Value(Local(0))])
     l3 = l2
-    l4 = call f51(l3, l0)
+    l4 = call f52(l3, l0)
     branch l4, b4, b5
   b3:
     l10 = record variant 1 ()
     return l10
   b4:
     l5 = textLength([Value(Local(3))])
-    l6 = call f69(l3, l5)
+    l6 = call f71(l3, l5)
     l7 = l6
     koji_unsafe_free([Value(Local(3))])
     l8 = record variant 0 (l7)
@@ -35598,11 +35647,11 @@ function f97 currentDirectory(): Record(13)
     l0 = l9
     goto b1
 
-function f98 executable(): Record(13)
+function f100 executable(): Record(13)
   b0:
     return g6
 
-function f99 executablePath(): Record(13)
+function f101 executablePath(): Record(13)
     local l0: Int // size
     local l1: Int
     local l2: Int // buffer
@@ -35627,7 +35676,7 @@ function f99 executablePath(): Record(13)
   b2:
     l1 = koji_unsafe_allocate([Value(Local(0))])
     l2 = l1
-    l3 = call f42(l2, l0)
+    l3 = call f43(l2, l0)
     l4 = l3
     l5 = IntCompare(GreaterEqual) l4, 0
     branch l5, b4, b5
@@ -35635,7 +35684,7 @@ function f99 executablePath(): Record(13)
     l15 = record variant 1 ()
     return l15
   b4:
-    l6 = call f69(l2, l4)
+    l6 = call f71(l2, l4)
     l7 = l6
     koji_unsafe_free([Value(Local(2))])
     l8 = record variant 0 (l7)
@@ -35660,7 +35709,7 @@ function f99 executablePath(): Record(13)
     l0 = l14
     goto b1
 
-function f100 leave(l0: Int): Void
+function f102 leave(l0: Int): Void
     local l1: Int
     local l2: Bool
     local l3: Int
@@ -35693,7 +35742,7 @@ function f100 leave(l0: Int): Void
     l1 = l3
     goto b3
 
-function f101 command(l0: Str, l1: List(Str)): Record(16)
+function f103 command(l0: Str, l1: List(Str)): Record(16)
     local l2: Str
     local l3: List(Str)
     local l4: Str
@@ -35713,7 +35762,7 @@ function f101 command(l0: Str, l1: List(Str)): Record(16)
     l9 = record variant 0 (l2, l3, l4, l5, l7, l8)
     return l9
 
-function f102 Command.run(l0: Record(16)): Record(17)
+function f104 Command.run(l0: Record(16)): Record(17)
     local l1: Record(21)
     local l2: Record(21)
     local l3: Int
@@ -35726,7 +35775,7 @@ function f102 Command.run(l0: Record(16)): Record(17)
     local l10: Int
     local l11: Record(17)
   b0:
-    l1 = call f107(l0, false)
+    l1 = call f109(l0, false)
     l2 = l1
     l3 = RecordTag l2
     l4 = IntCompare(Equal) l3, 0
@@ -35739,11 +35788,11 @@ function f102 Command.run(l0: Record(16)): Record(17)
     l7 = l2.0
     l8 = l7
     l9 = l8.0
-    l10 = call f109(l9)
+    l10 = call f111(l9)
     l11 = record variant 0 (l10)
     return l11
 
-function f103 Command.output(l0: Record(16)): Record(19)
+function f105 Command.output(l0: Record(16)): Record(19)
     local l1: Record(21)
     local l2: Record(21)
     local l3: Int
@@ -35769,7 +35818,7 @@ function f103 Command.output(l0: Record(16)): Record(19)
     local l23: Record(18)
     local l24: Record(19)
   b0:
-    l1 = call f107(l0, true)
+    l1 = call f109(l0, true)
     l2 = l1
     l3 = RecordTag l2
     l4 = IntCompare(Equal) l3, 0
@@ -35785,10 +35834,10 @@ function f103 Command.output(l0: Record(16)): Record(19)
     l10 = l8.2
     l11 = l8.3
     l12 = l0.2
-    l13 = call f114(l9, l10, l11, l12)
+    l13 = call f116(l9, l10, l11, l12)
     l14 = l13
     l15 = l8.0
-    l16 = call f109(l15)
+    l16 = call f111(l15)
     l17 = l16
     l18 = l17
     l19 = l14[0]
@@ -35799,23 +35848,23 @@ function f103 Command.output(l0: Record(16)): Record(19)
     l24 = record variant 0 (l23)
     return l24
 
-function f104 run(l0: Str, l1: List(Str)): Record(17)
+function f106 run(l0: Str, l1: List(Str)): Record(17)
     local l2: Record(16)
     local l3: Record(17)
   b0:
-    l2 = call f101(l0, l1)
-    l3 = call f102(l2)
+    l2 = call f103(l0, l1)
+    l3 = call f104(l2)
     return l3
 
-function f105 capture(l0: Str, l1: List(Str)): Record(19)
+function f107 capture(l0: Str, l1: List(Str)): Record(19)
     local l2: Record(16)
     local l3: Record(19)
   b0:
-    l2 = call f101(l0, l1)
-    l3 = call f103(l2)
+    l2 = call f103(l0, l1)
+    l3 = call f105(l2)
     return l3
 
-function f106 environmentOf(l0: Record(16)): List(Str)
+function f108 environmentOf(l0: Record(16)): List(Str)
     local l1: List(Str)
     local l2: List(Str) // found
     local l3: Bool
@@ -35879,9 +35928,9 @@ function f106 environmentOf(l0: Record(16)): List(Str)
   b6:
     goto b5
   b7:
-    l12 = call f74(l10)
+    l12 = call f76(l10)
     l13 = l12
-    l14 = call f62(l13, s7, location(system:250))
+    l14 = call f64(l13, s7, location(system:250))
     l15 = l14[0]
     l16 = l15
     l17 = l0.4
@@ -35913,7 +35962,7 @@ function f106 environmentOf(l0: Record(16)): List(Str)
   b13:
     return l2
 
-function f107 spawn(l0: Record(16), l1: Bool): Record(21)
+function f109 spawn(l0: Record(16), l1: Bool): Record(21)
     local l2: Record(22)
     local l3: Int
     local l4: Bool
@@ -36097,7 +36146,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l11 = IntCompare(Equal) l10, 3
     branch l11, b9, b8
   b7:
-    l9 = call f110(l0, l1)
+    l9 = call f112(l0, l1)
     return l9
   b8:
     unreachable
@@ -36108,7 +36157,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     branch l23, b11, b13
   b11:
     l25 = l20[l22]
-    l26 = call f75(l25)
+    l26 = call f77(l25)
     branch l26, b14, b15
   b12:
     l24 = IntAdd l22, 1
@@ -36120,7 +36169,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l31 = IntMul l30, 8
     l32 = koji_unsafe_allocate([Value(Local(31))])
     l33 = l32
-    l34 = call f73(l13)
+    l34 = call f75(l13)
     koji_unsafe_write_int([Value(Local(33)), Value(Int(0)), Value(Local(34))])
     l35 = ListLength l15
     l36 = l35
@@ -36141,7 +36190,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l41 = IntAdd l40, 1
     l42 = IntMul l41, 8
     l43 = l15[l40]
-    l44 = call f73(l43)
+    l44 = call f75(l43)
     koji_unsafe_write_int([Value(Local(33)), Value(Local(42)), Value(Local(44))])
     goto b16
   b18:
@@ -36174,16 +36223,16 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l65 = l62
     branch l1, b21, b22
   b21:
-    l66 = call f47(l49)
+    l66 = call f48(l49)
     l67 = koji_unsafe_offset([Value(Local(49)), Value(Int(8))])
-    l68 = call f47(l67)
-    l69 = call f117(l49, 0)
+    l68 = call f48(l67)
+    l69 = call f119(l49, 0)
     l51 = l69
-    l70 = call f117(l49, 8)
+    l70 = call f119(l49, 8)
     l53 = l70
-    l71 = call f117(l49, 4)
+    l71 = call f119(l49, 4)
     l59 = l71
-    l72 = call f117(l49, 12)
+    l72 = call f119(l49, 12)
     l61 = l72
     l73 = IntNeg 2
     l57 = l73
@@ -36194,17 +36243,17 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     branch l80, b25, b26
   b23:
     l74 = koji_unsafe_offset([Value(Local(49)), Value(Int(16))])
-    l75 = call f47(l74)
-    l76 = call f117(l49, 20)
+    l75 = call f48(l74)
+    l76 = call f119(l49, 20)
     l55 = l76
-    l77 = call f117(l49, 16)
+    l77 = call f119(l49, 16)
     l57 = l77
     goto b24
   b24:
     goto b22
   b25:
     l81 = l0.3
-    l82 = call f73(l81)
+    l82 = call f75(l81)
     l78 = l82
     goto b27
   b26:
@@ -36229,7 +36278,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l93 = l88
     branch l93, b30, b31
   b30:
-    l94 = call f106(l0)
+    l94 = call f108(l0)
     l87 = l94
     l95 = ListLength l87
     l96 = IntAdd l95, 1
@@ -36243,7 +36292,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l102 = false
     goto b32
   b31:
-    l110 = call f46(l33, l85, l83, l57, l59, l61)
+    l110 = call f47(l33, l85, l83, l57, l59, l61)
     l111 = l110
     l113 = IntCompare(Less) l111, 0
     branch l113, b35, b36
@@ -36253,7 +36302,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
   b33:
     l105 = IntMul l104, 8
     l106 = l87[l104]
-    l107 = call f73(l106)
+    l107 = call f75(l106)
     koji_unsafe_write_int([Value(Local(85)), Value(Local(105)), Value(Local(107))])
     goto b32
   b34:
@@ -36319,16 +36368,16 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l137 = l111
     branch l1, b48, b49
   b48:
-    l138 = call f117(l49, 4)
-    call f48(l138)
-    l139 = call f117(l49, 12)
-    call f48(l139)
+    l138 = call f119(l49, 4)
+    call f49(l138)
+    l139 = call f119(l49, 12)
+    call f49(l139)
     goto b49
   b49:
     branch l65, b50, b51
   b50:
-    l140 = call f117(l49, 16)
-    call f48(l140)
+    l140 = call f119(l49, 16)
+    call f49(l140)
     goto b51
   b51:
     koji_unsafe_free([Value(Local(49))])
@@ -36345,20 +36394,20 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l149 = record variant 0 (l148)
     return l149
   b54:
-    call f48(l51)
-    call f48(l53)
+    call f49(l51)
+    call f49(l53)
     goto b55
   b55:
     branch l65, b56, b57
   b56:
-    call f48(l55)
+    call f49(l55)
     goto b57
   b57:
-    l142 = call f108(l13, l115)
+    l142 = call f110(l13, l115)
     l143 = record variant 1 (l142)
     return l143
 
-function f108 failure(l0: Str, l1: Int): Record(15)
+function f110 failure(l0: Str, l1: Int): Record(15)
     local l2: Bool
     local l3: Record(15)
     local l4: Bool
@@ -36391,7 +36440,7 @@ function f108 failure(l0: Str, l1: Int): Record(15)
     l9 = record variant 2 (l0, l8)
     return l9
 
-function f109 wait(l0: Int): Int
+function f111 wait(l0: Int): Int
     local l1: Int
     local l2: Int // status
     local l3: Bool
@@ -36418,7 +36467,7 @@ function f109 wait(l0: Int): Int
   b2:
     goto b1
   b3:
-    l8 = call f117(l2, 0)
+    l8 = call f119(l2, 0)
     l9 = l8
     koji_unsafe_free([Value(Local(2))])
     l10 = BitAnd l9, 127
@@ -36439,7 +36488,7 @@ function f109 wait(l0: Int): Int
     l14 = BitAnd l13, 255
     return l14
 
-function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
+function f112 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     local l2: Str
     local l3: Str // command
     local l4: Str
@@ -36618,7 +36667,7 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
   b0:
     l2 = l0.0
     l3 = l2
-    l4 = call f112(l3)
+    l4 = call f114(l3)
     l5 = l4
     l6 = l0.1
     l7 = l6
@@ -36630,7 +36679,7 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     branch l10, b2, b4
   b2:
     l12 = l7[l9]
-    l13 = call f112(l12)
+    l13 = call f114(l12)
     l14 = StrConcat s9, l13
     l15 = StrConcat l5, l14
     l5 = l15
@@ -36642,9 +36691,9 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
   b4:
     l16 = koji_unsafe_allocate([Value(Int(24))])
     l17 = l16
-    call f118(l17, 0, 24)
+    call f120(l17, 0, 24)
     koji_unsafe_write_int([Value(Local(17)), Value(Int(8)), Value(Int(0))])
-    call f118(l17, 16, 1)
+    call f120(l17, 16, 1)
     l18 = koji_unsafe_allocate([Value(Int(104))])
     l19 = l18
     l20 = 13
@@ -36660,7 +36709,7 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     koji_unsafe_write_int([Value(Local(19)), Value(Local(25)), Value(Int(0))])
     goto b5
   b7:
-    call f118(l19, 0, 104)
+    call f120(l19, 0, 104)
     l26 = koji_unsafe_allocate([Value(Int(24))])
     l27 = l26
     l28 = koji_unsafe_allocate([Value(Int(48))])
@@ -36708,14 +36757,14 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     l30 = l55
     goto b14
   b13:
-    l56 = call f73(s10)
+    l56 = call f75(s10)
     l57 = l56
     l58 = CreateFileA([Value(Local(57)), Value(Int(2147483648)), Value(Int(3)), Value(Local(17)), Value(Int(3)), Value(Int(0)), Value(Int(0))])
     l30 = l58
     koji_unsafe_free([Value(Local(57))])
     goto b14
   b14:
-    call f118(l19, 60, 256)
+    call f120(l19, 60, 256)
     koji_unsafe_write_int([Value(Local(19)), Value(Int(80)), Value(Local(30))])
     l59 = koji_unsafe_read_int([Value(Local(29)), Value(Int(8))])
     l60 = l59
@@ -36733,7 +36782,7 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
   b16:
     branch l64, b17, b18
   b17:
-    l69 = call f106(l0)
+    l69 = call f108(l0)
     l70 = l69
     l71 = 1
     l72 = l70
@@ -36809,12 +36858,12 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     goto b32
   b31:
     l108 = l0.3
-    l109 = call f73(l108)
+    l109 = call f75(l108)
     l105 = l109
     goto b32
   b32:
     l110 = l105
-    l111 = call f73(l5)
+    l111 = call f75(l5)
     l112 = l111
     l113 = CreateProcessA([Value(Int(0)), Value(Local(112)), Value(Int(0)), Value(Int(0)), Value(Int(1)), Value(Int(0)), Value(Local(63)), Value(Local(110)), Value(Local(19)), Value(Local(27))])
     l114 = IntCompare(NotEqual) l113, 0
@@ -36908,9 +36957,9 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     l176 = record variant 0 (l175)
     return l176
   b48:
-    l149 = call f111(l124)
+    l149 = call f113(l124)
     l150 = CloseHandle([Value(Local(149))])
-    l151 = call f111(l126)
+    l151 = call f113(l126)
     l152 = CloseHandle([Value(Local(151))])
     goto b49
   b49:
@@ -36941,13 +36990,13 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     l164 = record variant 1 (l163)
     return l164
 
-function f111 windowsHandle(l0: Int): Int
+function f113 windowsHandle(l0: Int): Int
     local l1: Int
   b0:
     l1 = koji_unsafe_offset([Value(Int(0)), Value(Local(0))])
     return l1
 
-function f112 windowsQuoted(l0: Str): Str
+function f114 windowsQuoted(l0: Str): Str
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -37015,7 +37064,7 @@ function f112 windowsQuoted(l0: Str): Str
   b8:
     l11 = s13
     l12 = 0
-    l13 = call f76(l0)
+    l13 = call f78(l0)
     l14 = l13
     l15 = ListLength l14
     l16 = 0
@@ -37063,7 +37112,7 @@ function f112 windowsQuoted(l0: Str): Str
     l12 = 0
     goto b11
 
-function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
+function f115 windowsReadBoth(l0: Int, l1: Int): List(Str)
     local l2: Int
     local l3: Int
     local l4: List(Int)
@@ -37197,7 +37246,7 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
   b10:
     koji_unsafe_write_int([Value(Local(15)), Value(Int(0)), Value(Int(0))])
     l27 = l13[l24]
-    l28 = call f111(l27)
+    l28 = call f113(l27)
     l29 = PeekNamedPipe([Value(Local(28)), Value(Int(0)), Value(Int(0)), Value(Int(0)), Value(Local(15)), Value(Int(0))])
     l30 = IntCompare(Equal) l29, 0
     branch l30, b11, b12
@@ -37205,11 +37254,11 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
     l31 = l24
     l11[l31] = false
     l32 = l13[l24]
-    l33 = call f111(l32)
+    l33 = call f113(l32)
     l34 = CloseHandle([Value(Local(33))])
     goto b6
   b12:
-    l35 = call f117(l15, 0)
+    l35 = call f119(l15, 0)
     l36 = l35
     l37 = IntCompare(LessEqual) l36, 0
     branch l37, b13, b14
@@ -37236,7 +37285,7 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
   b16:
     koji_unsafe_write_int([Value(Local(15)), Value(Int(8)), Value(Int(0))])
     l50 = l13[l24]
-    l51 = call f111(l50)
+    l51 = call f113(l50)
     l52 = l5[l24]
     l53 = l7[l24]
     l54 = koji_unsafe_offset([Value(Local(52)), Value(Local(53))])
@@ -37244,7 +37293,7 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
     l56 = ReadFile([Value(Local(51)), Value(Local(54)), Value(Local(36)), Value(Local(55)), Value(Int(0))])
     l57 = l24
     l58 = l7[l24]
-    l59 = call f117(l15, 8)
+    l59 = call f119(l15, 8)
     l60 = IntAdd l58, l59
     l7[l57] = l60
     l19 = true
@@ -37273,7 +37322,7 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
   b24:
     l73 = l5[l72]
     l74 = l7[l72]
-    l75 = call f69(l73, l74)
+    l75 = call f71(l73, l74)
     push l67, l75
     l76 = l5[l72]
     koji_unsafe_free([Value(Local(76))])
@@ -37281,7 +37330,7 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
   b25:
     return l67
 
-function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
+function f116 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     local l4: Record(22)
     local l5: Int
     local l6: Bool
@@ -37460,14 +37509,14 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l13 = IntCompare(Equal) l12, 3
     branch l13, b9, b8
   b7:
-    l11 = call f113(l0, l1)
+    l11 = call f115(l0, l1)
     return l11
   b8:
     unreachable
   b9:
     goto b1
   b10:
-    l32 = call f52()
+    l32 = call f53()
     l31 = l32
     goto b12
   b11:
@@ -37511,20 +37560,20 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
   b22:
     l47 = IntMul l37, 8
     l48 = l27[l44]
-    call f118(l15, l47, l48)
+    call f120(l15, l47, l48)
     l49 = IntMul l37, 8
     l50 = IntAdd l49, 4
-    call f118(l15, l50, 1)
+    call f120(l15, l50, 1)
     push l39, l44
     l51 = IntAdd l37, 1
     l37 = l51
     goto b18
   b23:
     l52 = IntMul l37, 8
-    call f118(l15, l52, l2)
+    call f120(l15, l52, l2)
     l53 = IntMul l37, 8
     l54 = IntAdd l53, 4
-    call f118(l15, l54, 4)
+    call f120(l15, l54, 4)
     push l39, 2
     l55 = IntAdd l37, 1
     l37 = l55
@@ -37554,7 +37603,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
   b30:
     l66 = IntMul l65, 8
     l67 = IntAdd l66, 4
-    l68 = call f117(l15, l67)
+    l68 = call f119(l15, l67)
     l69 = ShiftRight l68, 16
     l70 = IntCompare(Equal) l69, 0
     branch l70, b32, b33
@@ -37594,7 +37643,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l84 = koji_unsafe_offset([Value(Local(83)), Value(Local(30))])
     koji_unsafe_write_int([Value(Local(82)), Value(Int(0)), Value(Local(84))])
     koji_unsafe_write_int([Value(Local(82)), Value(Int(8)), Value(Local(80))])
-    l85 = call f50(l2, l82, 1)
+    l85 = call f51(l2, l82, 1)
     l86 = l85
     koji_unsafe_free([Value(Local(82))])
     l88 = IntCompare(Less) l86, 0
@@ -37629,7 +37678,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     branch l93, b47, b48
   b47:
     l29 = false
-    call f48(l2)
+    call f49(l2)
     goto b48
   b48:
     goto b29
@@ -37656,7 +37705,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l115 = IntSub l113, l114
     koji_unsafe_write_int([Value(Local(109)), Value(Int(8)), Value(Local(115))])
     l116 = l27[l72]
-    l117 = call f49(l116, l109, 1)
+    l117 = call f50(l116, l109, 1)
     l118 = l117
     koji_unsafe_free([Value(Local(109))])
     l120 = IntCompare(Less) l118, 0
@@ -37678,7 +37727,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l124 = l72
     l25[l124] = false
     l125 = l27[l72]
-    call f48(l125)
+    call f49(l125)
     goto b29
   b56:
     l126 = l72
@@ -37687,13 +37736,13 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l21[l126] = l128
     goto b29
   b57:
-    call f48(l2)
+    call f49(l2)
     goto b58
   b58:
     l129 = IntCompare(GreaterEqual) l2, 0
     branch l129, b59, b60
   b59:
-    call f53(l33)
+    call f54(l33)
     goto b60
   b60:
     koji_unsafe_free([Value(Local(15))])
@@ -37710,7 +37759,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
   b62:
     l137 = l19[l136]
     l138 = l21[l136]
-    l139 = call f69(l137, l138)
+    l139 = call f71(l137, l138)
     push l131, l139
     l140 = l19[l136]
     koji_unsafe_free([Value(Local(140))])
@@ -37718,7 +37767,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
   b63:
     return l131
 
-function f115 systemNamed(): Record(22)
+function f117 systemNamed(): Record(22)
     local l0: Record(22)
     local l1: Bool
     local l2: Record(22)
@@ -37740,7 +37789,7 @@ function f115 systemNamed(): Record(22)
     l2 = record variant 2 ()
     return l2
   b2:
-    l3 = call f45()
+    l3 = call f46()
     l4 = l3
     l6 = l4
     l7 = StrCompare(Equal) l6, s15
@@ -37766,7 +37815,7 @@ function f115 systemNamed(): Record(22)
   b8:
     unreachable
 
-function f116 architectureNamed(): Record(23)
+function f118 architectureNamed(): Record(23)
     local l0: Str
     local l1: Str // name
     local l2: Record(23)
@@ -37781,7 +37830,7 @@ function f116 architectureNamed(): Record(23)
     local l11: Record(23)
     local l12: Record(23)
   b0:
-    l0 = call f44()
+    l0 = call f45()
     l1 = l0
     l3 = l1
     l4 = StrCompare(Equal) l3, s17
@@ -37820,7 +37869,7 @@ function f116 architectureNamed(): Record(23)
   b10:
     unreachable
 
-function f117 readInt32(l0: Int, l1: Int): Int
+function f119 readInt32(l0: Int, l1: Int): Int
     local l2: Int // value
     local l3: Int
     local l4: Int
@@ -37870,7 +37919,7 @@ function f117 readInt32(l0: Int, l1: Int): Int
   b6:
     return l15
 
-function f118 writeInt32(l0: Int, l1: Int, l2: Int): Void
+function f120 writeInt32(l0: Int, l1: Int, l2: Int): Void
     local l3: Int
     local l4: Int
     local l5: Bool
@@ -37901,7 +37950,7 @@ function f118 writeInt32(l0: Int, l1: Int, l2: Int): Void
   b3:
     return
 
-function f119 drop Record(1)(l0: Record(1)): Void
+function f121 drop Record(1)(l0: Record(1)): Void
     local l1: Record(1)
   b0:
     l1 = l0
@@ -38451,7 +38500,7 @@ function f11 parse(l0: Str, l1: Str): Record(2)
     local l114: Int
     local l115: Record(2)
   b0:
-    l2 = call f83(l0)
+    l2 = call f84(l0)
     l3 = l2
     l4 = 0
     l5 = 1970
@@ -38746,10 +38795,10 @@ function f12 tokens(l0: Str): List(Record(3))
     local l52: Record(3)
     local l53: Int
   b0:
-    l1 = call f83(l0)
+    l1 = call f84(l0)
     l2 = l1
     l3 = koji_std_string_lower([Value(Local(0))])
-    l4 = call f83(l3)
+    l4 = call f84(l3)
     l5 = l4
     l6 = list []
     l7 = l6
@@ -38881,7 +38930,7 @@ function f13 startsWith(l0: List(Char), l1: Int, l2: Str): Bool
     local l16: Int
   b0:
     l3 = l1
-    l4 = call f83(l2)
+    l4 = call f84(l2)
     l5 = l4
     l6 = ListLength l5
     l7 = 0
@@ -39847,7 +39896,7 @@ function f49 executableInto(l0: Int, l1: Int): Int
     local l9: Bool
     local l10: Int
   b0:
-    l2 = call f80(s5)
+    l2 = call f81(s5)
     l3 = l2
     l4 = koji_linux_read_link([Value(Local(3)), Value(Local(0)), Value(Local(1))])
     l5 = l4
@@ -39884,7 +39933,7 @@ function f50 unameField(l0: Int): Str
     l3 = koji_linux_uname([Value(Local(2))])
     l4 = IntMul 65, l0
     l5 = koji_unsafe_offset([Value(Local(2)), Value(Local(4))])
-    l6 = call f81(l5)
+    l6 = call f82(l5)
     l7 = l6
     koji_unsafe_free([Value(Local(2))])
     return l7
@@ -39965,7 +40014,22 @@ function f61 removeDirectory(l0: Int): Bool
     l2 = IntCompare(Equal) l1, 0
     return l2
 
-function f62 trim(l0: Str): Str
+function f62 isLinkAt(l0: Int): Bool
+    local l1: Int
+    local l2: Int // buffer
+    local l3: Int
+    local l4: Int // length
+    local l5: Bool
+  b0:
+    l1 = koji_unsafe_allocate([Value(Int(8))])
+    l2 = l1
+    l3 = koji_linux_read_link([Value(Local(0)), Value(Local(2)), Value(Int(8))])
+    l4 = l3
+    koji_unsafe_free([Value(Local(2))])
+    l5 = IntCompare(GreaterEqual) l4, 0
+    return l5
+
+function f63 trim(l0: Str): Str
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -39983,9 +40047,9 @@ function f62 trim(l0: Str): Str
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f63(l2, 0, l4)
+    l5 = call f64(l2, 0, l4)
     l6 = l5
-    l7 = call f64(l2, l6, l4)
+    l7 = call f65(l2, l6, l4)
     l8 = l7
     l10 = IntCompare(Equal) l6, 0
     l9 = l10
@@ -39999,10 +40063,10 @@ function f62 trim(l0: Str): Str
   b3:
     return l0
   b4:
-    l12 = call f65(l2, l6, l8)
+    l12 = call f66(l2, l6, l8)
     return l12
 
-function f63 spaceEnd(l0: Int, l1: Int, l2: Int): Int
+function f64 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     local l3: Int // at
     local l4: Bool
     local l5: Byte
@@ -40033,14 +40097,14 @@ function f63 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     return l3
   b4:
     l8 = ByteToInt l6
-    l9 = call f75(l8)
+    l9 = call f76(l8)
     l10 = Not l9
     branch l10, b6, b7
   b5:
-    l12 = call f73(l0, l3)
+    l12 = call f74(l0, l3)
     l13 = l12
-    l14 = call f74(l0, l3, l13)
-    l15 = call f75(l14)
+    l14 = call f75(l0, l3, l13)
+    l15 = call f76(l14)
     l16 = Not l15
     branch l16, b8, b9
   b6:
@@ -40056,7 +40120,7 @@ function f63 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     l3 = l17
     goto b1
 
-function f64 spaceStart(l0: Int, l1: Int, l2: Int): Int
+function f65 spaceStart(l0: Int, l1: Int, l2: Int): Int
     local l3: Int // at
     local l4: Bool
     local l5: Int
@@ -40091,7 +40155,7 @@ function f64 spaceStart(l0: Int, l1: Int, l2: Int): Int
     return l3
   b4:
     l9 = ByteToInt l7
-    l10 = call f75(l9)
+    l10 = call f76(l9)
     l11 = Not l10
     branch l11, b6, b7
   b5:
@@ -40105,7 +40169,7 @@ function f64 spaceStart(l0: Int, l1: Int, l2: Int): Int
     l3 = l12
     goto b1
   b8:
-    l15 = call f72(l0, l14)
+    l15 = call f73(l0, l14)
     branch l15, b9, b10
   b9:
     l16 = IntSub l14, 1
@@ -40113,8 +40177,8 @@ function f64 spaceStart(l0: Int, l1: Int, l2: Int): Int
     goto b8
   b10:
     l17 = IntSub l3, l14
-    l18 = call f74(l0, l14, l17)
-    l19 = call f75(l18)
+    l18 = call f75(l0, l14, l17)
+    l19 = call f76(l18)
     l20 = Not l19
     branch l20, b11, b12
   b11:
@@ -40123,7 +40187,7 @@ function f64 spaceStart(l0: Int, l1: Int, l2: Int): Int
     l3 = l14
     goto b1
 
-function f65 copyBytes(l0: Int, l1: Int, l2: Int): Str
+function f66 copyBytes(l0: Int, l1: Int, l2: Int): Str
     local l3: Int
     local l4: Int
     local l5: Str
@@ -40143,7 +40207,7 @@ function f65 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
-function f66 startsWith(l0: Str, l1: Str): Bool
+function f67 startsWith(l0: Str, l1: Str): Bool
     local l2: Int
     local l3: Int // size
     local l4: Int
@@ -40167,7 +40231,7 @@ function f66 startsWith(l0: Str, l1: Str): Bool
     l9 = IntCompare(Equal) l8, 0
     return l9
 
-function f67 endsWith(l0: Str, l1: Str): Bool
+function f68 endsWith(l0: Str, l1: Str): Bool
     local l2: Int
     local l3: Int // size
     local l4: Int
@@ -40197,7 +40261,7 @@ function f67 endsWith(l0: Str, l1: Str): Bool
     l12 = IntCompare(Equal) l11, 0
     return l12
 
-function f68 indexOf(l0: Str, l1: Str): Record(7)
+function f69 indexOf(l0: Str, l1: Str): Record(7)
     local l2: Int
     local l3: Int // bytes
     local l4: Int
@@ -40217,7 +40281,7 @@ function f68 indexOf(l0: Str, l1: Str): Record(7)
   b0:
     l2 = koji_unsafe_string_bytes([Value(Local(0))])
     l3 = l2
-    l4 = call f71(l0, l1, 0)
+    l4 = call f72(l0, l1, 0)
     l5 = l4
     l6 = IntCompare(Less) l5, 0
     branch l6, b1, b2
@@ -40235,7 +40299,7 @@ function f68 indexOf(l0: Str, l1: Str): Record(7)
     l12, l13 = range_next l10, l9, 1, l11
     branch l12, b4, b5
   b4:
-    l14 = call f72(l3, l13)
+    l14 = call f73(l3, l13)
     l15 = Not l14
     branch l15, b6, b7
   b5:
@@ -40248,7 +40312,7 @@ function f68 indexOf(l0: Str, l1: Str): Record(7)
   b7:
     goto b3
 
-function f69 split(l0: Str, l1: Str, l2: Int): List(Str)
+function f70 split(l0: Str, l1: Str, l2: Int): List(Str)
     local l3: Int
     local l4: Bool
     local l5: Int
@@ -40285,7 +40349,7 @@ function f69 split(l0: Str, l1: Str, l2: Int): List(Str)
   b3:
     branch true, b4, b5
   b4:
-    l10 = call f71(l0, l1, l9)
+    l10 = call f72(l0, l1, l9)
     l11 = l10
     l12 = IntCompare(Less) l11, 0
     branch l12, b6, b7
@@ -40308,7 +40372,7 @@ function f69 split(l0: Str, l1: Str, l2: Int): List(Str)
     l9 = l17
     goto b3
 
-function f70 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
+function f71 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     local l4: Int
     local l5: Bool
     local l6: Int
@@ -40340,7 +40404,7 @@ function f70 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     koji_std_panic([Value(Str(1)), Place(Local(3))])
     unreachable
   b2:
-    l6 = call f71(l0, l1, 0)
+    l6 = call f72(l0, l1, 0)
     l7 = l6
     l8 = IntCompare(Less) l7, 0
     branch l8, b3, b4
@@ -40366,7 +40430,7 @@ function f70 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     l19 = koji_unsafe_string_size([Value(Local(1))])
     l20 = IntAdd l7, l19
     l12 = l20
-    l21 = call f71(l0, l1, l12)
+    l21 = call f72(l0, l1, l12)
     l7 = l21
     goto b5
   b7:
@@ -40378,7 +40442,7 @@ function f70 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     l11 = l26
     return l11
 
-function f71 find(l0: Str, l1: Str, l2: Int): Int
+function f72 find(l0: Str, l1: Str, l2: Int): Int
     local l3: Int
     local l4: Int // bytes
     local l5: Int
@@ -40417,7 +40481,7 @@ function f71 find(l0: Str, l1: Str, l2: Int): Int
   b3:
     return l14
 
-function f72 isContinuation(l0: Int, l1: Int): Bool
+function f73 isContinuation(l0: Int, l1: Int): Bool
     local l2: Byte
     local l3: Byte // b
     local l4: Byte
@@ -40429,7 +40493,7 @@ function f72 isContinuation(l0: Int, l1: Int): Bool
     l5 = ByteCompare(Equal) l4, 128
     return l5
 
-function f73 widthAt(l0: Int, l1: Int): Int
+function f74 widthAt(l0: Int, l1: Int): Int
     local l2: Byte
     local l3: Byte // b
     local l4: Bool
@@ -40455,7 +40519,7 @@ function f73 widthAt(l0: Int, l1: Int): Int
   b6:
     return 4
 
-function f74 codeAt(l0: Int, l1: Int, l2: Int): Int
+function f75 codeAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Byte
     local l4: Byte // first
     local l5: Bool
@@ -40514,7 +40578,7 @@ function f74 codeAt(l0: Int, l1: Int, l2: Int): Int
   b5:
     return l11
 
-function f75 isSpace(l0: Int): Bool
+function f76 isSpace(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -40629,7 +40693,7 @@ function f75 isSpace(l0: Int): Bool
   b26:
     return l15
 
-function f76 textOf(l0: Int, l1: Int): Str
+function f77 textOf(l0: Int, l1: Int): Str
     local l2: Str // out
     local l3: Int // start
     local l4: Int // at
@@ -40661,7 +40725,7 @@ function f76 textOf(l0: Int, l1: Int): Str
     l5 = IntCompare(Less) l4, l1
     branch l5, b2, b3
   b2:
-    l6 = call f78(l0, l4, l1)
+    l6 = call f79(l0, l4, l1)
     l7 = l6
     l8 = IntCompare(Greater) l7, 0
     branch l8, b4, b5
@@ -40705,7 +40769,7 @@ function f76 textOf(l0: Int, l1: Int): Str
   b11:
     return l2
 
-function f77 isUtf8(l0: Int, l1: Int): Bool
+function f78 isUtf8(l0: Int, l1: Int): Bool
     local l2: Int // at
     local l3: Bool
     local l4: Int
@@ -40719,7 +40783,7 @@ function f77 isUtf8(l0: Int, l1: Int): Bool
     l3 = IntCompare(Less) l2, l1
     branch l3, b2, b3
   b2:
-    l4 = call f78(l0, l2, l1)
+    l4 = call f79(l0, l2, l1)
     l5 = l4
     l6 = IntCompare(Less) l5, 0
     branch l6, b4, b5
@@ -40732,7 +40796,7 @@ function f77 isUtf8(l0: Int, l1: Int): Bool
     l2 = l7
     goto b1
 
-function f78 validAt(l0: Int, l1: Int, l2: Int): Int
+function f79 validAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Int
     local l4: Int // first
     local l5: Bool
@@ -40775,7 +40839,7 @@ function f78 validAt(l0: Int, l1: Int, l2: Int): Int
     local l42: Bool
     local l43: Int
   b0:
-    l3 = call f79(l0, l1, l2)
+    l3 = call f80(l0, l1, l2)
     l4 = l3
     l5 = IntCompare(Less) l4, 128
     branch l5, b1, b2
@@ -40855,7 +40919,7 @@ function f78 validAt(l0: Int, l1: Int, l2: Int): Int
     goto b24
   b24:
     l24 = IntAdd l1, 1
-    l25 = call f79(l0, l24, l2)
+    l25 = call f80(l0, l24, l2)
     l26 = l25
     l28 = IntCompare(Less) l26, l7
     l27 = l28
@@ -40881,7 +40945,7 @@ function f78 validAt(l0: Int, l1: Int, l2: Int): Int
     branch l35, b30, b31
   b30:
     l37 = IntAdd l1, l36
-    l38 = call f79(l0, l37, l2)
+    l38 = call f80(l0, l37, l2)
     l39 = l38
     l41 = IntCompare(Less) l39, 128
     l40 = l41
@@ -40900,7 +40964,7 @@ function f78 validAt(l0: Int, l1: Int, l2: Int): Int
   b35:
     goto b29
 
-function f79 byteAt(l0: Int, l1: Int, l2: Int): Int
+function f80 byteAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Bool
     local l4: Int
     local l5: Byte
@@ -40918,7 +40982,7 @@ function f79 byteAt(l0: Int, l1: Int, l2: Int): Int
     l7 = ByteToInt l6
     return l7
 
-function f80 cString(l0: Str): Int
+function f81 cString(l0: Str): Int
     local l1: Int
     local l2: Int // size
     local l3: Int
@@ -40960,15 +41024,15 @@ function f80 cString(l0: Str): Int
     koji_unsafe_write_byte([Value(Local(5)), Value(Local(2)), Value(Local(15))])
     return l5
 
-function f81 cText(l0: Int): Str
+function f82 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
     l1 = textLength([Value(Local(0))])
-    l2 = call f76(l0, l1)
+    l2 = call f77(l0, l1)
     return l2
 
-function f82 hasNul(l0: Str): Bool
+function f83 hasNul(l0: Str): Bool
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -40994,7 +41058,7 @@ function f82 hasNul(l0: Str): Bool
     branch l7, b2, b3
   b2:
     l9 = koji_unsafe_string_size([Value(Local(0))])
-    l10 = call f79(l2, l8, l9)
+    l10 = call f80(l2, l8, l9)
     l11 = IntCompare(Equal) l10, 0
     branch l11, b4, b5
   b3:
@@ -41004,7 +41068,7 @@ function f82 hasNul(l0: Str): Bool
   b5:
     goto b1
 
-function f83 chars(l0: Str): List(Char)
+function f84 chars(l0: Str): List(Char)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -41058,9 +41122,9 @@ function f83 chars(l0: Str): List(Char)
     l10 = l16
     goto b6
   b5:
-    l17 = call f73(l2, l10)
+    l17 = call f74(l2, l10)
     l18 = l17
-    l19 = call f74(l2, l10, l18)
+    l19 = call f75(l2, l10, l18)
     koji_unsafe_write_int([Value(Local(8)), Value(Int(0)), Value(Local(19))])
     l20 = IntAdd l10, l18
     l10 = l20
@@ -41072,7 +41136,7 @@ function f83 chars(l0: Str): List(Char)
     l9 = l22
     goto b1
 
-function f84 charOf(l0: Int): Record(8)
+function f85 charOf(l0: Int): Record(8)
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -41115,7 +41179,7 @@ function f84 charOf(l0: Int): Record(8)
     l10 = record variant 0 (l9)
     return l10
 
-function f85 intOf(l0: Str): Record(10)
+function f86 intOf(l0: Str): Record(10)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -41173,9 +41237,9 @@ function f85 intOf(l0: Str): Record(10)
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f63(l2, 0, l4)
+    l5 = call f64(l2, 0, l4)
     l6 = l5
-    l7 = call f64(l2, l6, l4)
+    l7 = call f65(l2, l6, l4)
     l8 = l7
     l9 = l6
     l10 = false
@@ -41296,7 +41360,7 @@ function f85 intOf(l0: Str): Record(10)
     l52 = record variant 0 (l50)
     return l52
 
-function f86 floatOf(l0: Str): Record(11)
+function f87 floatOf(l0: Str): Record(11)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -41347,9 +41411,9 @@ function f86 floatOf(l0: Str): Record(11)
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f63(l2, 0, l4)
+    l5 = call f64(l2, 0, l4)
     l6 = l5
-    l7 = call f64(l2, l6, l4)
+    l7 = call f65(l2, l6, l4)
     l8 = l7
     l9 = l6
     goto b1
@@ -41362,19 +41426,19 @@ function f86 floatOf(l0: Str): Record(11)
     l9 = l17
     goto b1
   b3:
-    l19 = call f79(l2, l9, l8)
+    l19 = call f80(l2, l9, l8)
     l20 = IntCompare(Equal) l19, 48
     l18 = l20
     branch l18, b8, b9
   b4:
-    l13 = call f79(l2, l9, l8)
+    l13 = call f80(l2, l9, l8)
     l14 = IntCompare(Equal) l13, 43
     l12 = l14
     branch l12, b7, b6
   b5:
     branch l10, b2, b3
   b6:
-    l15 = call f79(l2, l9, l8)
+    l15 = call f80(l2, l9, l8)
     l16 = IntCompare(Equal) l15, 45
     l12 = l16
     goto b7
@@ -41383,7 +41447,7 @@ function f86 floatOf(l0: Str): Record(11)
     goto b5
   b8:
     l21 = IntAdd l9, 1
-    l22 = call f79(l2, l21, l8)
+    l22 = call f80(l2, l21, l8)
     l23 = IntCompare(Equal) l22, 120
     l18 = l23
     goto b9
@@ -41391,15 +41455,15 @@ function f86 floatOf(l0: Str): Record(11)
     branch l18, b10, b11
   b10:
     l24 = 0
-    l25 = call f65(l2, l6, l8)
-    l26 = call f92(l25, l24) writeback 1 -> l24
+    l25 = call f66(l2, l6, l8)
+    l26 = call f93(l25, l24) writeback 1 -> l24
     l27 = l26
     l28 = IntCompare(Equal) l24, 1
     branch l28, b12, b13
   b11:
     l35 = IntToFloat 0
     l36 = l35
-    l37 = call f87(l2, l6, l8, l36) writeback 3 -> l36
+    l37 = call f88(l2, l6, l8, l36) writeback 3 -> l36
     l38 = l37
     l39 = IntCompare(Equal) l38, 1
     branch l39, b16, b17
@@ -41432,7 +41496,7 @@ function f86 floatOf(l0: Str): Record(11)
     l45 = record variant 0 (l36)
     return l45
 
-function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
+function f88 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     local l4: Int // at
     local l5: Bool // negative
     local l6: Bool
@@ -41541,14 +41605,14 @@ function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l6 = l7
     branch l6, b1, b2
   b1:
-    l8 = call f79(l0, l4, l2)
-    l9 = call f91(l8)
+    l8 = call f80(l0, l4, l2)
+    l9 = call f92(l8)
     l6 = l9
     goto b2
   b2:
     branch l6, b3, b4
   b3:
-    l10 = call f79(l0, l4, l2)
+    l10 = call f80(l0, l4, l2)
     l11 = IntCompare(Equal) l10, 45
     l5 = l11
     l12 = IntAdd l4, 1
@@ -41566,9 +41630,9 @@ function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l18 = l19
     branch l18, b8, b9
   b6:
-    l22 = call f79(l0, l4, l2)
+    l22 = call f80(l0, l4, l2)
     l23 = IntSub l22, 48
-    call f88(l23, l13, l14, l15, l16, false) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
+    call f89(l23, l13, l14, l15, l16, false) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
     l24 = IntAdd l17, 1
     l17 = l24
     l25 = IntAdd l4, 1
@@ -41576,12 +41640,12 @@ function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     goto b5
   b7:
     l26 = 0
-    l27 = call f79(l0, l4, l2)
+    l27 = call f80(l0, l4, l2)
     l28 = IntCompare(Equal) l27, 46
     branch l28, b10, b11
   b8:
-    l20 = call f79(l0, l4, l2)
-    l21 = call f89(l20)
+    l20 = call f80(l0, l4, l2)
+    l21 = call f90(l20)
     l18 = l21
     goto b9
   b9:
@@ -41599,9 +41663,9 @@ function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l30 = l31
     branch l30, b15, b16
   b13:
-    l34 = call f79(l0, l4, l2)
+    l34 = call f80(l0, l4, l2)
     l35 = IntSub l34, 48
-    call f88(l35, l13, l14, l15, l16, true) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
+    call f89(l35, l13, l14, l15, l16, true) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
     l36 = IntAdd l26, 1
     l26 = l36
     l37 = IntAdd l4, 1
@@ -41610,8 +41674,8 @@ function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b14:
     goto b11
   b15:
-    l32 = call f79(l0, l4, l2)
-    l33 = call f89(l32)
+    l32 = call f80(l0, l4, l2)
+    l33 = call f90(l32)
     l30 = l33
     goto b16
   b16:
@@ -41626,12 +41690,12 @@ function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     return 1
   b20:
     l41 = 0
-    l43 = call f79(l0, l4, l2)
+    l43 = call f80(l0, l4, l2)
     l44 = IntCompare(Equal) l43, 101
     l42 = l44
     branch l42, b22, b21
   b21:
-    l45 = call f79(l0, l4, l2)
+    l45 = call f80(l0, l4, l2)
     l46 = IntCompare(Equal) l45, 69
     l42 = l46
     goto b22
@@ -41648,14 +41712,14 @@ function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l72 = IntCompare(NotEqual) l4, l2
     branch l72, b42, b43
   b25:
-    l51 = call f79(l0, l4, l2)
-    l52 = call f91(l51)
+    l51 = call f80(l0, l4, l2)
+    l52 = call f92(l51)
     l49 = l52
     goto b26
   b26:
     branch l49, b27, b28
   b27:
-    l53 = call f79(l0, l4, l2)
+    l53 = call f80(l0, l4, l2)
     l54 = IntCompare(Equal) l53, 45
     l48 = l54
     l55 = IntAdd l4, 1
@@ -41666,8 +41730,8 @@ function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l56 = l57
     branch l56, b29, b30
   b29:
-    l58 = call f79(l0, l4, l2)
-    l59 = call f89(l58)
+    l58 = call f80(l0, l4, l2)
+    l59 = call f90(l58)
     l56 = l59
     goto b30
   b30:
@@ -41687,15 +41751,15 @@ function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b35:
     branch l48, b40, b41
   b36:
-    l63 = call f79(l0, l4, l2)
-    l64 = call f89(l63)
+    l63 = call f80(l0, l4, l2)
+    l64 = call f90(l63)
     l61 = l64
     goto b37
   b37:
     branch l61, b34, b35
   b38:
     l66 = IntMul l41, 10
-    l67 = call f79(l0, l4, l2)
+    l67 = call f80(l0, l4, l2)
     l68 = IntAdd l66, l67
     l69 = IntSub l68, 48
     l41 = l69
@@ -41761,7 +41825,7 @@ function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l85 = l74
     goto b54
   b54:
-    l88 = call f90(l85)
+    l88 = call f91(l85)
     l89 = l88
     l91 = IntCompare(Less) l74, 0
     branch l91, b55, b56
@@ -41798,7 +41862,7 @@ function f87 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b64:
     return 0
 
-function f88 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): Void
+function f89 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): Void
     local l6: Bool
     local l7: Int
     local l8: Int
@@ -41845,7 +41909,7 @@ function f88 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): 
   b10:
     return
 
-function f89 isDigit(l0: Int): Bool
+function f90 isDigit(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -41860,7 +41924,7 @@ function f89 isDigit(l0: Int): Bool
   b2:
     return l1
 
-function f90 tenTo(l0: Int): Float
+function f91 tenTo(l0: Int): Float
     local l1: Float
     local l2: Float // result
     local l3: Int
@@ -41889,7 +41953,7 @@ function f90 tenTo(l0: Int): Float
   b3:
     return l2
 
-function f91 isSign(l0: Int): Bool
+function f92 isSign(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -41904,7 +41968,7 @@ function f91 isSign(l0: Int): Bool
   b2:
     return l1
 
-function f92 hexFloat(l0: Str, l1: Int): Float
+function f93 hexFloat(l0: Str, l1: Int): Float
     local l2: List(Char)
     local l3: List(Char) // chars
     local l4: Int // at
@@ -42117,7 +42181,7 @@ function f92 hexFloat(l0: Str, l1: Int): Float
     local l211: Float
     local l212: Float
   b0:
-    l2 = call f83(l0)
+    l2 = call f84(l0)
     l3 = l2
     l4 = 0
     l5 = false
@@ -42239,7 +42303,7 @@ function f92 hexFloat(l0: Str, l1: Int): Float
     l54 = IntAdd l35, 1
     l55 = l54
     l56 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(55)), Mode(0), Value(Int(0)), Location(627)])
-    l57 = call f85(l56)
+    l57 = call f86(l56)
     l58 = l57
     l59 = RecordTag l58
     l60 = IntCompare(Equal) l59, 0
@@ -42256,7 +42320,7 @@ function f92 hexFloat(l0: Str, l1: Int): Float
     l72 = IntAdd l35, 1
     l73 = l72
     l74 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(73)), Mode(0), Value(Int(0)), Location(637)])
-    l75 = call f62(l74)
+    l75 = call f63(l74)
     l76 = IntAdd l35, 1
     l77 = l76
     l78 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(77)), Mode(0), Value(Int(0)), Location(637)])
@@ -42368,7 +42432,7 @@ function f92 hexFloat(l0: Str, l1: Int): Float
     goto b55
   b59:
     l111 = l3[l109]
-    l112 = call f93(l111)
+    l112 = call f94(l111)
     l113 = l112
     l114 = IntCompare(Less) l113, 0
     branch l114, b60, b61
@@ -42580,15 +42644,15 @@ function f92 hexFloat(l0: Str, l1: Int): Float
     l204 = koji_unsafe_wide_to_float([Value(Local(158))])
     l205 = FloatMul l136, l204
     l206 = IntDiv l159, 2
-    l207 = call f94(l206)
+    l207 = call f95(l206)
     l208 = FloatMul l205, l207
     l209 = IntDiv l159, 2
     l210 = IntSub l159, l209
-    l211 = call f94(l210)
+    l211 = call f95(l210)
     l212 = FloatMul l208, l211
     return l212
 
-function f93 hexValue(l0: Char): Int
+function f94 hexValue(l0: Char): Int
     local l1: Int
     local l2: Int // code
     local l3: Bool
@@ -42649,7 +42713,7 @@ function f93 hexValue(l0: Char): Int
     l15 = IntNeg 1
     return l15
 
-function f94 powerOfTwo(l0: Int): Float
+function f95 powerOfTwo(l0: Int): Float
     local l1: Float
     local l2: Float // result
     local l3: Float
@@ -42722,13 +42786,13 @@ function f94 powerOfTwo(l0: Int): Float
   b13:
     return l16
 
-function f95 readLine(l0: Int): Record(12)
+function f96 readLine(l0: Int): Record(12)
     local l1: Record(12)
   b0:
-    l1 = call f96(s2, l0)
+    l1 = call f97(s2, l0)
     return l1
 
-function f96 readLineAfter(l0: Str, l1: Int): Record(12)
+function f97 readLineAfter(l0: Str, l1: Int): Record(12)
     local l2: Int
     local l3: Int // status
     local l4: Str
@@ -42756,7 +42820,7 @@ function f96 readLineAfter(l0: Str, l1: Int): Record(12)
     l10 = record variant 0 (l5)
     return l10
 
-function f97 decimalOf(l0: Str): Record(13)
+function f98 decimalOf(l0: Str): Record(13)
     local l1: Int
     local l2: Int // status
     local l3: Decimal
@@ -42795,7 +42859,7 @@ function f97 decimalOf(l0: Str): Record(13)
     l13 = record variant 0 (l4)
     return l13
 
-function f98 dropped(l0: Int, l1: Int): Bool
+function f99 dropped(l0: Int, l1: Int): Bool
     local l2: Bool
     local l3: Int
     local l4: Bool
@@ -52036,7 +52100,7 @@ function f0 main(): Void
     l5 = StrConcat l4, l3
     koji_print_error([Value(Local(5)), Location(4)])
     koji_print_error([Value(Str(6)), Location(5)])
-    l6 = call f17(s42)
+    l6 = call f18(s42)
     l7 = RecordTag l6
     l8 = IntCompare(Equal) l7, 1
     l9 = BoolToStr l8
@@ -52124,13 +52188,13 @@ function f4 system (module)(): Void
     g3 = true
     call f3()
     call f2()
-    l0 = call f115()
+    l0 = call f117()
     g5 = l0
     koji_unsafe_mark_shared([Value(Global(5))])
-    l1 = call f116()
+    l1 = call f118()
     g6 = l1
     koji_unsafe_mark_shared([Value(Global(6))])
-    l2 = call f99()
+    l2 = call f101()
     g7 = l2
     koji_unsafe_mark_shared([Value(Global(7))])
     return
@@ -52249,7 +52313,7 @@ function f7 File.drop(l0: Record(1)): Void
     local l1: Int
   b0:
     l1 = l0.0
-    call f33(l1)
+    call f34(l1)
     return
 
 function f8 open(l0: Str, l1: Record(2)): Record(3)
@@ -52289,22 +52353,22 @@ function f8 open(l0: Str, l1: Record(2)): Record(3)
     local l35: Record(1)
     local l36: Record(3)
   b0:
-    l2 = call f75(l0)
+    l2 = call f77(l0)
     branch l2, b1, b2
   b1:
-    l3 = call f28(l0)
+    l3 = call f29(l0)
     l4 = record variant 1 (l3)
     return l4
   b2:
-    l5 = call f73(l0)
+    l5 = call f75(l0)
     l6 = l5
     l8 = l1
     l9 = RecordTag l8
     l10 = IntCompare(Equal) l9, 0
     branch l10, b5, b4
   b3:
-    l15 = call f31(l7)
-    l16 = call f73(l15)
+    l15 = call f32(l7)
+    l16 = call f75(l15)
     l17 = l16
     l18 = koji_blocking_fopen([Value(Local(6)), Value(Local(17))])
     l19 = l18
@@ -52333,7 +52397,7 @@ function f8 open(l0: Str, l1: Record(2)): Record(3)
     l7 = s35
     goto b3
   b10:
-    l25 = call f32()
+    l25 = call f33()
     l24 = l25
     branch l24, b12, b13
   b11:
@@ -52352,7 +52416,7 @@ function f8 open(l0: Str, l1: Record(2)): Record(3)
     l23 = l24
     branch l23, b14, b15
   b14:
-    l27 = call f18(l6)
+    l27 = call f19(l6)
     l23 = l27
     goto b15
   b15:
@@ -52366,7 +52430,7 @@ function f8 open(l0: Str, l1: Record(2)): Record(3)
     l29 = l21
     goto b18
   b18:
-    l30 = call f27(l0, l29)
+    l30 = call f28(l0, l29)
     l31 = record variant 1 (l30)
     return l31
 
@@ -52422,7 +52486,7 @@ function f9 File.read(l0: Record(1), l1: Int): Record(4)
     unreachable
   b2:
     l8 = l0.0
-    l9 = call f34(l8)
+    l9 = call f35(l8)
     l10 = l9
     l11 = 8192
     l12 = koji_unsafe_allocate([Value(Local(11))])
@@ -52436,7 +52500,7 @@ function f9 File.read(l0: Record(1), l1: Int): Record(4)
     l16 = IntCompare(Less) l15, 4096
     branch l16, b6, b7
   b5:
-    l32 = call f70(l13, l14)
+    l32 = call f72(l13, l14)
     l33 = Not l32
     branch l33, b14, b15
   b6:
@@ -52448,7 +52512,7 @@ function f9 File.read(l0: Record(1), l1: Int): Record(4)
   b7:
     l19 = koji_unsafe_offset([Value(Local(13)), Value(Local(14))])
     l20 = IntSub l11, l14
-    l21 = call f29(false, l10, l19, l20)
+    l21 = call f30(false, l10, l19, l20)
     l22 = l21
     l23 = IntCompare(Less) l22, 0
     branch l23, b8, b9
@@ -52465,7 +52529,7 @@ function f9 File.read(l0: Record(1), l1: Int): Record(4)
   b11:
     koji_unsafe_free([Value(Local(13))])
     l27 = l0.1
-    l28 = call f27(l27, l25)
+    l28 = call f28(l27, l25)
     l29 = record variant 1 (l28)
     return l29
   b12:
@@ -52532,7 +52596,7 @@ function f10 File.readBytes(l0: Record(1), l1: Int): Record(5)
     unreachable
   b2:
     l8 = l0.0
-    l9 = call f34(l8)
+    l9 = call f35(l8)
     l10 = l9
     l11 = koji_unsafe_allocate([Value(Int(65536))])
     l12 = l11
@@ -52542,7 +52606,7 @@ function f10 File.readBytes(l0: Record(1), l1: Int): Record(5)
   b3:
     branch true, b4, b5
   b4:
-    l15 = call f29(false, l10, l12, 65536)
+    l15 = call f30(false, l10, l12, 65536)
     l16 = l15
     l17 = IntCompare(Less) l16, 0
     branch l17, b6, b7
@@ -52563,7 +52627,7 @@ function f10 File.readBytes(l0: Record(1), l1: Int): Record(5)
   b9:
     koji_unsafe_free([Value(Local(12))])
     l21 = l0.1
-    l22 = call f27(l21, l19)
+    l22 = call f28(l21, l19)
     l23 = record variant 1 (l22)
     return l23
   b10:
@@ -52688,7 +52752,7 @@ function f13 File.writeAt(l0: Record(1), l1: Int, l2: Int): Record(6)
     local l20: Record(6)
   b0:
     l3 = l0.0
-    l4 = call f34(l3)
+    l4 = call f35(l3)
     l5 = l4
     l6 = 0
     goto b1
@@ -52698,7 +52762,7 @@ function f13 File.writeAt(l0: Record(1), l1: Int, l2: Int): Record(6)
   b2:
     l8 = koji_unsafe_offset([Value(Local(1)), Value(Local(6))])
     l9 = IntSub l2, l6
-    l10 = call f29(true, l5, l8, l9)
+    l10 = call f30(true, l5, l8, l9)
     l11 = l10
     l12 = IntCompare(Less) l11, 0
     branch l12, b4, b5
@@ -52718,13 +52782,13 @@ function f13 File.writeAt(l0: Record(1), l1: Int, l2: Int): Record(6)
     goto b1
   b7:
     l16 = l0.1
-    l17 = call f27(l16, l14)
+    l17 = call f28(l16, l14)
     l18 = record variant 1 (l17)
     return l18
 
 function f14 File.close(l0: Record(1)): Void
   b0:
-    drop l0 with f119
+    drop l0 with f121
     return
 
 function f15 list(l0: Str): Record(7)
@@ -52757,14 +52821,14 @@ function f15 list(l0: Str): Record(7)
     local l27: Bool
     local l28: Record(7)
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
-    l2 = call f28(l0)
+    l2 = call f29(l0)
     l3 = record variant 1 (l2)
     return l3
   b2:
-    l4 = call f73(l0)
+    l4 = call f75(l0)
     l5 = l4
     l6 = koji_blocking_opendir([Value(Local(5))])
     l7 = l6
@@ -52774,11 +52838,11 @@ function f15 list(l0: Str): Record(7)
     l10 = IntCompare(Equal) l7, 0
     branch l10, b3, b4
   b3:
-    l11 = call f27(l0, l9)
+    l11 = call f28(l0, l9)
     l12 = record variant 1 (l11)
     return l12
   b4:
-    l13 = call f35()
+    l13 = call f36()
     l14 = l13
     l15 = list []
     l16 = l15
@@ -52791,7 +52855,7 @@ function f15 list(l0: Str): Record(7)
     l19 = IntCompare(Equal) l18, 0
     branch l19, b8, b9
   b7:
-    call f36(l7)
+    call f37(l7)
     sort l16
     l28 = record variant 0 (l16)
     return l28
@@ -52801,7 +52865,7 @@ function f15 list(l0: Str): Record(7)
     l20 = koji_unsafe_offset([Value(Local(18)), Value(Local(14))])
     l21 = l20
     l22 = textLength([Value(Local(21))])
-    l23 = call f69(l21, l22)
+    l23 = call f71(l21, l22)
     l24 = l23
     l26 = StrCompare(NotEqual) l24, s38
     l25 = l26
@@ -52822,15 +52886,34 @@ function f16 exists(l0: Str): Bool
     local l1: Bool
     local l2: Bool
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
     return false
   b2:
-    l2 = call f26(l0)
+    l2 = call f27(l0)
     return l2
 
-function f17 remove(l0: Str): Record(6)
+function f17 isLink(l0: Str): Bool
+    local l1: Bool
+    local l2: Int
+    local l3: Int // cPath
+    local l4: Bool
+    local l5: Bool // found
+  b0:
+    l1 = call f77(l0)
+    branch l1, b1, b2
+  b1:
+    return false
+  b2:
+    l2 = call f75(l0)
+    l3 = l2
+    l4 = call f56(l3)
+    l5 = l4
+    koji_unsafe_free([Value(Local(3))])
+    return l5
+
+function f18 remove(l0: Str): Record(6)
     local l1: Bool
     local l2: Record(0)
     local l3: Record(6)
@@ -52846,14 +52929,14 @@ function f17 remove(l0: Str): Record(6)
     local l13: Record(6)
     local l14: Record(6)
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
-    l2 = call f28(l0)
+    l2 = call f29(l0)
     l3 = record variant 1 (l2)
     return l3
   b2:
-    l4 = call f73(l0)
+    l4 = call f75(l0)
     l5 = l4
     l6 = koji_blocking_unlink([Value(Local(5))])
     l7 = IntCompare(Equal) l6, 0
@@ -52864,14 +52947,14 @@ function f17 remove(l0: Str): Record(6)
     l11 = Not l8
     branch l11, b3, b4
   b3:
-    l12 = call f27(l0, l10)
+    l12 = call f28(l0, l10)
     l13 = record variant 1 (l12)
     return l13
   b4:
     l14 = record variant 0 (0)
     return l14
 
-function f18 opensAsDirectory(l0: Int): Bool
+function f19 opensAsDirectory(l0: Int): Bool
     local l1: Int
     local l2: Int // directory
     local l3: Bool
@@ -52883,10 +52966,10 @@ function f18 opensAsDirectory(l0: Int): Bool
   b1:
     return false
   b2:
-    call f36(l2)
+    call f37(l2)
     return true
 
-function f19 removeDir(l0: Str): Record(6)
+function f20 removeDir(l0: Str): Record(6)
     local l1: Bool
     local l2: Record(0)
     local l3: Record(6)
@@ -52901,16 +52984,16 @@ function f19 removeDir(l0: Str): Record(6)
     local l12: Record(6)
     local l13: Record(6)
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
-    l2 = call f28(l0)
+    l2 = call f29(l0)
     l3 = record variant 1 (l2)
     return l3
   b2:
-    l4 = call f73(l0)
+    l4 = call f75(l0)
     l5 = l4
-    l6 = call f54(l5)
+    l6 = call f55(l5)
     l7 = l6
     l8 = koji_system_errno([])
     l9 = l8
@@ -52918,14 +53001,14 @@ function f19 removeDir(l0: Str): Record(6)
     l10 = Not l7
     branch l10, b3, b4
   b3:
-    l11 = call f27(l0, l9)
+    l11 = call f28(l0, l9)
     l12 = record variant 1 (l11)
     return l12
   b4:
     l13 = record variant 0 (0)
     return l13
 
-function f20 setPermissions(l0: Str, l1: Int): Record(6)
+function f21 setPermissions(l0: Str, l1: Int): Record(6)
     local l2: Bool
     local l3: Record(0)
     local l4: Record(6)
@@ -52940,16 +53023,16 @@ function f20 setPermissions(l0: Str, l1: Int): Record(6)
     local l13: Record(6)
     local l14: Record(6)
   b0:
-    l2 = call f75(l0)
+    l2 = call f77(l0)
     branch l2, b1, b2
   b1:
-    l3 = call f28(l0)
+    l3 = call f29(l0)
     l4 = record variant 1 (l3)
     return l4
   b2:
-    l5 = call f73(l0)
+    l5 = call f75(l0)
     l6 = l5
-    l7 = call f37(l6, l1)
+    l7 = call f38(l6, l1)
     l8 = l7
     l9 = koji_system_errno([])
     l10 = l9
@@ -52957,30 +53040,30 @@ function f20 setPermissions(l0: Str, l1: Int): Record(6)
     l11 = Not l8
     branch l11, b3, b4
   b3:
-    l12 = call f27(l0, l10)
+    l12 = call f28(l0, l10)
     l13 = record variant 1 (l12)
     return l13
   b4:
     l14 = record variant 0 (0)
     return l14
 
-function f21 createDir(l0: Str): Record(6)
+function f22 createDir(l0: Str): Record(6)
     local l1: Bool
     local l2: Record(0)
     local l3: Record(6)
     local l4: Record(6)
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
-    l2 = call f28(l0)
+    l2 = call f29(l0)
     l3 = record variant 1 (l2)
     return l3
   b2:
-    l4 = call f22(l0)
+    l4 = call f23(l0)
     return l4
 
-function f22 createAll(l0: Str): Record(6)
+function f23 createAll(l0: Str): Record(6)
     local l1: Bool
     local l2: Record(6)
     local l3: Int
@@ -53014,7 +53097,7 @@ function f22 createAll(l0: Str): Record(6)
     l2 = record variant 0 (0)
     return l2
   b2:
-    l3 = call f23(l0)
+    l3 = call f24(l0)
     l4 = l3
     l5 = IntCompare(Equal) l4, 0
     branch l5, b3, b4
@@ -53025,11 +53108,11 @@ function f22 createAll(l0: Str): Record(6)
     l7 = IntCompare(NotEqual) l4, 2
     branch l7, b5, b6
   b5:
-    l8 = call f25(l0)
+    l8 = call f26(l0)
     branch l8, b7, b8
   b6:
-    l12 = call f24(l0)
-    l13 = call f22(l12)
+    l12 = call f25(l0)
+    l13 = call f23(l12)
     l14 = l13
     l15 = RecordTag l14
     l16 = IntCompare(Equal) l15, 0
@@ -53038,7 +53121,7 @@ function f22 createAll(l0: Str): Record(6)
     l9 = record variant 0 (0)
     return l9
   b8:
-    l10 = call f27(l0, l4)
+    l10 = call f28(l0, l4)
     l11 = record variant 1 (l10)
     return l11
   b9:
@@ -53046,13 +53129,13 @@ function f22 createAll(l0: Str): Record(6)
     l18 = record variant 1 (l17)
     return l18
   b10:
-    l19 = call f23(l0)
+    l19 = call f24(l0)
     l20 = l19
     l22 = IntCompare(Equal) l20, 0
     l21 = l22
     branch l21, b12, b11
   b11:
-    l23 = call f25(l0)
+    l23 = call f26(l0)
     l21 = l23
     goto b12
   b12:
@@ -53061,11 +53144,11 @@ function f22 createAll(l0: Str): Record(6)
     l24 = record variant 0 (0)
     return l24
   b14:
-    l25 = call f27(l0, l20)
+    l25 = call f28(l0, l20)
     l26 = record variant 1 (l25)
     return l26
 
-function f23 makeDirectory(l0: Str): Int
+function f24 makeDirectory(l0: Str): Int
     local l1: Int
     local l2: Int // cPath
     local l3: Int
@@ -53075,7 +53158,7 @@ function f23 makeDirectory(l0: Str): Int
     local l7: Int // code
     local l8: Int
   b0:
-    l1 = call f73(l0)
+    l1 = call f75(l0)
     l2 = l1
     l3 = koji_blocking_mkdir([Value(Local(2)), Value(Int(511))])
     l4 = IntCompare(Equal) l3, 0
@@ -53093,7 +53176,7 @@ function f23 makeDirectory(l0: Str): Int
   b3:
     return l8
 
-function f24 parentOf(l0: Str): Str
+function f25 parentOf(l0: Str): Str
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -53135,7 +53218,7 @@ function f24 parentOf(l0: Str): Str
     goto b6
   b4:
     l7 = IntSub l4, 1
-    l8 = call f30(l2, l7)
+    l8 = call f31(l2, l7)
     l9 = IntCompare(Equal) l8, 47
     l5 = l9
     goto b5
@@ -53153,7 +53236,7 @@ function f24 parentOf(l0: Str): Str
     goto b11
   b9:
     l13 = IntSub l4, 1
-    l14 = call f30(l2, l13)
+    l14 = call f31(l2, l13)
     l15 = IntCompare(NotEqual) l14, 47
     l11 = l15
     goto b10
@@ -53172,29 +53255,29 @@ function f24 parentOf(l0: Str): Str
     return l23
   b14:
     l19 = IntSub l4, 1
-    l20 = call f30(l2, l19)
+    l20 = call f31(l2, l19)
     l21 = IntCompare(Equal) l20, 47
     l17 = l21
     goto b15
   b15:
     branch l17, b12, b13
 
-function f25 isDirectory(l0: Str): Bool
+function f26 isDirectory(l0: Str): Bool
     local l1: Str
     local l2: Bool
   b0:
     l1 = StrConcat l0, s40
-    l2 = call f26(l1)
+    l2 = call f27(l1)
     return l2
 
-function f26 reachable(l0: Str): Bool
+function f27 reachable(l0: Str): Bool
     local l1: Int
     local l2: Int // cPath
     local l3: Int
     local l4: Bool
     local l5: Bool // found
   b0:
-    l1 = call f73(l0)
+    l1 = call f75(l0)
     l2 = l1
     l3 = koji_blocking_access([Value(Local(2)), Value(Int(0))])
     l4 = IntCompare(Equal) l3, 0
@@ -53202,7 +53285,7 @@ function f26 reachable(l0: Str): Bool
     koji_unsafe_free([Value(Local(2))])
     return l5
 
-function f27 failure(l0: Str, l1: Int): Record(0)
+function f28 failure(l0: Str, l1: Int): Record(0)
     local l2: Bool
     local l3: Record(0)
     local l4: Bool
@@ -53243,13 +53326,13 @@ function f27 failure(l0: Str, l1: Int): Record(0)
     l11 = record variant 4 (l0, l10)
     return l11
 
-function f28 invalidPath(l0: Str): Record(0)
+function f29 invalidPath(l0: Str): Record(0)
     local l1: Record(0)
   b0:
     l1 = record variant 4 (l0, s41)
     return l1
 
-function f29 transfer(l0: Bool, l1: Int, l2: Int, l3: Int): Int
+function f30 transfer(l0: Bool, l1: Int, l2: Int, l3: Int): Int
     local l4: Int
     local l5: Int // vector
     local l6: Int
@@ -53275,7 +53358,7 @@ function f29 transfer(l0: Bool, l1: Int, l2: Int, l3: Int): Int
     koji_unsafe_free([Value(Local(5))])
     return l9
 
-function f30 byteAt(l0: Int, l1: Int): Int
+function f31 byteAt(l0: Int, l1: Int): Int
     local l2: Byte
     local l3: Byte // b
     local l4: Int
@@ -53285,39 +53368,39 @@ function f30 byteAt(l0: Int, l1: Int): Int
     l4 = ByteToInt l3
     return l4
 
-function f31 openMode(l0: Str): Str
+function f32 openMode(l0: Str): Str
     local l1: Str
   b0:
     l1 = StrConcat l0, s24
     return l1
 
-function f32 directoryRefused(): Bool
+function f33 directoryRefused(): Bool
   b0:
     return false
 
-function f33 closeFile(l0: Int): Void
+function f34 closeFile(l0: Int): Void
     local l1: Int
   b0:
     l1 = koji_linux_fclose([Value(Local(0))])
     return
 
-function f34 descriptor(l0: Int): Int
+function f35 descriptor(l0: Int): Int
     local l1: Int
   b0:
     l1 = koji_linux_fileno([Value(Local(0))])
     return l1
 
-function f35 entryNameAt(): Int
+function f36 entryNameAt(): Int
   b0:
     return 19
 
-function f36 closeDirectory(l0: Int): Void
+function f37 closeDirectory(l0: Int): Void
     local l1: Int
   b0:
     l1 = koji_linux_closedir([Value(Local(0))])
     return
 
-function f37 changeMode(l0: Int, l1: Int): Bool
+function f38 changeMode(l0: Int, l1: Int): Bool
     local l2: Int
     local l3: Bool
   b0:
@@ -53325,27 +53408,27 @@ function f37 changeMode(l0: Int, l1: Int): Bool
     l3 = IntCompare(Equal) l2, 0
     return l3
 
-function f38 backslashes(): Bool
+function f39 backslashes(): Bool
   b0:
     return false
 
-function f39 monotonicSeconds(): Decimal
+function f40 monotonicSeconds(): Decimal
     local l0: Int
     local l1: Decimal
   b0:
     l0 = koji_linux_clock([Value(Int(1))])
-    l1 = call f41(l0)
+    l1 = call f42(l0)
     return l1
 
-function f40 realtimeSeconds(): Decimal
+function f41 realtimeSeconds(): Decimal
     local l0: Int
     local l1: Decimal
   b0:
     l0 = koji_linux_clock([Value(Int(0))])
-    l1 = call f41(l0)
+    l1 = call f42(l0)
     return l1
 
-function f41 seconds(l0: Int): Decimal
+function f42 seconds(l0: Int): Decimal
     local l1: Int
     local l2: Decimal
     local l3: Int
@@ -53363,7 +53446,7 @@ function f41 seconds(l0: Int): Decimal
     l7 = DecimalAdd l2, l6
     return l7
 
-function f42 executableInto(l0: Int, l1: Int): Int
+function f43 executableInto(l0: Int, l1: Int): Int
     local l2: Int
     local l3: Int // path
     local l4: Int
@@ -53374,7 +53457,7 @@ function f42 executableInto(l0: Int, l1: Int): Int
     local l9: Bool
     local l10: Int
   b0:
-    l2 = call f73(s25)
+    l2 = call f75(s25)
     l3 = l2
     l4 = koji_linux_read_link([Value(Local(3)), Value(Local(0)), Value(Local(1))])
     l5 = l4
@@ -53397,7 +53480,7 @@ function f42 executableInto(l0: Int, l1: Int): Int
   b5:
     return l8
 
-function f43 unameField(l0: Int): Str
+function f44 unameField(l0: Int): Str
     local l1: Int
     local l2: Int // buffer
     local l3: Int
@@ -53411,30 +53494,30 @@ function f43 unameField(l0: Int): Str
     l3 = koji_linux_uname([Value(Local(2))])
     l4 = IntMul 65, l0
     l5 = koji_unsafe_offset([Value(Local(2)), Value(Local(4))])
-    l6 = call f74(l5)
+    l6 = call f76(l5)
     l7 = l6
     koji_unsafe_free([Value(Local(2))])
     return l7
 
-function f44 architectureName(): Str
+function f45 architectureName(): Str
     local l0: Str
   b0:
-    l0 = call f43(4)
+    l0 = call f44(4)
     return l0
 
-function f45 kernelName(): Str
+function f46 kernelName(): Str
     local l0: Str
   b0:
-    l0 = call f43(0)
+    l0 = call f44(0)
     return l0
 
-function f46 spawnProcess(l0: Int, l1: Int, l2: Int, l3: Int, l4: Int, l5: Int): Int
+function f47 spawnProcess(l0: Int, l1: Int, l2: Int, l3: Int, l4: Int, l5: Int): Int
     local l6: Int
   b0:
     l6 = koji_linux_spawn([Value(Local(0)), Value(Local(1)), Value(Local(2)), Value(Local(3)), Value(Local(4)), Value(Local(5))])
     return l6
 
-function f47 pipeEnds(l0: Int): Bool
+function f48 pipeEnds(l0: Int): Bool
     local l1: Int
     local l2: Bool
   b0:
@@ -53442,25 +53525,25 @@ function f47 pipeEnds(l0: Int): Bool
     l2 = IntCompare(Equal) l1, 0
     return l2
 
-function f48 closeDescriptor(l0: Int): Void
+function f49 closeDescriptor(l0: Int): Void
     local l1: Int
   b0:
     l1 = koji_linux_close([Value(Local(0))])
     return
 
-function f49 readVector(l0: Int, l1: Int, l2: Int): Int
+function f50 readVector(l0: Int, l1: Int, l2: Int): Int
     local l3: Int
   b0:
     l3 = koji_linux_read_vector([Value(Local(0)), Value(Local(1)), Value(Local(2))])
     return l3
 
-function f50 writeVector(l0: Int, l1: Int, l2: Int): Int
+function f51 writeVector(l0: Int, l1: Int, l2: Int): Int
     local l3: Int
   b0:
     l3 = koji_linux_write_vector([Value(Local(0)), Value(Local(1)), Value(Local(2))])
     return l3
 
-function f51 currentDirectoryInto(l0: Int, l1: Int): Bool
+function f52 currentDirectoryInto(l0: Int, l1: Int): Bool
     local l2: Int
     local l3: Bool
   b0:
@@ -53468,7 +53551,7 @@ function f51 currentDirectoryInto(l0: Int, l1: Int): Bool
     l3 = IntCompare(GreaterEqual) l2, 0
     return l3
 
-function f52 ignorePipeSignal(): Int
+function f53 ignorePipeSignal(): Int
     local l0: Int
     local l1: Int
   b0:
@@ -53476,7 +53559,7 @@ function f52 ignorePipeSignal(): Int
     l1 = koji_unsafe_offset([Value(Int(0)), Value(Local(0))])
     return l1
 
-function f53 restorePipeSignal(l0: Int): Void
+function f54 restorePipeSignal(l0: Int): Void
     local l1: Int
     local l2: Int
   b0:
@@ -53484,7 +53567,7 @@ function f53 restorePipeSignal(l0: Int): Void
     l2 = koji_linux_pipe_signal([Value(Local(1))])
     return
 
-function f54 removeDirectory(l0: Int): Bool
+function f55 removeDirectory(l0: Int): Bool
     local l1: Int
     local l2: Bool
   b0:
@@ -53492,7 +53575,22 @@ function f54 removeDirectory(l0: Int): Bool
     l2 = IntCompare(Equal) l1, 0
     return l2
 
-function f55 trim(l0: Str): Str
+function f56 isLinkAt(l0: Int): Bool
+    local l1: Int
+    local l2: Int // buffer
+    local l3: Int
+    local l4: Int // length
+    local l5: Bool
+  b0:
+    l1 = koji_unsafe_allocate([Value(Int(8))])
+    l2 = l1
+    l3 = koji_linux_read_link([Value(Local(0)), Value(Local(2)), Value(Int(8))])
+    l4 = l3
+    koji_unsafe_free([Value(Local(2))])
+    l5 = IntCompare(GreaterEqual) l4, 0
+    return l5
+
+function f57 trim(l0: Str): Str
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -53510,9 +53608,9 @@ function f55 trim(l0: Str): Str
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f56(l2, 0, l4)
+    l5 = call f58(l2, 0, l4)
     l6 = l5
-    l7 = call f57(l2, l6, l4)
+    l7 = call f59(l2, l6, l4)
     l8 = l7
     l10 = IntCompare(Equal) l6, 0
     l9 = l10
@@ -53526,10 +53624,10 @@ function f55 trim(l0: Str): Str
   b3:
     return l0
   b4:
-    l12 = call f58(l2, l6, l8)
+    l12 = call f60(l2, l6, l8)
     return l12
 
-function f56 spaceEnd(l0: Int, l1: Int, l2: Int): Int
+function f58 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     local l3: Int // at
     local l4: Bool
     local l5: Byte
@@ -53560,14 +53658,14 @@ function f56 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     return l3
   b4:
     l8 = ByteToInt l6
-    l9 = call f68(l8)
+    l9 = call f70(l8)
     l10 = Not l9
     branch l10, b6, b7
   b5:
-    l12 = call f66(l0, l3)
+    l12 = call f68(l0, l3)
     l13 = l12
-    l14 = call f67(l0, l3, l13)
-    l15 = call f68(l14)
+    l14 = call f69(l0, l3, l13)
+    l15 = call f70(l14)
     l16 = Not l15
     branch l16, b8, b9
   b6:
@@ -53583,7 +53681,7 @@ function f56 spaceEnd(l0: Int, l1: Int, l2: Int): Int
     l3 = l17
     goto b1
 
-function f57 spaceStart(l0: Int, l1: Int, l2: Int): Int
+function f59 spaceStart(l0: Int, l1: Int, l2: Int): Int
     local l3: Int // at
     local l4: Bool
     local l5: Int
@@ -53618,7 +53716,7 @@ function f57 spaceStart(l0: Int, l1: Int, l2: Int): Int
     return l3
   b4:
     l9 = ByteToInt l7
-    l10 = call f68(l9)
+    l10 = call f70(l9)
     l11 = Not l10
     branch l11, b6, b7
   b5:
@@ -53632,7 +53730,7 @@ function f57 spaceStart(l0: Int, l1: Int, l2: Int): Int
     l3 = l12
     goto b1
   b8:
-    l15 = call f65(l0, l14)
+    l15 = call f67(l0, l14)
     branch l15, b9, b10
   b9:
     l16 = IntSub l14, 1
@@ -53640,8 +53738,8 @@ function f57 spaceStart(l0: Int, l1: Int, l2: Int): Int
     goto b8
   b10:
     l17 = IntSub l3, l14
-    l18 = call f67(l0, l14, l17)
-    l19 = call f68(l18)
+    l18 = call f69(l0, l14, l17)
+    l19 = call f70(l18)
     l20 = Not l19
     branch l20, b11, b12
   b11:
@@ -53650,7 +53748,7 @@ function f57 spaceStart(l0: Int, l1: Int, l2: Int): Int
     l3 = l14
     goto b1
 
-function f58 copyBytes(l0: Int, l1: Int, l2: Int): Str
+function f60 copyBytes(l0: Int, l1: Int, l2: Int): Str
     local l3: Int
     local l4: Int
     local l5: Str
@@ -53670,7 +53768,7 @@ function f58 copyBytes(l0: Int, l1: Int, l2: Int): Str
     l10 = moveBytes([Value(Local(7)), Value(Local(8)), Value(Local(9))])
     return l6
 
-function f59 startsWith(l0: Str, l1: Str): Bool
+function f61 startsWith(l0: Str, l1: Str): Bool
     local l2: Int
     local l3: Int // size
     local l4: Int
@@ -53694,7 +53792,7 @@ function f59 startsWith(l0: Str, l1: Str): Bool
     l9 = IntCompare(Equal) l8, 0
     return l9
 
-function f60 endsWith(l0: Str, l1: Str): Bool
+function f62 endsWith(l0: Str, l1: Str): Bool
     local l2: Int
     local l3: Int // size
     local l4: Int
@@ -53724,7 +53822,7 @@ function f60 endsWith(l0: Str, l1: Str): Bool
     l12 = IntCompare(Equal) l11, 0
     return l12
 
-function f61 indexOf(l0: Str, l1: Str): Record(8)
+function f63 indexOf(l0: Str, l1: Str): Record(8)
     local l2: Int
     local l3: Int // bytes
     local l4: Int
@@ -53744,7 +53842,7 @@ function f61 indexOf(l0: Str, l1: Str): Record(8)
   b0:
     l2 = koji_unsafe_string_bytes([Value(Local(0))])
     l3 = l2
-    l4 = call f64(l0, l1, 0)
+    l4 = call f66(l0, l1, 0)
     l5 = l4
     l6 = IntCompare(Less) l5, 0
     branch l6, b1, b2
@@ -53762,7 +53860,7 @@ function f61 indexOf(l0: Str, l1: Str): Record(8)
     l12, l13 = range_next l10, l9, 1, l11
     branch l12, b4, b5
   b4:
-    l14 = call f65(l3, l13)
+    l14 = call f67(l3, l13)
     l15 = Not l14
     branch l15, b6, b7
   b5:
@@ -53775,7 +53873,7 @@ function f61 indexOf(l0: Str, l1: Str): Record(8)
   b7:
     goto b3
 
-function f62 split(l0: Str, l1: Str, l2: Int): List(Str)
+function f64 split(l0: Str, l1: Str, l2: Int): List(Str)
     local l3: Int
     local l4: Bool
     local l5: Int
@@ -53812,7 +53910,7 @@ function f62 split(l0: Str, l1: Str, l2: Int): List(Str)
   b3:
     branch true, b4, b5
   b4:
-    l10 = call f64(l0, l1, l9)
+    l10 = call f66(l0, l1, l9)
     l11 = l10
     l12 = IntCompare(Less) l11, 0
     branch l12, b6, b7
@@ -53835,7 +53933,7 @@ function f62 split(l0: Str, l1: Str, l2: Int): List(Str)
     l9 = l17
     goto b3
 
-function f63 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
+function f65 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     local l4: Int
     local l5: Bool
     local l6: Int
@@ -53867,7 +53965,7 @@ function f63 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     koji_std_panic([Value(Str(22)), Place(Local(3))])
     unreachable
   b2:
-    l6 = call f64(l0, l1, 0)
+    l6 = call f66(l0, l1, 0)
     l7 = l6
     l8 = IntCompare(Less) l7, 0
     branch l8, b3, b4
@@ -53893,7 +53991,7 @@ function f63 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     l19 = koji_unsafe_string_size([Value(Local(1))])
     l20 = IntAdd l7, l19
     l12 = l20
-    l21 = call f64(l0, l1, l12)
+    l21 = call f66(l0, l1, l12)
     l7 = l21
     goto b5
   b7:
@@ -53905,7 +54003,7 @@ function f63 replace(l0: Str, l1: Str, l2: Str, l3: Int): Str
     l11 = l26
     return l11
 
-function f64 find(l0: Str, l1: Str, l2: Int): Int
+function f66 find(l0: Str, l1: Str, l2: Int): Int
     local l3: Int
     local l4: Int // bytes
     local l5: Int
@@ -53944,7 +54042,7 @@ function f64 find(l0: Str, l1: Str, l2: Int): Int
   b3:
     return l14
 
-function f65 isContinuation(l0: Int, l1: Int): Bool
+function f67 isContinuation(l0: Int, l1: Int): Bool
     local l2: Byte
     local l3: Byte // b
     local l4: Byte
@@ -53956,7 +54054,7 @@ function f65 isContinuation(l0: Int, l1: Int): Bool
     l5 = ByteCompare(Equal) l4, 128
     return l5
 
-function f66 widthAt(l0: Int, l1: Int): Int
+function f68 widthAt(l0: Int, l1: Int): Int
     local l2: Byte
     local l3: Byte // b
     local l4: Bool
@@ -53982,7 +54080,7 @@ function f66 widthAt(l0: Int, l1: Int): Int
   b6:
     return 4
 
-function f67 codeAt(l0: Int, l1: Int, l2: Int): Int
+function f69 codeAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Byte
     local l4: Byte // first
     local l5: Bool
@@ -54041,7 +54139,7 @@ function f67 codeAt(l0: Int, l1: Int, l2: Int): Int
   b5:
     return l11
 
-function f68 isSpace(l0: Int): Bool
+function f70 isSpace(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -54156,7 +54254,7 @@ function f68 isSpace(l0: Int): Bool
   b26:
     return l15
 
-function f69 textOf(l0: Int, l1: Int): Str
+function f71 textOf(l0: Int, l1: Int): Str
     local l2: Str // out
     local l3: Int // start
     local l4: Int // at
@@ -54188,7 +54286,7 @@ function f69 textOf(l0: Int, l1: Int): Str
     l5 = IntCompare(Less) l4, l1
     branch l5, b2, b3
   b2:
-    l6 = call f71(l0, l4, l1)
+    l6 = call f73(l0, l4, l1)
     l7 = l6
     l8 = IntCompare(Greater) l7, 0
     branch l8, b4, b5
@@ -54232,7 +54330,7 @@ function f69 textOf(l0: Int, l1: Int): Str
   b11:
     return l2
 
-function f70 isUtf8(l0: Int, l1: Int): Bool
+function f72 isUtf8(l0: Int, l1: Int): Bool
     local l2: Int // at
     local l3: Bool
     local l4: Int
@@ -54246,7 +54344,7 @@ function f70 isUtf8(l0: Int, l1: Int): Bool
     l3 = IntCompare(Less) l2, l1
     branch l3, b2, b3
   b2:
-    l4 = call f71(l0, l2, l1)
+    l4 = call f73(l0, l2, l1)
     l5 = l4
     l6 = IntCompare(Less) l5, 0
     branch l6, b4, b5
@@ -54259,7 +54357,7 @@ function f70 isUtf8(l0: Int, l1: Int): Bool
     l2 = l7
     goto b1
 
-function f71 validAt(l0: Int, l1: Int, l2: Int): Int
+function f73 validAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Int
     local l4: Int // first
     local l5: Bool
@@ -54302,7 +54400,7 @@ function f71 validAt(l0: Int, l1: Int, l2: Int): Int
     local l42: Bool
     local l43: Int
   b0:
-    l3 = call f72(l0, l1, l2)
+    l3 = call f74(l0, l1, l2)
     l4 = l3
     l5 = IntCompare(Less) l4, 128
     branch l5, b1, b2
@@ -54382,7 +54480,7 @@ function f71 validAt(l0: Int, l1: Int, l2: Int): Int
     goto b24
   b24:
     l24 = IntAdd l1, 1
-    l25 = call f72(l0, l24, l2)
+    l25 = call f74(l0, l24, l2)
     l26 = l25
     l28 = IntCompare(Less) l26, l7
     l27 = l28
@@ -54408,7 +54506,7 @@ function f71 validAt(l0: Int, l1: Int, l2: Int): Int
     branch l35, b30, b31
   b30:
     l37 = IntAdd l1, l36
-    l38 = call f72(l0, l37, l2)
+    l38 = call f74(l0, l37, l2)
     l39 = l38
     l41 = IntCompare(Less) l39, 128
     l40 = l41
@@ -54427,7 +54525,7 @@ function f71 validAt(l0: Int, l1: Int, l2: Int): Int
   b35:
     goto b29
 
-function f72 byteAt(l0: Int, l1: Int, l2: Int): Int
+function f74 byteAt(l0: Int, l1: Int, l2: Int): Int
     local l3: Bool
     local l4: Int
     local l5: Byte
@@ -54445,7 +54543,7 @@ function f72 byteAt(l0: Int, l1: Int, l2: Int): Int
     l7 = ByteToInt l6
     return l7
 
-function f73 cString(l0: Str): Int
+function f75 cString(l0: Str): Int
     local l1: Int
     local l2: Int // size
     local l3: Int
@@ -54487,15 +54585,15 @@ function f73 cString(l0: Str): Int
     koji_unsafe_write_byte([Value(Local(5)), Value(Local(2)), Value(Local(15))])
     return l5
 
-function f74 cText(l0: Int): Str
+function f76 cText(l0: Int): Str
     local l1: Int
     local l2: Str
   b0:
     l1 = textLength([Value(Local(0))])
-    l2 = call f69(l0, l1)
+    l2 = call f71(l0, l1)
     return l2
 
-function f75 hasNul(l0: Str): Bool
+function f77 hasNul(l0: Str): Bool
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -54521,7 +54619,7 @@ function f75 hasNul(l0: Str): Bool
     branch l7, b2, b3
   b2:
     l9 = koji_unsafe_string_size([Value(Local(0))])
-    l10 = call f72(l2, l8, l9)
+    l10 = call f74(l2, l8, l9)
     l11 = IntCompare(Equal) l10, 0
     branch l11, b4, b5
   b3:
@@ -54531,7 +54629,7 @@ function f75 hasNul(l0: Str): Bool
   b5:
     goto b1
 
-function f76 chars(l0: Str): List(Char)
+function f78 chars(l0: Str): List(Char)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -54585,9 +54683,9 @@ function f76 chars(l0: Str): List(Char)
     l10 = l16
     goto b6
   b5:
-    l17 = call f66(l2, l10)
+    l17 = call f68(l2, l10)
     l18 = l17
-    l19 = call f67(l2, l10, l18)
+    l19 = call f69(l2, l10, l18)
     koji_unsafe_write_int([Value(Local(8)), Value(Int(0)), Value(Local(19))])
     l20 = IntAdd l10, l18
     l10 = l20
@@ -54599,7 +54697,7 @@ function f76 chars(l0: Str): List(Char)
     l9 = l22
     goto b1
 
-function f77 charOf(l0: Int): Record(9)
+function f79 charOf(l0: Int): Record(9)
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -54642,7 +54740,7 @@ function f77 charOf(l0: Int): Record(9)
     l10 = record variant 0 (l9)
     return l10
 
-function f78 intOf(l0: Str): Record(11)
+function f80 intOf(l0: Str): Record(11)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -54700,9 +54798,9 @@ function f78 intOf(l0: Str): Record(11)
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f56(l2, 0, l4)
+    l5 = call f58(l2, 0, l4)
     l6 = l5
-    l7 = call f57(l2, l6, l4)
+    l7 = call f59(l2, l6, l4)
     l8 = l7
     l9 = l6
     l10 = false
@@ -54823,7 +54921,7 @@ function f78 intOf(l0: Str): Record(11)
     l52 = record variant 0 (l50)
     return l52
 
-function f79 floatOf(l0: Str): Record(12)
+function f81 floatOf(l0: Str): Record(12)
     local l1: Int
     local l2: Int // bytes
     local l3: Int
@@ -54874,9 +54972,9 @@ function f79 floatOf(l0: Str): Record(12)
     l2 = l1
     l3 = koji_unsafe_string_size([Value(Local(0))])
     l4 = l3
-    l5 = call f56(l2, 0, l4)
+    l5 = call f58(l2, 0, l4)
     l6 = l5
-    l7 = call f57(l2, l6, l4)
+    l7 = call f59(l2, l6, l4)
     l8 = l7
     l9 = l6
     goto b1
@@ -54889,19 +54987,19 @@ function f79 floatOf(l0: Str): Record(12)
     l9 = l17
     goto b1
   b3:
-    l19 = call f72(l2, l9, l8)
+    l19 = call f74(l2, l9, l8)
     l20 = IntCompare(Equal) l19, 48
     l18 = l20
     branch l18, b8, b9
   b4:
-    l13 = call f72(l2, l9, l8)
+    l13 = call f74(l2, l9, l8)
     l14 = IntCompare(Equal) l13, 43
     l12 = l14
     branch l12, b7, b6
   b5:
     branch l10, b2, b3
   b6:
-    l15 = call f72(l2, l9, l8)
+    l15 = call f74(l2, l9, l8)
     l16 = IntCompare(Equal) l15, 45
     l12 = l16
     goto b7
@@ -54910,7 +55008,7 @@ function f79 floatOf(l0: Str): Record(12)
     goto b5
   b8:
     l21 = IntAdd l9, 1
-    l22 = call f72(l2, l21, l8)
+    l22 = call f74(l2, l21, l8)
     l23 = IntCompare(Equal) l22, 120
     l18 = l23
     goto b9
@@ -54918,15 +55016,15 @@ function f79 floatOf(l0: Str): Record(12)
     branch l18, b10, b11
   b10:
     l24 = 0
-    l25 = call f58(l2, l6, l8)
-    l26 = call f85(l25, l24) writeback 1 -> l24
+    l25 = call f60(l2, l6, l8)
+    l26 = call f87(l25, l24) writeback 1 -> l24
     l27 = l26
     l28 = IntCompare(Equal) l24, 1
     branch l28, b12, b13
   b11:
     l35 = IntToFloat 0
     l36 = l35
-    l37 = call f80(l2, l6, l8, l36) writeback 3 -> l36
+    l37 = call f82(l2, l6, l8, l36) writeback 3 -> l36
     l38 = l37
     l39 = IntCompare(Equal) l38, 1
     branch l39, b16, b17
@@ -54959,7 +55057,7 @@ function f79 floatOf(l0: Str): Record(12)
     l45 = record variant 0 (l36)
     return l45
 
-function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
+function f82 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     local l4: Int // at
     local l5: Bool // negative
     local l6: Bool
@@ -55068,14 +55166,14 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l6 = l7
     branch l6, b1, b2
   b1:
-    l8 = call f72(l0, l4, l2)
-    l9 = call f84(l8)
+    l8 = call f74(l0, l4, l2)
+    l9 = call f86(l8)
     l6 = l9
     goto b2
   b2:
     branch l6, b3, b4
   b3:
-    l10 = call f72(l0, l4, l2)
+    l10 = call f74(l0, l4, l2)
     l11 = IntCompare(Equal) l10, 45
     l5 = l11
     l12 = IntAdd l4, 1
@@ -55093,9 +55191,9 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l18 = l19
     branch l18, b8, b9
   b6:
-    l22 = call f72(l0, l4, l2)
+    l22 = call f74(l0, l4, l2)
     l23 = IntSub l22, 48
-    call f81(l23, l13, l14, l15, l16, false) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
+    call f83(l23, l13, l14, l15, l16, false) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
     l24 = IntAdd l17, 1
     l17 = l24
     l25 = IntAdd l4, 1
@@ -55103,12 +55201,12 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     goto b5
   b7:
     l26 = 0
-    l27 = call f72(l0, l4, l2)
+    l27 = call f74(l0, l4, l2)
     l28 = IntCompare(Equal) l27, 46
     branch l28, b10, b11
   b8:
-    l20 = call f72(l0, l4, l2)
-    l21 = call f82(l20)
+    l20 = call f74(l0, l4, l2)
+    l21 = call f84(l20)
     l18 = l21
     goto b9
   b9:
@@ -55126,9 +55224,9 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l30 = l31
     branch l30, b15, b16
   b13:
-    l34 = call f72(l0, l4, l2)
+    l34 = call f74(l0, l4, l2)
     l35 = IntSub l34, 48
-    call f81(l35, l13, l14, l15, l16, true) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
+    call f83(l35, l13, l14, l15, l16, true) writeback 1 -> l13, 2 -> l14, 3 -> l15, 4 -> l16
     l36 = IntAdd l26, 1
     l26 = l36
     l37 = IntAdd l4, 1
@@ -55137,8 +55235,8 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b14:
     goto b11
   b15:
-    l32 = call f72(l0, l4, l2)
-    l33 = call f82(l32)
+    l32 = call f74(l0, l4, l2)
+    l33 = call f84(l32)
     l30 = l33
     goto b16
   b16:
@@ -55153,12 +55251,12 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     return 1
   b20:
     l41 = 0
-    l43 = call f72(l0, l4, l2)
+    l43 = call f74(l0, l4, l2)
     l44 = IntCompare(Equal) l43, 101
     l42 = l44
     branch l42, b22, b21
   b21:
-    l45 = call f72(l0, l4, l2)
+    l45 = call f74(l0, l4, l2)
     l46 = IntCompare(Equal) l45, 69
     l42 = l46
     goto b22
@@ -55175,14 +55273,14 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l72 = IntCompare(NotEqual) l4, l2
     branch l72, b42, b43
   b25:
-    l51 = call f72(l0, l4, l2)
-    l52 = call f84(l51)
+    l51 = call f74(l0, l4, l2)
+    l52 = call f86(l51)
     l49 = l52
     goto b26
   b26:
     branch l49, b27, b28
   b27:
-    l53 = call f72(l0, l4, l2)
+    l53 = call f74(l0, l4, l2)
     l54 = IntCompare(Equal) l53, 45
     l48 = l54
     l55 = IntAdd l4, 1
@@ -55193,8 +55291,8 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l56 = l57
     branch l56, b29, b30
   b29:
-    l58 = call f72(l0, l4, l2)
-    l59 = call f82(l58)
+    l58 = call f74(l0, l4, l2)
+    l59 = call f84(l58)
     l56 = l59
     goto b30
   b30:
@@ -55214,15 +55312,15 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b35:
     branch l48, b40, b41
   b36:
-    l63 = call f72(l0, l4, l2)
-    l64 = call f82(l63)
+    l63 = call f74(l0, l4, l2)
+    l64 = call f84(l63)
     l61 = l64
     goto b37
   b37:
     branch l61, b34, b35
   b38:
     l66 = IntMul l41, 10
-    l67 = call f72(l0, l4, l2)
+    l67 = call f74(l0, l4, l2)
     l68 = IntAdd l66, l67
     l69 = IntSub l68, 48
     l41 = l69
@@ -55288,7 +55386,7 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
     l85 = l74
     goto b54
   b54:
-    l88 = call f83(l85)
+    l88 = call f85(l85)
     l89 = l88
     l91 = IntCompare(Less) l74, 0
     branch l91, b55, b56
@@ -55325,7 +55423,7 @@ function f80 decimalFloat(l0: Int, l1: Int, l2: Int, l3: Float): Int
   b64:
     return 0
 
-function f81 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): Void
+function f83 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): Void
     local l6: Bool
     local l7: Int
     local l8: Int
@@ -55372,7 +55470,7 @@ function f81 keepDigit(l0: Int, l1: Int, l2: Int, l3: Bool, l4: Int, l5: Bool): 
   b10:
     return
 
-function f82 isDigit(l0: Int): Bool
+function f84 isDigit(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -55387,7 +55485,7 @@ function f82 isDigit(l0: Int): Bool
   b2:
     return l1
 
-function f83 tenTo(l0: Int): Float
+function f85 tenTo(l0: Int): Float
     local l1: Float
     local l2: Float // result
     local l3: Int
@@ -55416,7 +55514,7 @@ function f83 tenTo(l0: Int): Float
   b3:
     return l2
 
-function f84 isSign(l0: Int): Bool
+function f86 isSign(l0: Int): Bool
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -55431,7 +55529,7 @@ function f84 isSign(l0: Int): Bool
   b2:
     return l1
 
-function f85 hexFloat(l0: Str, l1: Int): Float
+function f87 hexFloat(l0: Str, l1: Int): Float
     local l2: List(Char)
     local l3: List(Char) // chars
     local l4: Int // at
@@ -55644,7 +55742,7 @@ function f85 hexFloat(l0: Str, l1: Int): Float
     local l211: Float
     local l212: Float
   b0:
-    l2 = call f76(l0)
+    l2 = call f78(l0)
     l3 = l2
     l4 = 0
     l5 = false
@@ -55766,7 +55864,7 @@ function f85 hexFloat(l0: Str, l1: Int): Float
     l54 = IntAdd l35, 1
     l55 = l54
     l56 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(55)), Mode(0), Value(Int(0)), Location(627)])
-    l57 = call f78(l56)
+    l57 = call f80(l56)
     l58 = l57
     l59 = RecordTag l58
     l60 = IntCompare(Equal) l59, 0
@@ -55783,7 +55881,7 @@ function f85 hexFloat(l0: Str, l1: Int): Float
     l72 = IntAdd l35, 1
     l73 = l72
     l74 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(73)), Mode(0), Value(Int(0)), Location(637)])
-    l75 = call f55(l74)
+    l75 = call f57(l74)
     l76 = IntAdd l35, 1
     l77 = l76
     l78 = koji_std_string_slice([Value(Local(0)), Mode(1), Value(Local(77)), Mode(0), Value(Int(0)), Location(637)])
@@ -55895,7 +55993,7 @@ function f85 hexFloat(l0: Str, l1: Int): Float
     goto b55
   b59:
     l111 = l3[l109]
-    l112 = call f86(l111)
+    l112 = call f88(l111)
     l113 = l112
     l114 = IntCompare(Less) l113, 0
     branch l114, b60, b61
@@ -56107,15 +56205,15 @@ function f85 hexFloat(l0: Str, l1: Int): Float
     l204 = koji_unsafe_wide_to_float([Value(Local(158))])
     l205 = FloatMul l136, l204
     l206 = IntDiv l159, 2
-    l207 = call f87(l206)
+    l207 = call f89(l206)
     l208 = FloatMul l205, l207
     l209 = IntDiv l159, 2
     l210 = IntSub l159, l209
-    l211 = call f87(l210)
+    l211 = call f89(l210)
     l212 = FloatMul l208, l211
     return l212
 
-function f86 hexValue(l0: Char): Int
+function f88 hexValue(l0: Char): Int
     local l1: Int
     local l2: Int // code
     local l3: Bool
@@ -56176,7 +56274,7 @@ function f86 hexValue(l0: Char): Int
     l15 = IntNeg 1
     return l15
 
-function f87 powerOfTwo(l0: Int): Float
+function f89 powerOfTwo(l0: Int): Float
     local l1: Float
     local l2: Float // result
     local l3: Float
@@ -56249,13 +56347,13 @@ function f87 powerOfTwo(l0: Int): Float
   b13:
     return l16
 
-function f88 readLine(l0: Int): Record(13)
+function f90 readLine(l0: Int): Record(13)
     local l1: Record(13)
   b0:
-    l1 = call f89(s6, l0)
+    l1 = call f91(s6, l0)
     return l1
 
-function f89 readLineAfter(l0: Str, l1: Int): Record(13)
+function f91 readLineAfter(l0: Str, l1: Int): Record(13)
     local l2: Int
     local l3: Int // status
     local l4: Str
@@ -56283,7 +56381,7 @@ function f89 readLineAfter(l0: Str, l1: Int): Record(13)
     l10 = record variant 0 (l5)
     return l10
 
-function f90 decimalOf(l0: Str): Record(14)
+function f92 decimalOf(l0: Str): Record(14)
     local l1: Int
     local l2: Int // status
     local l3: Decimal
@@ -56322,7 +56420,7 @@ function f90 decimalOf(l0: Str): Record(14)
     l13 = record variant 0 (l4)
     return l13
 
-function f91 dropped(l0: Int, l1: Int): Bool
+function f93 dropped(l0: Int, l1: Int): Bool
     local l2: Bool
     local l3: Int
     local l4: Bool
@@ -56341,7 +56439,7 @@ function f91 dropped(l0: Int, l1: Int): Bool
     l6 = IntCompare(Equal) l1, 1
     return l6
 
-function f92 SystemError.display(l0: Record(15)): Str
+function f94 SystemError.display(l0: Record(15)): Str
     local l1: Str
     local l2: Record(15)
     local l3: Int
@@ -56407,7 +56505,7 @@ function f92 SystemError.display(l0: Record(15)): Str
     l1 = l23
     goto b1
 
-function f93 args(): List(Str)
+function f95 args(): List(Str)
     local l0: List(Str)
     local l1: List(Str) // found
     local l2: Int
@@ -56432,13 +56530,13 @@ function f93 args(): List(Str)
     branch l6, b2, b3
   b2:
     l8 = koji_system_argument([Value(Local(7))])
-    l9 = call f74(l8)
+    l9 = call f76(l8)
     push l1, l9
     goto b1
   b3:
     return l1
 
-function f94 readInput(l0: Int, l1: Int): Record(13)
+function f96 readInput(l0: Int, l1: Int): Record(13)
     local l2: Int
     local l3: Int // status
     local l4: Str
@@ -56471,12 +56569,12 @@ function f94 readInput(l0: Int, l1: Int): Record(13)
   b3:
     return l8
 
-function f95 writeOutput(l0: Str, l1: Int): Void
+function f97 writeOutput(l0: Str, l1: Int): Void
   b0:
     koji_write([Value(Local(0)), Value(Local(1))])
     return
 
-function f96 env(l0: Str): Record(13)
+function f98 env(l0: Str): Record(13)
     local l1: Bool
     local l2: Record(13)
     local l3: Int
@@ -56493,13 +56591,13 @@ function f96 env(l0: Str): Record(13)
     local l14: Str
     local l15: Record(13)
   b0:
-    l1 = call f75(l0)
+    l1 = call f77(l0)
     branch l1, b1, b2
   b1:
     l2 = record variant 1 ()
     return l2
   b2:
-    l3 = call f73(l0)
+    l3 = call f75(l0)
     l4 = l3
     l5 = koji_environment_value([Value(Local(4))])
     l6 = l5
@@ -56512,7 +56610,7 @@ function f96 env(l0: Str): Record(13)
   b4:
     l9 = textLength([Value(Local(6))])
     l10 = l9
-    l11 = call f70(l6, l10)
+    l11 = call f72(l6, l10)
     l12 = Not l11
     branch l12, b5, b6
   b5:
@@ -56523,7 +56621,7 @@ function f96 env(l0: Str): Record(13)
     l15 = record variant 0 (l14)
     return l15
 
-function f97 currentDirectory(): Record(13)
+function f99 currentDirectory(): Record(13)
     local l0: Int // size
     local l1: Bool
     local l2: Int
@@ -56544,14 +56642,14 @@ function f97 currentDirectory(): Record(13)
   b2:
     l2 = koji_unsafe_allocate([Value(Local(0))])
     l3 = l2
-    l4 = call f51(l3, l0)
+    l4 = call f52(l3, l0)
     branch l4, b4, b5
   b3:
     l10 = record variant 1 ()
     return l10
   b4:
     l5 = textLength([Value(Local(3))])
-    l6 = call f69(l3, l5)
+    l6 = call f71(l3, l5)
     l7 = l6
     koji_unsafe_free([Value(Local(3))])
     l8 = record variant 0 (l7)
@@ -56562,11 +56660,11 @@ function f97 currentDirectory(): Record(13)
     l0 = l9
     goto b1
 
-function f98 executable(): Record(13)
+function f100 executable(): Record(13)
   b0:
     return g7
 
-function f99 executablePath(): Record(13)
+function f101 executablePath(): Record(13)
     local l0: Int // size
     local l1: Int
     local l2: Int // buffer
@@ -56591,7 +56689,7 @@ function f99 executablePath(): Record(13)
   b2:
     l1 = koji_unsafe_allocate([Value(Local(0))])
     l2 = l1
-    l3 = call f42(l2, l0)
+    l3 = call f43(l2, l0)
     l4 = l3
     l5 = IntCompare(GreaterEqual) l4, 0
     branch l5, b4, b5
@@ -56599,7 +56697,7 @@ function f99 executablePath(): Record(13)
     l15 = record variant 1 ()
     return l15
   b4:
-    l6 = call f69(l2, l4)
+    l6 = call f71(l2, l4)
     l7 = l6
     koji_unsafe_free([Value(Local(2))])
     l8 = record variant 0 (l7)
@@ -56624,7 +56722,7 @@ function f99 executablePath(): Record(13)
     l0 = l14
     goto b1
 
-function f100 leave(l0: Int): Void
+function f102 leave(l0: Int): Void
     local l1: Int
     local l2: Bool
     local l3: Int
@@ -56657,7 +56755,7 @@ function f100 leave(l0: Int): Void
     l1 = l3
     goto b3
 
-function f101 command(l0: Str, l1: List(Str)): Record(16)
+function f103 command(l0: Str, l1: List(Str)): Record(16)
     local l2: Str
     local l3: List(Str)
     local l4: Str
@@ -56677,7 +56775,7 @@ function f101 command(l0: Str, l1: List(Str)): Record(16)
     l9 = record variant 0 (l2, l3, l4, l5, l7, l8)
     return l9
 
-function f102 Command.run(l0: Record(16)): Record(17)
+function f104 Command.run(l0: Record(16)): Record(17)
     local l1: Record(21)
     local l2: Record(21)
     local l3: Int
@@ -56690,7 +56788,7 @@ function f102 Command.run(l0: Record(16)): Record(17)
     local l10: Int
     local l11: Record(17)
   b0:
-    l1 = call f107(l0, false)
+    l1 = call f109(l0, false)
     l2 = l1
     l3 = RecordTag l2
     l4 = IntCompare(Equal) l3, 0
@@ -56703,11 +56801,11 @@ function f102 Command.run(l0: Record(16)): Record(17)
     l7 = l2.0
     l8 = l7
     l9 = l8.0
-    l10 = call f109(l9)
+    l10 = call f111(l9)
     l11 = record variant 0 (l10)
     return l11
 
-function f103 Command.output(l0: Record(16)): Record(19)
+function f105 Command.output(l0: Record(16)): Record(19)
     local l1: Record(21)
     local l2: Record(21)
     local l3: Int
@@ -56733,7 +56831,7 @@ function f103 Command.output(l0: Record(16)): Record(19)
     local l23: Record(18)
     local l24: Record(19)
   b0:
-    l1 = call f107(l0, true)
+    l1 = call f109(l0, true)
     l2 = l1
     l3 = RecordTag l2
     l4 = IntCompare(Equal) l3, 0
@@ -56749,10 +56847,10 @@ function f103 Command.output(l0: Record(16)): Record(19)
     l10 = l8.2
     l11 = l8.3
     l12 = l0.2
-    l13 = call f114(l9, l10, l11, l12)
+    l13 = call f116(l9, l10, l11, l12)
     l14 = l13
     l15 = l8.0
-    l16 = call f109(l15)
+    l16 = call f111(l15)
     l17 = l16
     l18 = l17
     l19 = l14[0]
@@ -56763,23 +56861,23 @@ function f103 Command.output(l0: Record(16)): Record(19)
     l24 = record variant 0 (l23)
     return l24
 
-function f104 run(l0: Str, l1: List(Str)): Record(17)
+function f106 run(l0: Str, l1: List(Str)): Record(17)
     local l2: Record(16)
     local l3: Record(17)
   b0:
-    l2 = call f101(l0, l1)
-    l3 = call f102(l2)
+    l2 = call f103(l0, l1)
+    l3 = call f104(l2)
     return l3
 
-function f105 capture(l0: Str, l1: List(Str)): Record(19)
+function f107 capture(l0: Str, l1: List(Str)): Record(19)
     local l2: Record(16)
     local l3: Record(19)
   b0:
-    l2 = call f101(l0, l1)
-    l3 = call f103(l2)
+    l2 = call f103(l0, l1)
+    l3 = call f105(l2)
     return l3
 
-function f106 environmentOf(l0: Record(16)): List(Str)
+function f108 environmentOf(l0: Record(16)): List(Str)
     local l1: List(Str)
     local l2: List(Str) // found
     local l3: Bool
@@ -56843,9 +56941,9 @@ function f106 environmentOf(l0: Record(16)): List(Str)
   b6:
     goto b5
   b7:
-    l12 = call f74(l10)
+    l12 = call f76(l10)
     l13 = l12
-    l14 = call f62(l13, s7, location(system:250))
+    l14 = call f64(l13, s7, location(system:250))
     l15 = l14[0]
     l16 = l15
     l17 = l0.4
@@ -56877,7 +56975,7 @@ function f106 environmentOf(l0: Record(16)): List(Str)
   b13:
     return l2
 
-function f107 spawn(l0: Record(16), l1: Bool): Record(21)
+function f109 spawn(l0: Record(16), l1: Bool): Record(21)
     local l2: Record(22)
     local l3: Int
     local l4: Bool
@@ -57061,7 +57159,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l11 = IntCompare(Equal) l10, 3
     branch l11, b9, b8
   b7:
-    l9 = call f110(l0, l1)
+    l9 = call f112(l0, l1)
     return l9
   b8:
     unreachable
@@ -57072,7 +57170,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     branch l23, b11, b13
   b11:
     l25 = l20[l22]
-    l26 = call f75(l25)
+    l26 = call f77(l25)
     branch l26, b14, b15
   b12:
     l24 = IntAdd l22, 1
@@ -57084,7 +57182,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l31 = IntMul l30, 8
     l32 = koji_unsafe_allocate([Value(Local(31))])
     l33 = l32
-    l34 = call f73(l13)
+    l34 = call f75(l13)
     koji_unsafe_write_int([Value(Local(33)), Value(Int(0)), Value(Local(34))])
     l35 = ListLength l15
     l36 = l35
@@ -57105,7 +57203,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l41 = IntAdd l40, 1
     l42 = IntMul l41, 8
     l43 = l15[l40]
-    l44 = call f73(l43)
+    l44 = call f75(l43)
     koji_unsafe_write_int([Value(Local(33)), Value(Local(42)), Value(Local(44))])
     goto b16
   b18:
@@ -57138,16 +57236,16 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l65 = l62
     branch l1, b21, b22
   b21:
-    l66 = call f47(l49)
+    l66 = call f48(l49)
     l67 = koji_unsafe_offset([Value(Local(49)), Value(Int(8))])
-    l68 = call f47(l67)
-    l69 = call f117(l49, 0)
+    l68 = call f48(l67)
+    l69 = call f119(l49, 0)
     l51 = l69
-    l70 = call f117(l49, 8)
+    l70 = call f119(l49, 8)
     l53 = l70
-    l71 = call f117(l49, 4)
+    l71 = call f119(l49, 4)
     l59 = l71
-    l72 = call f117(l49, 12)
+    l72 = call f119(l49, 12)
     l61 = l72
     l73 = IntNeg 2
     l57 = l73
@@ -57158,17 +57256,17 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     branch l80, b25, b26
   b23:
     l74 = koji_unsafe_offset([Value(Local(49)), Value(Int(16))])
-    l75 = call f47(l74)
-    l76 = call f117(l49, 20)
+    l75 = call f48(l74)
+    l76 = call f119(l49, 20)
     l55 = l76
-    l77 = call f117(l49, 16)
+    l77 = call f119(l49, 16)
     l57 = l77
     goto b24
   b24:
     goto b22
   b25:
     l81 = l0.3
-    l82 = call f73(l81)
+    l82 = call f75(l81)
     l78 = l82
     goto b27
   b26:
@@ -57193,7 +57291,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l93 = l88
     branch l93, b30, b31
   b30:
-    l94 = call f106(l0)
+    l94 = call f108(l0)
     l87 = l94
     l95 = ListLength l87
     l96 = IntAdd l95, 1
@@ -57207,7 +57305,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l102 = false
     goto b32
   b31:
-    l110 = call f46(l33, l85, l83, l57, l59, l61)
+    l110 = call f47(l33, l85, l83, l57, l59, l61)
     l111 = l110
     l113 = IntCompare(Less) l111, 0
     branch l113, b35, b36
@@ -57217,7 +57315,7 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
   b33:
     l105 = IntMul l104, 8
     l106 = l87[l104]
-    l107 = call f73(l106)
+    l107 = call f75(l106)
     koji_unsafe_write_int([Value(Local(85)), Value(Local(105)), Value(Local(107))])
     goto b32
   b34:
@@ -57283,16 +57381,16 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l137 = l111
     branch l1, b48, b49
   b48:
-    l138 = call f117(l49, 4)
-    call f48(l138)
-    l139 = call f117(l49, 12)
-    call f48(l139)
+    l138 = call f119(l49, 4)
+    call f49(l138)
+    l139 = call f119(l49, 12)
+    call f49(l139)
     goto b49
   b49:
     branch l65, b50, b51
   b50:
-    l140 = call f117(l49, 16)
-    call f48(l140)
+    l140 = call f119(l49, 16)
+    call f49(l140)
     goto b51
   b51:
     koji_unsafe_free([Value(Local(49))])
@@ -57309,20 +57407,20 @@ function f107 spawn(l0: Record(16), l1: Bool): Record(21)
     l149 = record variant 0 (l148)
     return l149
   b54:
-    call f48(l51)
-    call f48(l53)
+    call f49(l51)
+    call f49(l53)
     goto b55
   b55:
     branch l65, b56, b57
   b56:
-    call f48(l55)
+    call f49(l55)
     goto b57
   b57:
-    l142 = call f108(l13, l115)
+    l142 = call f110(l13, l115)
     l143 = record variant 1 (l142)
     return l143
 
-function f108 failure(l0: Str, l1: Int): Record(15)
+function f110 failure(l0: Str, l1: Int): Record(15)
     local l2: Bool
     local l3: Record(15)
     local l4: Bool
@@ -57355,7 +57453,7 @@ function f108 failure(l0: Str, l1: Int): Record(15)
     l9 = record variant 2 (l0, l8)
     return l9
 
-function f109 wait(l0: Int): Int
+function f111 wait(l0: Int): Int
     local l1: Int
     local l2: Int // status
     local l3: Bool
@@ -57382,7 +57480,7 @@ function f109 wait(l0: Int): Int
   b2:
     goto b1
   b3:
-    l8 = call f117(l2, 0)
+    l8 = call f119(l2, 0)
     l9 = l8
     koji_unsafe_free([Value(Local(2))])
     l10 = BitAnd l9, 127
@@ -57403,7 +57501,7 @@ function f109 wait(l0: Int): Int
     l14 = BitAnd l13, 255
     return l14
 
-function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
+function f112 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     local l2: Str
     local l3: Str // command
     local l4: Str
@@ -57582,7 +57680,7 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
   b0:
     l2 = l0.0
     l3 = l2
-    l4 = call f112(l3)
+    l4 = call f114(l3)
     l5 = l4
     l6 = l0.1
     l7 = l6
@@ -57594,7 +57692,7 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     branch l10, b2, b4
   b2:
     l12 = l7[l9]
-    l13 = call f112(l12)
+    l13 = call f114(l12)
     l14 = StrConcat s9, l13
     l15 = StrConcat l5, l14
     l5 = l15
@@ -57606,9 +57704,9 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
   b4:
     l16 = koji_unsafe_allocate([Value(Int(24))])
     l17 = l16
-    call f118(l17, 0, 24)
+    call f120(l17, 0, 24)
     koji_unsafe_write_int([Value(Local(17)), Value(Int(8)), Value(Int(0))])
-    call f118(l17, 16, 1)
+    call f120(l17, 16, 1)
     l18 = koji_unsafe_allocate([Value(Int(104))])
     l19 = l18
     l20 = 13
@@ -57624,7 +57722,7 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     koji_unsafe_write_int([Value(Local(19)), Value(Local(25)), Value(Int(0))])
     goto b5
   b7:
-    call f118(l19, 0, 104)
+    call f120(l19, 0, 104)
     l26 = koji_unsafe_allocate([Value(Int(24))])
     l27 = l26
     l28 = koji_unsafe_allocate([Value(Int(48))])
@@ -57672,14 +57770,14 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     l30 = l55
     goto b14
   b13:
-    l56 = call f73(s10)
+    l56 = call f75(s10)
     l57 = l56
     l58 = CreateFileA([Value(Local(57)), Value(Int(2147483648)), Value(Int(3)), Value(Local(17)), Value(Int(3)), Value(Int(0)), Value(Int(0))])
     l30 = l58
     koji_unsafe_free([Value(Local(57))])
     goto b14
   b14:
-    call f118(l19, 60, 256)
+    call f120(l19, 60, 256)
     koji_unsafe_write_int([Value(Local(19)), Value(Int(80)), Value(Local(30))])
     l59 = koji_unsafe_read_int([Value(Local(29)), Value(Int(8))])
     l60 = l59
@@ -57697,7 +57795,7 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
   b16:
     branch l64, b17, b18
   b17:
-    l69 = call f106(l0)
+    l69 = call f108(l0)
     l70 = l69
     l71 = 1
     l72 = l70
@@ -57773,12 +57871,12 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     goto b32
   b31:
     l108 = l0.3
-    l109 = call f73(l108)
+    l109 = call f75(l108)
     l105 = l109
     goto b32
   b32:
     l110 = l105
-    l111 = call f73(l5)
+    l111 = call f75(l5)
     l112 = l111
     l113 = CreateProcessA([Value(Int(0)), Value(Local(112)), Value(Int(0)), Value(Int(0)), Value(Int(1)), Value(Int(0)), Value(Local(63)), Value(Local(110)), Value(Local(19)), Value(Local(27))])
     l114 = IntCompare(NotEqual) l113, 0
@@ -57872,9 +57970,9 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     l176 = record variant 0 (l175)
     return l176
   b48:
-    l149 = call f111(l124)
+    l149 = call f113(l124)
     l150 = CloseHandle([Value(Local(149))])
-    l151 = call f111(l126)
+    l151 = call f113(l126)
     l152 = CloseHandle([Value(Local(151))])
     goto b49
   b49:
@@ -57905,13 +58003,13 @@ function f110 windowsSpawn(l0: Record(16), l1: Bool): Record(21)
     l164 = record variant 1 (l163)
     return l164
 
-function f111 windowsHandle(l0: Int): Int
+function f113 windowsHandle(l0: Int): Int
     local l1: Int
   b0:
     l1 = koji_unsafe_offset([Value(Int(0)), Value(Local(0))])
     return l1
 
-function f112 windowsQuoted(l0: Str): Str
+function f114 windowsQuoted(l0: Str): Str
     local l1: Bool
     local l2: Bool
     local l3: Bool
@@ -57979,7 +58077,7 @@ function f112 windowsQuoted(l0: Str): Str
   b8:
     l11 = s13
     l12 = 0
-    l13 = call f76(l0)
+    l13 = call f78(l0)
     l14 = l13
     l15 = ListLength l14
     l16 = 0
@@ -58027,7 +58125,7 @@ function f112 windowsQuoted(l0: Str): Str
     l12 = 0
     goto b11
 
-function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
+function f115 windowsReadBoth(l0: Int, l1: Int): List(Str)
     local l2: Int
     local l3: Int
     local l4: List(Int)
@@ -58161,7 +58259,7 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
   b10:
     koji_unsafe_write_int([Value(Local(15)), Value(Int(0)), Value(Int(0))])
     l27 = l13[l24]
-    l28 = call f111(l27)
+    l28 = call f113(l27)
     l29 = PeekNamedPipe([Value(Local(28)), Value(Int(0)), Value(Int(0)), Value(Int(0)), Value(Local(15)), Value(Int(0))])
     l30 = IntCompare(Equal) l29, 0
     branch l30, b11, b12
@@ -58169,11 +58267,11 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
     l31 = l24
     l11[l31] = false
     l32 = l13[l24]
-    l33 = call f111(l32)
+    l33 = call f113(l32)
     l34 = CloseHandle([Value(Local(33))])
     goto b6
   b12:
-    l35 = call f117(l15, 0)
+    l35 = call f119(l15, 0)
     l36 = l35
     l37 = IntCompare(LessEqual) l36, 0
     branch l37, b13, b14
@@ -58200,7 +58298,7 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
   b16:
     koji_unsafe_write_int([Value(Local(15)), Value(Int(8)), Value(Int(0))])
     l50 = l13[l24]
-    l51 = call f111(l50)
+    l51 = call f113(l50)
     l52 = l5[l24]
     l53 = l7[l24]
     l54 = koji_unsafe_offset([Value(Local(52)), Value(Local(53))])
@@ -58208,7 +58306,7 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
     l56 = ReadFile([Value(Local(51)), Value(Local(54)), Value(Local(36)), Value(Local(55)), Value(Int(0))])
     l57 = l24
     l58 = l7[l24]
-    l59 = call f117(l15, 8)
+    l59 = call f119(l15, 8)
     l60 = IntAdd l58, l59
     l7[l57] = l60
     l19 = true
@@ -58237,7 +58335,7 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
   b24:
     l73 = l5[l72]
     l74 = l7[l72]
-    l75 = call f69(l73, l74)
+    l75 = call f71(l73, l74)
     push l67, l75
     l76 = l5[l72]
     koji_unsafe_free([Value(Local(76))])
@@ -58245,7 +58343,7 @@ function f113 windowsReadBoth(l0: Int, l1: Int): List(Str)
   b25:
     return l67
 
-function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
+function f116 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     local l4: Record(22)
     local l5: Int
     local l6: Bool
@@ -58424,14 +58522,14 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l13 = IntCompare(Equal) l12, 3
     branch l13, b9, b8
   b7:
-    l11 = call f113(l0, l1)
+    l11 = call f115(l0, l1)
     return l11
   b8:
     unreachable
   b9:
     goto b1
   b10:
-    l32 = call f52()
+    l32 = call f53()
     l31 = l32
     goto b12
   b11:
@@ -58475,20 +58573,20 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
   b22:
     l47 = IntMul l37, 8
     l48 = l27[l44]
-    call f118(l15, l47, l48)
+    call f120(l15, l47, l48)
     l49 = IntMul l37, 8
     l50 = IntAdd l49, 4
-    call f118(l15, l50, 1)
+    call f120(l15, l50, 1)
     push l39, l44
     l51 = IntAdd l37, 1
     l37 = l51
     goto b18
   b23:
     l52 = IntMul l37, 8
-    call f118(l15, l52, l2)
+    call f120(l15, l52, l2)
     l53 = IntMul l37, 8
     l54 = IntAdd l53, 4
-    call f118(l15, l54, 4)
+    call f120(l15, l54, 4)
     push l39, 2
     l55 = IntAdd l37, 1
     l37 = l55
@@ -58518,7 +58616,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
   b30:
     l66 = IntMul l65, 8
     l67 = IntAdd l66, 4
-    l68 = call f117(l15, l67)
+    l68 = call f119(l15, l67)
     l69 = ShiftRight l68, 16
     l70 = IntCompare(Equal) l69, 0
     branch l70, b32, b33
@@ -58558,7 +58656,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l84 = koji_unsafe_offset([Value(Local(83)), Value(Local(30))])
     koji_unsafe_write_int([Value(Local(82)), Value(Int(0)), Value(Local(84))])
     koji_unsafe_write_int([Value(Local(82)), Value(Int(8)), Value(Local(80))])
-    l85 = call f50(l2, l82, 1)
+    l85 = call f51(l2, l82, 1)
     l86 = l85
     koji_unsafe_free([Value(Local(82))])
     l88 = IntCompare(Less) l86, 0
@@ -58593,7 +58691,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     branch l93, b47, b48
   b47:
     l29 = false
-    call f48(l2)
+    call f49(l2)
     goto b48
   b48:
     goto b29
@@ -58620,7 +58718,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l115 = IntSub l113, l114
     koji_unsafe_write_int([Value(Local(109)), Value(Int(8)), Value(Local(115))])
     l116 = l27[l72]
-    l117 = call f49(l116, l109, 1)
+    l117 = call f50(l116, l109, 1)
     l118 = l117
     koji_unsafe_free([Value(Local(109))])
     l120 = IntCompare(Less) l118, 0
@@ -58642,7 +58740,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l124 = l72
     l25[l124] = false
     l125 = l27[l72]
-    call f48(l125)
+    call f49(l125)
     goto b29
   b56:
     l126 = l72
@@ -58651,13 +58749,13 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
     l21[l126] = l128
     goto b29
   b57:
-    call f48(l2)
+    call f49(l2)
     goto b58
   b58:
     l129 = IntCompare(GreaterEqual) l2, 0
     branch l129, b59, b60
   b59:
-    call f53(l33)
+    call f54(l33)
     goto b60
   b60:
     koji_unsafe_free([Value(Local(15))])
@@ -58674,7 +58772,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
   b62:
     l137 = l19[l136]
     l138 = l21[l136]
-    l139 = call f69(l137, l138)
+    l139 = call f71(l137, l138)
     push l131, l139
     l140 = l19[l136]
     koji_unsafe_free([Value(Local(140))])
@@ -58682,7 +58780,7 @@ function f114 readBoth(l0: Int, l1: Int, l2: Int, l3: Str): List(Str)
   b63:
     return l131
 
-function f115 systemNamed(): Record(22)
+function f117 systemNamed(): Record(22)
     local l0: Record(22)
     local l1: Bool
     local l2: Record(22)
@@ -58704,7 +58802,7 @@ function f115 systemNamed(): Record(22)
     l2 = record variant 2 ()
     return l2
   b2:
-    l3 = call f45()
+    l3 = call f46()
     l4 = l3
     l6 = l4
     l7 = StrCompare(Equal) l6, s15
@@ -58730,7 +58828,7 @@ function f115 systemNamed(): Record(22)
   b8:
     unreachable
 
-function f116 architectureNamed(): Record(23)
+function f118 architectureNamed(): Record(23)
     local l0: Str
     local l1: Str // name
     local l2: Record(23)
@@ -58745,7 +58843,7 @@ function f116 architectureNamed(): Record(23)
     local l11: Record(23)
     local l12: Record(23)
   b0:
-    l0 = call f44()
+    l0 = call f45()
     l1 = l0
     l3 = l1
     l4 = StrCompare(Equal) l3, s17
@@ -58784,7 +58882,7 @@ function f116 architectureNamed(): Record(23)
   b10:
     unreachable
 
-function f117 readInt32(l0: Int, l1: Int): Int
+function f119 readInt32(l0: Int, l1: Int): Int
     local l2: Int // value
     local l3: Int
     local l4: Int
@@ -58834,7 +58932,7 @@ function f117 readInt32(l0: Int, l1: Int): Int
   b6:
     return l15
 
-function f118 writeInt32(l0: Int, l1: Int, l2: Int): Void
+function f120 writeInt32(l0: Int, l1: Int, l2: Int): Void
     local l3: Int
     local l4: Int
     local l5: Bool
@@ -58865,7 +58963,7 @@ function f118 writeInt32(l0: Int, l1: Int, l2: Int): Void
   b3:
     return
 
-function f119 drop Record(1)(l0: Record(1)): Void
+function f121 drop Record(1)(l0: Record(1)): Void
     local l1: Record(1)
   b0:
     l1 = l0
