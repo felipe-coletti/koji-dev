@@ -3,7 +3,7 @@
 // when it may panic. Programs cannot import it. It has no top-level variables: it is never
 // initialized.
 
-import { Address, CSize, Location, U128, allocate, blankString, charOfCode, distance, free, leadingZeros, listItems, newString, offset, panicAt, read, reserve, setListLength, stringBytes, stringSize, wide, wideToFloat, write } from 'koji:unsafe'
+import { Address, CSize, Location, U128, allocate, atomicAdd, blankString, charOfCode, distance, free, leadingZeros, listItems, newString, offset, panicAt, read, reserve, setListLength, stringBytes, stringSize, wide, wideToFloat, write } from 'koji:unsafe'
 
 // The functions of bytes of the runtime (koji:text): `compareBytes` compares bytes,
 // `koji_find_bytes` finds bytes among others (the address of the first match, or 0), `textLength`
@@ -837,4 +837,19 @@ function listFind[T](items: T[], test: (T) => boolean): Option[T] {
     }
 
     return None
+}
+
+// Counts of references
+
+// The count of a value is positive while one thread only can reach it, and negative once tasks
+// share it (see "Several threads" in doc/design.md), where it changes atomically.
+
+// One reference less to the value, whose count was `references`: whether it was the last one (the
+// value is to be freed), which for a value tasks share can be so even after another reference was
+// seen.
+export function dropped(value: Address, references: int): boolean {
+    if (references < 0) { return atomicAdd(value, 1) == 0 }
+
+    write(value, 0, references - 1)
+    return references == 1
 }

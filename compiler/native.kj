@@ -485,21 +485,22 @@ function Native.runtimeCode(mut self): Export[] {
     }
 
     // A description of items (KojiElementType): its size, then its functions retain, release,
-    // repr, equal, compare, hash and display (0 for none).
-    immut counted = ['retain', 'release', 'repr', 'equal', '', 'hash', '']
-    immut ordered = ['', '', 'repr', 'equal', 'compare', 'hash', '']
+    // repr, equal, compare, hash, display and mark (shared by tasks: see "Several threads" in
+    // doc/design.md), 0 for none.
+    immut counted = ['retain', 'release', 'repr', 'equal', '', 'hash', '', 'mark']
+    immut ordered = ['', '', 'repr', 'equal', 'compare', 'hash', '', '']
     immut descriptions: Map[string, int] = ['int': 8, 'float': 8, 'decimal': 16, 'u128': 16, 'bool': 1, 'char': 4, 'byte': 1, 'string': 8, 'list': 8, 'record': 8, 'map': 8, 'closure': 8, 'void': 0]
 
     for kind in ['int', 'float', 'decimal', 'u128', 'bool', 'char', 'byte', 'string', 'list', 'record', 'map', 'closure', 'void'] {
         self.alignData(8)
         immut at = self.data.length()
         self.dataWord(descriptions[kind])
-        immut functions = if (kind in ['list', 'record', 'map', 'closure']) { counted } else { if (kind == 'void') { ['', '', 'repr', 'equal', '', 'hash', ''] } else { ordered } }
+        immut functions = if (kind in ['list', 'record', 'map', 'closure']) { counted } else { if (kind == 'void') { ['', '', 'repr', 'equal', '', 'hash', '', ''] } else { ordered } }
 
-        for i in range(7) {
+        for i in range(8) {
             mut part = functions[i]
 
-            if (kind == 'string' and (i == 0 or i == 1 or i == 4 or i == 6)) { part = ['retain', 'release', '', '', 'compare', '', 'display'][i] }
+            if (kind == 'string' and (i == 0 or i == 1 or i == 4 or i == 6 or i == 7)) { part = ['retain', 'release', '', '', 'compare', '', 'display', 'mark'][i] }
 
             if (kind == 'char' and i == 6) { part = 'display' }
 
@@ -509,7 +510,7 @@ function Native.runtimeCode(mut self): Export[] {
             if (part != '') { self.dataRelocations.push({ at: word, symbol: `koji_${part}_${kind}`, kind: absolute64, addend: 0 }) }
         }
 
-        exported.push({ name: `koji_element_${kind}`, at: at, size: 64, section: 3 })
+        exported.push({ name: `koji_element_${kind}`, at: at, size: 72, section: 3 })
     }
 
     // The functions of a description, for an item at an address (and another): through its words.
@@ -530,9 +531,13 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push(self.exportCode(code))
     }
 
-    // Retain and release: none when the items hold no references.
-    for named in ['koji_element_retain', 'koji_element_release'] {
-        immut offset = if (named == 'koji_element_retain') { 8 } else { 16 }
+    // Retain, release and mark: none when the items hold no references.
+    for named in ['koji_element_retain', 'koji_element_release', 'koji_element_mark'] {
+        immut offset = match (named) {
+            'koji_element_retain' => 8
+            'koji_element_release' => 16
+            _ => 64
+        }
         mut code = builder(named, [false, false], [])
         immut called = code.register(false)
         immut call = code.newBlock()

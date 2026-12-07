@@ -6,7 +6,7 @@
 // record until one of them changes it.
 
 import { Address, CSize, distance, isNull, lowWord, offset, read, wide, write } from 'koji:unsafe'
-import { cText } from 'koji:core'
+import { cText, dropped } from 'koji:core'
 import { isAlphabetic, isNumeric, mixed } from 'koji:text'
 
 extern function koji_memory_take(words: int): Address
@@ -14,11 +14,13 @@ extern function koji_memory_give(block: Address, words: int)
 extern function koji_element_size(element: Address): int
 extern function koji_element_retain(element: Address, slot: Address)
 extern function koji_element_release(element: Address, slot: Address)
+extern function koji_element_mark(element: Address, slot: Address)
 extern function koji_element_repr(element: Address, slot: Address): string
 extern function koji_element_text(element: Address, slot: Address): string
 extern function koji_element_equal(element: Address, a: Address, b: Address): boolean
 extern function koji_element_hash(element: Address, slot: Address): int
 extern function koji_record_words(record: Address): int
+extern function koji_record_drop(record: Address)
 extern function koji_record_field_count(record: Address): int
 extern function koji_record_field_type(record: Address, index: int): Address
 extern function koji_record_field_slot(record: Address, index: int): Address
@@ -36,13 +38,26 @@ function tagOf(record: Address): int {
     return tag
 }
 
+// The fields of a record that tasks now share, marked as shared too (koji:prelude marked the
+// record).
+extern function koji_record_mark(record: Address) {
+    for index in range(koji_record_field_count(record)) {
+        koji_element_mark(koji_record_field_type(record, index), koji_record_field_slot(record, index))
+    }
+}
+
 // The record in `variable`, made its own (copied when another variable shares it).
 function unshared(variable: Address): Address {
     immut record: Address = read(variable, 0)
     immut references: int = read(record, 0)
 
-    if (references == 1) { return record }
+    if (references == 1 or references == -1) { return record }
 
+    return copiedInto(variable, record, references)
+}
+
+// A copy of the record for `variable`, which gives up its reference (of the count `references`).
+function copiedInto(variable: Address, record: Address, references: int): Address {
     immut words = koji_record_words(record)
     immut copy = koji_memory_take(3 + words)
     immut description: Address = read(record, 8)
@@ -55,7 +70,12 @@ function unshared(variable: Address): Address {
         koji_element_retain(koji_record_field_type(copy, index), koji_record_field_slot(copy, index))
     }
 
-    write(record, 0, references - 1)
+    // The reference given up: the last one when the tasks that shared it let it go meanwhile.
+    if (dropped(record, references)) {
+        write(record, 0, 1)
+        koji_record_drop(record)
+    }
+
     write(variable, 0, copy)
     return copy
 }

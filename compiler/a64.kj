@@ -315,25 +315,43 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
         }
         MMachine(dests, op, args) => self.machine(dests, op, args)
         MWide(dests, op, left, right) => self.wide(dests, op, left, right)
-        // cbz r, none; ldr x17, [r]; add x17, x17, 1; str x17, [r]
+        // A count of one thread (positive) changes with a plain addition, a shared one (negative,
+        // see "Several threads" in doc/design.md) atomically, toward zero (exclusive loads and
+        // stores, which every ARMv8 has): cbz r, none; ldr x17, [r]; tbnz x17, 63, shared;
+        // add x17, x17, 1; str x17, [r]; b none; shared: ldxr x17, [r]; sub x17, x17, 1;
+        // stxr w16, x17, [r]; cbnz w16, shared
         MRetain(value) => {
             immut held = self.valueRegister(value, sa)
             immut none = self.out.length()
             self.word32(0xB4000000 | held)
             self.word32(0xF9400000 | held << 5 | offsetRegister)
+            self.word32(0xB7F80000 | 4 << 5 | offsetRegister)
             self.word32(0x91000400 | offsetRegister << 5 | offsetRegister)
             self.word32(0xF9000000 | held << 5 | offsetRegister)
+            self.word32(0x14000005)
+            self.word32(0xC85F7C00 | held << 5 | offsetRegister)
+            self.word32(0xD1000400 | offsetRegister << 5 | offsetRegister)
+            self.word32(0xC8007C00 | address << 16 | held << 5 | offsetRegister)
+            self.word32(0x35000000 | (-3 & 0x7FFFF) << 5 | address)
             self.patchBranch(none, self.out.length(), 1)
         }
-        // cbz r, none; ldr x17, [r]; subs x17, x17, 1; str x17, [r]; b.ne none; then the registers
-        // alive saved around the call that frees it (mov x0, r).
+        // cbz r, none; ldr x17, [r]; tbnz x17, 63, shared; subs x17, x17, 1; str x17, [r]; b check;
+        // shared: ldaxr x17, [r]; adds x17, x17, 1; stlxr w16, x17, [r]; cbnz w16, shared; check:
+        // b.ne none (the flags of either); then the registers alive saved around the call that frees
+        // it (mov x0, r).
         MRelease(value, kind) => {
             immut held = self.valueRegister(value, sa)
             immut none = self.out.length()
             self.word32(0xB4000000 | held)
             self.word32(0xF9400000 | held << 5 | offsetRegister)
+            self.word32(0xB7F80000 | 4 << 5 | offsetRegister)
             self.word32(0xF1000400 | offsetRegister << 5 | offsetRegister)
             self.word32(0xF9000000 | held << 5 | offsetRegister)
+            self.word32(0x14000005)
+            self.word32(0xC85FFC00 | held << 5 | offsetRegister)
+            self.word32(0xB1000400 | offsetRegister << 5 | offsetRegister)
+            self.word32(0xC800FC00 | address << 16 | held << 5 | offsetRegister)
+            self.word32(0x35000000 | (-3 & 0x7FFFF) << 5 | address)
             immut alive = self.out.length()
             self.word32(0x54000001)
             immut saved = self.liveCallerSaved()
@@ -1290,6 +1308,17 @@ function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
         'bswap' => {
             self.loadValue(sa, args[0])
             self.word32(0xDAC00C00 | sa << 5 | sa)
+        }
+        // mov x16, address; loop: ldaxr x9, [x16]; add x9, x9, x10; stlxr w17, x9, [x16];
+        // cbnz w17, loop: the new value.
+        'atomicAdd' => {
+            self.loadValue(sb, args[1])
+            self.loadValue(sa, args[0])
+            self.word32(0xAA0003E0 | sa << 16 | address)
+            self.word32(0xC85FFC00 | address << 5 | sa)
+            self.word32(0x8B000000 | sb << 16 | sa << 5 | sa)
+            self.word32(0xC800FC00 | offsetRegister << 16 | address << 5 | sa)
+            self.word32(0x35000000 | (-3 & 0x7FFFF) << 5 | offsetRegister)
         }
         // AES on arm64 goes through the library's own code (none of the instructions is used yet).
         'aesAvailable' => self.moveConstant(sa, 0)

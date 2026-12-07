@@ -4309,6 +4309,11 @@ function Lowerer.stdCall(mut self, mut builder: Builder, call: Node, module: str
             builder.emit(StdCallIns(None, 'koji_list_shared_set', [ValueArg(list), index, value, LocationArg(line)]))
             return Ok(None)
         }
+        'koji:unsafe.markShared' => {
+            immut value = self.stdValue(mut builder, args, 0, self.typeIn(builder, args[0])?)?
+            builder.emit(StdCallIns(None, 'koji_unsafe_mark_shared', [value]))
+            return Ok(None)
+        }
         'koji:unsafe.setStringSize' => {
             builder.emit(StdCallIns(None, 'koji_unsafe_set_string_size', [self.stdValue(mut builder, args, 0, StrTy)?, self.stdValue(mut builder, args, 1, IntTy)?]))
             return Ok(None)
@@ -4346,6 +4351,10 @@ function Lowerer.stdCall(mut self, mut builder: Builder, call: Node, module: str
         'koji:unsafe.reverseBytes' => {
             runner = 'koji_unsafe_reverse_bytes'
             arguments = [self.stdValue(mut builder, args, 0, IntTy)?]
+        }
+        'koji:unsafe.atomicAdd' => {
+            runner = 'koji_unsafe_atomic_add'
+            arguments = [self.stdValue(mut builder, args, 0, IntTy)?, self.stdValue(mut builder, args, 1, IntTy)?]
         }
         'koji:unsafe.aesAvailable' => runner = 'koji_aes_available'
         'koji:unsafe.floatControl' => runner = 'koji_unsafe_float_control'

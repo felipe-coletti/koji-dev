@@ -8,7 +8,7 @@
 // record of cells is copied into the functions of the tasks, and all its copies see the same
 // values.
 
-import { sharedGet, sharedSet } from 'koji:unsafe'
+import { markShared, sharedGet, sharedSet } from 'koji:unsafe'
 
 extern function koji_task_spawn(work: () => void): int
 extern function koji_task_current(): int
@@ -89,10 +89,14 @@ function Group.spawn[T](self, work: () => T): Task[T] {
     immut started: Task[T] = { result: cellOf(None), waiters: cellOf([]) }
     immut tasks = self
     tasks.running.set(tasks.running.get() + 1)
-    koji_task_spawn(() => {
+    immut run = () => {
         started.finish(work())
         tasks.finish()
-    })
+    }
+    // The function of the task, and all it holds (the cells above among them), now shared by two
+    // tasks.
+    markShared(run)
+    koji_task_spawn(run)
     return started
 }
 

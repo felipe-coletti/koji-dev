@@ -7,6 +7,7 @@
 
 import { Address, CInt, CSize, Location, Never, U128, blankString, distance, lowWord, nullAddress, offset, panicAt, read, stringBytes, stringSize, wide, write } from 'koji:unsafe'
 import { mixed } from 'koji:text'
+import { dropped } from 'koji:core'
 
 // The blocks of the pool, and the functions of the type of the items (koji:prelude).
 extern function koji_memory_take(words: int): Address
@@ -16,6 +17,7 @@ extern function koji_element_size(element: Address): int
 extern function koji_element_counted(element: Address): boolean
 extern function koji_element_retain(element: Address, slot: Address)
 extern function koji_element_release(element: Address, slot: Address)
+extern function koji_element_mark(element: Address, slot: Address)
 extern function koji_element_repr(element: Address, slot: Address): string
 extern function koji_element_equal(element: Address, a: Address, b: Address): boolean
 extern function koji_element_orderable(element: Address): boolean
@@ -101,10 +103,17 @@ function unshared(variable: Address): Address {
     immut list: Address = read(variable, 0)
     immut references: int = read(list, 0)
 
-    if (references == 1) { return list }
+    if (references == 1 or references == -1) { return list }
 
+    return copiedInto(variable, list, references)
+}
+
+// A copy of the list for `variable`, which gives up its reference (of the count `references`).
+function copiedInto(variable: Address, list: Address, references: int): Address {
     immut copy = copied(list)
-    write(list, 0, references - 1)
+
+    if (dropped(list, references)) { koji_list_free(list) }
+
     write(variable, 0, copy)
     return copy
 }
@@ -156,6 +165,17 @@ extern function koji_list_new(element: Address, capacity: CSize): Address {
 }
 
 // Releases the items of a list without references and frees it.
+// The items of a list that tasks now share, marked as shared too (koji:prelude marked the list).
+extern function koji_list_mark(list: Address) {
+    immut element = elementOf(list)
+
+    if (not koji_element_counted(element)) { return }
+
+    for index in range(lengthOf(list)) {
+        koji_element_mark(element, slotOf(list, index))
+    }
+}
+
 extern function koji_list_free(list: Address) {
     immut element = elementOf(list)
     immut length = lengthOf(list)
@@ -232,7 +252,7 @@ extern function koji_list_push(variable: Address, value: Address) {
 extern function koji_list_reserve(list: Address, more: int) {
     immut references: int = read(list, 0)
 
-    if (references == 1 and more > 0) { makeRoom(list, more) }
+    if ((references == 1 or references == -1) and more > 0) { makeRoom(list, more) }
 }
 
 // `items.insert(index, value)`.
@@ -329,10 +349,10 @@ extern function koji_list_concat(a: Address, b: Address): Address {
 extern function koji_list_append(a: Address, b: Address): Address {
     immut references: int = read(a, 0)
 
-    if (references != 1 or distance(a, b) == 0) {
+    if ((references != 1 and references != -1) or distance(a, b) == 0) {
         immut joined = koji_list_concat(a, b)
 
-        if (references == 1) { koji_list_free(a) } else { write(a, 0, references - 1) }
+        if (dropped(a, references)) { koji_list_free(a) }
 
         return joined
     }

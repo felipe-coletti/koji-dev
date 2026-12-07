@@ -310,10 +310,10 @@ immut accessors: Map[string, int] = ['koji_list_length': 32, 'koji_record_tag': 
 immut memoryWidths: Map[string, int] = ['koji_unsafe_read_int': 8, 'koji_unsafe_read_float': 8, 'koji_unsafe_read_bool': 1, 'koji_unsafe_read_byte': 1, 'koji_unsafe_read_char': 4, 'koji_unsafe_write_int': 8, 'koji_unsafe_write_float': 8, 'koji_unsafe_write_bool': 1, 'koji_unsafe_write_byte': 1, 'koji_unsafe_write_char': 4]
 
 // The instructions of the processor `koji:unsafe` names (`MMachine`).
-immut machineInstructions: Map[string, string] = ['koji_unsafe_reverse_bytes': 'bswap', 'koji_aes_available': 'aesAvailable', 'koji_unsafe_aes_round': 'aesRound', 'koji_unsafe_aes_last_round': 'aesLastRound', 'koji_unsafe_carryless_product': 'carryless', 'koji_unsafe_float_control': 'floatControl', 'koji_unsafe_valgrind': 'valgrind']
+immut machineInstructions: Map[string, string] = ['koji_unsafe_reverse_bytes': 'bswap', 'koji_aes_available': 'aesAvailable', 'koji_unsafe_aes_round': 'aesRound', 'koji_unsafe_aes_last_round': 'aesLastRound', 'koji_unsafe_carryless_product': 'carryless', 'koji_unsafe_float_control': 'floatControl', 'koji_unsafe_valgrind': 'valgrind', 'koji_unsafe_atomic_add': 'atomicAdd']
 
 // The functions of `koji:unsafe` and of the pool the machine IR writes itself (see `libraryCall`).
-immut inlineLibrary = ['koji_unsafe_switch_stacks', 'koji_unsafe_task_entry', 'koji_unsafe_wide', 'koji_unsafe_float_bits', 'koji_unsafe_float_of_bits', 'koji_unsafe_float_sqrt', 'koji_unsafe_low_word', 'koji_unsafe_high_word', 'koji_unsafe_word_product', 'koji_unsafe_word_quotient', 'koji_unsafe_decimal_low', 'koji_unsafe_decimal_high', 'koji_unsafe_decimal_of', 'koji_unsafe_leading_zeros', 'koji_unsafe_offset', 'koji_unsafe_distance', 'koji_unsafe_allocate', 'koji_unsafe_free', 'koji_unsafe_resize', 'koji_heap_state', 'koji_unsafe_new_string', 'koji_unsafe_blank_string', 'koji_unsafe_set_string_size', 'koji_unsafe_set_list_length', 'koji_pool_heads', 'koji_pool_is_off', 'koji_memory_take', 'koji_pool_take', 'koji_memory_give', 'koji_pool_give', 'koji_record_field_count', 'koji_record_field_type', 'koji_record_field_slot', 'koji_record_get', 'koji_element_counted', 'koji_element_retain', 'koji_element_release']
+immut inlineLibrary = ['koji_unsafe_switch_stacks', 'koji_unsafe_task_entry', 'koji_unsafe_wide', 'koji_unsafe_float_bits', 'koji_unsafe_float_of_bits', 'koji_unsafe_float_sqrt', 'koji_unsafe_low_word', 'koji_unsafe_high_word', 'koji_unsafe_word_product', 'koji_unsafe_word_quotient', 'koji_unsafe_decimal_low', 'koji_unsafe_decimal_high', 'koji_unsafe_decimal_of', 'koji_unsafe_leading_zeros', 'koji_unsafe_offset', 'koji_unsafe_distance', 'koji_unsafe_allocate', 'koji_unsafe_free', 'koji_unsafe_resize', 'koji_heap_state', 'koji_unsafe_new_string', 'koji_unsafe_blank_string', 'koji_unsafe_set_string_size', 'koji_unsafe_set_list_length', 'koji_pool_heads', 'koji_pool_is_off', 'koji_memory_take', 'koji_pool_take', 'koji_memory_give', 'koji_pool_give', 'koji_record_field_count', 'koji_record_field_type', 'koji_record_field_slot', 'koji_record_get', 'koji_element_counted', 'koji_element_retain', 'koji_element_release', 'koji_element_mark']
 
 function lowered(program: IrProgram, instruction: Instruction): boolean {
     return match (instruction) {
@@ -421,7 +421,7 @@ function lowered(program: IrProgram, instruction: Instruction): boolean {
 function lowersLibraryCall(program: IrProgram, dest: Option[int], name: string, args: StdArg[]): boolean {
     if (accessors.has(name) or memoryWidths.has(name) or name in inlineLibrary) { return true }
 
-    if (name in inlineLibrary or machineInstructions.has(name) or name in ['koji_list_shared_get', 'koji_list_shared_set']) { return true }
+    if (name in inlineLibrary or machineInstructions.has(name) or name in ['koji_list_shared_get', 'koji_list_shared_set', 'koji_unsafe_mark_shared']) { return true }
 
     // A job of a function that blocks: of 6 words at most, of a result of one word.
     for each in program.externs {
@@ -988,7 +988,8 @@ function Lowering.slowVariable(mut self, direct: int, mut variable: Variable): M
 }
 
 // The value at a target, unshared (copied by `unshare` of the library when another reference sees
-// it): a local itself when it is not shared (through a slot only to copy it).
+// it): a local itself when it is not shared (through a slot only to copy it). A count above 1, or
+// negative (a value tasks share, compared unsigned), goes to the library.
 function Lowering.unshared(mut self, target: Target, line: int, unshare: string): int {
     immut own = self.temporary()
 
@@ -998,7 +999,7 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
             self.current.push(MLoad(count, MBase(local, 0), 8))
             immut alone = self.newBlock()
             immut copy = self.coldBlock()
-            self.endPiece(MBranch('gt', MReg(count), MImm(1), copy, alone))
+            self.endPiece(MBranch('a', MReg(count), MImm(1), copy, alone))
             self.startPiece(copy)
             immut slot = self.slot()
             self.current.push(MStore(MSlot(slot, 0), MReg(local), 8))
@@ -1020,7 +1021,7 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
     self.current.push(MLoad(count, MBase(shared, 0), 8))
     immut alone = self.newBlock()
     immut copy = self.coldBlock()
-    self.endPiece(MBranch('gt', MReg(count), MImm(1), copy, alone))
+    self.endPiece(MBranch('a', MReg(count), MImm(1), copy, alone))
     self.startPiece(copy)
     self.current.push(MCall(MExternal(unshare), [MReg(variable.address)], []))
     self.endPiece(MJump(alone))
@@ -3228,13 +3229,30 @@ function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: S
 
         immut results = match (dest) {
             Some(local) => self.registersOf(local)
-            None => if (op == 'bswap' or op == 'aesAvailable' or op == 'floatControl' or op == 'valgrind') { [self.temporary()] } else { [self.temporary(), self.temporary()] }
+            None => if (op == 'bswap' or op == 'aesAvailable' or op == 'floatControl' or op == 'valgrind' or op == 'atomicAdd') { [self.temporary()] } else { [self.temporary(), self.temporary()] }
         }
         self.current.push(MMachine(results, op, given))
         return
     }
 
-    // The cells of std/task.kj: an item of a shared list, read or changed in place.
+    // A value that tasks now share (`markShared` of koji:unsafe), marked from a slot of the frame.
+    if (name == 'koji_unsafe_mark_shared') {
+        immut item = match (args[0]) {
+            ValueArg(given) => self.operandType(given)
+            _ => IntTy
+        }
+
+        if (isManaged(item)) {
+            immut slot = self.slot()
+            self.current.push(MStore(MSlot(slot, 0), values[0], 8))
+            self.current.push(MCall(MExternal(`koji_mark_${kindOf(item)}`), [self.addressOf(MSlot(slot, 0))], []))
+        }
+
+        return
+    }
+
+    // The cells of std/task.kj: an item of a shared list, read or changed in place (the value set
+    // is then shared by tasks: marked).
     if (name == 'koji_list_shared_get' or name == 'koji_list_shared_set') {
         immut local = match (dest) {
             Some(found) => found
@@ -3272,7 +3290,10 @@ function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: S
         self.current.push(MLoad(old, MBase(at, 0), 8))
         self.current.push(MStore(MBase(at, 0), fresh, 8))
 
-        if (isManaged(item)) { self.current.push(MRelease(MReg(old), kindOf(item))) }
+        if (isManaged(item)) {
+            self.current.push(MCall(MExternal(`koji_mark_${kindOf(item)}`), [MReg(at)], []))
+            self.current.push(MRelease(MReg(old), kindOf(item)))
+        }
 
         return
     }
@@ -3493,13 +3514,19 @@ function Lowering.inlineLibrary(mut self, dest: Option[int], name: string, value
             self.current.push(MLoad(release, MBase(element, 16), 8))
             self.current.push(MSet(result, 'ne', MReg(release), MImm(0)))
         }
-        // The function that retains or releases the item in a slot, called when there is one.
+        // The function that retains, releases or marks the item in a slot, called when there is
+        // one.
         _ => {
             immut element = self.register(values[0])
             immut called = self.temporary()
             immut call = self.newBlock()
             immut done = self.newBlock()
-            self.current.push(MLoad(called, MBase(element, if (name == 'koji_element_retain') { 8 } else { 16 }), 8))
+            immut at = match (name) {
+                'koji_element_retain' => 8
+                'koji_element_release' => 16
+                _ => 64
+            }
+            self.current.push(MLoad(called, MBase(element, at), 8))
             self.endPiece(MBranch('eq', MReg(called), MImm(0), done, call))
             self.startPiece(call)
             self.current.push(MCall(MIndirect(MReg(called)), [values[1]], []))

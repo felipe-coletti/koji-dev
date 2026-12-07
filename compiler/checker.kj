@@ -2358,7 +2358,7 @@ function Checker.unsafeModule(mut self): int {
 
     mut module: ModuleInfo = { display: 'koji:unsafe', members: [:], types: [:], private: Set.from([]) }
 
-    for member in ['allocate', 'free', 'resize', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wordQuotient', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'aesAvailable'] {
+    for member in ['allocate', 'free', 'resize', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wordQuotient', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'aesAvailable', 'atomicAdd', 'markShared'] {
         module.members[member] = builtinSymbol(`unsafe.${member}`)
     }
 
@@ -5916,6 +5916,12 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [IntType])?
             return Ok(IntType)
         }
+        // The word at an address plus a number, in one step that no other thread comes between: the
+        // new word (the counts of references of values that tasks share).
+        'unsafe.atomicAdd' => {
+            self.checkExactly(name, types, [named(b.address), IntType])?
+            return Ok(IntType)
+        }
         'unsafe.aesAvailable' => {
             self.checkExactly(name, types, [])?
             return Ok(BooleanType)
@@ -5961,6 +5967,12 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.expectList(name, types[0])?
             self.expectArg(name, 1, IntType, types[1])?
             self.expectArg(name, 2, listItem(types[0]), types[2])?
+            return Ok(VoidType)
+        }
+        // `markShared(work)`: a value of any type, and all it holds, now shared by tasks (see
+        // "Several threads" in doc/design.md).
+        'unsafe.markShared' => {
+            self.arity(name, types, 1, 1)?
             return Ok(VoidType)
         }
         // The text of a place (`main.kj:12`), as C has it.

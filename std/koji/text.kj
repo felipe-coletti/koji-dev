@@ -320,31 +320,38 @@ extern function koji_string_append_char(take a: string, c: char): string {
     immut length = stringSize(a)
 
     // In place, as `appendBytes`: the bytes of the char go at the end.
-    if (stringReferences(a) == 1 and length + size <= stringCapacity(a)) {
+    if (oneReference(a) and length + size <= stringCapacity(a)) {
         encode(offset(stringBytes(a), length), code)
         setStringSize(a, length + size)
         return a
     }
 
-    immut capacity = if (stringReferences(a) == 1) { maxOf(length + size, 2 * length) } else { length + size }
+    immut capacity = if (oneReference(a)) { maxOf(length + size, 2 * length) } else { length + size }
     immut grown = blankString(length + size, capacity)
     koji_bytes_copy(stringBytes(grown), stringBytes(a), length)
     encode(offset(stringBytes(grown), length), code)
     return grown
 }
 
+// Whether no other reference sees the string (a count of 1, or -1 when tasks share it: see "Several
+// threads" in doc/design.md), so that it can grow in place.
+function oneReference(a: string): boolean {
+    immut references = stringReferences(a)
+    return references == 1 or references == -1
+}
+
 // `a` (given up) followed by `size` bytes of UTF-8 at `more`, which are not in `a`.
 function appendBytes(take a: string, more: Address, size: int): string {
     immut length = stringSize(a)
 
-    if (stringReferences(a) == 1 and length + size <= stringCapacity(a)) {
+    if (oneReference(a) and length + size <= stringCapacity(a)) {
         koji_bytes_copy(offset(stringBytes(a), length), more, size)
         setStringSize(a, length + size)
         return a
     }
 
     // A block of its own: twice as large when it grows in place, the exact size for a shared one.
-    immut capacity = if (stringReferences(a) == 1) { maxOf(length + size, 2 * length) } else { length + size }
+    immut capacity = if (oneReference(a)) { maxOf(length + size, 2 * length) } else { length + size }
     immut grown = blankString(length + size, capacity)
     immut bytes = stringBytes(grown)
     koji_bytes_copy(bytes, stringBytes(a), length)

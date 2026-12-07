@@ -1558,6 +1558,51 @@ inner
 done
 2999000
 ---- without valgrind
+==== values_cross_between_tasks
+---- source
+// Values that tasks share (captured by their functions, sent on a channel, put in a shared value)
+// count their references atomically, and a change still copies them first.
+import task
+
+type Point = { x: int, label: string }
+
+immut names = ['ana', 'bia', 'caio']
+immut points: Point[] = [{ x: 1, label: 'um' }, { x: 2, label: 'dois' }]
+immut totals = task.shared([0])
+immut messages: task.Channel[string[]] = task.channel(2)
+
+immut results = task.group((tasks) => {
+    immut reader = tasks.spawn(() => {
+        mut seen: string[] = []
+
+        while (true) {
+            match (messages.receive()) {
+                Some(batch) => seen = seen + batch
+                None => break
+            }
+        }
+
+        return seen
+    })
+    immut counter = tasks.spawn(() => {
+        mut copy = names
+        copy.push('davi')
+        totals.update((list) => list + [copy.length()])
+        return points[1].label + names[0]
+    })
+    messages.send(names)
+    messages.send(['eva'])
+    messages.close()
+    return [reader.wait().length(), counter.wait().length()]
+})
+
+mut mine = names
+mine[0] = 'zoe'
+mut moved = points
+moved[0].label = 'outro'
+print(results, names, mine, totals.get(), points[0].label, moved[0].label)
+---- output
+[4, 7] ['ana', 'bia', 'caio'] ['zoe', 'bia', 'caio'] [0, 4] um outro
 ==== tasks_share_through_channels_and_shared_values
 ---- source
 import task

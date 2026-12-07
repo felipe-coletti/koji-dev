@@ -12,6 +12,7 @@
 
 import { Address, CSize, Location, Never, U128, distance, isNull, lowWord, nullAddress, offset, panicAt, read, wide, wordProduct, write } from 'koji:unsafe'
 import { newList } from 'koji:list'
+import { dropped } from 'koji:core'
 
 extern function koji_memory_take(words: int): Address
 extern function koji_memory_give(block: Address, words: int)
@@ -20,6 +21,7 @@ extern function koji_element_size(element: Address): int
 extern function koji_element_counted(element: Address): boolean
 extern function koji_element_retain(element: Address, slot: Address)
 extern function koji_element_release(element: Address, slot: Address)
+extern function koji_element_mark(element: Address, slot: Address)
 extern function koji_element_repr(element: Address, slot: Address): string
 extern function koji_element_equal(element: Address, a: Address, b: Address): boolean
 extern function koji_element_hash(element: Address, slot: Address): int
@@ -102,6 +104,17 @@ function releaseEntry(map: Address, index: int) {
     if (not isNull(valueType(map))) { koji_element_release(valueType(map), offset(entry, 16)) }
 }
 
+// The keys and values of a map that tasks now share, marked as shared too (koji:prelude marked the
+// map).
+extern function koji_map_mark(map: Address) {
+    for index in range(countOf(map)) {
+        immut entry = entryAt(map, index)
+        koji_element_mark(keyType(map), entry)
+
+        if (not isNull(valueType(map))) { koji_element_mark(valueType(map), offset(entry, 16)) }
+    }
+}
+
 // A copy of `block` (`words` of them), or none.
 function copyBlock(block: Address, words: int): Address {
     if (words == 0) { return nullAddress() }
@@ -116,8 +129,13 @@ function unshared(variable: Address): Address {
     immut map: Address = read(variable, 0)
     immut references: int = read(map, 0)
 
-    if (references == 1) { return map }
+    if (references == 1 or references == -1) { return map }
 
+    return copiedInto(variable, map, references)
+}
+
+// A copy of the map for `variable`, which gives up its reference (of the count `references`).
+function copiedInto(variable: Address, map: Address, references: int): Address {
     immut count = countOf(map)
     immut copy = newMap(keyType(map), valueType(map))
     write(copy, 24, copyBlock(entriesOf(map), count * entryWords))
@@ -133,7 +151,8 @@ function unshared(variable: Address): Address {
         index += 1
     }
 
-    write(map, 0, references - 1)
+    if (dropped(map, references)) { koji_map_free(map) }
+
     write(variable, 0, copy)
     return copy
 }
