@@ -222,7 +222,7 @@ Shape is opaque: its variants are not visible outside its module
 // file: main.kj
 
 import math from 'math.kj'
-import { add, subtract, Shape, count, increment } from 'math.kj'
+import { add, subtract, Shape, origin } from 'math.kj'
 
 immut result: int = math.add(5, 10)
 
@@ -233,12 +233,7 @@ immut s: Shape = Circle(1.0)
 immut t: math.Shape = math.Square(2.0)
 
 print(s, t)
-
-increment()
-
-math.increment()
-
-print(count, math.count) // always the current value
+print(origin, math.origin)
 ---- file math.kj
 // file: math.kj
 
@@ -259,18 +254,12 @@ export type Shape = {
     Square(side: decimal)
 }
 
-export mut count = 0
-
 export immut origin = [0, 0]
-
-export function increment() {
-    count += 1
-}
 ---- output
 15
 15 -5
 Circle(1) Square(2)
-2 2
+[0, 0] [0, 0]
 ==== a module has only its members
 ---- main main.kj
 ---- source
@@ -284,7 +273,7 @@ function clamp(x: int): int {
     return x
 }
 
-export mut count = 0
+export immut count = 0
 
 export immut origin = [0, 0]
 ---- error containing
@@ -302,7 +291,7 @@ function clamp(x: int): int {
     return x
 }
 
-export mut count = 0
+export immut count = 0
 
 export immut origin = [0, 0]
 ---- error containing
@@ -321,7 +310,7 @@ function clamp(x: int): int {
     return x
 }
 
-export mut count = 0
+export immut count = 0
 
 export immut origin = [0, 0]
 ---- error containing
@@ -332,7 +321,7 @@ export immut origin = [0, 0]
 import { count } from 'math.kj'
 count = 5
 ---- file math.kj
-export mut count = 0
+export immut count = 0
 
 export immut origin = [0, 0]
 ---- error containing
@@ -343,7 +332,7 @@ export immut origin = [0, 0]
 import math from 'math.kj'
 math.count = 5
 ---- file math.kj
-export mut count = 0
+export immut count = 0
 
 export immut origin = [0, 0]
 ---- error containing
@@ -354,7 +343,7 @@ export immut origin = [0, 0]
 import { origin } from 'math.kj'
 origin[0] = 1
 ---- file math.kj
-export mut count = 0
+export immut count = 0
 
 export immut origin = [0, 0]
 ---- error containing
@@ -365,7 +354,7 @@ export immut origin = [0, 0]
 import { count } from 'math.kj'
 count += 1
 ---- file math.kj
-export mut count = 0
+export immut count = 0
 
 export immut origin = [0, 0]
 ---- error containing
@@ -376,11 +365,20 @@ export immut origin = [0, 0]
 import math from 'math.kj'
 math.origin[0] = 1
 ---- file math.kj
-export mut count = 0
+export immut count = 0
 
 export immut origin = [0, 0]
 ---- error containing
 'origin' is read-only outside 'math.kj'
+==== exported variables cannot be mut
+---- main main.kj
+---- source
+import { count } from 'math.kj'
+print(count)
+---- file math.kj
+export mut count = 0
+---- error containing
+an exported variable cannot be 'mut' ('count')
 ==== stdlib_file
 ---- source
 import file

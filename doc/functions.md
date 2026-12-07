@@ -83,19 +83,26 @@ function count(): int {
 }
 ```
 
-Variables at the top level of a module are not captured: functions can read and change them.
+Variables at the top level of a module are not captured: functions read the `immut` ones where they are. A `mut` variable at the top level belongs to the code at the top of its module: a function cannot read or change it, since [tasks](task.md) on other threads may run the function at the same time. A function takes what it needs as a parameter, and gives back what changed (or changes a [`mut` parameter](#mut-parameters)):
 
 ```koji
+immut rate = 2
 mut total = 0
 
-function add(n: int) {
-	total += n
+function doubled(n: int): int {
+	return n * rate // reads an `immut` variable of the module
 }
 
-add(2)
+function add(n: int) {
+	total += n // Error! 'total' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time
+}
+
+total += doubled(1)
 
 print(total) // 2
 ```
+
+What several functions change together goes in a cell of [`task.shared`](task.md), which tasks change one at a time.
 
 ## Parameters Are Read-Only
 

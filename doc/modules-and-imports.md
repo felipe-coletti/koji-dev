@@ -64,15 +64,17 @@ Imports apply to the whole file, wherever they are written: types and functions 
 
 ## Exported Variables
 
-An exported `mut` variable is read-only outside its module: only the module itself can assign to it. Importers always see its **current** value.
+An exported variable is `immut`: only the code at the top of its module could change a `mut` one, and it runs before other modules read it. Outside its module, it cannot be changed in any way: neither given a new value nor changed in its contents. What the functions of a module change goes in a cell of [`task.shared`](task.md), whose value importers read with `get`:
 
 ```koji
 // file: counter.kj
 
-export mut count = 0
+import task
+
+export immut count = task.shared(0)
 
 export function increment() {
-	count += 1
+	count.update((n) => n + 1)
 }
 ```
 
@@ -83,12 +85,14 @@ import { count, increment } from 'counter.kj'
 
 increment()
 
-print(count) // 1
+print(count.get()) // 1
 
-count = 5 // Error! 'count' is read-only outside 'counter.kj'
+count = task.shared(5) // Error! 'count' is read-only outside 'counter.kj'
 ```
 
-Outside its module, it cannot be changed in any way: neither given a new value nor changed in its contents.
+```koji
+export mut total = 0 // Error! an exported variable cannot be 'mut' ('total')
+```
 
 ## Private Types in Public Declarations
 

@@ -158,7 +158,7 @@ print(work([1, 2]), json.parse('1') is Ok)
 ---- output
 unlocked work
 16 true
-==== functions_can_update_globals
+==== functions_cannot_use_mut_globals #1
 ---- source
 mut count = 0
 
@@ -167,11 +167,61 @@ function increment() {
 }
 
 increment()
-increment()
+print(count)
+---- error
+type error: test.kj:4:5: 'count' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time (pass it as a parameter, make it 'immut', or keep it in a 'task.shared' cell)
+    4 |     count += 1
+      |     ^^^^^^^^^^
+==== functions_cannot_use_mut_globals #2
+---- source
+// A `mut` variable of the module belongs to the code at the top of the module: functions take
+// what they need as parameters, and give back what changed.
+mut count = 0
+
+function incremented(n: int): int {
+    return n + 1
+}
+
+function increment(mut n: int) {
+    n += 1
+}
+
+count = incremented(count)
+increment(mut count)
+
+for i in range(3) {
+    count += i
+}
 
 print(count)
 ---- output
-2
+5
+==== functions_cannot_use_mut_globals #3
+---- source
+mut names = ['ana']
+immut read = () => names.length()
+
+print(read())
+---- error
+type error: test.kj:2:20: 'names' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time (pass it as a parameter, make it 'immut', or keep it in a 'task.shared' cell)
+    2 | immut read = () => names.length()
+      |                    ^^^^^
+==== functions_cannot_use_mut_globals #4
+---- source
+// Values that tasks change together are kept in a cell of `task.shared`.
+import task
+
+immut total = task.shared(0)
+
+function add(n: int) {
+    total.update((current) => current + n)
+}
+
+add(2)
+add(3)
+print(total.get())
+---- output
+5
 ==== immut_cannot_change #1
 ---- source (no line break at the end)
 immut pi = 3.14159
@@ -1436,20 +1486,17 @@ function make(): int[] {
 
 print(make())
 
-// Module variables are not captured: functions read and change them.
-mut total = 0
+// Module variables are not captured: functions read them where they are ('immut' ones only).
+immut base = 5
 
-function add(n: int) {
-    total += n
+function add(n: int): int {
+    return base + n
 }
 
-add(2)
-add(3)
-
-print(total)
+print(add(2))
 ---- output
 [1, 0, 10, 20, 2]
-5
+7
 ==== closures_capture_a_read_only_copy #2
 ---- source (no line break at the end)
 

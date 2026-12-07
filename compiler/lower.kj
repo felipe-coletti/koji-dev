@@ -7,7 +7,7 @@ import { MethodRef, LoadedModule, Tables, Program, coreStringMethods, listFuncti
 import { IrExtern, IrForC, IrTest, Ty, Operand, Place, Step, Target, IrField, IrVariant, IrRecord, StdArg, Writeback, MapEntry, Instruction, Terminator, IrBlock, IrLocal, IrFunction, IrGlobal, IrProgram, isManaged, itemOf, tyText, tysText } from 'ir.kj'
 import { decimalLiteral } from 'decimal.kj'
 import { foreignModule } from 'foreign.kj'
-import { isPackagePath, packageFile } from 'packages.kj'
+import { Packages, isPackagePath, packageFile } from 'packages.kj'
 import { kojiModules } from 'stdlib.kj'
 
 // The functions of `math` for several types of numbers: a call is one of the function of
@@ -205,6 +205,8 @@ type Instance = {
 }
 
 type Lowerer = {
+    // The packages the imports name.
+    packages: Packages
     // `kojic test`: the tests of the main file are lowered, and its top-level function runs the one
     // asked for; otherwise tests are left out.
     // The globals `system.os` and `system.architecture`, or -1 (see `IrProgram`).
@@ -802,14 +804,14 @@ function Lowerer.externNamed(self, name: string): Option[IrExtern] {
 
 // The key of an imported module: `std:json` for a module of the standard library written in Koji
 // (as the checker names it), the resolved path of a file otherwise.
-function modulePath(directory: string, given: string): string {
+function modulePath(packages: Packages, directory: string, given: string): string {
     // `koji:os`: the module of the system compiled for (see `systemModule`).
     immut path = resolvedModule(given)
 
     if (path.startsWith(foreignPrefix)) { return path }
 
     if (isPackagePath(path)) {
-        return match (packageFile(path)) {
+        return match (packageFile(packages, path)) {
             Ok(found) => found
             Err(_) => path
         }
@@ -883,7 +885,7 @@ function Lowerer.loadModule(mut self, path: string, isEntry: boolean): Result[in
                     continue
                 }
 
-                immut module = self.loadModule(modulePath(directory, found.path), false)?
+                immut module = self.loadModule(modulePath(self.packages, directory, found.path), false)?
                 self.importTargets[nodeId(statement)] = module
                 imports.push(module)
             }
@@ -909,7 +911,7 @@ function Lowerer.loadModule(mut self, path: string, isEntry: boolean): Result[in
         mut module = -1
 
         if (found.path.endsWith('.kj') or isKojiModule(found.path) or isPackagePath(found.path)) {
-            module = self.loadModule(modulePath(directory, found.path), false)?
+            module = self.loadModule(modulePath(self.packages, directory, found.path), false)?
             modules.push(module)
         }
 
@@ -2123,7 +2125,7 @@ function Lowerer.statement(mut self, mut builder: Builder, node: Node): Result[v
         ImportModule(_, _) => return Ok()
         ImportNames(_, _) => return Ok()
         Foreign(_, _, _) => return Ok()
-        VarDecl(name, annotation, value, _) => {
+        VarDecl(name, annotation, value, isImmut) => {
             immut variableType = self.variableType(node, annotation, value)?
             immut operand = self.valueAs(mut builder, value, variableType)?
             mut place = LocalPlace(0)
@@ -2142,6 +2144,13 @@ function Lowerer.statement(mut self, mut builder: Builder, node: Node): Result[v
             match (operand) {
                 Some(value) => builder.emit(CopyIns(place, value))
                 None => {}
+            }
+
+            // An `immut` variable of a module is read by every task, on every thread: its value is
+            // shared from the start (only the code at the top of the module reads a `mut` one).
+            match (place) {
+                GlobalPlace(id) if (isImmut and isManaged(variableType)) => builder.emit(StdCallIns(None, 'koji_unsafe_mark_shared', [ValueArg(GlobalOp(id))]))
+                _ => {}
             }
 
             // Declared after its value: `immut x = x + 1` reads the outer `x`.
@@ -5187,7 +5196,7 @@ function lowerProgram(program: Program, testing: boolean): Result[IrProgram, str
         functions: [], signatures: [:], globals: [], strings: [], stringIds: [:], emptyEnvironment: None, wrappers: [:],
         genericFunctions: [:], instances: [:], pending: [], substitution: [], typeNames: [], recordTypes: [:],
         externs: [], libraries: [], forC: [], constants: [:], dropFunctions: [:], modules: [], moduleIds: [:], module: 0, owningMatch: false, importTargets: [:], blockItems: [],
-        checked: checked
+        checked: checked, packages: program.packages
     }
     // The top-level statements of the main file are function 0.
     lowerer.functions.push(None)

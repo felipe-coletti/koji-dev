@@ -3242,7 +3242,7 @@ function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: S
             _ => IntTy
         }
 
-        if (isManaged(item)) {
+        if (isManaged(item) and kindOf(item) != '') {
             immut slot = self.slot()
             self.current.push(MStore(MSlot(slot, 0), values[0], 8))
             self.current.push(MCall(MExternal(`koji_mark_${kindOf(item)}`), [self.addressOf(MSlot(slot, 0))], []))

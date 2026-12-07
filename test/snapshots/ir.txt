@@ -176,6 +176,7 @@ function f0 main(): Void
   b0:
     l0 = closure f2
     g0 = l0
+    koji_unsafe_mark_shared([Value(Global(0))])
     l1 = call f1(5)
     l2 = IntToStr l1
     print l2
@@ -261,6 +262,7 @@ function f0 main(): Void
   b0:
     l0 = call f36(s4, location(examples/input.kj:1))
     g1 = l0
+    koji_unsafe_mark_shared([Value(Global(1))])
     l1 = g1
     l2 = RecordTag l1
     l3 = IntCompare(Equal) l2, 0
@@ -3735,6 +3737,7 @@ function f0 main(): Void
     l1 = record variant 1 (2e0, 3e0)
     l2 = list [l0, l1]
     g0 = l2
+    koji_unsafe_mark_shared([Value(Global(0))])
     l3 = g0
     l4 = ListLength l3
     l5 = 0
@@ -3835,6 +3838,7 @@ function f0 main(): Void
   b0:
     l0 = map [s0: s1, s2: s3]
     g0 = l0
+    koji_unsafe_mark_shared([Value(Global(0))])
     l1 = 1
     l2 = s4
     l3 = 25e-1
@@ -3849,6 +3853,7 @@ function f0 main(): Void
     branch l10, b3, b2
   b1:
     g1 = l7
+    koji_unsafe_mark_shared([Value(Global(1))])
     print g1
     return
   b2:
@@ -4055,6 +4060,7 @@ function f0 main(): Void
     l0 = 1
     l1 = record variant 0 (l0)
     g1 = l1
+    koji_unsafe_mark_shared([Value(Global(1))])
     l2 = g1.0
     l3 = IntToStr l2
     l4 = RecordRepr g1
@@ -6964,6 +6970,7 @@ function f0 main(): Void
   b0:
     l0 = map [s0: 1]
     g0 = l0
+    koji_unsafe_mark_shared([Value(Global(0))])
     l1 = MapKeys g0
     l2 = ListToStr l1
     l3 = MapValues g0
@@ -7103,7 +7110,9 @@ function f0 main(): Void
   b0:
     l0 = closure f1
     g0 = l0
+    koji_unsafe_mark_shared([Value(Global(0))])
     g1 = g0
+    koji_unsafe_mark_shared([Value(Global(1))])
     l1 = call g1(2)
     l2 = IntToStr l1
     print l2
@@ -7170,6 +7179,7 @@ function f0 main(): Void
   b0:
     l0 = record variant 1 (s0)
     g0 = l0
+    koji_unsafe_mark_shared([Value(Global(0))])
     l1 = closure f1
     l2 = g0
     l3 = RecordTag l2
@@ -7242,6 +7252,7 @@ function f0 main(): Void
   b0:
     l0 = call f25(s4)
     g1 = l0
+    koji_unsafe_mark_shared([Value(Global(1))])
     l1 = g1
     l2 = RecordTag l1
     l3 = IntCompare(Equal) l2, 0
@@ -13169,6 +13180,7 @@ function f0 main(): Void
     l1 = s0
     l2 = record variant 0 (l0, l1)
     g0 = l2
+    koji_unsafe_mark_shared([Value(Global(0))])
     l3 = call f1(g0)
     l4 = RecordToStr l3
     print l4
@@ -13211,6 +13223,7 @@ function f0 main(): Void
   b0:
     l0 = call f2(1)
     g0 = l0
+    koji_unsafe_mark_shared([Value(Global(0))])
     l1 = call f2(2)
     g1 = l1
     l2 = call f2(3)
@@ -13219,6 +13232,7 @@ function f0 main(): Void
     l3 = call f2(4)
     l4 = list [l3]
     g2 = l4
+    koji_unsafe_mark_shared([Value(Global(2))])
     l5 = g0.0
     l6 = IntToStr l5
     l7 = ListLength g2
@@ -31071,7 +31085,7 @@ global g2: Bool // koji:core initialized
 global g3: Bool // system initialized
 global g4: Record(22) // os
 global g5: Record(23) // architecture
-global g6: List(Record(13)) // executableKnown
+global g6: Record(13) // executableKnown
 
 function f0 main(): Void
     local l0: Bool
@@ -31137,7 +31151,7 @@ function f3 koji:core (module)(): Void
 function f4 system (module)(): Void
     local l0: Record(22)
     local l1: Record(23)
-    local l2: List(Record(13))
+    local l2: Record(13)
   b0:
     branch g3, b1, b2
   b1:
@@ -31148,10 +31162,13 @@ function f4 system (module)(): Void
     call f2()
     l0 = call f115()
     g4 = l0
+    koji_unsafe_mark_shared([Value(Global(4))])
     l1 = call f116()
     g5 = l1
-    l2 = list []
+    koji_unsafe_mark_shared([Value(Global(5))])
+    l2 = call f99()
     g6 = l2
+    koji_unsafe_mark_shared([Value(Global(6))])
     return
 
 function f5 FileError.display(l0: Record(0)): Str
@@ -35582,21 +35599,8 @@ function f97 currentDirectory(): Record(13)
     goto b1
 
 function f98 executable(): Record(13)
-    local l0: Int
-    local l1: Bool
-    local l2: Record(13)
-    local l3: Record(13)
   b0:
-    l0 = ListLength g6
-    l1 = IntCompare(Equal) l0, 0
-    branch l1, b1, b2
-  b1:
-    l2 = call f99()
-    push g6, l2
-    goto b2
-  b2:
-    l3 = g6[0]
-    return l3
+    return g6
 
 function f99 executablePath(): Record(13)
     local l0: Int // size
@@ -35877,7 +35881,7 @@ function f106 environmentOf(l0: Record(16)): List(Str)
   b7:
     l12 = call f74(l10)
     l13 = l12
-    l14 = call f62(l13, s7, location(system:252))
+    l14 = call f62(l13, s7, location(system:250))
     l15 = l14[0]
     l16 = l15
     l17 = l0.4
@@ -48838,6 +48842,7 @@ function f0 main(): Void
     branch l2, b3, b2
   b1:
     g1 = l0
+    koji_unsafe_mark_shared([Value(Global(1))])
     l5 = DecimalToStr 1e-7
     l6 = StrConcat g1, s3
     l7 = StrConcat l6, l5
@@ -51992,7 +51997,7 @@ global g3: Bool // system initialized
 global g4: Str // name
 global g5: Record(22) // os
 global g6: Record(23) // architecture
-global g7: List(Record(13)) // executableKnown
+global g7: Record(13) // executableKnown
 
 function f0 main(): Void
     local l0: Str
@@ -52042,6 +52047,7 @@ function f0 main(): Void
     branch l13, b3, b2
   b1:
     g4 = l10
+    koji_unsafe_mark_shared([Value(Global(4))])
     l22 = RecordToStr g5
     l23 = StrConcat g4, s9
     l24 = StrConcat l23, l22
@@ -52109,7 +52115,7 @@ function f3 koji:core (module)(): Void
 function f4 system (module)(): Void
     local l0: Record(22)
     local l1: Record(23)
-    local l2: List(Record(13))
+    local l2: Record(13)
   b0:
     branch g3, b1, b2
   b1:
@@ -52120,10 +52126,13 @@ function f4 system (module)(): Void
     call f2()
     l0 = call f115()
     g5 = l0
+    koji_unsafe_mark_shared([Value(Global(5))])
     l1 = call f116()
     g6 = l1
-    l2 = list []
+    koji_unsafe_mark_shared([Value(Global(6))])
+    l2 = call f99()
     g7 = l2
+    koji_unsafe_mark_shared([Value(Global(7))])
     return
 
 function f5 FileError.display(l0: Record(0)): Str
@@ -56554,21 +56563,8 @@ function f97 currentDirectory(): Record(13)
     goto b1
 
 function f98 executable(): Record(13)
-    local l0: Int
-    local l1: Bool
-    local l2: Record(13)
-    local l3: Record(13)
   b0:
-    l0 = ListLength g7
-    l1 = IntCompare(Equal) l0, 0
-    branch l1, b1, b2
-  b1:
-    l2 = call f99()
-    push g7, l2
-    goto b2
-  b2:
-    l3 = g7[0]
-    return l3
+    return g7
 
 function f99 executablePath(): Record(13)
     local l0: Int // size
@@ -56849,7 +56845,7 @@ function f106 environmentOf(l0: Record(16)): List(Str)
   b7:
     l12 = call f74(l10)
     l13 = l12
-    l14 = call f62(l13, s7, location(system:252))
+    l14 = call f62(l13, s7, location(system:250))
     l15 = l14[0]
     l16 = l15
     l17 = l0.4
@@ -65061,6 +65057,7 @@ function f0 main(): Void
   b0:
     l0 = list [3, 4]
     g0 = l0
+    koji_unsafe_mark_shared([Value(Global(0))])
     l1 = ListLength g0
     l2 = IntCompare(Equal) l1, 2
     branch l2, b1, b2

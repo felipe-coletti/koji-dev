@@ -29,12 +29,13 @@ immut jobs = match (system.env('KOJI_TEST_JOBS')) {
     None => 8
 }
 
-mut scratchCount = 0
+// How many directories `scratch` made (the tests ask at the same time).
+immut scratchCount = task.shared(0)
 
 // A new empty directory, in build/test/, for one run.
 export function scratch(name: string): string {
-    scratchCount += 1
-    immut directory = path.join(root, `build/test/${name}-${scratchCount}`)
+    immut count = scratchCount.update((made) => made + 1)
+    immut directory = path.join(root, `build/test/${name}-${count}`)
     removeAll(directory)
     expect(file.createDir(directory), directory)
     return directory
@@ -126,20 +127,16 @@ export immut hasValgrind = match (system.capture('valgrind', ['--version'])) {
 // environment, with a prefix of its own in build/test/, or KOJI_WINEPREFIX).
 export immut onWindows = system.env('KOJI_TEST_WINDOWS') != None
 
-mut windowsLibraries: string[] = []
+// The runtime library for Windows, built once, before the tests start.
+immut windowsLibrary = if (onWindows) { builtWindowsLibrary() } else { '' }
 
-// The runtime library for Windows, built once.
-function windowsLibrary(): string {
-    if (windowsLibraries.length() == 0) {
-        immut library = path.join(root, 'build/test/libkoji-windows.a')
-        mut command = compiler(['library', '-o', library], root)
-        command.environment['KOJI_TARGET'] = 'windows-x64'
-        immut built = finish(command)
-        assert(built.status == 0, built.stderr)
-        windowsLibraries.push(library)
-    }
-
-    return windowsLibraries[0]
+function builtWindowsLibrary(): string {
+    immut library = path.join(root, 'build/test/libkoji-windows.a')
+    mut command = compiler(['library', '-o', library], root)
+    command.environment['KOJI_TARGET'] = 'windows-x64'
+    immut built = finish(command)
+    assert(built.status == 0, built.stderr)
+    return library
 }
 
 // `kojic run <file>` in `directory` (the program's current directory, which also holds its
@@ -157,7 +154,7 @@ function runWindows(source: string, directory: string, input: string): system.Ou
     immut executable = path.join(directory, 'program.exe')
     mut build = compiler(['build', source, '-o', executable], directory)
     build.environment['KOJI_TARGET'] = 'windows-x64'
-    build.environment['KOJI_RUNTIME'] = windowsLibrary()
+    build.environment['KOJI_RUNTIME'] = windowsLibrary
     immut built = finish(build)
 
     if (built.status != 0) { return built }
@@ -172,7 +169,8 @@ function runWindows(source: string, directory: string, input: string): system.Ou
 
 immut wine = if (file.exists('/usr/lib/wine/wine64')) { '/usr/lib/wine/wine64' } else { 'wine' }
 immut wineserver = if (file.exists('/usr/lib/wine/wineserver')) { '/usr/lib/wine/wineserver' } else { 'wineserver' }
-mut winePrefixes: string[] = []
+// How many times each prefix of Wine was asked for (the tests ask at the same time).
+immut winePrefixes: task.Shared[Map[string, int]] = task.shared([:])
 
 // A command of `sh` in the clean environment of Wine (with a prefix of its own), in `directory`.
 function wineShell(script: string, args: string[], directory: string, prefix: string): system.Command {
@@ -198,9 +196,18 @@ function wineShell(script: string, args: string[], directory: string, prefix: st
 // the last): neither is then made by programs started at the same time, nor do they wait for the
 // server to end. Its outputs are not ours: it lives on after this command.
 function prepareWine(prefix: string) {
-    if (prefix in winePrefixes) { return }
+    // Counted in one change, before any wait: only the first test that asks makes it.
+    immut asked = winePrefixes.update((counts) => {
+        mut changed = counts
+        changed[prefix] = match (counts.get(prefix)) {
+            Some(count) => count + 1
+            None => 1
+        }
+        return changed
+    })
 
-    winePrefixes.push(prefix)
+    if (asked[prefix] > 1) { return }
+
     expect(file.createDir(prefix), prefix)
     immut started = finish(wineShell('"$1" -p30 < /dev/null > /dev/null 2>&1; "$2" wineboot -i < /dev/null > /dev/null 2>&1; exit 0', [wineserver, wine], prefix, prefix))
     assert(started.status == 0, started.stderr)
@@ -420,9 +427,6 @@ function runCase(each: Case, building: boolean): string {
 // those that went wrong.
 export function runCases(source: string, building: boolean) {
     immut all = cases(source)
-
-    // Built once, before the cases run at the same time.
-    if (onWindows and not building) { windowsLibrary() }
 
     mut failed: string[] = []
     // The programs that measure their time (`without valgrind`) run alone, after the others: run

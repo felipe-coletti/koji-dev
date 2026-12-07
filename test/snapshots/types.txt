@@ -1024,11 +1024,7 @@ error: type error: case209.kj:2:5: cannot modify 'x': parameters can only be mod
 ==== test/checker/cases.txt #210
 error: type error: case210.kj:3:9: cannot modify 'x' here: functions capture a read-only copy of the variables around them
 ==== test/checker/cases.txt #211
-module case211.kj
-(at 1 (mut total _ (int 0):int)!variable=int)
-(at 2 (function add () () _ (block (at 3 (assign += (name total) (int 1):int))))!function=() => void)
-(at 5 (call (name add):() => void):void)
-(at 6 (call (name print) (name total):int):void)
+error: type error: case211.kj:3:5: 'total' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time (pass it as a parameter, make it 'immut', or keep it in a 'task.shared' cell)
 ==== test/checker/cases.txt #212
 error: type error: case212.kj:4:9: cannot modify 'n' here: functions capture a read-only copy of the variables around them
 ==== test/checker/cases.txt #213

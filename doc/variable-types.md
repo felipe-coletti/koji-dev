@@ -90,19 +90,19 @@ mut found: Option[string] = None // the annotation gives the type
 A variable belongs to the block where it is declared: the file, a function, or any `{ ... }` block such as the body of an `if` or a loop. It is visible in that block and in the blocks inside it.
 
 ```koji
-mut total = 0 // in the file
+immut rate = 2 // in the file
 
-function add(n: int) {
-    immut doubled = n * 2 // in the function
+function scaled(n: int): int {
+    immut result = n * rate // in the function
 
-    total += doubled
+    return result
 }
 
-add(1)
-
-print(total) // 2
-print(doubled) // Error! 'doubled' is not declared
+print(scaled(1)) // 2
+print(result) // Error! 'result' is not declared
 ```
+
+A `mut` variable of the file belongs to the code at the top of the file: functions cannot read or change it (see [Functions](functions.md#capturing-variables)).
 
 Assigning to a variable of an outer block changes it:
 
