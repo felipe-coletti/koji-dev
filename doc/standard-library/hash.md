@@ -39,9 +39,9 @@ The `hash` module computes digests and extendable output with SHA-2, SHA-3, and 
 ```koji
 import hash
 
-print(hash.sha256('abc'))
-print(hash.sha3256('abc'))
-print(hash.shake256('abc', 16))
+print(hash.sha256('abc')) // ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+print(hash.sha3256('abc')) // 3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532
+print(hash.shake256('abc', 16)) // 483366601360a8771c6863080cc4114d
 ```
 
 A digest tells whether two texts are the same without comparing them, and whether a text changed (`koji.sum` records the digests of packages). To store passwords, use a function made for them, which these hash functions are not.
