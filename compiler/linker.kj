@@ -345,9 +345,9 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
             immut output = if (section.kind == 8) { 'bss' } else { if (section.flags & 4 != 0) { 'text' } else { if (section.flags & 1 != 0) { 'data' } else { 'rodata' } } }
             immut alignment = if (section.alignment > 0) { section.alignment } else { 1 }
             immut at = (sizes[output] + alignment - 1) / alignment * alignment
+            sizes[output] = at + section.size
             inputs[object].sections[index].output = output
             inputs[object].sections[index].at = at
-            sizes[output] = at + section.size
         }
 
         // The common symbols, in the zeros (their value is their alignment).

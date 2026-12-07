@@ -147,9 +147,9 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
             }
 
             immut at = align(sizes[output], 16)
+            sizes[output] = at + section.size
             inputs[object].sections[index].output = output
             inputs[object].sections[index].at = at
-            sizes[output] = at + section.size
         }
     }
 
