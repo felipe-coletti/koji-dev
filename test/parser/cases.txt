@@ -38,3 +38,7 @@ immut x = 9223372036854775808
 immut x = match (y) { -9223372036854775808 => 1 }
 ----
 immut x = match (y) { -1e400 => 2 }
+----
+immut s = 'unterminated
+----
+immut s = `unterminated ${s}

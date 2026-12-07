@@ -48,7 +48,7 @@ Files without tests are left out, and so are files and directories whose names s
 
 If `lcm` had a mistake (returning `a * b`, after printing `computing...`), the report of the file above would be:
 
-```
+```text
 ok    math.kj: gcd of two numbers
 FAIL  math.kj: lcm
     panic: math.kj:15: assertion failed: lcm(4, 6) == 12

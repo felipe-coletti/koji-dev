@@ -104,7 +104,7 @@ while (count < 5) {
 
 ### `break` and `continue`
 
--	`break`: exits the current loop immediately.
+-   `break`: exits the current loop immediately.
 
 ```koji
 for i in range(0, 10) {
@@ -119,7 +119,7 @@ for i in range(0, 10) {
 break // Error! break can only be used inside a loop
 ```
 
--	`continue`: skips to the next iteration.
+-   `continue`: skips to the next iteration.
 
 ```koji
 for i in range(0, 10) {

@@ -1,0 +1,69 @@
+# Checks what a review can miss, on each push and pull request:
+#
+# -   bootstrap/lint.kj: no characters that hide or reorder text, a line break at the end of each
+#     file, the programs of Koji in the style of `kojic fmt`;
+# -   markdownlint, with the rules of .markdownlint.jsonc;
+# -   on a pull request, a summary of what needs a careful look (not a failure): the files of the
+#     build, the seeds and the workflows it changes, the calls outside Koji (`extern`, `foreign`)
+#     and the addresses of the web it adds.
+name: Lint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  files:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      # markdownlint-cli2-action v9.0.0, pinned to its commit (a tag can be moved).
+      - uses: DavidAnson/markdownlint-cli2-action@5b7c9f74fec47e6b15667b2cc23c63dff11e449e
+        with:
+          globs: '**/*.md'
+      - name: Build kojic from the seed
+        run: sh bootstrap/build.sh
+      - name: Check the files
+        run: build/kojic run bootstrap/lint.kj
+
+  review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # The names and lines come from the pull request: they only go to the summary (never to a
+      # command of the runner, a line that starts with `::`), and nothing of them is run.
+      - name: Summarize what needs a careful look
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE"...HEAD)
+          sensitive=$(printf '%s\n' "$changed" | grep -E '^(\.github/|bootstrap/|editors/)' || true)
+          added=$(git diff --unified=0 "$BASE"...HEAD -- . ':!test/snapshots' | grep -E '^\+[^+]' || true)
+          calls=$(printf '%s\n' "$added" | grep -E '^\+\s*(extern function|foreign )' || true)
+          links=$(printf '%s\n' "$added" | grep -oE 'https?://[A-Za-z0-9.-]+' | sort -u || true)
+          {
+            echo '## What needs a careful look'
+            echo
+            echo '### Files of the build, the seeds, the workflows and the editors'
+            echo
+            if [ -n "$sensitive" ]; then printf '%s\n' "$sensitive" | sed 's/^/-   `/; s/$/`/'; else echo 'None.'; fi
+            echo
+            echo '### Calls outside Koji added (`extern`, `foreign`)'
+            echo
+            if [ -n "$calls" ]; then echo '```text'; printf '%s\n' "$calls"; echo '```'; else echo 'None.'; fi
+            echo
+            echo '### Addresses of the web added'
+            echo
+            if [ -n "$links" ]; then printf '%s\n' "$links" | sed 's/^/-   `/; s/$/`/'; else echo 'None.'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$sensitive" ] || [ -n "$calls" ]; then
+            echo '::warning title=Careful look::This pull request changes the build, the seeds, the workflows or the editors, or adds calls outside Koji: see the summary of the run.'
+          fi

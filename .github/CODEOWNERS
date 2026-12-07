@@ -1,0 +1,6 @@
+# The files whose change needs the review of the maintainer, when the rule of `main` asks for the
+# review of the owners of the code ("Require review from Code Owners"): the build and the seeds,
+# the workflows and this file, and the grammar the editors take.
+/.github/      @felipe-coletti
+/bootstrap/    @felipe-coletti
+/editors/      @felipe-coletti

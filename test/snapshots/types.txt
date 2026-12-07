@@ -188,8 +188,7 @@ error: syntax error: case9.kj:1:1: declare 'x' with 'mut' or 'immut': 'mut x: ..
 ==== parser cases #10
 error: type error: case10.kj:1:18: undefined variable 'y'
 ==== parser cases #11
-module case11.kj
-(at 1 (string 'unterminated\n'):string)
+error: syntax error: case11.kj:1:1: unterminated string: the file ends before it is closed
 ==== parser cases #12
 error: syntax error: case12.kj:1: unexpected character '#'
 ==== parser cases #13
@@ -202,6 +201,10 @@ module case14.kj
 error: type error: case15.kj:1:18: undefined variable 'y'
 ==== parser cases #16
 error: type error: case16.kj:1:18: undefined variable 'y'
+==== parser cases #17
+error: syntax error: case17.kj:1:11: unterminated string: the file ends before it is closed
+==== parser cases #18
+error: syntax error: case18.kj:1:11: unterminated template string: the file ends before it is closed
 ==== test/checker/cases.txt #0
 error: type error: case0.kj:4:7: undefined variable 'localVar'
 ==== test/checker/cases.txt #1

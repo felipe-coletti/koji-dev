@@ -82,8 +82,10 @@ is the fastest way to see where a bug starts.
     several small ones.
 3.  Before you send it:
     -   `sh bootstrap/build.sh`, then `build/kojic test test/*.kj`: everything passes;
-    -   `build/kojic fmt` on the files you changed: CI checks that the code of Koji is in its
-        style;
+    -   `build/kojic fmt` on the files you changed, then `build/kojic run bootstrap/lint.kj`: CI
+        checks that the code of Koji is in its style, that each file ends with a line break and
+        that none hides characters (those of the direction of text, of zero width), and lints the
+        Markdown with the rules of `.markdownlint.jsonc`;
     -   a test for what you fixed or added (see below);
     -   the documentation of what users see, in `doc/`;
     -   a line in the section `## Unreleased` of [CHANGELOG.md](CHANGELOG.md), for a change that
@@ -95,7 +97,7 @@ is the fastest way to see where a bug starts.
 
 Most tests are cases in files of text, in `test/cases/`: a program, and what it must do.
 
-```
+```text
 ==== a_name_for_the_case
 ---- source
 print(1 + 2)

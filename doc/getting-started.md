@@ -60,7 +60,7 @@ Run it:
 kojic run hello.kj
 ```
 
-```
+```text
 Hello, World!
 ```
 
@@ -76,7 +76,7 @@ kojic check hello.kj
 
 It prints nothing when the program is correct. If `hello.kj` called `greet(42)`, both `kojic run` and `kojic check` would report:
 
-```
+```text
 type error: hello.kj:5:13: argument 1 of 'greet' must be string, found int
     5 | print(greet(42))
       |             ^^

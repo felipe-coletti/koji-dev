@@ -120,4 +120,3 @@ The server keeps connections open for further requests (HTTP/1.1 keep-alive, and
 -   `501` to a body coded other than in chunks, `505` to another version of HTTP.
 
 Bodies come with a length or in chunks, and a client that waits for leave to send its body (`Expect: 100-continue`) is given it. The response to a `HEAD` is sent without its body.
-

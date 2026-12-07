@@ -654,7 +654,7 @@
 2:44 Symbol +
 2:46 Template 't ${a} \\` x'
 2:60 Symbol +
-2:62 String 'unterminated\n/* block\ncomment */ y = a ** b **= c => d -> e << f >>= g != h !i ~j $ @ # é ação_1 _x\n// end'
+2:62 Unterminated string
 5:7 End
 ==== test/lexer/edge2.kj
 2:12 Identifier y
@@ -706,7 +706,7 @@
 ==== test/lexer/edge3.kj
 1:1 Identifier s
 1:3 Symbol =
-1:5 String 'unterminated'
+1:5 Unterminated string
 1:18 End
 ==== test/lexer/edge4.kj
 1:24 End
