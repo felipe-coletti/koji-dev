@@ -24,7 +24,12 @@ jobs:
       - name: Build kojic from the seed
         run: sh bootstrap/build.sh
       - name: The tag is the version of kojic
-        run: test "v$(build/kojic version | sed 's/^kojic //')" = "$GITHUB_REF_NAME"
+        run: |
+          version=$(build/kojic version | sed 's/^kojic //')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but kojic says $version: the tag is on a commit before the version was set (make the release after the merge)."
+            exit 1
+          fi
       - name: Test
         run: build/kojic test test/*.kj
       - name: Pack the release of each platform
