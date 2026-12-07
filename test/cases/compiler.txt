@@ -487,6 +487,60 @@ function fromGlobal(): string {
 print(joined(changing), changing, fromGlobal(), changing, joined(fixed))
 ---- output
 aba ['q'] qyx ['z'] xyx
+==== items_of_globals_read_for_a_short_while
+---- source
+type Point = { x: int, y: int, name: string }
+
+mut points: Point[] = [{ x: 1, y: 2, name: 'a' }, { x: 3, y: 4, name: 'b' }]
+
+function reset(): int {
+    points = [{ x: 0, y: 0, name: 'z' }]
+    return 0
+}
+
+for i in range(points.length()) {
+    points[i].x = points[i].x + points[i].y
+    points[i].name = points[i].name + '!'
+}
+
+immut sums = `${points[0].x} ${points[1].x} ${points[1].name}`
+immut kept = points[1]
+points = []
+immut before = points.length()
+points.push({ x: 5, y: 6, name: 'c' })
+immut called = points[0]
+immut zero = reset()
+print(sums, kept.name, before, called.name, zero, points[0].name)
+---- output
+3 7 b! b! 0 c 0 z
+==== items_of_globals_given_to_calls_that_change_them
+---- source
+type Point = { x: int, y: int, name: string }
+
+mut points: Point[] = [{ x: 1, y: 2, name: 'a' }, { x: 3, y: 4, name: 'b' }]
+
+function emptied(p: Point): string {
+    points = []
+    return p.name + '!'
+}
+
+function replaced(p: Point, q: Point): string {
+    points = [q]
+    return p.name + q.name
+}
+
+print(emptied(points[0]), points.length())
+points = [{ x: 1, y: 2, name: 'c' }, { x: 3, y: 4, name: 'd' }]
+print(replaced(points[0], points[1]), points.length())
+points.push({ x: 5, y: 6, name: 'e' })
+points[1] = points[0]
+points[0] = points[0]
+points = [points[1]]
+print(points[0].name, points.length())
+---- output
+a! 0
+cd 1
+d 1
 ==== items_set_in_place #1
 ---- source
 mut words = ['a', 'b', 'c']
