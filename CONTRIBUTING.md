@@ -159,8 +159,17 @@ pull request is about.
 -   Code, comments, documentation and commit messages are in English.
 -   A function, a type or a module starts with a comment that says what it is or does; the editor
     shows it as its documentation. A comment explains why, not what the code says already.
--   A commit message is a short summary, with the area first when it helps (`checker: ...`,
-    `regex: ...`, `docs: ...`), then, after a blank line, what changed and why.
+-   Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
+    `<type>(<scope>): <description>`, the description in lower case and in the imperative, with no
+    period (`fix(lexer): report an unterminated string`), then, after a blank line and when the diff
+    does not say it, what changed and why. CI checks the form of the messages of a pull request.
+    -   The types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`,
+        `chore`, `revert`; `!` after the type or the scope marks a breaking change
+        (`feat(json)!: ...`), with `BREAKING CHANGE:` and what to do in the footer.
+    -   The scope, when the change has one: a stage of the compiler (`lexer`, `parser`, `checker`,
+        `lower`, `native`, `linker`, `fmt`, `lsp`, `packages`), the runtime (`runtime`) or a module
+        of the library (`json`, `http`, `regex`...), a system (`linux`, `macos`, `windows`),
+        `bootstrap`, `editors`, `changelog` or `lint`.
 
 ## Changing the language
 

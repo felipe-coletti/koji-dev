@@ -3,6 +3,7 @@
 # -   bootstrap/lint.kj: no characters that hide or reorder text, a line break at the end of each
 #     file, the programs of Koji in the style of `kojic fmt`;
 # -   markdownlint, with the rules of .markdownlint.jsonc;
+# -   on a pull request, the form of its commit messages (Conventional Commits, CONTRIBUTING.md);
 # -   on a pull request, a summary of what needs a careful look (not a failure): the files of the
 #     build, the seeds and the workflows it changes, the calls outside Koji (`extern`, `foreign`)
 #     and the addresses of the web it adds.
@@ -29,6 +30,47 @@ jobs:
         run: sh bootstrap/build.sh
       - name: Check the files
         run: build/kojic run bootstrap/lint.kj
+
+  # The messages of the commits of a pull request, in the form of Conventional Commits that
+  # CONTRIBUTING.md describes (merges aside). A message out of form fails the pull request of a
+  # contributor; on one of a member of the project it is a warning (the history before the rule).
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # The messages come from the pull request: they only go to the summary, never to a command
+      # of the runner.
+      - name: Check the form of the commit messages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ASSOCIATION: ${{ github.event.pull_request.author_association }}
+        run: |
+          form='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9/-]+\))?!?: [a-z0-9`].*[^.]$'
+          wrong=$(git log --no-merges --format='%h %s' "$BASE..$HEAD_SHA" | while read -r sha subject; do
+            printf '%s\n' "$subject" | grep -qE "$form" || printf '%s %s\n' "$sha" "$subject"
+          done)
+          if [ -z "$wrong" ]; then exit 0; fi
+          {
+            echo '## Commit messages out of form'
+            echo
+            echo 'The form is `<type>(<scope>): <description>` (see "Style" in CONTRIBUTING.md):'
+            echo
+            echo '```text'
+            printf '%s\n' "$wrong"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$ASSOCIATION" in
+            OWNER|MEMBER|COLLABORATOR)
+              echo '::warning title=Commit messages::Some commit messages are not in the form of CONTRIBUTING.md: see the summary of the run.' ;;
+            *)
+              echo '::error title=Commit messages::Some commit messages are not in the form of CONTRIBUTING.md: see the summary of the run.'
+              exit 1 ;;
+          esac
 
   review:
     if: github.event_name == 'pull_request'
