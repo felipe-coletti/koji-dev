@@ -1,0 +1,55 @@
+import hash
+
+function makeBytes(length: int, value: int): byte[] {
+    mut bytes: byte[] = []
+    mut i = 0
+    while (i < length) {
+        bytes.push(byte(value))
+        i = i + 1
+    }
+    return bytes
+}
+
+function makePattern(length: int): byte[] {
+    mut bytes: byte[] = []
+    mut i = 0
+    while (i < length) {
+        bytes.push(byte(i % 251))
+        i = i + 1
+    }
+    return bytes
+}
+
+test 'sha3_256_empty' {
+    assert(hash.sha3256('') == 'a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a')
+}
+
+test 'sha3_256_abc' {
+    assert(hash.sha3256('abc') == '3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532')
+}
+
+test 'sha3_512_abc' {
+    assert(hash.sha3512('abc') == 'b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0')
+}
+
+test 'sha3_256_long_message' {
+    assert(hash.encodeHex(hash.sha3256Bytes(makeBytes(1000000, 97))) == '5c8875ae474a3634ba4fd55ec85bffd661f32aca75c6d699d0cdcb6c115891c1')
+}
+
+test 'shake128_abc' {
+    assert(hash.shake128('abc', 32) == '5881092dd818bf5cf8a3ddb793fbcba74097d5c526a6d35f97b83351940f2cc8')
+}
+
+test 'shake256_abc' {
+    assert(hash.shake256('abc', 64) == '483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739d5a15bef186a5386c75744c0527e1faa9f8726e462a12a4feb06bd8801e751e4')
+}
+
+test 'shake256_zero_length' {
+    assert(hash.shake256('', 0) == '')
+}
+
+test 'shake256_long_message' {
+    immut got = hash.shake256Bytes(makePattern(1000), 32)
+    immut expected = '34833f03ed88bb5f083ce590c7ae5af93ede33e11f53c70e47916c7044746acb'
+    assert(hash.encodeHex(got) == expected)
+}
