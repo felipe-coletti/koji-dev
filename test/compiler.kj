@@ -320,6 +320,24 @@ test 'the_language_server_shows_the_documentation' {
     assert('"value":"```koji\\ncount: int\\n```"' in answers[4], answers[4])
 }
 
+// A hint of the editor (severity 4, never an error): a change that copies a value on every round
+// of a loop, because another variable still holds it. A copy that is meant to change (`row`) has
+// none.
+test 'the_language_server_shows_where_a_loop_copies' {
+    immut directory = scratch('lsp-copies')
+    immut uri = `file://${path.join(directory, 'main.kj')}`
+    immut text = '"type Line = { text: string, width: int }\\n\\nmut lines: Line[] = [{ text: \'a\', width: 0 }]\\nimmut template = [0, 0]\\nmut rows: int[][] = []\\n\\nfor i in range(lines.length()) {\\n    immut line = lines[i]\\n    lines[i].width = line.text.length()\\n    print(line.text)\\n    mut row = template\\n    row[0] = i\\n    rows.push(row)\\n}\\n\\nprint(rows.length())\\n"'
+    mut server = compiler(['lsp'], directory)
+    server.input = message('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}')
+        + message(`{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","text":${text}}}}`)
+        + message('{"jsonrpc":"2.0","id":5,"method":"shutdown"}') + message('{"jsonrpc":"2.0","method":"exit"}')
+    immut output = finish(server)
+    assert(output.status == 0, output.stderr)
+    immut answers = messages(output.stdout)
+    assert(answers.length() == 3, output.stdout)
+    assert(answers[1] == `{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"${uri}","diagnostics":[{"range":{"start":{"line":8,"character":4},"end":{"line":8,"character":39}},"severity":4,"source":"kojic","message":"copies the record on every round of the loop: 'line' holds it too, and is read after this change (finish with 'line' before changing it)"}]}}`, answers[1])
+}
+
 test 'requests_in_tasks_are_sent_at_the_same_time' {
     // A server that answers each request after 0.3 seconds, several at once.
     immut server = listenLocally()

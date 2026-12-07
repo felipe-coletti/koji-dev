@@ -1,0 +1,213 @@
+// Hints for the editor (never errors of the compiler): where a loop copies a value on every round
+// that it could keep. A list, map, set or record held by two variables is copied when one of them
+// changes while the other still needs it (copy on write).
+import { Node, Span, children } from 'parser.kj'
+import { Program } from 'checker.kj'
+import { Type, TypeInfo } from 'types.kj'
+
+export type Hint = {
+    span: Span
+    message: string
+}
+
+// The hints of the statements of a checked module.
+export function copyHints(program: Program, statements: Node[]): Hint[] {
+    mut found: Hint[] = []
+
+    for statement in statements {
+        visit(program, statement, mut found)
+    }
+
+    return found
+}
+
+function visit(program: Program, node: Node, mut found: Hint[]) {
+    match (node.kind) {
+        While(_, body) => loopHints(program, body, mut found)
+        For(_, _, _, body) => loopHints(program, body, mut found)
+        _ => {}
+    }
+
+    for child in children(node) {
+        visit(program, child, mut found)
+    }
+}
+
+// The node without its `Located` wrappers.
+function bare(node: Node): Node {
+    return match (node.kind) {
+        Located(_, statement) => bare(statement)
+        _ => node
+    }
+}
+
+// The steps of a place (`state.items[i]`: `state`, `.items`, `[]`; the index is any), or none for
+// a node that is not a place.
+function pathOf(node: Node): Option[string[]] {
+    match (bare(node).kind) {
+        Name(name) => return Some([name])
+        Member(object, name) => {
+            match (pathOf(object)) {
+                Some(found) => return Some(found + [`.${name}`])
+                None => return None
+            }
+        }
+        IndexNode(target, _) => {
+            match (pathOf(target)) {
+                Some(found) => return Some(found + ['[]'])
+                None => return None
+            }
+        }
+        _ => return None
+    }
+}
+
+// Whether the place starts with the steps (or is them).
+function within(node: Node, steps: string[]): boolean {
+    return match (pathOf(node)) {
+        Some(found) => found.length() >= steps.length() and found[..steps.length()] == steps
+        None => false
+    }
+}
+
+// Whether the place is the steps or holds them (`state` or `state.items` for `state.items`).
+function holds(node: Node, steps: string[]): boolean {
+    return match (pathOf(node)) {
+        Some(found) => found.length() <= steps.length() and steps[..found.length()] == found
+        None => false
+    }
+}
+
+// What the type is, for the message ('' for a value that is not copied on write).
+function kindName(table: TypeInfo[], ty: Type): string {
+    return match (ty) {
+        ListType(_) => 'list'
+        NamedType(id, _) => match (table[id].kind) {
+            MapKind(_, _) => 'map'
+            SetKind(_) => 'set'
+            ShapeKind(_) => 'record'
+            _ => ''
+        }
+        _ => ''
+    }
+}
+
+// Whether the node reads the variable.
+function reads(node: Node, name: string): boolean {
+    match (node.kind) {
+        Name(found) => return found == name
+        _ => {}
+    }
+
+    for child in children(node) {
+        if (reads(child, name)) { return true }
+    }
+
+    return false
+}
+
+// The first change, in the node, inside the value the steps lead to (`state.items.push(1)` or
+// `state.items[0] = 1` for `state.items`): one that copies it while another variable holds it. A
+// whole new value (`state.items = ...`) is not one.
+function changeOf(program: Program, node: Node, steps: string[]): Option[Node] {
+    match (node.kind) {
+        Assign(_, target, _) => {
+            if (within(target, steps) and not holds(target, steps)) { return Some(node) }
+        }
+        Call(callee, _) => {
+            match (bare(callee).kind) {
+                Member(object, _) => {
+                    if (program.tables.mutatingCalls.has(bare(callee).id) and within(object, steps)) { return Some(node) }
+                }
+                _ => {}
+            }
+        }
+        MutArg(place) => {
+            if (within(place, steps)) { return Some(node) }
+        }
+        _ => {}
+    }
+
+    for child in children(node) {
+        immut found = changeOf(program, child, steps)
+
+        if (found is Some) { return found }
+    }
+
+    return None
+}
+
+// Whether the node gives the place, or a place that holds it, a whole new value (`state = ...`,
+// `state.items = ...`).
+function replaces(node: Node, steps: string[]): boolean {
+    match (node.kind) {
+        Assign(_, target, _) => {
+            if (holds(target, steps)) { return true }
+        }
+        _ => {}
+    }
+
+    for child in children(node) {
+        if (replaces(child, steps)) { return true }
+    }
+
+    return false
+}
+
+function readsAfter(statements: Node[], start: int, name: string): boolean {
+    for i in range(start, statements.length()) {
+        if (reads(statements[i], name)) { return true }
+    }
+
+    return false
+}
+
+// In the statements of a loop body: `immut before = state.items`, then a change inside
+// `state.items` while `before` is still read after it. The two hold the same value until the
+// change, which copies it for `before`: on every round of the loop. Reading what `before` needs
+// before the change avoids the copy. (A copy that changes, `mut row = template` then `row[0] = i`,
+// is a new value on purpose: no hint.)
+function loopHints(program: Program, body: Node, mut found: Hint[]) {
+    immut statements = match (bare(body).kind) {
+        Block(inner) => inner
+        _ => return
+    }
+
+    for k in range(statements.length()) {
+        immut declaration = bare(statements[k])
+        immut copy = match (declaration.kind) {
+            VarDecl(name, _, _, _) => name
+            _ => continue
+        }
+        immut steps = match (declaration.kind) {
+            VarDecl(_, _, value, _) => match (pathOf(value)) {
+                Some(path) => path
+                None => continue
+            }
+            _ => continue
+        }
+        immut kind = match (program.tables.variableTypes.get(declaration.id)) {
+            Some(ty) => kindName(program.table, ty)
+            None => ''
+        }
+
+        if (kind == '' or steps[0] == copy) { continue }
+
+        for j in range(k + 1, statements.length()) {
+            immut statement = statements[j]
+
+            match (changeOf(program, statement, steps)) {
+                Some(change) => {
+                    if (readsAfter(statements, j + 1, copy)) {
+                        found.push({ span: change.span, message: `copies the ${kind} on every round of the loop: '${copy}' holds it too, and is read after this change (finish with '${copy}' before changing it)` })
+                    }
+
+                    break
+                }
+                None => {}
+            }
+
+            if (replaces(statement, steps) or replaces(statement, [copy])) { break }
+        }
+    }
+}
