@@ -11,9 +11,8 @@
 // A connection is a handle (an int) for C and std/http.kj: koji_tls_connect on a connected socket,
 // koji_tls_send, koji_tls_receive, koji_tls_close, and the text of a problem.
 
-import system
 import { systemRandom } from 'koji:os'
-import { Address, CInt, CSize, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
+import { Address, CInt, CSize, allocate, free, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { digest, digestSize, hkdfExpand, hkdfExtract, hmac } from 'koji:sha'
 import { x25519, x25519Base } from 'koji:x25519'
 import { publicKey, sharedSecret } from 'koji:ecc'
@@ -1260,7 +1259,7 @@ function verifyProof(mut s: Session, mut transcript: Buffer, key: PublicKey, has
     immut length = digestSize(hash)
     mut signed = newBuffer(200)
 
-    for i in range(64) {
+    for _ in range(64) {
         putNumber(mut signed, 0x20, 1)
     }
 

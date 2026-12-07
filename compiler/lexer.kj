@@ -197,7 +197,7 @@ function Lexer.number(mut self): Token {
         if (self.has(digitAt) and isDigit(self.at(digitAt))) {
             hasExponent = true
 
-            for i in range(digitAt) {
+            for _ in range(digitAt) {
                 text += string(self.at(0))
                 self.advance()
             }
@@ -243,7 +243,7 @@ function Lexer.hexNumber(mut self): Token {
         if (self.has(digitAt) and isDigit(self.at(digitAt))) {
             isFloat = true
 
-            for i in range(digitAt) {
+            for _ in range(digitAt) {
                 text += string(self.at(0))
                 self.advance()
             }
@@ -367,7 +367,7 @@ function Lexer.symbol(mut self): Token {
     if (first in longSymbolStarts) {
         for i in range(longSymbols.length()) {
             if (longSymbolChars[i][0] == first and self.startsWith(longSymbolChars[i])) {
-                for each in longSymbolChars[i] {
+                for _ in longSymbolChars[i] {
                     self.advance()
                 }
 
@@ -420,6 +420,11 @@ export function tokenize(source: string): Spanned[] {
 }
 
 // A token as `kojic dump tokens` prints it: `Identifier count`, `String 'hi'`, `Symbol +=`.
+// Whether the token is `.` (what follows it is a member).
+export function isDot(token: Token): boolean {
+    return token == Symbol('.')
+}
+
 export function dump(token: Token): string {
     return match (token) {
         Identifier(name) => `Identifier ${name}`

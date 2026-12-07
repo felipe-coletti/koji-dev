@@ -10,7 +10,7 @@
 // each (a decimal takes both), and the hash of the key, so that the table is built again without
 // hashing the keys. A slot of the table is the position of an entry plus one, or 0 for none.
 
-import { Address, CInt, CSize, Location, Never, U128, distance, isNull, lowWord, nullAddress, offset, panicAt, read, wide, wordProduct, write } from 'koji:unsafe'
+import { Address, CSize, Location, Never, U128, distance, isNull, lowWord, nullAddress, offset, panicAt, read, wide, wordProduct, write } from 'koji:unsafe'
 import { newList } from 'koji:list'
 
 extern function koji_memory_take(words: int): Address

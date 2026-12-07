@@ -34,7 +34,7 @@ immut inlinedSize = 40
 function inlinable(program: IrProgram, blocks: int, most: int): boolean[] {
     mut sizes: int[] = []
 
-    for routine in program.functions {
+    for _ in program.functions {
         sizes.push(-1)
     }
 
@@ -169,7 +169,7 @@ function forSystem(routine: IrFunction, globals: Platformed, platform: int): IrF
     // What they compared and nothing else reads: the global read, the variant made, left out.
     mut reads: int[] = []
 
-    for local in result.locals {
+    for _ in result.locals {
         reads.push(0)
     }
 
@@ -255,7 +255,7 @@ export function simplify(given: IrFunction): IrFunction {
     immut count = routine.blocks.length()
     mut predecessors: int[] = []
 
-    for block in range(count) {
+    for _ in range(count) {
         predecessors.push(0)
     }
 
@@ -293,7 +293,7 @@ export function simplify(given: IrFunction): IrFunction {
 
     routine = folded(routine)
 
-    for round in range(2) {
+    for _ in range(2) {
         routine = knownThreaded(routine)
         routine = threaded(routine)
         routine = threaded(routine)
@@ -310,7 +310,7 @@ export function simplify(given: IrFunction): IrFunction {
     mut writes: int[] = []
     mut reads: int[] = []
 
-    for local in routine.locals {
+    for _ in routine.locals {
         writes.push(0)
         reads.push(0)
     }
@@ -395,7 +395,7 @@ function deadCopies(given: IrFunction): IrFunction {
     immut words = (routine.locals.length() + 63) / 64
     mut none: int[] = []
 
-    for word in range(words) {
+    for _ in range(words) {
         none.push(0)
     }
 
@@ -666,7 +666,7 @@ function propagated(given: IrFunction): IrFunction {
     mut definedIn: int[] = []
     mut definedAt: int[] = []
 
-    for local in range(count) {
+    for _ in range(count) {
         writes.push(0)
         reads.push(0)
         definedIn.push(-1)
@@ -695,7 +695,7 @@ function propagated(given: IrFunction): IrFunction {
 
     mut replaced: Option[Operand][] = []
 
-    for local in range(count) {
+    for _ in range(count) {
         replaced.push(None)
     }
 
@@ -834,7 +834,7 @@ function products(given: IrFunction, reads: int[], writes: int[]): IrFunction {
         mut instructions = routine.blocks[block].instructions
         mut removed: boolean[] = []
 
-        for instruction in instructions {
+        for _ in instructions {
             removed.push(false)
         }
 
@@ -1003,7 +1003,7 @@ function threaded(given: IrFunction): IrFunction {
     // The blocks reaching each one.
     mut sources: int[][] = []
 
-    for block in range(count) {
+    for _ in range(count) {
         sources.push([])
     }
 
@@ -1031,7 +1031,7 @@ function threaded(given: IrFunction): IrFunction {
 
     mut reachable: boolean[] = []
 
-    for block in range(count) {
+    for _ in range(count) {
         reachable.push(false)
     }
 
@@ -1054,7 +1054,7 @@ function threaded(given: IrFunction): IrFunction {
 
     mut reads: int[] = []
 
-    for local in routine.locals {
+    for _ in routine.locals {
         reads.push(0)
     }
 
@@ -1139,7 +1139,7 @@ function laidOut(routine: IrFunction): IrFunction {
 
     mut placed: boolean[] = []
 
-    for block in range(count) {
+    for _ in range(count) {
         placed.push(false)
     }
 
@@ -1188,7 +1188,7 @@ function laidOut(routine: IrFunction): IrFunction {
 
     mut position: int[] = []
 
-    for block in range(count) {
+    for _ in range(count) {
         position.push(0)
     }
 

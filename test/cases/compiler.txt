@@ -192,7 +192,7 @@ function run(): string {
 
     mut items: int[] = []
 
-    for i in range(30) {
+    for _ in range(30) {
         grow(mut items, 100)
     }
 
@@ -487,6 +487,104 @@ function fromGlobal(): string {
 print(joined(changing), changing, fromGlobal(), changing, joined(fixed))
 ---- output
 aba ['q'] qyx ['z'] xyx
+==== items_of_globals_read_for_a_short_while
+---- source
+type Point = { x: int, y: int, name: string }
+
+mut points: Point[] = [{ x: 1, y: 2, name: 'a' }, { x: 3, y: 4, name: 'b' }]
+
+function reset(): int {
+    points = [{ x: 0, y: 0, name: 'z' }]
+    return 0
+}
+
+for i in range(points.length()) {
+    points[i].x = points[i].x + points[i].y
+    points[i].name = points[i].name + '!'
+}
+
+immut sums = `${points[0].x} ${points[1].x} ${points[1].name}`
+immut kept = points[1]
+points = []
+immut before = points.length()
+points.push({ x: 5, y: 6, name: 'c' })
+immut called = points[0]
+immut zero = reset()
+print(sums, kept.name, before, called.name, zero, points[0].name)
+---- output
+3 7 b! b! 0 c 0 z
+==== items_of_globals_given_to_calls_that_change_them
+---- source
+type Point = { x: int, y: int, name: string }
+
+mut points: Point[] = [{ x: 1, y: 2, name: 'a' }, { x: 3, y: 4, name: 'b' }]
+
+function emptied(p: Point): string {
+    points = []
+    return p.name + '!'
+}
+
+function replaced(p: Point, q: Point): string {
+    points = [q]
+    return p.name + q.name
+}
+
+print(emptied(points[0]), points.length())
+points = [{ x: 1, y: 2, name: 'c' }, { x: 3, y: 4, name: 'd' }]
+print(replaced(points[0], points[1]), points.length())
+points.push({ x: 5, y: 6, name: 'e' })
+points[1] = points[0]
+points[0] = points[0]
+points = [points[1]]
+print(points[0].name, points.length())
+---- output
+a! 0
+cd 1
+d 1
+==== lists_let_go_after_a_loop_over_them
+---- source
+function longest(words: string[]): string {
+    mut best = ''
+
+    for word in words {
+        if (word.length() > best.length()) { best = word }
+    }
+
+    return best
+}
+
+function firstLong(words: string[]): string {
+    mut found = ''
+
+    for word in words {
+        if (word.length() < 3) { continue }
+
+        found = word
+        break
+    }
+
+    return found
+}
+
+mut words: string[] = []
+mut picked: string[] = []
+
+for i in range(6) {
+    words.push('ab' * i)
+    picked.push(longest(words))
+    picked.push(firstLong(words))
+
+    for outer in words {
+        for inner in [outer, outer + '!'] {
+            if (inner.length() == 5) { picked.push(inner) }
+        }
+    }
+}
+
+words[0] = 'changed'
+print(picked.length(), picked[picked.length() - 1], words[0], longest(words))
+---- output
+16 abab! changed ababababab
 ==== items_set_in_place #1
 ---- source
 mut words = ['a', 'b', 'c']
@@ -999,7 +1097,7 @@ return total
 function repeat[T](value: T, times: int): T[] {
 mut result: T[] = []
 
-for i in range(times) {
+for _ in range(times) {
 result.push(value)
 }
 
@@ -1467,7 +1565,7 @@ import time
 
 immut counter = task.shared(0)
 task.group((tasks) => {
-    for i in range(100) {
+    for _ in range(100) {
         tasks.spawn(() => {
             time.sleep(0.001)
             counter.update((n) => n + 1)
@@ -1603,7 +1701,7 @@ immut late = task.group((tasks) => {
     })
     immut sleeper = tasks.spawn(() => {
         mut worst: decimal = 0
-        for i in range(5) {
+        for _ in range(5) {
             immut before = time.monotonic()
             time.sleep(0.02)
             immut delay = time.monotonic() - before - 0.02
@@ -1630,7 +1728,7 @@ immut start = time.monotonic()
 immut ticks = task.shared(0)
 immut results = task.group((tasks) => {
     tasks.spawn(() => {
-        for i in range(20) {
+        for _ in range(20) {
             time.sleep(0.02)
             ticks.update((n) => n + 1)
         }

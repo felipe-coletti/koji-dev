@@ -6,7 +6,7 @@
 // limb plus two limbs fits 128 bits. Multiplying, adding and subtracting take the same steps
 // whatever the numbers are (the last subtraction is chosen with a mask).
 
-import { Address, CSize, U128, allocate, free, lowWord, offset, read, wide, wordProduct, write } from 'koji:unsafe'
+import { Address, CSize, U128, allocate, free, lowWord, read, wide, wordProduct, write } from 'koji:unsafe'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 
@@ -71,7 +71,7 @@ export function toBytes(n: Address, count: int, out: Address, size: int) {
 function negativeInverse(x: int): int {
     mut inverse = 1
 
-    for i in range(6) {
+    for _ in range(6) {
         // inverse = inverse * (2 - x * inverse)
         immut product = lowWord(wordProduct(wide(x, 0), wide(inverse, 0)))
         immut factor = lowWord(wide(2, 0) - wide(product, 0))
@@ -89,7 +89,7 @@ export function modulusOf(bytes: Address, size: int): Modulus {
     immut squared = zeroNumber(count)
     setLimb(squared, 0, 1)
 
-    for i in range(128 * count) {
+    for _ in range(128 * count) {
         immut carry = shiftLeftOne(squared, count)
 
         if (carry != 0 or compare(squared, limbs, count) >= 0) { subtractInPlace(squared, limbs, count) }

@@ -272,9 +272,9 @@ export function linkMach(objects: byte[][], libraries: Dylib[], libraryOf: Map[s
             }
 
             immut at = align(sizes[output], 16)
+            sizes[output] = at + section.size
             inputs[object].sections[index].output = output
             inputs[object].sections[index].at = at
-            sizes[output] = at + section.size
         }
     }
 
@@ -725,7 +725,7 @@ function parseMach(bytes: byte[]): Result[MachInput, string] {
     mut places: int[][] = []
     mut at = 32
 
-    for i in range(count) {
+    for _ in range(count) {
         immut command = number(bytes, at, 4)
 
         // LC_SEGMENT_64: its sections.
@@ -878,7 +878,7 @@ export function sha256(message: byte[]): byte[] {
     bigEndian(mut padded, 8 * message.length(), 8)
     mut words: int[] = []
 
-    for i in range(64) {
+    for _ in range(64) {
         words.push(0)
     }
 
@@ -979,7 +979,7 @@ function pad8(mut out: byte[]) {
 }
 
 function zeros(mut out: byte[], count: int) {
-    for i in range(count) {
+    for _ in range(count) {
         out.push(0)
     }
 }

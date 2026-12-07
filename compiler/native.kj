@@ -25,7 +25,7 @@ import { MBuilder, builder } from 'mircode.kj'
 import { allocate } from 'mirregs.kj'
 import { emitX64, x64Registers } from 'x64.kj'
 import { emitA64, a64Registers } from 'a64.kj'
-import { ObjectFile, ObjectRelocation, ObjectSymbol, append, utf8 } from 'objects.kj'
+import { ObjectRelocation, ObjectSymbol, append, utf8 } from 'objects.kj'
 import { environmentAccess, errnoFunction, kernelCalls, objectOf, ownEntry, sleepsInMilliseconds, stackLimitsInThread, targetArm, threadAdapters, variadicsOnStack, windowsCalls } from 'systems.kj'
 import { ThroughTable, FromFunction, FromCFunction, FromEntry } from 'platform.kj'
 import system
@@ -436,7 +436,7 @@ function Native.runtimeCode(mut self): Export[] {
     self.alignData(8)
     immut pool = self.data.length()
 
-    for word in range(18) {
+    for _ in range(18) {
         self.dataWord(0)
     }
 
@@ -444,7 +444,7 @@ function Native.runtimeCode(mut self): Export[] {
     // The state of the allocator (koji:memory): its lists, its region, its cache of large blocks.
     immut heap = self.data.length()
 
-    for word in range(128) {
+    for _ in range(128) {
         self.dataWord(0)
     }
 
@@ -552,7 +552,7 @@ function Native.runtimeCode(mut self): Export[] {
         immut items = through[named][1]
         mut classes = [false]
 
-        for i in range(items) {
+        for _ in range(items) {
             classes.push(false)
         }
 
@@ -952,7 +952,7 @@ function Native.threadsCode(mut self): Export[] {
         // then koji_task_blocking.
         mut classes: boolean[] = []
 
-        for i in range(shape[0]) {
+        for _ in range(shape[0]) {
             classes.push(false)
         }
 
@@ -1254,7 +1254,7 @@ function Native.recordDescriptions(mut self) {
         self.alignData(8)
         places.push(self.data.length())
 
-        for i in range(size) {
+        for _ in range(size) {
             self.data.push(0)
         }
     }
@@ -1338,7 +1338,7 @@ function Native.recordFunctions(mut self): int[] {
         mut blocks: int[] = []
 
         if (table) {
-            for index in range(record.variants.length()) {
+            for _ in range(record.variants.length()) {
                 blocks.push(code.newBlock())
             }
 

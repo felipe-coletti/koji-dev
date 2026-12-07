@@ -4,10 +4,9 @@
 // (koji:task). What differs from one system to another is the module of each (koji:os): the
 // numbers of its sockets (koji:sockets), and its calls (Winsock on Windows).
 
-import system
 import { SocketNumbers } from 'koji:sockets'
 import { accepted, afterConnect, closeSocket, dnsMessage, namesFind, namesFree, errnoPlace, keepSocketError, noPipeSignal, privateSocket, receiveNow, sendNow, setWaiting, socketAccept, socketBind, socketConnect, socketError, socketListen, socketNumbers, socketOpen, socketOptionGet, socketOptionSet, socketsStart } from 'koji:os'
-import { Address, CInt, CSize, allocate, free, isNull, nullAddress, offset, read, write } from 'koji:unsafe'
+import { Address, CInt, allocate, free, isNull, nullAddress, offset, read, write } from 'koji:unsafe'
 
 extern function koji_system_errno(): CInt
 extern function koji_task_wait_fd(fd: int, writing: boolean, deadline: int): int

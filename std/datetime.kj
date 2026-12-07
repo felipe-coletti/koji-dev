@@ -89,7 +89,7 @@ export function parse(text: string, pattern: string): Result[int, DateError] {
         immut width = if (token == Year) { 4 } else { 2 }
         mut value = 0
 
-        for i in range(width) {
+        for _ in range(width) {
             if (position >= chars.length() or chars[position] < '0' or chars[position] > '9') { return Err(PatternMismatch(text, pattern)) }
 
             value = value * 10 + (chars[position].code() - 48)

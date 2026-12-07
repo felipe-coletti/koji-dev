@@ -18,6 +18,24 @@ Why Koji is the way it is. Each decision says what Koji does, why, and what was 
 
 **Why**: changing them is rarely intended, and changing a copy can be mistaken for changing the list.
 
+### Unread variables and unused imports are errors
+
+**Decision**: a local variable that is never read is a compile error, and so is an import that is never used. Only reading counts: changing a variable (`count += 1`, `point.x = 0`) is not reading it. `_` (or a name that starts with `_`) discards a value. Variables of the module, function parameters and move-only values are left out: functions or importers may read the first, the second are part of a signature, and holding a move-only value until it is dropped is its use.
+
+**Why**: code that compiles has nothing left over, and a variable that is never read is often a mistake rather than a leftover: a `for mut` variable changed and never read is a change to a copy that is lost, when the list was meant. The message says how to fix it.
+
+**Alternatives**: warnings, as in Rust, are easy to ignore, and a project collects them until the one that matters is lost among them; Go and Zig make these errors too. Every write, not only declarations, could be checked (`mut x = 0` then `x = 1` on every path), but that reports correct code too often.
+
+## Diagnostics
+
+### Errors only; suggestions in the editor
+
+**Decision**: the compiler reports errors only, never warnings. What is correct but could be better (a copy that could be avoided) is a suggestion of the editor (`kojic lsp`), not of the compiler.
+
+**Why**: a diagnostic either stops the build or it is ignored; the right way stays the natural way when code that compiles is code with nothing to fix. Suggestions belong where code is written, and are never a reason for a build to fail.
+
+**Alternatives**: warnings, which builds tend to accumulate, or turn into errors with a flag (`-Werror`), which makes two languages of one.
+
 ## Types
 
 ### No `any`
@@ -428,7 +446,7 @@ The check goes on after an error, statement by statement, and reports every erro
 
 ### The language server is a command of the compiler
 
-**Decision**: `kojic lsp` is the language server (the Language Server Protocol, on the standard input and output), written in Koji in the compiler (`compiler/lsp.kj`): it checks the text the editor holds, saved or not, with the checker of the compiler, and gives every error as it is edited (the line, the column and the width of each), the type of what is under the cursor (from the types the checker kept, even when the file has errors elsewhere) where a name is declared (a variable, a parameter, a function, a type, in the file or in the module it is imported from), the comment right above a declaration as its documentation (with no syntax of its own, as in Go), and the text in the style of `kojic fmt`. The editor extension of VS Code ([koji-vscode](https://github.com/koji-language/koji-vscode), its own repository; the TextMate grammar it copies stays here, in `editors/textmate/`, for the other editors too) runs it.
+**Decision**: `kojic lsp` is the language server (the Language Server Protocol, on the standard input and output), written in Koji in the compiler (`compiler/lsp.kj`): it checks the text the editor holds, saved or not, with the checker of the compiler, and gives every error as it is edited (the line, the column and the width of each), the type of what is under the cursor (from the types the checker kept, even when the file has errors elsewhere) where a name is declared (a variable, a parameter, a function, a type, in the file or in the module it is imported from), the comment right above a declaration as its documentation (with no syntax of its own, as in Go), the text in the style of `kojic fmt`, and hints (never errors) where code that compiles could be better: a change in a loop that copies a value on every round, because another variable still reads it after. The editor extension of VS Code ([koji-vscode](https://github.com/koji-language/koji-vscode), its own repository; the TextMate grammar it copies stays here, in `editors/textmate/`, for the other editors too) runs it.
 
 **Why**: the editor sees exactly what `kojic check` sees, with no second implementation of the language to keep in step; one program to install. Checking a whole file at each change is fast enough for the files of Koji (the compiler checks its own 15,000 lines in 0.08 s).
 

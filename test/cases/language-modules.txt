@@ -13,10 +13,23 @@ export function half(n: int): int {
 }
 ---- error
 panic: lib/numbers.kj:2: division by zero
+==== unused_imports_are_errors
+---- main main.kj
+---- source
+import math
+import { Point } from 'point.kj'
+
+print(math.sqrt(4.0))
+---- file point.kj
+export type Point = { x: int, y: int }
+---- error
+type error: main.kj:2:1: 'Point' is imported but never used: remove it from the import
+    2 | import { Point } from 'point.kj'
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ==== opaque_types
 ---- main main.kj
 ---- source
-import { Counter, Shape, counter, circle } from 'counter.kj'
+import { Counter, counter, circle } from 'counter.kj'
 
 mut c = counter('clicks')
 c.add()

@@ -7,6 +7,20 @@ import { Operand, Place, Target, Instruction, Terminator, IrFunction } from 'ir.
 // For each block, and each instruction in it, the locals it reads that are not read after it (by a
 // later one, by the terminator or by another block).
 export function lastUses(routine: IrFunction): int[][][] {
+    return liveness(routine).lasts
+}
+
+// For each block, the locals live at its start (read in it, or after it, before they are written).
+export function liveAtStart(routine: IrFunction): Set[int][] {
+    return liveness(routine).starts
+}
+
+type Liveness = {
+    lasts: int[][][]
+    starts: Set[int][]
+}
+
+function liveness(routine: IrFunction): Liveness {
     immut count = routine.blocks.length()
     immut locals = routine.locals.length()
     // For each block, the blocks before it, and the locals it reads before writing them; for
@@ -15,11 +29,11 @@ export function lastUses(routine: IrFunction): int[][][] {
     mut readFirst: int[][] = []
     mut writtenIn: int[][] = []
 
-    for index in range(count) {
+    for _ in range(count) {
         predecessors.push([])
     }
 
-    for local in range(locals) {
+    for _ in range(locals) {
         readFirst.push([])
         writtenIn.push([])
     }
@@ -28,7 +42,7 @@ export function lastUses(routine: IrFunction): int[][][] {
     mut seen: int[] = []
     mut written: int[] = []
 
-    for local in range(locals) {
+    for _ in range(locals) {
         seen.push(-1)
         written.push(-1)
     }
@@ -74,7 +88,7 @@ export function lastUses(routine: IrFunction): int[][][] {
     mut inStamp: int[] = []
     mut writes: int[] = []
 
-    for index in range(count) {
+    for _ in range(count) {
         liveOut.push([])
         outStamp.push(-1)
         inStamp.push(-1)
@@ -117,11 +131,12 @@ export function lastUses(routine: IrFunction): int[][][] {
     // after the block through `set`).
     mut live: boolean[] = []
 
-    for local in range(locals) {
+    for _ in range(locals) {
         live.push(false)
     }
 
     mut result: int[][][] = []
+    mut starts: Set[int][] = []
 
     for index in range(count) {
         immut block = routine.blocks[index]
@@ -139,7 +154,7 @@ export function lastUses(routine: IrFunction): int[][][] {
 
         mut lasts: int[][] = []
 
-        for i in range(block.instructions.length()) {
+        for _ in range(block.instructions.length()) {
             lasts.push([])
         }
 
@@ -165,14 +180,19 @@ export function lastUses(routine: IrFunction): int[][][] {
             }
         }
 
+        mut start: Set[int] = Set.from([])
+
         for local in set {
+            if (live[local]) { start.add(local) }
+
             live[local] = false
         }
 
         result.push(lasts)
+        starts.push(start)
     }
 
-    return result
+    return { lasts: result, starts: starts }
 }
 
 export function successors(terminator: Terminator): int[] {

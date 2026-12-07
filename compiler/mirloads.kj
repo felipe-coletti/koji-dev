@@ -23,7 +23,7 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
     mut predecessors: int[] = []
     mut single: int[] = []
 
-    for block in range(count) {
+    for _ in range(count) {
         predecessors.push(0)
         single.push(-1)
     }
@@ -206,7 +206,7 @@ export function foldedCopies(code: MFunctionCode): MFunctionCode {
     mut reads: int[] = []
     mut writes: int[] = []
 
-    for id in range(code.floats.length()) {
+    for _ in range(code.floats.length()) {
         reads.push(0)
         writes.push(0)
     }

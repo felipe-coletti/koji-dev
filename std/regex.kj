@@ -181,7 +181,7 @@ export function compile(pattern: string): Result[Regex, RegexError] {
 function firstInstructions(program: Instruction[], mut firsts: Instruction[]): boolean {
     mut seen: boolean[] = []
 
-    for i in range(program.length()) {
+    for _ in range(program.length()) {
         seen.push(false)
     }
 
@@ -687,7 +687,7 @@ function Parser.hexChar(mut self, digits: int): Result[char, RegexError] {
 
         if (text == '') { return Err(self.invalid('empty hexadecimal literal')) }
     } else {
-        for i in range(digits) {
+        for _ in range(digits) {
             if (self.done()) { return Err(self.invalid('incomplete escape sequence, reached end of pattern prematurely')) }
 
             text += string(self.peek())
@@ -976,7 +976,7 @@ function emit(node: Node, mut program: Instruction[], mut looks: Look[]) {
         }
         Alternate(items) => emitAlternation(items, 0, mut program, mut looks)
         Repeat(inner, min, max, greedy) => {
-            for i in range(min) {
+            for _ in range(min) {
                 emit(inner, mut program, mut looks)
             }
 
@@ -1022,7 +1022,7 @@ function emitStar(inner: Node, greedy: boolean, mut program: Instruction[], mut 
 function emitOptional(inner: Node, count: int, greedy: boolean, mut program: Instruction[], mut looks: Look[]) {
     mut splits: int[] = []
 
-    for i in range(count) {
+    for _ in range(count) {
         splits.push(program.length())
         program.push(SplitIns(0, 0))
         emit(inner, mut program, mut looks)
@@ -1089,14 +1089,14 @@ function Regex.search(self, chars: char[], start: int, mut tables: boolean[][]):
     immut count = chars.length()
     mut empty: int[] = []
 
-    for i in range(self.groups * 2) {
+    for _ in range(self.groups * 2) {
         empty.push(-1)
     }
 
     // `seen[pc] == step`: the state is already in the list of the step.
     mut seen: int[] = []
 
-    for i in range(self.program.length()) {
+    for _ in range(self.program.length()) {
         seen.push(-1)
     }
 
@@ -1240,11 +1240,11 @@ function Regex.table(self, index: int, chars: char[], mut tables: boolean[][]): 
     mut answers: boolean[] = []
     mut seen: int[] = []
 
-    for i in range(count + 1) {
+    for _ in range(count + 1) {
         answers.push(false)
     }
 
-    for i in range(program.length()) {
+    for _ in range(program.length()) {
         seen.push(-1)
     }
 

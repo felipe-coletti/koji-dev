@@ -46,7 +46,7 @@ export function foldFor(routine: IrFunction, globals: Platformed, platform: int)
     immut count = routine.blocks.length()
     mut goes: int[] = []
 
-    for block in range(count) {
+    for _ in range(count) {
         goes.push(-1)
     }
 
@@ -74,7 +74,7 @@ export function foldFor(routine: IrFunction, globals: Platformed, platform: int)
     // The blocks reached from the first.
     mut reached: boolean[] = []
 
-    for block in range(count) {
+    for _ in range(count) {
         reached.push(false)
     }
 
@@ -143,7 +143,7 @@ function facts(routine: IrFunction, globals: Platformed, platform: int): Known {
     mut writes: int[] = []
     mut known: Known = { system: [], numbers: [], flags: [], variants: [] }
 
-    for local in range(locals) {
+    for _ in range(locals) {
         writes.push(0)
         known.system.push(-1)
         known.numbers.push(None)
@@ -293,7 +293,7 @@ export function reachableFunctions(program: IrProgram, platform: int): boolean[]
     immut count = program.functions.length()
     mut reached: boolean[] = []
 
-    for id in range(count) {
+    for _ in range(count) {
         reached.push(false)
     }
 

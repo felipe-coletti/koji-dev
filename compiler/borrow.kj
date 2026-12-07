@@ -11,7 +11,8 @@
 // A local read from another local for a short while is borrowed too: given one value, read from
 // a local (of its own, or a `mut` parameter), and read only in the same block, before that local
 // changes or is released (`self.chars.length()` in `Lexer.advance(mut self)`, once `Lexer.has` is
-// inlined there).
+// inlined there). Or read from a global, when nothing between changes it or calls code that could
+// (`points[i].x` in a program's code, where `points` is a global).
 
 import { Operand, Place, Target, Instruction, IrFunction, IrProgram, isManaged } from 'ir.kj'
 import { lastUses, uses, terminatorUses } from 'liveness.kj'
@@ -63,7 +64,7 @@ export function constantGlobals(program: IrProgram): boolean[] {
     mut copies: int[] = []
     mut changed: boolean[] = []
 
-    for global in program.globals {
+    for _ in program.globals {
         copies.push(0)
         changed.push(false)
     }
@@ -149,7 +150,7 @@ export function borrowedLocals(routine: IrFunction, params: boolean[], constants
     mut reads: int[] = []
     mut sources: int[][] = []
 
-    for local in range(routine.locals.length()) {
+    for _ in range(routine.locals.length()) {
         writes.push(0)
         reads.push(0)
         sources.push([])
@@ -221,7 +222,7 @@ function shortBorrows(routine: IrFunction, writes: int[], mut flags: boolean[]) 
     mut firstRead: int[] = []
     mut lastRead: int[] = []
 
-    for local in range(locals) {
+    for _ in range(locals) {
         readBlock.push(-1)
         firstRead.push(-1)
         lastRead.push(-1)
@@ -250,7 +251,7 @@ function shortBorrows(routine: IrFunction, writes: int[], mut flags: boolean[]) 
     mut candidates: boolean[] = []
     mut sources: int[] = []
 
-    for local in range(locals) {
+    for _ in range(locals) {
         candidates.push(false)
         sources.push(-1)
     }
@@ -270,8 +271,10 @@ function shortBorrows(routine: IrFunction, writes: int[], mut flags: boolean[]) 
                 Some(found) => found
                 None => continue
             }
+            // A global as -1 - its id.
             immut source = match (found.origin) {
                 LocalOp(id) => id
+                GlobalOp(id) => -1 - id
                 _ => continue
             }
             immut dest = found.dest
@@ -285,6 +288,12 @@ function shortBorrows(routine: IrFunction, writes: int[], mut flags: boolean[]) 
 
             for between in range(position, lastRead[dest]) {
                 if (between >= instructions.length()) { break }
+
+                if (source < 0) {
+                    if (between > position and changesGlobal(instructions[between], -1 - source)) { kept = false }
+
+                    continue
+                }
 
                 if (between > position) {
                     for local in changes(instructions[between]) {
@@ -304,7 +313,19 @@ function shortBorrows(routine: IrFunction, writes: int[], mut flags: boolean[]) 
 
     // Not from another one borrowed for a short while (whose source could change sooner).
     for local in range(locals) {
-        if (candidates[local] and not candidates[sources[local]]) { flags[local] = true }
+        if (candidates[local] and (sources[local] < 0 or not candidates[sources[local]])) { flags[local] = true }
+    }
+}
+
+// Whether an instruction may change the global `id`: by itself, or by running code that may.
+function changesGlobal(instruction: Instruction, id: int): boolean {
+    match (instruction) {
+        CallIns(_, _, _, _, _) => return true
+        CallClosureIns(_, _, _, _) => return true
+        StdCallIns(_, _, _) => return true
+        ListSortByIns(_, _, _) => return true
+        CopyIns(GlobalPlace(target), _) => return target == id
+        _ => return id in changedGlobals(instruction)
     }
 }
 
@@ -317,7 +338,7 @@ type Read = {
 function owned(count: int): boolean[] {
     mut flags: boolean[] = []
 
-    for i in range(count) {
+    for _ in range(count) {
         flags.push(false)
     }
 

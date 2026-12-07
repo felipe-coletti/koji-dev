@@ -43,7 +43,7 @@ mut marks: string[] = []
 mut sizes: int[] = []
 mut lists: int[][] = []
 
-for i in range(slots) {
+for _ in range(slots) {
     texts.push('')
     marks.push('a')
     sizes.push(0)
@@ -54,7 +54,7 @@ mut seed = 7
 mut broken = 0
 mut checked = 0
 
-for round in range(40000) {
+for _ in range(40000) {
     seed = next(seed)
     immut slot = seed % slots
     seed = next(seed)

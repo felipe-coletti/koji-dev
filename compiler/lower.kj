@@ -3,7 +3,7 @@
 
 import { Node, Pattern, TypeExpr, Param, Arm, Entry, ObjectEntry, isTestName } from 'parser.kj'
 import { Type, TypeInfo, FieldType, substitute, display } from 'types.kj'
-import { MethodRef, LoadedModule, Tables, Program, coreStringMethods, listFunctionMethods, hostModules, inLibrary, libraryModules, parentDir, resolvedModule, resolvePath, foreignPrefix, foreignPath } from 'checker.kj'
+import { MethodRef, LoadedModule, Tables, Program, coreStringMethods, listFunctionMethods, hostModules, inLibrary, parentDir, resolvedModule, resolvePath, foreignPrefix, foreignPath } from 'checker.kj'
 import { IrExtern, IrForC, IrTest, Ty, Operand, Place, Step, Target, IrField, IrVariant, IrRecord, StdArg, Writeback, MapEntry, Instruction, Terminator, IrBlock, IrLocal, IrFunction, IrGlobal, IrProgram, isManaged, itemOf, tyText, tysText } from 'ir.kj'
 import { decimalLiteral } from 'decimal.kj'
 import { foreignModule } from 'foreign.kj'
@@ -1938,7 +1938,7 @@ function Lowerer.closure(mut self, mut builder: Builder, closureType: Ty, params
     immut count = params.length() + 1
     mut writeback: boolean[] = []
 
-    for i in range(count) {
+    for _ in range(count) {
         writeback.push(false)
     }
 
@@ -1995,7 +1995,7 @@ function Lowerer.functionValue(mut self, mut builder: Builder, key: string, type
             immut count = signature.params.length() + 1
             mut writeback: boolean[] = []
 
-            for i in range(count) {
+            for _ in range(count) {
                 writeback.push(false)
             }
 
@@ -2531,7 +2531,7 @@ function Lowerer.objectLiteral(mut self, mut builder: Builder, entries: ObjectEn
     immut fields = self.records[record].variants[0].fields
     mut values: Option[Operand][] = []
 
-    for each in fields {
+    for _ in fields {
         values.push(None)
     }
 

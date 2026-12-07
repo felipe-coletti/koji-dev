@@ -31,7 +31,10 @@ immut x = match (y) {
 ----
 immut x = 'a' # comment?
 ----
-for mut x in [1] { x += 1 }
+for mut x in [1] {
+    x += 1
+    print(x)
+}
 ----
 immut x = 9223372036854775808
 ----

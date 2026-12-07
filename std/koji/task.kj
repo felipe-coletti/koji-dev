@@ -14,7 +14,7 @@
 
 import system
 import { monotonicNanoseconds, pollerNew, pollerWait, pollerWatch, sleepFor, stackFree, stackNew, stackStart } from 'koji:os'
-import { Address, CInt, allocate, free, floatControl, isNull, nullAddress, offset, read, switchStacks, taskEntry, write } from 'koji:unsafe'
+import { Address, CInt, allocate, free, isNull, nullAddress, offset, read, switchStacks, write } from 'koji:unsafe'
 
 extern function koji_system_errno(): CInt
 // Windows (kernel32).

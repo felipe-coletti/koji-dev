@@ -6,7 +6,7 @@
 import file
 import path
 import system
-import { compiler, finish, kojic, readFile, removeAll, root, writeFile } from 'koji.kj'
+import { compiler, finish, readFile, removeAll, root, writeFile } from 'koji.kj'
 
 // A program of the tests: its name, the directory `kojic` runs in (the messages name the file as it
 // is given, relative to that directory) and its file.

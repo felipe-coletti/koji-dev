@@ -9,7 +9,7 @@
 import system
 import { cText } from 'koji:core'
 import { SocketNumbers } from 'koji:sockets'
-import { Address, CInt, CSize, Never, allocate, distance, floatControl, free, isNull, nullAddress, offset, read, taskEntry, write } from 'koji:unsafe'
+import { Address, CInt, CSize, Never, allocate, floatControl, free, isNull, nullAddress, offset, read, taskEntry, write } from 'koji:unsafe'
 
 // The C library of Windows (ucrtbase).
 extern function windowsWrite(fd: CInt, bytes: Address, size: CInt): CInt from '_write'

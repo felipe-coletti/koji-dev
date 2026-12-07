@@ -1,7 +1,6 @@
 // `koji:start`: the start of a program, in the library of the runtime written in Koji (the `main`
 // of a program calls `koji_init` first).
 
-import system
 import { startStreams } from 'koji:os'
 import { Address, CInt, nullAddress, read } from 'koji:unsafe'
 

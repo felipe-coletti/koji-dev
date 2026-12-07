@@ -5,7 +5,7 @@ import time
 
 function repeated(text: string, count: int): string {
     mut out = ''
-    for i in range(count) {
+    for _ in range(count) {
         out += text
     }
     return out
@@ -18,13 +18,13 @@ immut late = task.group((tasks) => {
         }
     })
     tasks.spawn(() => {
-        for i in range(3) {
+        for _ in range(3) {
             print(repeated('a', 10000))
         }
     })
     immut sleeper = tasks.spawn(() => {
         mut worst: decimal = 0
-        for i in range(20) {
+        for _ in range(20) {
             immut before = time.monotonic()
             time.sleep(0.02)
             immut delay = time.monotonic() - before - 0.02

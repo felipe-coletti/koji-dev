@@ -8,8 +8,9 @@ import file
 import json
 import path
 import system
-import { Node, Span, Param, Pattern, parse } from 'parser.kj'
+import { Node, Span, Param, Pattern, parse, children } from 'parser.kj'
 import { checkText } from 'checker.kj'
+import { copyHints } from 'hints.kj'
 import { format } from 'format.kj'
 import { display } from 'types.kj'
 import { stdSource } from 'stdlib.kj'
@@ -306,7 +307,7 @@ function diagnostic(error: string, name: string, lines: string[]): json.Json {
     return json.Object(['range': rangeOf(lines, span), 'severity': json.Int(1), 'source': json.String('kojic'), 'message': json.String(message)])
 }
 
-// The errors of a file, checked from the text the editor has.
+// The errors of a file, checked from the text the editor has, and its hints.
 function publishDiagnostics(uri: string) {
     immut text = match (documents.get(uri)) {
         Some(found) => found
@@ -317,8 +318,17 @@ function publishDiagnostics(uri: string) {
     mut found: json.Json[] = []
 
     if (documents.has(uri)) {
-        for error in checkText(name, text).errors {
+        immut checked = checkText(name, text)
+
+        for error in checked.errors {
             found.push(diagnostic(error, name, lines))
+        }
+
+        // With no errors, the hints of the editor (severity 4): where a loop copies a value.
+        if (checked.errors.length() == 0 and checked.program.modules.length() > 0) {
+            for hint in copyHints(checked.program, checked.program.modules[0].statements) {
+                found.push(json.Object(['range': rangeOf(lines, hint.span), 'severity': json.Int(4), 'source': json.String('kojic'), 'message': json.String(hint.message)]))
+            }
         }
     }
 
@@ -326,113 +336,6 @@ function publishDiagnostics(uri: string) {
 }
 
 // Nodes
-
-// The nodes inside a node.
-function children(node: Node): Node[] {
-    mut out: Node[] = []
-
-    match (node.kind) {
-        Template(parts) => {
-            for part in parts {
-                match (part) {
-                    Expression(value) => out.push(value)
-                    Text(_) => {}
-                }
-            }
-        }
-        ListLiteral(items) => out = items
-        MapLiteral(entries) => {
-            for entry in entries {
-                out.push(entry.key)
-                out.push(entry.value)
-            }
-        }
-        ObjectLiteral(entries) => {
-            for entry in entries {
-                out.push(entry.value)
-            }
-        }
-        Unary(_, operand) => out.push(operand)
-        Binary(_, left, right) => {
-            out.push(left)
-            out.push(right)
-        }
-        Call(callee, args) => {
-            out.push(callee)
-
-            for arg in args {
-                out.push(arg)
-            }
-        }
-        MutArg(place) => out.push(place)
-        IndexNode(target, index) => {
-            out.push(target)
-            out.push(index)
-        }
-        Slice(target, start, end) => {
-            out.push(target)
-
-            for bound in [start, end] {
-                match (bound) {
-                    Some(value) => out.push(value)
-                    None => {}
-                }
-            }
-        }
-        Member(object, _) => out.push(object)
-        If(condition, thenBranch, elseBranch) => {
-            out.push(condition)
-            out.push(thenBranch)
-
-            match (elseBranch) {
-                Some(branch) => out.push(branch)
-                None => {}
-            }
-        }
-        Match(scrutinee, arms) => {
-            out.push(scrutinee)
-
-            for arm in arms {
-                match (arm.guard) {
-                    Some(guard) => out.push(guard)
-                    None => {}
-                }
-
-                out.push(arm.body)
-            }
-        }
-        Lambda(_, _, body) => out.push(body)
-        Block(statements) => out = statements
-        While(condition, body) => {
-            out.push(condition)
-            out.push(body)
-        }
-        For(_, _, iterable, body) => {
-            out.push(iterable)
-            out.push(body)
-        }
-        Return(value) => {
-            match (value) {
-                Some(found) => out.push(found)
-                None => {}
-            }
-        }
-        Assign(_, target, value) => {
-            out.push(target)
-            out.push(value)
-        }
-        VarDecl(_, _, value, _) => out.push(value)
-        FunctionDecl(_, _, _, _, _, body) => out.push(body)
-        Try(value) => out.push(value)
-        Asserted(_, call) => out.push(call)
-        Export(declaration, _) => out.push(declaration)
-        ForC(declaration) => out.push(declaration)
-        Located(_, statement) => out.push(statement)
-        _ => {}
-    }
-
-    return out
-}
 
 // Whether a span holds the position (line and column of Koji).
 function holds(span: Span, line: int, column: int): boolean {

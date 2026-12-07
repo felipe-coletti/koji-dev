@@ -271,7 +271,7 @@ function indentLines(mut lines: Line[]) {
         immut line = lines[i]
         immut first = line.pieces[0]
         mut indent = 0
-        lines[i].depthBefore = levels.length()
+        immut depthBefore = levels.length()
 
         if (isSymbol(first, closers) and levels.length() > 0) {
             indent = levels[levels.length() - 1]
@@ -283,7 +283,6 @@ function indentLines(mut lines: Line[]) {
             if (not first.comment and goesOn(line, previous, inArms)) { indent += 1 }
         }
 
-        lines[i].indent = indent
         mut matched = false
 
         for piece in line.pieces {
@@ -303,9 +302,14 @@ function indentLines(mut lines: Line[]) {
             }
         }
 
+        // Written once `line` is read for the last time: it holds the same record as `lines[i]`,
+        // which a change before would copy.
+        immut code = not first.comment or line.pieces.length() > 1
+        lines[i].depthBefore = depthBefore
+        lines[i].indent = indent
         lines[i].depthAfter = levels.length()
 
-        if (not first.comment or line.pieces.length() > 1) { previous = Some(lines[i]) }
+        if (code) { previous = Some(lines[i]) }
     }
 
     // A comment on its own line takes the indentation of the code below it (a line that goes on,

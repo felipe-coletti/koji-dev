@@ -147,9 +147,9 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
             }
 
             immut at = align(sizes[output], 16)
+            sizes[output] = at + section.size
             inputs[object].sections[index].output = output
             inputs[object].sections[index].at = at
-            sizes[output] = at + section.size
         }
     }
 
@@ -194,7 +194,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
     mut addressAt: int[] = []
     mut entryOf: int[] = []
 
-    for name in imported {
+    for _ in imported {
         entryOf.push(0)
     }
 
@@ -522,7 +522,7 @@ function parseCoff(bytes: byte[]): Result[CoffInput, string] {
         symbols.push({ name: nameAt(bytes, entry, stringsAt), value: number(bytes, entry + 8, 4), section: if (section >= 0x8000) { section - 0x10000 } else { section }, kind: int(bytes[entry + 16]) })
         immut records = int(bytes[entry + 17])
 
-        for r in range(records) {
+        for _ in range(records) {
             symbols.push({ name: '', value: 0, section: -1, kind: 0 })
         }
 
@@ -595,7 +595,7 @@ function sectionHeader(mut out: byte[], name: string, virtualSize: int, rva: int
 }
 
 function zeros(mut out: byte[], count: int) {
-    for i in range(count) {
+    for _ in range(count) {
         out.push(0)
     }
 }

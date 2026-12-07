@@ -123,3 +123,24 @@ Some variables are read-only without a keyword:
 -   function parameters, unless they are declared `mut` (see [Functions](functions.md#parameters-are-read-only));
 -   the variable of a `for` loop, unless it is written `for mut` (see [Control Flow](control-flow.md#the-loop-variable));
 -   the variables bound by a `match` pattern.
+
+## Variables Must Be Read
+
+A variable that is never read is an error: it is left over, or a mistake. Changing a variable is not reading it.
+
+```koji
+function total(prices: int[]): int {
+    mut sum = 0
+    immut count = prices.length() // Error! 'count' is declared but never read
+
+    for price in prices {
+        sum += price
+    }
+
+    return sum
+}
+```
+
+The same holds for the variable of a `for` loop and for the variables bound by a `match` pattern: write `_` in their place when the value is not needed (`for _ in range(3)`, `Some(_) => ...`). A name that starts with `_` is never an error.
+
+Variables of the module (outside functions) and function parameters can go unread. So can a [move-only](memory.md) value: holding it until the end of its scope, where it is dropped, is its use (a connection kept open while the function runs).

@@ -1979,7 +1979,7 @@ function newtonLn(m: Fixed, estimate: float): Fixed {
 
     // Each step doubles the correct digits (16, 32, 64): it ends when a step changes nothing but
     // the last digit, which rounding may move back and forth.
-    for step in range(8) {
+    for _ in range(8) {
         immut next = fixedSubtract(fixedAdd(y, fixedMultiply(m, expSeries(fixedNegate(y)))), fixedOne())
         immut change = fixedSubtract(next, y).magnitude
         y = next

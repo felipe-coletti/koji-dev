@@ -54,7 +54,7 @@ export function liveness(reads: int[][], writes: int[][], following: int[][], wo
     immut blocks = reads.length()
     mut none: int[] = []
 
-    for word in range(words) {
+    for _ in range(words) {
         none.push(0)
     }
 

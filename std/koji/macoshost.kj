@@ -2,7 +2,7 @@
 // is on macOS (each system has one, with the same functions: koji:linuxhost, koji:windowshost).
 // Compiled with the programs: no globals.
 
-import { Address, CInt, CSize, allocate, free, write } from 'koji:unsafe'
+import { Address, CInt, allocate, free, write } from 'koji:unsafe'
 import { posixArchitectureName, posixChangeMode, posixClock, posixClose, posixCloseDirectory, posixCloseFile, posixCurrentDirectory, posixDescriptor, posixIgnorePipeSignal, posixKernelName, posixOpenMode, posixPipe, posixReadVector, posixRemoveDirectory, posixRestorePipeSignal, posixSpawn, posixWriteVector } from 'koji:posixhost'
 
 extern function executablePathInto(buffer: Address, size: Address): CInt from '_NSGetExecutablePath'

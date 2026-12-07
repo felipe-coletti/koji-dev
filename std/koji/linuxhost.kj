@@ -2,7 +2,7 @@
 // is on Linux (each system has one, with the same functions: koji:macoshost, koji:windowshost).
 // Compiled with the programs: no globals.
 
-import { Address, CInt, CSize, allocate, distance, free, nullAddress, offset } from 'koji:unsafe'
+import { Address, allocate, distance, free, nullAddress, offset } from 'koji:unsafe'
 import { cString, cText } from 'koji:core'
 
 // The streams and directories of the runtime on Linux (koji:linux).

@@ -167,7 +167,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     immut words = (count + 63) / 64
     mut empty: int[] = []
 
-    for word in range(words) {
+    for _ in range(words) {
         empty.push(0)
     }
 
@@ -261,7 +261,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     mut first: int[] = []
     mut last: int[] = []
 
-    for id in range(count) {
+    for _ in range(count) {
         first.push(-1)
         last.push(-1)
     }
@@ -350,7 +350,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     // (the blocks from the target of a jump back to the jump), a hundred in a loop in a loop...
     mut depth: int[] = []
 
-    for block in range(blocks) {
+    for _ in range(blocks) {
         depth.push(0)
     }
 
@@ -366,7 +366,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
 
     mut uses: int[] = []
 
-    for id in range(count) {
+    for _ in range(count) {
         uses.push(0)
     }
 
@@ -392,7 +392,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     // whose range ends there takes its register, when it is free for it (no move then).
     mut hints: int[] = []
 
-    for id in range(count) {
+    for _ in range(count) {
         hints.push(-1)
     }
 
@@ -417,7 +417,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     // with values of two words about (they shift the registers).
     mut preferred: int[] = []
 
-    for id in range(count) {
+    for _ in range(count) {
         preferred.push(-1)
     }
 
@@ -481,7 +481,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     mut registers: int[] = []
     mut spills: int[] = []
 
-    for id in range(count) {
+    for _ in range(count) {
         registers.push(-1)
         spills.push(-1)
     }
@@ -646,7 +646,7 @@ export function sweepOf(allocation: Allocation, free: int[], floats: int): LiveS
 
     mut counts: int[] = []
 
-    for i in range(end + 1) {
+    for _ in range(end + 1) {
         counts.push(0)
     }
 
@@ -669,7 +669,7 @@ export function sweepOf(allocation: Allocation, free: int[], floats: int): LiveS
 
     mut order: int[] = []
 
-    for id in chosen {
+    for _ in chosen {
         order.push(0)
     }
 

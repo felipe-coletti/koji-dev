@@ -14,7 +14,7 @@ immut command = cli.command('greet', 'Greets someone.')
 
 immut parsed = cli.parse(command)
 
-for i in range(parsed.number('times')) {
+for _ in range(parsed.number('times')) {
     mut text = `${parsed.value('greeting')}, ${parsed.value('name')}`
 
     if (parsed.flag('loud')) {

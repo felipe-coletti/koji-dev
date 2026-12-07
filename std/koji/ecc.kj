@@ -6,8 +6,8 @@
 // at infinity, a point added to itself), so a secret scalar multiplies with the same steps whatever
 // its bits ("double and add always", the sum chosen with a mask).
 
-import { Address, CInt, CSize, allocate, free, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
-import { Modulus, addModulo, belowModulus, compare, fromBytes, fromForm, invertModulo, limb, modulusOf, multiply, select, subtractInPlace, subtractModulo, toBytes, toForm, zeroNumber } from 'koji:bignum'
+import { Address, CInt, CSize, allocate, free, offset, read, stringBytes, write } from 'koji:unsafe'
+import { Modulus, addModulo, belowModulus, compare, fromBytes, fromForm, invertModulo, modulusOf, multiply, select, subtractInPlace, subtractModulo, toBytes, toForm, zeroNumber } from 'koji:bignum'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 

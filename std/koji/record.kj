@@ -5,7 +5,7 @@
 // records, sets and reads their fields and counts their references inline). Two variables share a
 // record until one of them changes it.
 
-import { Address, CSize, U128, distance, isNull, lowWord, offset, read, wide, write } from 'koji:unsafe'
+import { Address, CSize, distance, isNull, lowWord, offset, read, wide, write } from 'koji:unsafe'
 import { cText } from 'koji:core'
 import { isAlphabetic, isNumeric, mixed } from 'koji:text'
 
