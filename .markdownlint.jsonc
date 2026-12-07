@@ -1,0 +1,16 @@
+// The rules of markdownlint (the workflow Lint) for the Markdown of the repository. The style of
+// the documentation is checked where it is a rule of the repository (lists with `-   `, headings
+// with blank lines around them); long lines, bare links and the alignment of tables are left to
+// the writer.
+{
+    "default": true,
+    "MD013": false,
+    "MD030": { "ul_single": 3, "ul_multi": 3, "ol_single": 2, "ol_multi": 2 },
+    "MD007": { "indent": 4 },
+    "MD024": { "siblings_only": true },
+    "MD034": false,
+    "MD060": false,
+    // Code in the examples is indented with tabs; `, ` and ` dollars` show spaces on purpose.
+    "MD010": { "code_blocks": false },
+    "MD038": false
+}
