@@ -5,6 +5,12 @@
 ### The standard library
 
 -   `json.parse` now rejects escape sequences that JSON does not define and unescaped control characters in strings, rather than accepting them as text.
+
+### The compiler
+
+-   A string or a template string that the file ends in without its closing quote is a syntax
+    error where it starts, rather than a string of the rest of the file.
+
 ## 0.3.0 (preview)
 
 A preview of Koji whose programs on Linux need nothing of the C library: a program that calls no
