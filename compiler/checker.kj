@@ -208,14 +208,14 @@ type ModuleState = {
     loopScopes: int[]
     // While checking the patterns of a `match` on a variable: its bindings borrow.
     borrowingMatch: boolean
-    // The module is part of the runtime (see `isRuntimeModule`).
-    runtime: boolean
+    // Its `unsafe mut` variables, which its functions may use.
+    unsafeVariables: Set[string]
 }
 
 function emptyState(): ModuleState {
     return {
         isEntry: false, scopes: [], functionScopes: [], returns: [], file: '', path: '', dir: '', line: 0,
-        span: noSpan(), lines: [], moved: [:], loopScopes: [], borrowingMatch: false, runtime: false
+        span: noSpan(), lines: [], moved: [:], loopScopes: [], borrowingMatch: false, unsafeVariables: Set.from([])
     }
 }
 
@@ -590,6 +590,7 @@ function unlocated(node: Node): Node {
         Located(_, statement) => unlocated(statement)
         Export(declaration, _) => unlocated(declaration)
         ForC(declaration) => unlocated(declaration)
+        Unsafe(declaration) => unlocated(declaration)
         _ => node
     }
 }
@@ -1178,12 +1179,6 @@ function Checker.lookupType(self, name: string): Option[TypeRef] {
     return None
 }
 
-// Whether the module at `path` is an internal module of the standard library (std/koji/), or one
-// the compiler writes for a foreign block.
-function isRuntimeModule(path: string): boolean {
-    return path == 'std:library' or path.startsWith(foreignPath('')) or (path.startsWith('std:') and `koji:${path[4..]}` in internalModules)
-}
-
 // A function sees the `immut` variables around it and its parameters, never a `mut` one: one of
 // the module belongs to the code at the top of the module (and to its tests), since tasks on other
 // threads may run the function at the same time; one of a function around it would be a copy that
@@ -1191,7 +1186,7 @@ function isRuntimeModule(path: string): boolean {
 function Checker.ensureNotOuterVariable(self, name: string, symbol: Symbol): Result[void, string] {
     immut functions = self.state.functionScopes
 
-    if (functions.length() == 0 or symbol.isConst or self.state.runtime) { return Ok() }
+    if (functions.length() == 0 or symbol.isConst) { return Ok() }
     if (not (symbol.kind is ValueSymbol)) { return Ok() }
 
     immut index = match (self.scopeOf(name)) {
@@ -1207,6 +1202,9 @@ function Checker.ensureNotOuterVariable(self, name: string, symbol: Symbol): Res
     }
 
     if (functions.length() == 1 and self.state.scopes[functions[0]].isTest) { return Ok() }
+
+    // A variable of the module that the module makes safe for tasks itself (`unsafe mut`).
+    if (symbol.owner is None and self.state.unsafeVariables.has(name)) { return Ok() }
 
     return Err(self.failure(`'${name}' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time (pass it as a parameter, make it 'immut', or keep it in a 'task.shared' cell)`))
 }
@@ -1376,7 +1374,6 @@ function Checker.checkModule(mut self, path: string, display: string, source: st
     state.file = display
     state.lines = source.split('\n')
     state.path = path
-    state.runtime = isRuntimeModule(path)
     state.dir = parentDir(path)
     self.state = state
     immut before = self.errors.length()
@@ -3279,7 +3276,7 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
             match (unlocated(declaration).kind) {
                 // Only the code at the top of its module could change it, which runs before the
                 // importers read it: it is a constant for them.
-                VarDecl(name, _, _, false) if (not self.state.runtime) => {
+                VarDecl(name, _, _, false) => {
                     return Err(self.failure(`an exported variable cannot be 'mut' ('${name}'): only the code at the top of its module can change it, before other modules read it (export it as 'immut', or keep what changes in a 'task.shared' cell)`))
                 }
                 _ => {}
@@ -3290,6 +3287,17 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
         ForC(declaration) => {
             self.checkForC(declaration)?
             return self.checkStatement(declaration, expected)
+        }
+        Unsafe(declaration) => {
+            if (not self.state.path.startsWith('std:')) { return Err(self.failure("'unsafe mut' is only for the standard library")) }
+
+            immut name = match (unlocated(declaration).kind) {
+                VarDecl(name, _, _, false) => name
+                _ => return Err(self.failure("'unsafe' marks a 'mut' variable"))
+            }
+            self.checkStatement(declaration, expected)?
+            self.state.unsafeVariables.add(name)
+            return Ok(VoidType)
         }
         VarDecl(name, annotation, value, isImmut) => {
             mut declared: Option[Type] = None

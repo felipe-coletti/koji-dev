@@ -1516,6 +1516,30 @@ print(f())
 type error: test.kj:3:24: 'x' cannot be used in this function: it is a 'mut' variable of the function around it, which may change after this function is made (pass it as a parameter, or give its value to an 'immut' variable first)
     3 |     immut read = () => x
       |                        ^
+==== unsafe_mut_is_only_for_the_standard_library #1
+---- source
+unsafe mut count = 0
+print(count)
+---- error
+type error: test.kj:1:8: 'unsafe mut' is only for the standard library
+    1 | unsafe mut count = 0
+      |        ^^^^^^^^^^^^^
+==== unsafe_mut_is_only_for_the_standard_library #2
+---- source
+function f() {
+    unsafe mut count = 0
+}
+---- error
+syntax error: test.kj:2:5: an 'unsafe mut' variable can only be at the top level of a file
+    2 |     unsafe mut count = 0
+      |     ^
+==== unsafe_mut_is_only_for_the_standard_library #3
+---- source
+// `unsafe` is a name anywhere else.
+immut unsafe = 1
+print(unsafe)
+---- output
+1
 ==== functions_see_the_immut_variables_around_them #2
 ---- source (no line break at the end)
 

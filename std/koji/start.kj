@@ -9,9 +9,10 @@ extern function koji_pool_start()
 extern function koji_library_init()
 // Windows (ucrtbase): the mode of a descriptor.
 
+// Safety: written once when the program starts, before any task; only read after.
 // The arguments of `main`, for std/system.kj: how many, and their strings of C.
-mut argumentCount = 0
-mut argumentValues = nullAddress()
+unsafe mut argumentCount = 0
+unsafe mut argumentValues = nullAddress()
 
 extern function koji_init(count: CInt, values: Address) {
     koji_pool_start()

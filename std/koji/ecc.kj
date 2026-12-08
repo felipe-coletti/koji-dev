@@ -28,8 +28,10 @@ export type Curve = {
     work: Address
 }
 
+// Safety: safe while the tasks share one thread; made once for every thread (a lock, or before
+// the threads start) when they run on several.
 // The curves, made the first time they are needed (an empty list before).
-mut curves: Curve[] = []
+unsafe mut curves: Curve[] = []
 
 // The curve 0 (P-256), 1 (P-384) or 2 (P-521).
 export function curveOf(which: int): Curve {

@@ -728,15 +728,17 @@ function codeAt(bytes: Address, at: int): int {
 // The methods of strings that need the tables of Unicode (std/koji/unicode.kj, as Rust has them).
 // A table is read from its text the first time it is needed.
 
+// Safety: safe while the tasks share one thread; made once for every thread (a lock, or before
+// the threads start) when they run on several.
 // The mappings of upper and lower case: runs of 4 ints (the first and last characters, a stride and
 // the character of the first), in order; a negative character `t` is the record -1 - t of the
 // table of multiple mappings. And the last run found, as a text keeps to a few alphabets.
-mut upperRuns = nullAddress()
-mut upperCount = 0
-mut upperLast = 0
-mut lowerRuns = nullAddress()
-mut lowerCount = 0
-mut lowerLast = 0
+unsafe mut upperRuns = nullAddress()
+unsafe mut upperCount = 0
+unsafe mut upperLast = 0
+unsafe mut lowerRuns = nullAddress()
+unsafe mut lowerCount = 0
+unsafe mut lowerLast = 0
 // The tables of ranges (pairs of ints), with their numbers of ranges: `alphabetic`, `numeric`,
 // `lowercase`, `uppercase`, `cased` and `ignorable`.
 immut rangeTables = zeroed(6 * 16)

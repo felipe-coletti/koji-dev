@@ -282,8 +282,10 @@ type Session = {
     problem: int
 }
 
+// Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
+// several.
 // The sessions by handle (handle - 1); `fd` -1 for a free one.
-mut sessions: Session[] = []
+unsafe mut sessions: Session[] = []
 
 // The largest records: 16384 bytes of plaintext, and 256 more when encrypted.
 immut largestPlaintext = 16384
@@ -335,8 +337,10 @@ function receiveExactly(fd: int, bytes: Address, size: int): int {
     return done
 }
 
+// Safety: safe while the tasks share one thread; one for each thread (as errno) when they run on
+// several.
 // The last error of the system, for std/http.kj.
-mut lastErrno = 0
+unsafe mut lastErrno = 0
 
 // Sends a record of `type` with the `size` bytes at `data` (at most 16384): encrypted once the
 // session is keyed. False when the connection failed.
@@ -570,11 +574,12 @@ function transcriptDigest(hash: int, transcript: Buffer, out: Address) {
     digest(hash, transcript.bytes, transcript.size, out)
 }
 
+// Safety: set by the tests of the library before anything else runs.
 // For the tests of the library (koji_tls_test_replay): the random bytes made from a seed (SHA-256 of
 // the seed and a counter) instead of the system's, and the time fixed; 0 when off.
-mut testSeed = 0
-mut testCounter = 0
-mut testTime = 0
+unsafe mut testSeed = 0
+unsafe mut testCounter = 0
+unsafe mut testTime = 0
 
 // The random bytes of the system, or false.
 function randomBytes(out: Address, size: int): boolean {

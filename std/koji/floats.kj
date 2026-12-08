@@ -547,10 +547,12 @@ function atanhTwice(s: int[], bits: int): Fixed {
     return { negative: false, magnitude: shiftLeft(sum, 1), error: float(2 * (3 * k + 4)) }
 }
 
+// Safety: safe while the tasks share one thread; made once for every thread (a lock, or before
+// the threads start) when they run on several.
 // log 2 = 2 atanh(1/3), kept for the most bits it was computed with (a list of one: the library
 // has one thread).
-mut twoLogs: Fixed[] = []
-mut twoLogBits: int[] = []
+unsafe mut twoLogs: Fixed[] = []
+unsafe mut twoLogBits: int[] = []
 
 function logOfTwo(bits: int): Fixed {
     if (twoLogBits.length() == 0 or twoLogBits[0] < bits) {

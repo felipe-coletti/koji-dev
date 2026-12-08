@@ -1040,10 +1040,12 @@ function shown(given: decimal): string {
 
 // Floats
 
+// Safety: safe while the tasks share one thread; made once for every thread (a lock, or before
+// the threads start) when they run on several.
 // The tables of Ryu as ints, read from their texts the first time a float needs them: two words
 // for each number of 128 bits, its high one first.
-mut fives = nullAddress()
-mut inverseFives = nullAddress()
+unsafe mut fives = nullAddress()
+unsafe mut inverseFives = nullAddress()
 
 // The shortest decimal that is the same float again (at most 17 digits): exact both ways. Of the
 // shortest ones, the nearest to the float (half up, as Rust). By Ulf Adams' Ryu: the ends of the
@@ -1703,8 +1705,10 @@ type Fixed = {
 
 immut places = 64
 
+// Safety: safe while the tasks share one thread; made once for every thread (a lock, or before
+// the threads start) when they run on several.
 // 1, computed the first time.
-mut oneKnown: Fixed[] = []
+unsafe mut oneKnown: Fixed[] = []
 
 function fixedOne(): Fixed {
     if (oneKnown.length() == 0) { oneKnown.push({ negative: false, magnitude: bigTimesTenTo(bigFrom(1), places) }) }
@@ -1964,8 +1968,10 @@ function expSeriesLists(x: Fixed): Fixed {
     return sum
 }
 
+// Safety: safe while the tasks share one thread; made once for every thread (a lock, or before
+// the threads start) when they run on several.
 // ln(10), computed the first time.
-mut ln10Known: Fixed[] = []
+unsafe mut ln10Known: Fixed[] = []
 
 function ln10(): Fixed {
     if (ln10Known.length() == 0) { ln10Known.push(newtonLn(fixedFromInt(10), koji_float_log(float(10)))) }

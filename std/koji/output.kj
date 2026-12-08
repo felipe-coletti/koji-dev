@@ -23,16 +23,20 @@ extern function koji_blocking_writev(fd: CInt, buffers: Address, count: CInt): i
 immut buffers = allocate(32)
 immut lineBreak = cString('\n')
 immut readMode = cString('r')
+// Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
+// several.
 // The standard input, opened when a program first reads it, and the block `getline` fills (its
 // address, then its capacity).
-mut input = nullAddress()
+unsafe mut input = nullAddress()
 immut line = zeroed(16)
 // The bytes at most that a write to a pipe ready for it takes without waiting, all at once (PIPE_BUF).
 immut atomicWrite = 4096
+// Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
+// several.
 // Whether a task is writing (with other tasks alive, one at a time, so that their texts neither mix
 // nor change order), and the tasks waiting for their turn.
-mut writing = false
-mut writers: int[] = []
+unsafe mut writing = false
+unsafe mut writers: int[] = []
 
 function zeroed(size: int): Address {
     immut block = allocate(size)

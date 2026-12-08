@@ -1506,10 +1506,12 @@ function builtInAuthorities(): Authority[] {
     return authorities
 }
 
+// Safety: safe while the tasks share one thread; made once for every thread (a lock, or before
+// the threads start) when they run on several.
 // The authorities, read the first time they are needed (an empty list before), and whether they
 // were read.
-mut cache: Authority[] = []
-mut cacheRead = false
+unsafe mut cache: Authority[] = []
+unsafe mut cacheRead = false
 
 export function trustedAuthorities(): Authority[] {
     if (not cacheRead) {

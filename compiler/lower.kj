@@ -274,6 +274,7 @@ function unlocated(node: Node): Node {
         Located(_, statement) => unlocated(statement)
         Export(declaration, _) => unlocated(declaration)
         ForC(declaration) => unlocated(declaration)
+        Unsafe(declaration) => unlocated(declaration)
         _ => node
     }
 }
@@ -2090,6 +2091,7 @@ function Lowerer.statement(mut self, mut builder: Builder, node: Node): Result[v
         }
         Export(declaration, _) => return self.statement(mut builder, declaration)
         ForC(declaration) => return self.statement(mut builder, declaration)
+        Unsafe(declaration) => return self.statement(mut builder, declaration)
         // Declared with the module's functions.
         ExternDecl(_, _, _, _, _) => return Ok()
         FunctionDecl(name, owner, typeParams, params, _, body) => {
@@ -5107,6 +5109,7 @@ function identifiers(node: Node, mut out: string[]) {
         Asserted(_, call) => identifiers(call, mut out)
         Export(inner, _) => identifiers(inner, mut out)
         ForC(inner) => identifiers(inner, mut out)
+        Unsafe(inner) => identifiers(inner, mut out)
         Located(_, inner) => identifiers(inner, mut out)
         IndexNode(target, index) => {
             identifiers(target, mut out)

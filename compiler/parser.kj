@@ -154,6 +154,9 @@ export type NodeKind = {
     // `extern function name(...) { ... }`: a function of Koji that C calls by its name (the library
     // of the runtime written in Koji, std/koji/).
     ForC(declaration: Node)
+    // `unsafe mut name = ...`: a `mut` variable of a module of the standard library that its
+    // functions use, made safe for tasks by the module itself, not by the compiler.
+    Unsafe(declaration: Node)
     Located(line: int, statement: Node)
 }
 
@@ -407,6 +410,8 @@ function Parser.statement(mut self): Result[Node, string] {
 function Parser.statementFrom(mut self): Result[Node, string] {
     // A test is read by the loop of the top level: here it is inside a block.
     if (self.startsTest()) { return Err(self.failure('a test can only be at the top level of a file')) }
+
+    if (self.startsUnsafe()) { return Err(self.failure("an 'unsafe mut' variable can only be at the top level of a file")) }
 
     // `extern function`: `extern` is a name anywhere else.
     if (self.current() == Identifier('extern') and (self.peek() == Keyword('function') or self.peek() == Identifier('blocking'))) { return self.externDeclaration() }
@@ -1301,6 +1306,11 @@ function Parser.assertArguments(mut self, mut last: int): Result[Node[], string]
     return Ok(args)
 }
 
+// `unsafe mut`: `unsafe`, a word only there.
+function Parser.startsUnsafe(self): boolean {
+    return self.current() == Identifier('unsafe') and self.peek() == Keyword('mut')
+}
+
 // `test 'name' { ... }` at the top level of a file: `test`, a word only there, then a string.
 function Parser.startsTest(self): boolean {
     if (self.current() != Identifier('test')) { return false }
@@ -1712,6 +1722,18 @@ export function parseFrom(source: string, firstId: int): Result[ParsedFile, stri
             continue
         }
 
+        if (parser.startsUnsafe()) {
+            immut line = parser.currentLine()
+            parser.starts.push(parser.position)
+            parser.advance()
+            immut declared = parser.statement()
+            parser.starts.pop()
+            immut declaration = declared?
+            immut node = parser.wrapping(Unsafe(declaration), declaration)
+            statements.push(parser.wrapping(Located(line, node), node))
+            continue
+        }
+
         if (parser.startsForeign()) {
             immut line = parser.currentLine()
             parser.starts.push(parser.position)
@@ -1896,6 +1918,7 @@ export function annotated(node: Node, a: (Node) => string): string {
         Located(line, statement) => `(at ${line} ${annotated(statement, a)})`
         Export(declaration, opaque) => `(export ${if (opaque) { 'opaque ' } else { '' }}${annotated(declaration, a)})`
         ForC(declaration) => `(for-c ${annotated(declaration, a)})`
+        Unsafe(declaration) => `(unsafe ${annotated(declaration, a)})`
         // The call of `assert` as it was written.
         Asserted(_, call) => annotated(call, a)
         _ => `${plain(node, a)}${a(node)}`
@@ -1979,6 +2002,7 @@ function plain(node: Node, a: (Node) => string): string {
         Asserted(_, call) => return plain(call, a)
         Export(declaration, opaque) => return `(export ${if (opaque) { 'opaque ' } else { '' }}${annotated(declaration, a)})`
         ForC(declaration) => return `(for-c ${annotated(declaration, a)})`
+        Unsafe(declaration) => return `(unsafe ${annotated(declaration, a)})`
         Located(line, statement) => return `(at ${line} ${annotated(statement, a)})`
     }
 }
@@ -2083,6 +2107,7 @@ export function children(node: Node): Node[] {
         Asserted(_, call) => out.push(call)
         Export(declaration, _) => out.push(declaration)
         ForC(declaration) => out.push(declaration)
+        Unsafe(declaration) => out.push(declaration)
         Located(_, statement) => out.push(statement)
         _ => {}
     }

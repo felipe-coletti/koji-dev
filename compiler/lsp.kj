@@ -542,6 +542,7 @@ function unwrapped(node: Node): Node {
     return match (node.kind) {
         Located(_, inner) => unwrapped(inner)
         Export(inner, _) => unwrapped(inner)
+        Unsafe(inner) => unwrapped(inner)
         _ => node
     }
 }
@@ -562,6 +563,7 @@ function declares(statement: Node, name: string): boolean {
         Located(_, inner) => declares(inner, name)
         Export(inner, _) => declares(inner, name)
         ForC(inner) => declares(inner, name)
+        Unsafe(inner) => declares(inner, name)
         VarDecl(declared, _, _, _) => declared == name
         FunctionDecl(declared, owner, _, _, _, _) => declared == name and owner is None
         ExternDecl(declared, _, _, _, _) => declared == name

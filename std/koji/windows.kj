@@ -294,9 +294,11 @@ export function sleepFor(nanoseconds: int, words: Address) {
     Sleep((nanoseconds + 999999) / 1000000)
 }
 
+// Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
+// several.
 // The sockets watched (twice their numbers, and 1 for those to write), until ready: one poller,
 // no handle.
-mut windowsWatched: int[] = []
+unsafe mut windowsWatched: int[] = []
 
 export function pollerNew(): int {
     return 0
@@ -420,8 +422,10 @@ export function socketNumbers(): SocketNumbers {
     return { level: 0xFFFF, reuseAddress: 4, socketError: 0x1007, wouldBlock: 10035, inProgress: 10035, timedOut: 10060, addressAt: 32, addressLength: false }
 }
 
+// Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
+// several.
 // Winsock, started before the first socket.
-mut winsockStarted = false
+unsafe mut winsockStarted = false
 
 export function socketsStart() {
     if (winsockStarted) { return }
