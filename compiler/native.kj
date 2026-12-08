@@ -484,6 +484,16 @@ function Native.runtimeCode(mut self): Export[] {
     self.dataWord(0)
     exported.push({ name: 'koji_tables_word', at: tables, size: 8, section: 3 })
     exported.push(self.addressFunction('koji_tables_lock', 'koji_tables_word'))
+    // The lists of blocks of the pool that the threads give each other (koji:memory), one for each
+    // size in words.
+    immut exchange = self.data.length()
+
+    for _ in range(18) {
+        self.dataWord(0)
+    }
+
+    exported.push({ name: 'koji_pool_exchange_words', at: exchange, size: 8 * 18, section: 3 })
+    exported.push(self.addressFunction('koji_pool_exchange', 'koji_pool_exchange_words'))
     immut selected = self.data.length()
     self.dataWord(-1)
     exported.push({ name: 'koji_test_selected', at: selected, size: 8, section: 3 })

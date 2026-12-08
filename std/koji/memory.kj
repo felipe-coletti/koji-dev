@@ -39,7 +39,10 @@
 // page knows the thread that owns it, and the block goes, in one atomic step, to a list of that
 // thread's, which takes the blocks back as its own when a class has no page with room or a page
 // fills. A block of the pool given back goes to the lists of the thread that gives it, and a large
-// block to the large blocks kept of that thread: neither belongs to a page. These functions run
+// block to the large blocks kept of that thread: neither belongs to a page. A thread that gives back
+// the values others made would then keep ever more blocks, so from time to time (`koji_pool_trim`)
+// it gives those beyond `keptBlocks` of a list to the lists the threads share
+// (`koji_pool_exchange`), where a thread whose list is empty takes them before a new chunk. These functions run
 // before the modules of the library are (`koji_pool_start` first), so the module has no top-level
 // variables.
 // With `KOJI_POOL=0` in the environment, there is no pool and the allocator reuses no block: each
@@ -55,6 +58,8 @@ extern function moveBytes(target: Address, source: Address, size: CSize): Addres
 extern function koji_environment_value(name: Address): Address
 // The heads of the lists, and whether the pool is off (koji:prelude).
 extern function koji_pool_heads(): Address
+// The lists of blocks the threads give each other, one for each size (native.kj).
+extern function koji_pool_exchange(): Address
 extern function koji_pool_is_off(): boolean
 extern function koji_pool_switch_off()
 // The state of the allocator (koji:prelude), in words: see below.
@@ -616,6 +621,15 @@ function systemBlock(words: int): Address {
 extern function koji_pool_refill(words: CSize): Address {
     if (words > pooled or koji_pool_is_off()) { return systemBlock(words) }
 
+    // The blocks other threads gave, all at once.
+    immut given = atomicSwap(offset(koji_pool_exchange(), words * 8), nullAddress())
+
+    if (not isNull(given)) {
+        immut rest: Address = read(given, 0)
+        write(koji_pool_heads(), words * 8, rest)
+        return given
+    }
+
     immut size = (if (words > 0) { words } else { 1 }) * 8
     immut count = chunk / size
     immut taken = systemBlock(1 + size / 8 * count)
@@ -635,6 +649,63 @@ extern function koji_pool_refill(words: CSize): Address {
     }
 
     return first
+}
+
+// The blocks of a list of the pool kept by a thread, and those given at most in one batch.
+immut keptBlocks = 1024
+immut givenMost = 65536
+
+// For each size, the blocks of this thread's list beyond the first `keptBlocks` (`givenMost` at
+// most) given to the list the threads share; called from time to time (koji:task).
+extern function koji_pool_trim() {
+    if (koji_pool_is_off()) { return }
+
+    immut heads = koji_pool_heads()
+
+    for words in range(pooled + 1) {
+        mut last: Address = read(heads, words * 8)
+        mut kept = 1
+
+        if (isNull(last)) { continue }
+
+        while (kept < keptBlocks) {
+            immut next: Address = read(last, 0)
+
+            if (isNull(next)) { break }
+
+            last = next
+            kept += 1
+        }
+
+        immut first: Address = read(last, 0)
+
+        if (isNull(first)) { continue }
+
+        mut tail = first
+        mut given = 1
+
+        while (given < givenMost) {
+            immut next: Address = read(tail, 0)
+
+            if (isNull(next)) { break }
+
+            tail = next
+            given += 1
+        }
+
+        immut after: Address = read(tail, 0)
+        write(last, 0, after)
+        // Pushed in one atomic step; a thread takes the whole list at once, so a block never
+        // comes back to its place in between.
+        immut place = offset(koji_pool_exchange(), words * 8)
+
+        while (true) {
+            immut old: Address = read(place, 0)
+            write(tail, 0, old)
+
+            if (atomicCompareSwap(place, old, first)) { break }
+        }
+    }
 }
 
 // A block of `words` words, from its list or a new chunk (for the runtime in Rust).

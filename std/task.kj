@@ -53,14 +53,53 @@ function Lock.give(self) {
     koji_task_unlock(listItems(self.word.items))
 }
 
-// The current task waits in `waiters` until `wakeAll`, the lock that guards them held when it is
-// called and given before it waits (taken again after). It may be woken before (for something else
-// it waited for), so it checks again what it waits for.
+// The current task waits in `waiters` (once) until it is woken, the lock that guards them held when
+// it is called and given before it waits (taken again after). It may be woken before (for something
+// else it waited for), so it checks again what it waits for.
 function waitIn(waiters: Cell[int[]], guard: Lock) {
-    waiters.set(waiters.get() + [koji_task_current()])
+    immut me = koji_task_current()
+    immut ids = waiters.get()
+
+    if (not (me in ids)) { waiters.set(ids + [me]) }
+
     guard.give()
     koji_task_suspend()
     guard.take()
+}
+
+// The current task waits in `waiters` no more, as it found what it waited for (the lock that guards
+// them held): waking one of them then wakes one that waits.
+function leave(waiters: Cell[int[]]) {
+    immut ids = waiters.get()
+
+    if (ids.length() == 0) { return }
+
+    immut me = koji_task_current()
+
+    if (not (me in ids)) { return }
+
+    mut kept: int[] = []
+
+    for id in ids {
+        if (id != me) { kept.push(id) }
+    }
+
+    waiters.set(kept)
+}
+
+// The first task of `waiters`, taken out (the lock that guards them held), or -1: one task to wake
+// with `wakeOne`, where any of them can take what came.
+function takeFirst(waiters: Cell[int[]]): int {
+    immut ids = waiters.get()
+
+    if (ids.length() == 0) { return -1 }
+
+    waiters.set(ids[1..])
+    return ids[0]
+}
+
+function wakeOne(id: int) {
+    if (id >= 0) { koji_task_wake(id) }
 }
 
 // The tasks in `waiters`, taken out (the lock that guards them held), to be woken with `wake` once
@@ -205,14 +244,21 @@ export function all[T](works: (() => T)[]): T[] {
 
 // Channels
 
-// Where a channel is: its items are in a ring of places, from `first`.
-type Ring = {
-    first: int
-    count: int
-    closed: boolean
-    // The items sent and received so far.
-    sent: int
-    received: int
+// Where a channel is (the ints of a list it shares, changed in place under its lock): its items
+// are in a ring of places, from `ringFirst`, `ringCount` of them; whether it is closed (1); the items
+// sent and received so far.
+immut ringFirst = 0
+immut ringCount = 1
+immut ringClosed = 2
+immut ringSent = 3
+immut ringReceived = 4
+
+function Channel.at(self, which: int): int {
+    return sharedGet(self.ring, which)
+}
+
+function Channel.put(self, which: int, value: int) {
+    sharedSet(self.ring, which, value)
 }
 
 // A queue of values between tasks: `send` waits while it is full, `receive` while it is empty.
@@ -221,7 +267,7 @@ export opaque type Channel[T] = {
     // The ring: shared, like the items of a cell.
     places: Option[T][]
     capacity: int
-    ring: Cell[Ring]
+    ring: int[]
     senders: Cell[int[]]
     receivers: Cell[int[]]
 }
@@ -237,7 +283,7 @@ export function channel[T](capacity: int): Channel[T] {
         places.push(None)
     }
 
-    return { guard: newLock(), places: places, capacity: capacity, ring: cellOf({ first: 0, count: 0, closed: false, sent: 0, received: 0 }), senders: cellOf([]), receivers: cellOf([]) }
+    return { guard: newLock(), places: places, capacity: capacity, ring: [0, 0, 0, 0, 0], senders: cellOf([]), receivers: cellOf([]) }
 }
 
 function maxOf(a: int, b: int): int {
@@ -251,34 +297,34 @@ function maxOf(a: int, b: int): int {
 function Channel.send(self, value: T) {
     immut room = self.places.length()
     self.guard.take()
-    mut ring = self.ring.get()
 
-    while (ring.count == room and not ring.closed) {
+    while (self.at(ringCount) == room and self.at(ringClosed) == 0) {
         waitIn(self.senders, self.guard)
-        ring = self.ring.get()
     }
 
-    if (ring.closed) {
+    if (self.capacity > 0) { leave(self.senders) }
+
+    if (self.at(ringClosed) == 1) {
         self.guard.give()
         panic('a value was sent to a closed channel')
     }
 
-    sharedSet(self.places, (ring.first + ring.count) % room, Some(value))
-    ring.count += 1
-    ring.sent += 1
-    immut ticket = ring.sent
-    self.ring.set(ring)
-    immut receiving = takeWaiters(self.receivers)
+    sharedSet(self.places, (self.at(ringFirst) + self.at(ringCount)) % room, Some(value))
+    self.put(ringCount, self.at(ringCount) + 1)
+    immut ticket = self.at(ringSent) + 1
+    self.put(ringSent, ticket)
+    // One value: one task that receives is woken.
+    immut receiving = takeFirst(self.receivers)
 
     if (self.capacity > 0) {
         self.guard.give()
-        wake(receiving)
+        wakeOne(receiving)
         return
     }
 
-    wake(receiving)
+    wakeOne(receiving)
 
-    while (self.ring.get().received < ticket) {
+    while (self.at(ringReceived) < ticket) {
         waitIn(self.senders, self.guard)
     }
 
@@ -288,24 +334,34 @@ function Channel.send(self, value: T) {
 // The next value, after waiting for one: `None` when the channel is closed and has no values left.
 function Channel.receive(self): Option[T] {
     self.guard.take()
-    mut ring = self.ring.get()
 
-    while (ring.count == 0 and not ring.closed) {
+    while (self.at(ringCount) == 0 and self.at(ringClosed) == 0) {
         waitIn(self.receivers, self.guard)
-        ring = self.ring.get()
     }
 
-    if (ring.count == 0) {
+    leave(self.receivers)
+
+    if (self.at(ringCount) == 0) {
         self.guard.give()
         return None
     }
 
-    immut value = sharedGet(self.places, ring.first)
-    sharedSet(self.places, ring.first, None)
-    ring.first = (ring.first + 1) % self.places.length()
-    ring.count -= 1
-    ring.received += 1
-    self.ring.set(ring)
+    immut at = self.at(ringFirst)
+    immut value = sharedGet(self.places, at)
+    sharedSet(self.places, at, None)
+    self.put(ringFirst, (at + 1) % self.places.length())
+    self.put(ringCount, self.at(ringCount) - 1)
+    self.put(ringReceived, self.at(ringReceived) + 1)
+
+    // With a capacity, those that send wait only for room: one is woken for the room made. Without,
+    // they also wait for their values to be received, so all are woken.
+    if (self.capacity > 0) {
+        immut sending = takeFirst(self.senders)
+        self.guard.give()
+        wakeOne(sending)
+        return value
+    }
+
     immut sending = takeWaiters(self.senders)
     self.guard.give()
     wake(sending)
@@ -316,15 +372,12 @@ function Channel.receive(self): Option[T] {
 // `None`.
 function Channel.close(self) {
     self.guard.take()
-    mut ring = self.ring.get()
-
-    if (ring.closed) {
+    if (self.at(ringClosed) == 1) {
         self.guard.give()
         panic('the channel is already closed')
     }
 
-    ring.closed = true
-    self.ring.set(ring)
+    self.put(ringClosed, 1)
     immut waiting = takeWaiters(self.receivers) + takeWaiters(self.senders)
     self.guard.give()
     wake(waiting)
@@ -357,25 +410,19 @@ function Shared.get(self): T {
 // Gives it a new value.
 function Shared.set(self, value: T) {
     self.acquire('set')
-    self.guard.take()
-    self.value.set(value)
-    self.guard.give()
-    self.release()
+    self.release(value)
 }
 
 // Gives it the value `change` returns for its value, which no other task changes meanwhile: the
 // new value. The function runs without the lock (it may wait), the shared value owned by the task.
 function Shared.update(self, change: (T) => T): T {
-    self.acquire('update')
-    immut changed = change(self.get())
-    self.guard.take()
-    self.value.set(changed)
-    self.guard.give()
-    self.release()
+    immut changed = change(self.acquire('update'))
+    self.release(changed)
     return changed
 }
 
-function Shared.acquire(self, what: string) {
+// Waits until no other task owns it, then owns it: its value.
+function Shared.acquire(self, what: string): T {
     immut me = koji_task_current()
     self.guard.take()
 
@@ -388,14 +435,19 @@ function Shared.acquire(self, what: string) {
         waitIn(self.waiters, self.guard)
     }
 
+    leave(self.waiters)
     self.owner.set(me)
+    immut value = self.value.get()
     self.guard.give()
+    return value
 }
 
-function Shared.release(self) {
+// Gives it `value` and owns it no more: one task that waits for it is woken.
+function Shared.release(self, value: T) {
     self.guard.take()
+    self.value.set(value)
     self.owner.set(-1)
-    immut waiting = takeWaiters(self.waiters)
+    immut next = takeFirst(self.waiters)
     self.guard.give()
-    wake(waiting)
+    wakeOne(next)
 }
