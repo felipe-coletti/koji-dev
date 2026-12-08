@@ -20,7 +20,7 @@ import { borrowedParams, constantGlobals } from 'borrow.kj'
 import { inlineSmall, targetPlatform } from 'inline.kj'
 import { reachableFunctions } from 'target.kj'
 import { mirRefusal, lowerMir, MirContext } from 'mirlower.kj'
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, mirText, threadBytes, threadHeap } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, mirText, threadBytes, threadErrno, threadHeap, threadPreempt, threadsMost } from 'mir.kj'
 import { MBuilder, builder } from 'mircode.kj'
 import { allocate } from 'mirregs.kj'
 import { emitX64, x64Registers } from 'x64.kj'
@@ -399,8 +399,8 @@ function Native.runtimeCode(mut self): Export[] {
     // stack the kernel gave, its words the count of the arguments, the arguments and a 0, the
     // variables of the environment and a 0, then the auxiliary vector (pairs of a type and a value,
     // up to a type 0). It calls `main` with the count, the arguments and the variables, as the C
-    // library does, then ends the process with its result (exit_group). errno is a word of its own (`koji_errno`): one is enough, since all the
-    // Koji of a program runs on its one thread and the threads that help never touch it.
+    // library does, then ends the process with its result (exit_group). errno is a word of the
+    // block of each thread (`threadErrno`); the threads that help never touch it.
     if (kernelCalls()) {
         self.alignData(8)
         immut environmentWord = self.data.length()
@@ -409,10 +409,7 @@ function Native.runtimeCode(mut self): Export[] {
         immut hardwareWord = self.data.length()
         self.dataWord(0)
         exported.push({ name: 'koji_hardware', at: hardwareWord, size: 8, section: 3 })
-        immut errnoWord = self.data.length()
-        self.dataWord(0)
-        exported.push({ name: 'koji_errno', at: errnoWord, size: 8, section: 3 })
-        exported.push(self.addressFunction('koji_errno_place', 'koji_errno'))
+        exported.push(self.threadFunction('koji_errno_place', threadErrno))
         // The vDSO (koji:linux): its address (0 where the kernel gave none), then its clock_gettime
         // once looked for (0 not yet, 1 none).
         immut vdsoWords = self.data.length()
@@ -455,6 +452,17 @@ function Native.runtimeCode(mut self): Export[] {
     }
 
     exported.push({ name: 'koji_thread', at: thread, size: threadBytes, section: 3 })
+    // The blocks of the threads that run Koji: the first thread's alone, until others start.
+    immut list = self.data.length()
+    self.dataWord(1)
+    self.dataRelocations.push({ at: self.data.length(), symbol: 'koji_thread', kind: absolute64, addend: 0 })
+    self.dataWord(0)
+
+    for _ in range(threadsMost - 1) {
+        self.dataWord(0)
+    }
+
+    exported.push({ name: 'koji_thread_list', at: list, size: 8 * (threadsMost + 1), section: 3 })
     immut off = self.data.length()
     self.dataWord(0)
     exported.push({ name: 'koji_pool_off', at: off, size: 8, section: 3 })
@@ -463,6 +471,8 @@ function Native.runtimeCode(mut self): Export[] {
     exported.push({ name: 'koji_test_selected', at: selected, size: 8, section: 3 })
 
     exported.push(self.threadFunction('koji_pool_heads', 0))
+    exported.push(self.threadFunction('koji_thread_block', 0))
+    exported.push(self.addressFunction('koji_threads_list', 'koji_thread_list'))
     exported.push(self.threadFunction('koji_heap_state', threadHeap))
     exported.push(self.loadFunction('koji_pool_is_off', MSymbol('koji_pool_off', 0), 1))
     exported.push(self.loadFunction('koji_test_index', MSymbol('koji_test_selected', 0), 8))
@@ -710,7 +720,7 @@ function Native.keepHardware(self, mut start: MBuilder, variables: int) {
 // what the function of the C library for it gives.
 function Native.errnoPlace(self, mut code: MBuilder, place: int) {
     if (kernelCalls()) {
-        code.add(MAddressOf(place, MSymbol('koji_errno', 0)))
+        code.add(MAddressOf(place, MThread(threadErrno)))
         return
     }
 
@@ -768,13 +778,11 @@ function Native.loadFunction(mut self, name: string, at: MAddress, width: int): 
 // and giving them back through another; the thread that ticks for preemption; the job of each call
 // that blocks of the library, and running a job (on this thread when the task is alone). Their
 // state, which koji:prelude starts and stops: the pipes of the jobs, whether the clock ticks, the
-// pipe that wakes it, and `koji_preempt_flag`, which it sets.
+// pipe that wakes it, and the flags of preemption of the threads that run Koji (`threadPreempt`
+// of their blocks, `koji_thread_list`), which it sets.
 function Native.threadsCode(mut self): Export[] {
     mut exported: Export[] = []
     self.alignData(8)
-    immut flag = self.data.length()
-    self.dataWord(0)
-    exported.push({ name: 'koji_preempt_flag', at: flag, size: 8, section: 3 })
     // Words: the pipe of the jobs (read, write), of the jobs done, whether the clock ticks, the pipe
     // that wakes it (-1 for none).
     immut state = self.data.length()
@@ -785,7 +793,7 @@ function Native.threadsCode(mut self): Export[] {
 
     exported.push({ name: 'koji_threads_state', at: state, size: 56, section: 3 })
     mut clear = builder('koji_preempt_clear', [], [])
-    clear.add(MStore(MSymbol('koji_preempt_flag', 0), MImm(0), 4))
+    clear.add(MStore(MThread(threadPreempt), MImm(0), 4))
     clear.end(MReturn([]), -1)
     exported.push(self.exportCode(clear))
     exported.push(self.addressFunction('koji_threads_place', 'koji_threads_state'))
@@ -885,8 +893,21 @@ function Native.threadsCode(mut self): Export[] {
 
     ticker.add(MLoad(still, MBase(ticker.params[0], 32), 8))
     ticker.end(MBranch('eq', MReg(still), MImm(0), tick, raise), raise)
-    ticker.add(MStore(MSymbol('koji_preempt_flag', 0), MImm(1), 4))
-    ticker.end(MJump(tick), stopped)
+    immut threads = ticker.register(false)
+    immut threadCount = ticker.register(false)
+    immut index = ticker.register(false)
+    immut block = ticker.register(false)
+    immut each = ticker.newBlock()
+    immut raised = ticker.newBlock()
+    ticker.add(MAddressOf(threads, MSymbol('koji_thread_list', 0)))
+    ticker.add(MLoad(threadCount, MBase(threads, 0), 8))
+    ticker.add(MMove(index, MImm(0)))
+    ticker.end(MJump(each), each)
+    ticker.end(MBranch('ge', MReg(index), MReg(threadCount), tick, raised), raised)
+    ticker.add(MLoad(block, MIndexed(threads, index, 8, 8), 8))
+    ticker.add(MStore(MBase(block, threadPreempt), MImm(1), 4))
+    ticker.add(MBinary(index, 'add', MReg(index), MImm(1), -1))
+    ticker.end(MJump(each), stopped)
     ticker.end(MReturn([MImm(0)]), -1)
     exported.push(self.exportCode(ticker))
     // On Windows, a thread starts by its convention: at an adapter that calls the code of Koji.

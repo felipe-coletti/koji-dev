@@ -11,7 +11,7 @@
 // with two results or through an address). The frame: rbp, the registers kept that the function uses, its
 // slots, then the slots of the spilled values, its size a multiple of 16.
 
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted, threadPreempt } from 'mir.kj'
 import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt } from 'mirregs.kj'
 
 immut rax = 0
@@ -1020,12 +1020,12 @@ function Emitter.finite(mut self, check: int) {
     self.panicIf(0x4, check)
 }
 
-// The check of preemption: cmp dword [rip + koji_preempt_flag], 0; je on; the registers that calls
-// do not keep and that hold a value alive, saved around call koji_task_preempt.
+// The check of preemption: cmp dword [r15 + threadPreempt], 0 (the flag of the thread, in its
+// block); je on; the registers that calls do not keep and that hold a value alive, saved around
+// call koji_task_preempt.
 function Emitter.preempt(mut self) {
-    self.bytes([0x83, 0x3D])
-    self.relocations.push({ at: self.out.length(), symbol: 'koji_preempt_flag', kind: 2, addend: -5 })
-    self.int32(0)
+    self.bytes([0x41, 0x83, 0xBF])
+    self.int32(threadPreempt)
     self.out.push(0)
     immut calm = self.jumpForward(0x4)
     immut saved = self.liveCallerSaved()

@@ -32,10 +32,18 @@ export type MAddress = {
     MGot(name: string)
 }
 
-// The block of a thread (`MThread`): the heads of its pool first (koji:prelude: 18 words), the
+// The block of a thread (`MThread`): the heads of its pool first (koji:prelude: 18 words), its flag
+// of preemption (`threadPreempt`, which the clock sets), its errno where the program calls the
+// kernel itself (`threadErrno`), the words of the scheduler (koji:task, from `threadTask`), the
 // state of its allocator at `threadHeap` (koji:memory: 128 words), in `threadBytes` in all.
+export immut threadPreempt = 144
+export immut threadErrno = 152
+export immut threadTask = 160
 export immut threadHeap = 256
-export immut threadBytes = 1280
+export immut threadBytes = 2048
+// The blocks of the threads that run Koji (`koji_thread_list`: their number, then their addresses),
+// whose flags of preemption the clock sets: at most `threadsMost`.
+export immut threadsMost = 255
 
 export type MCallee = {
     // A function of the program (its number in the IR).

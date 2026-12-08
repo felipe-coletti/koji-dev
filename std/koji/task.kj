@@ -42,9 +42,24 @@ function tasksSupported(): boolean {
 // above a guard (its lowest address, or the address 0); `stackStart`, its top for `switchStacks`,
 // which then starts the task where `taskEntry` is; `stackFree`.
 
-// The clock and the poller of the system (koji:os, the module of each system). The records of C they fill are in `systemWords` (one
-// thread runs Koji, so one block serves every call).
-immut systemWords = allocate(4096)
+// The block of the thread that runs (see "The block of a thread" in doc/internals.md): its words
+// from `threadTask` are the scheduler's.
+extern function koji_thread_block(): Address
+immut threadTask = 160
+// The words of the system of the thread (made the first time), for the records of C that the clock
+// and the poller of the system (koji:os, the module of each system) fill.
+immut systemWordsAt = threadTask + 8
+
+function systemWords(): Address {
+    immut block = koji_thread_block()
+    immut made: Address = read(block, systemWordsAt)
+
+    if (not isNull(made)) { return made }
+
+    immut words = allocate(4096)
+    write(block, systemWordsAt, words)
+    return words
+}
 
 // Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
 // several.
@@ -84,7 +99,7 @@ unsafe mut jobsDone = -1
 // The nanoseconds of a clock that only grows (CLOCK_MONOTONIC: 1 on Linux, 6 on macOS, 4 on the
 // BSDs), from a `struct timespec` (seconds, nanoseconds).
 extern function koji_monotonic_nanoseconds(): int {
-    return monotonicNanoseconds(systemWords)
+    return monotonicNanoseconds(systemWords())
 }
 
 // Sleeps until the monotonic clock is at `deadline` (in nanoseconds).
@@ -94,7 +109,7 @@ extern function koji_sleep_until(deadline: int) {
 
         if (left <= 0) { return }
 
-        sleepFor(left, systemWords)
+        sleepFor(left, systemWords())
     }
 }
 
@@ -108,14 +123,14 @@ extern function koji_poller_new(): int {
 
 // Watches `fd` until it is ready to read (or to write): 0, or -1 (errno says why).
 extern function koji_poller_watch(poller: int, fd: int, writing: boolean): int {
-    return pollerWatch(poller, fd, writing, systemWords)
+    return pollerWatch(poller, fd, writing, systemWords())
 }
 
 // Waits for the sockets watched, at most `milliseconds` (-1: as long as it takes): how many are ready
 // (0 when the time ran out or a signal came), their numbers at `ready`, or -1.
 extern function koji_poller_wait(poller: int, milliseconds: int, ready: Address, capacity: int): int {
     immut most = if (capacity < 64) { capacity } else { 64 }
-    return pollerWait(poller, milliseconds, ready, most, offset(systemWords, 64), systemWords, jobsDone)
+    return pollerWait(poller, milliseconds, ready, most, offset(systemWords(), 64), systemWords(), jobsDone)
 }
 
 // The stack of a task: 1 MB, of which the system only gives the memory a task uses (a few pages,

@@ -11,7 +11,7 @@
 // (`a64Registers`). The frame: x29 and x30 at x29, then below it the registers kept that the
 // function uses, its slots and the slots of the spilled values, its size a multiple of 16.
 
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted, threadPreempt } from 'mir.kj'
 import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt } from 'mirregs.kj'
 
 // The registers: x0 to x30, then the floats from 32 (d0 is 32). 31 is the stack pointer or the zero
@@ -929,13 +929,11 @@ function Emitter.restoreRegisters(mut self, saved: int[], size: int) {
     self.adjustStack(size)
 }
 
-// The check of preemption: adrp x16, flag; ldr w16, [x16, :lo12:flag]; cbz w16, calm; the registers
-// that calls do not keep and that hold a value alive, saved around bl koji_task_preempt.
+// The check of preemption: ldr w16, [x28, threadPreempt] (the flag of the thread, in its block);
+// cbz w16, calm; the registers that calls do not keep and that hold a value alive, saved around bl
+// koji_task_preempt.
 function Emitter.preempt(mut self) {
-    self.relocate('koji_preempt_flag', page21, 0)
-    self.word32(0x90000000 | address)
-    self.relocate('koji_preempt_flag', load32lo12, 0)
-    self.word32(0xB9400000 | address << 5 | address)
+    self.word32(0xB9400000 | threadPreempt / 4 << 10 | threadRegister << 5 | address)
     immut calm = self.out.length()
     self.word32(0x34000000 | address)
     immut saved = self.liveCallerSaved()
