@@ -1,10 +1,11 @@
-// Tasks on several threads (KOJI_THREADS) that call the functions of a block with a `blocking`
-// one, for test/compiler.kj: the functions of the block run one at a time, and a task that waits
-// for its turn is woken when it comes (else the program waits forever).
+// Tasks on several threads (KOJI_THREADS) that call the functions of an `exclusive` block, for
+// test/compiler.kj: the functions run one at a time (4 waits of 20 ms take 80 ms at least), and a
+// task that waits for its turn is woken when it comes (else the program waits forever).
 
 import task
+import time
 
-foreign 'c' {
+foreign 'c' exclusive {
     blocking function usleep(microseconds: CInt): CInt
     function getpid(): CInt
 }
@@ -26,3 +27,6 @@ for _ in range(8) {
 
 task.all(works)
 print(calls.get())
+immut start = time.monotonic()
+task.all([() => usleep(20000), () => usleep(20000), () => usleep(20000), () => usleep(20000)])
+print(time.monotonic() - start >= 0.08)

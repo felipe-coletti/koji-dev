@@ -181,8 +181,8 @@ test 'tasks_run_on_several_threads' {
     assert(first.endsWith('3200 19900 24\n'), first)
 }
 
-// Tasks on 4 threads that call the functions of a block with a `blocking` one take turns, and none
-// is left waiting for its turn (test/programs/blocking_tasks.kj).
+// Tasks on 4 threads that call the functions of an `exclusive` block take turns, and none is left
+// waiting for its turn (test/programs/blocking_tasks.kj).
 test 'blocking_functions_take_turns_across_threads' {
     immut executable = builtFile('blocking_tasks')
 
@@ -190,7 +190,7 @@ test 'blocking_functions_take_turns_across_threads' {
         mut command = system.command(executable, [])
         command.environment['KOJI_THREADS'] = '4'
         immut output = finish(command)
-        assert(output.status == 0 and output.stdout == '2400\n', output.stdout + output.stderr)
+        assert(output.status == 0 and output.stdout == '2400\ntrue\n', output.stdout + output.stderr)
     }
 }
 
@@ -595,6 +595,9 @@ foreign 'c' {
     function pthread_self(): CLong
     blocking function helperSelf(): CLong from 'pthread_self'
     function setenv(name: string, value: string, overwrite: CInt): CInt
+    function pipe(mut ends: byte[]): CInt
+    blocking function readPipe(fd: CInt, mut buffer: byte[], size: CSize): int from 'read'
+    blocking function writePipe(fd: CInt, text: string, size: CSize): int from 'write'
 }
 
 foreign 'm' {
@@ -618,7 +621,7 @@ match (fopen('${written}', 'w')) {
     None => -1
 }
 
-// Blocking functions wait on a thread that helps, one at a time, while the other tasks go on.
+// Blocking functions wait on threads that help, at the same time, while the other tasks go on.
 immut ticks = task.shared(0)
 immut start = time.monotonic()
 task.group((tasks) => {
@@ -632,7 +635,22 @@ task.group((tasks) => {
     tasks.spawn(() => usleep(100000))
 })
 print(ticks.get())
-print(time.monotonic() - start >= 0.2)
+print(time.monotonic() - start >= 0.1)
+
+// A task that reads a pipe does not keep another from writing to it with a function of the block.
+mut ends: byte[] = [0, 0, 0, 0, 0, 0, 0, 0]
+pipe(mut ends)
+immut readEnd = int(ends[0])
+immut writeEnd = int(ends[4])
+immut piped = task.all([() => {
+    mut buffer: byte[] = [0]
+    readPipe(readEnd, mut buffer, 1)
+    return int(buffer[0])
+}, () => {
+    time.sleep(0.05)
+    return writePipe(writeEnd, 'K', 1)
+}])
+print(piped[0])
 
 // A thread that helps is a thread of the C library, with its own storage (errno, its allocator's).
 immut selves = task.all([() => helperSelf(), () => {
@@ -654,8 +672,8 @@ print(abs(3000000000))
     mut command = system.command(executable, [])
     command.environment['KOJI_FOREIGN_TEST'] = 'yes'
     immut ran = finish(command)
-    assert(ran.stdout == '6\n3\nSome(\'yes\')\nNone\n42\n255\ntrue\n0\ntrue\n10\ntrue\ntrue\nSome(\'set\')\n', ran.stdout)
-    assert(ran.stderr.endsWith(':69: argument 1 (\'value\') of \'abs\' must be from -2147483648 to 2147483647, found 3000000000\n'), ran.stderr)
+    assert(ran.stdout == '6\n3\nSome(\'yes\')\nNone\n42\n255\ntrue\n0\ntrue\n10\ntrue\n75\ntrue\nSome(\'set\')\n', ran.stdout)
+    assert(ran.stderr.endsWith(':87: argument 1 (\'value\') of \'abs\' must be from -2147483648 to 2147483647, found 3000000000\n'), ran.stderr)
     assert(readFile(written) == 'written by Koji\n')
     // What a foreign function cannot take.
     immut wrong = checked('foreign_wrong', 'foreign \'c\' {\n    function qsort(items: int[], count: CSize)\n}\n')

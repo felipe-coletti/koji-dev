@@ -60,6 +60,10 @@
                     "captures": { "1": { "name": "storage.modifier.koji" } }
                 },
                 {
+                    "match": "(?<=['\"])\\s+(exclusive)\\s*(?=\\{)",
+                    "captures": { "1": { "name": "storage.modifier.koji" } }
+                },
+                {
                     "match": "\\b(blocking)\\s+(?=function\\b)",
                     "captures": { "1": { "name": "storage.modifier.koji" } }
                 },

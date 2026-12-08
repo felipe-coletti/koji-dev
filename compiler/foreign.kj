@@ -76,9 +76,10 @@ function typeName(written: TypeExpr): string {
     }
 }
 
-// The module of a block of `library`, or an error (`line N: ...` is the parser's to place).
-export function foreignModule(library: string, handles: ForeignHandle[], functions: ForeignFunction[]): Result[ForeignModule, string] {
-    immut serialized = anyBlocking(functions)
+// The module of a block of `library`, or an error (`line N: ...` is the parser's to place): with
+// `exclusive`, its functions run one at a time.
+export function foreignModule(library: string, handles: ForeignHandle[], functions: ForeignFunction[], exclusive: boolean): Result[ForeignModule, string] {
+    immut serialized = exclusive
     mut names: string[] = []
     mut text = `// The functions of the library '${library}' (a block \`foreign\`, written by compiler/foreign.kj).\n\n`
     text += "import { Address, CInt, CSize, Location, allocate, free, isNull, nullAddress, panicAt, read, write } from 'koji:unsafe'\n"
@@ -149,14 +150,6 @@ export function foreignModule(library: string, handles: ForeignHandle[], functio
     }
 
     return Ok({ source: text, names: names })
-}
-
-function anyBlocking(functions: ForeignFunction[]): boolean {
-    for each in functions {
-        if (each.blocking) { return true }
-    }
-
-    return false
 }
 
 // What the functions around those of the library use.

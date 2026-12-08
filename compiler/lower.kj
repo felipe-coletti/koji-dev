@@ -682,7 +682,7 @@ function importOf(node: Node): Option[Import] {
         ImportModule(name, path) => Some({ name: name, names: None, path: path })
         ImportNames(names, path) => Some({ name: '', names: Some(names), path: path })
         // A foreign block imports the names of its module.
-        Foreign(library, handles, functions) => match (foreignModule(library, handles, functions)) {
+        Foreign(library, handles, functions, exclusive) => match (foreignModule(library, handles, functions, exclusive)) {
             Ok(module) => Some({ name: '', names: Some(module.names), path: foreignPath(module.source) })
             Err(_) => None
         }
@@ -876,7 +876,7 @@ function Lowerer.loadModule(mut self, path: string, isEntry: boolean): Result[in
             Some(found) => {
                 // The standard library is in the runtime, but the modules written in Koji (std/).
                 match (unlocated(statement).kind) {
-                    Foreign(library, _, _) if (library != 'c' and not (library in self.libraries)) => self.libraries.push(library)
+                    Foreign(library, _, _, _) if (library != 'c' and not (library in self.libraries)) => self.libraries.push(library)
                     _ => {}
                 }
 
@@ -1790,7 +1790,7 @@ function isExpression(node: Node): boolean {
         TypeDecl(_, _, _) => false
         ImportModule(_, _) => false
         ImportNames(_, _) => false
-        Foreign(_, _, _) => false
+        Foreign(_, _, _, _) => false
         _ => true
     }
 }
@@ -2126,7 +2126,7 @@ function Lowerer.statement(mut self, mut builder: Builder, node: Node): Result[v
         // Hoisted to the start of the block (`enterImports`).
         ImportModule(_, _) => return Ok()
         ImportNames(_, _) => return Ok()
-        Foreign(_, _, _) => return Ok()
+        Foreign(_, _, _, _) => return Ok()
         VarDecl(name, annotation, value, isImmut) => {
             immut variableType = self.variableType(node, annotation, value)?
             immut operand = self.valueAs(mut builder, value, variableType)?

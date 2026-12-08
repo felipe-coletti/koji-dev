@@ -140,8 +140,9 @@ export type NodeKind = {
     // is another, and `extern blocking function` is made by a thread that helps (koji:task) while
     // other tasks are alive.
     ExternDecl(name: string, params: Param[], returns: Option[TypeExpr], symbol: string, blocking: boolean)
-    // `foreign 'library' { ... }`: its handles and functions (compiler/foreign.kj writes their module).
-    Foreign(library: string, handles: ForeignHandle[], functions: ForeignFunction[])
+    // `foreign 'library' { ... }`: its handles and functions (compiler/foreign.kj writes their module),
+    // and whether they run one at a time (`foreign 'library' exclusive { ... }`).
+    Foreign(library: string, handles: ForeignHandle[], functions: ForeignFunction[], exclusive: boolean)
     TypeDecl(name: string, params: TypeParam[], definition: TypeDef)
     ImportModule(name: string, path: string)
     ImportNames(names: string[], path: string)
@@ -763,14 +764,19 @@ function Parser.startsForeign(self): boolean {
 
 // `foreign 'sqlite3' { type Database = handle(sqlite3_close) ... function sqlite3_open(...): CInt }`:
 // handles, and functions without bodies (`blocking function` for those that wait, `from 'symbol'`
-// for another name in the library).
+// for another name in the library). `exclusive` after the name: its functions run one at a time
+// (a library that is not safe for threads).
 function Parser.foreignBlock(mut self): Result[Node, string] {
     self.advance()
     immut library = self.expectString('the name of the library')?
 
     if (library == '' or library.startsWith('-') or ' ' in library) { return Err(self.failure(`'${library}' is not the name of a library`)) }
 
-    self.expectSymbol('{', "'{' after the name of the library")?
+    immut exclusive = self.current() == Identifier('exclusive')
+
+    if (exclusive) { self.advance() }
+
+    self.expectSymbol('{', "'{' after the name of the library (or 'exclusive')")?
     mut handles: ForeignHandle[] = []
     mut functions: ForeignFunction[] = []
 
@@ -817,7 +823,7 @@ function Parser.foreignBlock(mut self): Result[Node, string] {
     }
 
     self.advance()
-    return Ok(self.node(Foreign(library, handles, functions)))
+    return Ok(self.node(Foreign(library, handles, functions, exclusive)))
 }
 
 // Whether the `(` at `open` starts an anonymous function: `(...) =>` or `(...): type =>`.
@@ -1994,7 +2000,7 @@ function plain(node: Node, a: (Node) => string): string {
             immut kind = if (blocking) { 'extern-blocking' } else { 'extern' }
             return `(${kind} ${name} ${paramsText(params)} ${optionalType(returns)}${marks})`
         }
-        Foreign(library, handles, functions) => return `(foreign ${library} ${handles.length()} ${functions.length()})`
+        Foreign(library, handles, functions, exclusive) => return `(foreign ${library}${if (exclusive) { ' exclusive' } else { '' }} ${handles.length()} ${functions.length()})`
         TypeDecl(name, params, definition) => return `(type ${name} ${typeParametersText(params)} ${definitionText(definition)})`
         ImportModule(name, path) => return `(import ${name} ${path.debug()})`
         ImportNames(names, path) => return `(import (${names.join(' ')}) ${path.debug()})`

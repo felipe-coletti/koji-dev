@@ -640,7 +640,7 @@ function isStatement(node: Node): boolean {
         TypeDecl(_, _, _) => true
         ImportModule(_, _) => true
         ImportNames(_, _) => true
-        Foreign(_, _, _) => true
+        Foreign(_, _, _, _) => true
         _ => false
     }
 }
@@ -2135,8 +2135,8 @@ function Checker.hoist(mut self, statements: Node[]): Result[void, string] {
         match (unlocated(statement).kind) {
             ImportModule(name, path) => self.checkImport(None, name, path)?
             ImportNames(names, path) => self.checkImport(Some(names), '', path)?
-            Foreign(library, handles, functions) => {
-                match (foreignModule(library, handles, functions)) {
+            Foreign(library, handles, functions, exclusive) => {
+                match (foreignModule(library, handles, functions, exclusive)) {
                     Ok(module) => self.checkForeign(library, module.source, module.names)?
                     Err(message) => return Err(self.failure(message))
                 }
@@ -3382,7 +3382,7 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
         // Imports are processed when the block is hoisted.
         ImportModule(_, _) => return Ok(VoidType)
         ImportNames(_, _) => return Ok(VoidType)
-        Foreign(_, _, _) => return Ok(VoidType)
+        Foreign(_, _, _, _) => return Ok(VoidType)
         While(condition, body) => {
             self.checkCondition(condition, 'while')?
             self.state.loopScopes.push(self.state.scopes.length())
