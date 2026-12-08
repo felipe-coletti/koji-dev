@@ -202,7 +202,7 @@ test 'the_pool_balances_between_threads' {
 
 // `kojic fmt` and `kojic test` over a directory do not follow the links to directories, which may
 // lead back up (here to the directory itself and to the root, where they would never end).
-test 'the_directories_of_fmt_and_test_do_not_follow_links' {
+test 'fmt_and_test_skip_links' {
     immut directory = scratch('walk-links')
     writeFile(path.join(directory, 'inner/lib.kj'), 'test \'inside\' {\n    assert(1 == 1)\n}\n')
     mut links = system.command('sh', ['-c', 'ln -s .. inner/up && ln -s / root && ln -s inner again'])
@@ -258,7 +258,7 @@ function writeLatin1(target: string, before: string, after: string[]) {
     }
 }
 
-test 'assert_shows_the_condition_and_the_two_sides' {
+test 'assert_shows_both_sides' {
     immut passes = finish(system.command(built('assert_passes', 'immut values = [3, 4]\nassert(values.length() == 2)\nassert(values[0] < values[1], \'in order\')\nprint(\'ok\')\n', [:]), []))
     assert(passes.stdout == 'ok\n' and passes.status == 0, passes.stderr)
     immut directory = scratch('assert-fails')
@@ -376,7 +376,7 @@ test 'the_language_server' {
 
 // The documentation of a name in its hover: the comment above its declaration, in the file or in
 // a module of the standard library.
-test 'the_language_server_shows_the_documentation' {
+test 'lsp_shows_documentation' {
     immut directory = scratch('lsp-documentation')
     immut uri = `file://${path.join(directory, 'main.kj')}`
 
@@ -403,7 +403,7 @@ test 'the_language_server_shows_the_documentation' {
 // A hint of the editor (severity 4, never an error): a change that copies a value on every round
 // of a loop, because another variable still holds it. A copy that is meant to change (`row`) has
 // none.
-test 'the_language_server_shows_where_a_loop_copies' {
+test 'lsp_shows_loop_copies' {
     immut directory = scratch('lsp-copies')
     immut uri = `file://${path.join(directory, 'main.kj')}`
     immut text = '"type Line = { text: string, width: int }\\n\\nmut lines: Line[] = [{ text: \'a\', width: 0 }]\\nimmut template = [0, 0]\\nmut rows: int[][] = []\\n\\nfor i in range(lines.length()) {\\n    immut line = lines[i]\\n    lines[i].width = line.text.length()\\n    print(line.text)\\n    mut row = template\\n    row[0] = i\\n    rows.push(row)\\n}\\n\\nprint(rows.length())\\n"'
@@ -418,7 +418,7 @@ test 'the_language_server_shows_where_a_loop_copies' {
     assert(answers[1] == `{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"${uri}","diagnostics":[{"range":{"start":{"line":8,"character":4},"end":{"line":8,"character":39}},"severity":4,"source":"kojic","message":"copies the record on every round of the loop: 'line' holds it too, and is read after this change (finish with 'line' before changing it)"}]}}`, answers[1])
 }
 
-test 'requests_in_tasks_are_sent_at_the_same_time' {
+test 'task_requests_run_concurrently' {
     // A server that answers each request after 0.3 seconds, several at once.
     immut server = listenLocally()
     immut port = server.port
@@ -505,7 +505,7 @@ test 'a_server_answers_requests_in_tasks' {
     ])
 }
 
-test 'printing_to_a_full_pipe_lets_the_other_tasks_run' {
+test 'full_pipe_does_not_block_tasks' {
     immut executable = builtFile('task_print')
     // The pipe is read only after a second: the tasks that print wait for it, and the one that
     // sleeps wakes on time.
@@ -560,7 +560,7 @@ test 'code_for_one_system' {
     assert(ran.stdout == `${here}\ntrue\n${processor}\n` and ran.status == 0, ran.stdout + ran.stderr)
 }
 
-test 'foreign_functions_of_the_libraries_of_the_system' {
+test 'foreign_system_libraries' {
     immut directory = scratch('foreign')
     immut written = path.join(directory, 'foreign.txt')
     immut source = `import system
@@ -687,7 +687,7 @@ function repository(repositories: string, module: string, versions: Version[]) {
     }
 }
 
-test 'packages_from_repositories_of_git_at_the_versions_mvs_chooses' {
+test 'git_packages_use_mvs_versions' {
     immut base = scratch('packages')
     immut repositories = path.join(base, 'repositories')
     repository(repositories, 'github.com/bia/greet', [
@@ -821,7 +821,7 @@ function littleEndian(bytes: byte[], at: int, width: int): int {
 // Koji's linker with the shared libraries of blocks `foreign` (libz, where it is): found in the
 // directories of libraries, named for the dynamic loader by their own names (libz.so.1); on macOS,
 // by the stub of the SDK (libz.tbd: /usr/lib/libz.1.dylib, in the cache of the dynamic loader).
-test 'koji_links_the_libraries_of_foreign_blocks' {
+test 'koji_links_foreign_libraries' {
     if (system.os != system.Linux and system.os != system.MacOS) { return }
 
     immut source = 'foreign \'z\' {\n    function crc32(crc: CLong, data: byte[], size: CInt): CLong\n    function zlibVersion(): string\n}\n\nprint(crc32(0, [104, 101, 108, 108, 111], 5), zlibVersion().length() > 0)\n'
