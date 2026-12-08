@@ -153,7 +153,7 @@ test 'file_tells_the_links' {
 // The allocator of the runtime with two threads (koji_memory_test_threads of std/koji/memory.kj):
 // blocks given back by the thread that does not own them go back to their owner's pages, none
 // changed while in use.
-test 'the_allocator_takes_back_the_blocks_of_other_threads' {
+test 'freed_blocks_return_to_their_thread' {
     immut directory = scratch('threads')
     writeFile(path.join(directory, 'main.kj'), 'foreign \'c\' {\n    function koji_memory_test_threads(rounds: int): int\n}\n\nprint(koji_memory_test_threads(500))\n')
     immut output = kojicWith(directory, ['run', 'main.kj'], [:])
