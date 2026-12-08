@@ -33,9 +33,9 @@ This document outlines the planned features and milestones for the Koji programm
 
 -   [x] Package manager: packages are repositories of git, versions are tags, chosen by MVS (`koji.mod`, `koji.sum`)
 -   [x] Built-in testing framework (`test` blocks, `assert`, `kojic test`)
--   [x] Concurrency: lightweight tasks in groups, channels and shared values (`task`), on one thread
+-   [x] Concurrency: lightweight tasks in groups, channels and shared values (`task`)
 -   [x] An HTTP server (`http.serve`), each connection in a task
--   [ ] Tasks over several threads, with atomic counts of references only for the values that tasks share
+-   [x] Tasks over several threads, with atomic counts of references only for the values that tasks share
 -   [ ] The C library only where the system asks for it: none on Linux (static executables), Win32 only on Windows, the thin functions of `libSystem` on macOS (see "The C library only where the system asks for it" in [internals.md](internals.md))
 -   [x] A parser of the command line (`cli`), with the help made from the declarations
 -   [x] Foreign functions: `foreign` blocks with safe types and handles

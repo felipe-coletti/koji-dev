@@ -14,11 +14,11 @@ immut pages = task.all([() => http.get(urls[0]), () => http.get(urls[1])])
 
 ## How Tasks Run
 
-Tasks are light: each has a stack of its own (the system only gives it the memory it uses), so a program can have thousands of them. They take turns on the one thread of the program: when a task waits, the next task that is ready runs.
+Tasks are light: each has a stack of its own (the system only gives it the memory it uses, and only once the task runs), so a program can have thousands of them. They run on the threads of the program, one for each processor it may use (`KOJI_THREADS=4` in the environment chooses another number), started with the second task: tasks that compute run at the same time on several processors, and when a task waits, the next task that is ready runs on its thread. A program with one task has one thread.
 
 -   A task waits in `time.sleep`, in the requests and the server of `http`, in `Task.wait`, in the channels and shared values below, and in the calls that wait for the system: reading and writing files, listing directories, `input()`, `print` to a pipe that is full, `system.run` and `system.capture`, and finding the address of a host. While other tasks are alive, a thread that helps makes those calls, so they do not hold the others up; the texts that tasks print never mix, and come out in the order the tasks printed them.
--   A task that computes for long without waiting lets the others run every 10 milliseconds or so: a loop or a recursion never holds them up for longer. The tasks share one processor: running them on several is the next phase (see [Design Decisions](../design.md#several-threads-atomic-counts-only-for-the-values-that-tasks-share)).
--   Only one task runs at a time, and a task changes only its own values: the values that tasks share are in channels and shared values, whose operations no other task comes between, so there are no data races.
+-   A task that computes for long without waiting lets the others run every 10 milliseconds or so: a loop or a recursion never holds them up for longer.
+-   A task changes only its own values: what it captures is a copy, and the values that tasks share are in channels and shared values, whose operations no other task comes between, so there are no data races, on one thread or many. Nothing in the code changes with the number of threads (see [Design Decisions](../design.md#several-threads-atomic-counts-only-for-the-values-that-tasks-share)).
 
 The code of a task is ordinary code: there is no `async` or `await`, and a function does not need to know whether it runs in a task.
 
@@ -30,7 +30,7 @@ A task always belongs to a **group**, and a group waits for its tasks before it 
     Calls `body` with a new group, then waits for every task started in the group (by `body` or by those tasks): what `body` returned.
 
 -   `Group.spawn(work: () -> T) -> Task[T]`  
-    Starts a task that runs `work`. It runs when the current task waits (at the end of the group at the latest). Once the group has ended, it panics.
+    Starts a task that runs `work`: at once on another thread, or when the current task waits (at the end of the group at the latest). Once the group has ended, it panics.
 
 -   `Task.wait() -> T`  
     Waits for the task to end: what its function returned.
