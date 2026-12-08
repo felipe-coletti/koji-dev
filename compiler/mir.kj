@@ -19,6 +19,10 @@ export type MAddress = {
     MSlot(slot: int, offset: int)
     // A symbol, or a section of the object (`.rodata`, `.data`, `.bss`), plus an offset.
     MSymbol(name: string, offset: int)
+    // The block of the thread that runs the code (the heads of its pool, the state of its
+    // allocator: see "The block of a thread" in doc/internals.md), plus an offset: its address is in
+    // a register no function is given (r15, x28).
+    MThread(offset: int)
     // A text of the constants of the object, ended by 0 (the place of a call, for its panics).
     MText(text: string)
     // The code of a function of the program (its number), for its address.
@@ -27,6 +31,11 @@ export type MAddress = {
     // (a variable of C).
     MGot(name: string)
 }
+
+// The block of a thread (`MThread`): the heads of its pool first (koji:prelude: 18 words), the
+// state of its allocator at `threadHeap` (koji:memory: 128 words), in `threadBytes` in all.
+export immut threadHeap = 256
+export immut threadBytes = 1280
 
 export type MCallee = {
     // A function of the program (its number in the IR).
@@ -178,6 +187,7 @@ function addressText(at: MAddress, code: MFunctionCode): string {
         MIndexed(base, index, scale, offset) => `[${registerText(base, code)} + ${registerText(index, code)} * ${scale} + ${offset}]`
         MSlot(slot, offset) => `[s${slot} + ${offset}]`
         MSymbol(name, offset) => `[${name} + ${offset}]`
+        MThread(offset) => `[thread + ${offset}]`
         MText(text) => `[text '${text}']`
         MCode(id) => `[f${id}]`
         MGot(name) => `[got ${name}]`

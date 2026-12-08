@@ -14,7 +14,7 @@
 // paths meet is set to none at the end of the paths where it is not.
 
 import { Ty, Operand, Place, Target, Instruction, Terminator, IrFunction, IrProgram, StdArg, isManaged, itemOf, tyText } from 'ir.kj'
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MBlock, MPanic, MFunctionCode } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MBlock, MPanic, MFunctionCode, threadHeap } from 'mir.kj'
 import { lastUses, liveAtStart, defs, uses, terminatorUses, successors, targetReads } from 'liveness.kj'
 import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
 import { borrowedLocals, changes } from 'borrow.kj'
@@ -310,7 +310,7 @@ immut accessors: Map[string, int] = ['koji_list_length': 32, 'koji_record_tag': 
 immut memoryWidths: Map[string, int] = ['koji_unsafe_read_int': 8, 'koji_unsafe_read_float': 8, 'koji_unsafe_read_bool': 1, 'koji_unsafe_read_byte': 1, 'koji_unsafe_read_char': 4, 'koji_unsafe_write_int': 8, 'koji_unsafe_write_float': 8, 'koji_unsafe_write_bool': 1, 'koji_unsafe_write_byte': 1, 'koji_unsafe_write_char': 4]
 
 // The instructions of the processor `koji:unsafe` names (`MMachine`).
-immut machineInstructions: Map[string, string] = ['koji_unsafe_reverse_bytes': 'bswap', 'koji_aes_available': 'aesAvailable', 'koji_unsafe_aes_round': 'aesRound', 'koji_unsafe_aes_last_round': 'aesLastRound', 'koji_unsafe_carryless_product': 'carryless', 'koji_unsafe_float_control': 'floatControl', 'koji_unsafe_valgrind': 'valgrind', 'koji_unsafe_atomic_add': 'atomicAdd']
+immut machineInstructions: Map[string, string] = ['koji_unsafe_reverse_bytes': 'bswap', 'koji_aes_available': 'aesAvailable', 'koji_unsafe_aes_round': 'aesRound', 'koji_unsafe_aes_last_round': 'aesLastRound', 'koji_unsafe_carryless_product': 'carryless', 'koji_unsafe_float_control': 'floatControl', 'koji_unsafe_valgrind': 'valgrind', 'koji_unsafe_atomic_add': 'atomicAdd', 'koji_unsafe_atomic_swap': 'atomicSwap', 'koji_unsafe_atomic_compare_swap': 'atomicCompareSwap']
 
 // The functions of `koji:unsafe` and of the pool the machine IR writes itself (see `libraryCall`).
 immut inlineLibrary = ['koji_unsafe_switch_stacks', 'koji_unsafe_task_entry', 'koji_unsafe_wide', 'koji_unsafe_float_bits', 'koji_unsafe_float_of_bits', 'koji_unsafe_float_sqrt', 'koji_unsafe_low_word', 'koji_unsafe_high_word', 'koji_unsafe_word_product', 'koji_unsafe_word_quotient', 'koji_unsafe_decimal_low', 'koji_unsafe_decimal_high', 'koji_unsafe_decimal_of', 'koji_unsafe_leading_zeros', 'koji_unsafe_offset', 'koji_unsafe_distance', 'koji_unsafe_allocate', 'koji_unsafe_free', 'koji_unsafe_resize', 'koji_heap_state', 'koji_unsafe_new_string', 'koji_unsafe_blank_string', 'koji_unsafe_set_string_size', 'koji_unsafe_set_list_length', 'koji_pool_heads', 'koji_pool_is_off', 'koji_memory_take', 'koji_pool_take', 'koji_memory_give', 'koji_pool_give', 'koji_record_field_count', 'koji_record_field_type', 'koji_record_field_slot', 'koji_record_get', 'koji_element_counted', 'koji_element_retain', 'koji_element_release', 'koji_element_mark']
@@ -1115,7 +1115,7 @@ function Lowering.loadItem(mut self, dest: int, at: MAddress) {
 // A block of `size` words from the pool (KojiPool of the prelude) into `target`: the head of its
 // list of free blocks of that size, else a refill (koji_pool_refill).
 function Lowering.poolTake(mut self, target: int, size: int) {
-    immut head = MSymbol('koji_pool', 8 * size)
+    immut head = MThread(8 * size)
     self.current.push(MLoad(target, head, 8))
     immut taken = self.newBlock()
     immut refill = self.coldBlock()
@@ -3229,7 +3229,7 @@ function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: S
 
         immut results = match (dest) {
             Some(local) => self.registersOf(local)
-            None => if (op == 'bswap' or op == 'aesAvailable' or op == 'floatControl' or op == 'valgrind' or op == 'atomicAdd') { [self.temporary()] } else { [self.temporary(), self.temporary()] }
+            None => if (op == 'bswap' or op == 'aesAvailable' or op == 'floatControl' or op == 'valgrind' or op == 'atomicAdd' or op == 'atomicSwap' or op == 'atomicCompareSwap') { [self.temporary()] } else { [self.temporary(), self.temporary()] }
         }
         self.current.push(MMachine(results, op, given))
         return
@@ -3410,11 +3410,11 @@ function Lowering.inlineLibrary(mut self, dest: Option[int], name: string, value
         'koji_unsafe_allocate' => self.current.push(MCall(MExternal('koji_heap_allocate'), [values[0]], [result]))
         'koji_unsafe_free' => self.current.push(MCall(MExternal('koji_heap_free'), [values[0]], []))
         'koji_unsafe_resize' => self.current.push(MCall(MExternal('koji_heap_resize'), [values[0], values[1]], [result]))
-        'koji_heap_state' => self.current.push(MAddressOf(result, MSymbol('koji_heap', 0)))
+        'koji_heap_state' => self.current.push(MAddressOf(result, MThread(threadHeap)))
         'koji_unsafe_new_string' => self.current.push(MCall(MExternal('koji_string_from_utf8'), [values[0], values[1]], [result]))
         'koji_unsafe_set_string_size' => self.current.push(MStore(MBase(self.register(values[0]), 8), values[1], 8))
         'koji_unsafe_set_list_length' => self.current.push(MStore(MBase(self.register(values[0]), 32), values[1], 8))
-        'koji_pool_heads' => self.current.push(MAddressOf(result, MSymbol('koji_pool', 0)))
+        'koji_pool_heads' => self.current.push(MAddressOf(result, MThread(0)))
         'koji_pool_is_off' => self.current.push(MLoad(result, MSymbol('koji_pool_off', 0), 1))
         // A new string of `length` bytes to write, with room for `capacity`: a block of 3 + room / 8
         // words, the room the larger of the two rounded up to a word.
@@ -3457,7 +3457,7 @@ function Lowering.inlineLibrary(mut self, dest: Option[int], name: string, value
             self.startPiece(give)
             immut heads = self.temporary()
             immut rest = self.temporary()
-            self.current.push(MAddressOf(heads, MSymbol('koji_pool', 0)))
+            self.current.push(MAddressOf(heads, MThread(0)))
             self.current.push(MLoad(rest, MIndexed(heads, words, 8, 0), 8))
             self.current.push(MStore(MBase(block, 0), MReg(rest), 8))
             self.current.push(MStore(MIndexed(heads, words, 8, 0), MReg(block), 8))
@@ -3560,7 +3560,7 @@ function Lowering.poolTakeAny(mut self, target: int, words: MValue) {
     self.endPiece(MBranch('a', MReg(size), MImm(16), refill, check))
     self.startPiece(check)
     immut heads = self.temporary()
-    self.current.push(MAddressOf(heads, MSymbol('koji_pool', 0)))
+    self.current.push(MAddressOf(heads, MThread(0)))
     self.current.push(MLoad(target, MIndexed(heads, size, 8, 0), 8))
     self.endPiece(MBranch('eq', MReg(target), MImm(0), refill, taken))
     self.startPiece(taken)

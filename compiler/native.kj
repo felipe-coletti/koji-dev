@@ -20,7 +20,7 @@ import { borrowedParams, constantGlobals } from 'borrow.kj'
 import { inlineSmall, targetPlatform } from 'inline.kj'
 import { reachableFunctions } from 'target.kj'
 import { mirRefusal, lowerMir, MirContext } from 'mirlower.kj'
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, mirText } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, mirText, threadBytes, threadHeap } from 'mir.kj'
 import { MBuilder, builder } from 'mircode.kj'
 import { allocate } from 'mirregs.kj'
 import { emitX64, x64Registers } from 'x64.kj'
@@ -177,6 +177,12 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
         mut code = builder('main', [false, false, false], [false])
         immut count = code.params[0]
         immut arguments = code.params[1]
+        // The block of the first thread in its register (`MThread`), which C keeps for itself: it
+        // gets its value back when `main` returns.
+        immut block = code.register(false)
+        immut kept = code.register(false)
+        code.add(MAddressOf(block, MSymbol('koji_thread', 0)))
+        code.add(MCall(MExternal('koji_thread_enter'), [MReg(block)], [kept]))
 
         if (kernelCalls()) { code.add(MCall(MExternal('koji_linux_keep'), [MReg(code.params[2])], [])) }
 
@@ -193,6 +199,7 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
 
         code.add(MCall(MExternal('koji_init'), [MReg(count), MReg(arguments)], []))
         code.add(MCall(MFunction(program.main), [], []))
+        code.add(MCall(MExternal('koji_thread_enter'), [MReg(kept)], [block]))
         code.end(MReturn([MImm(0)]), -1)
         native.emitCode(code.code())
         exported.push({ name: 'main', at: mainStart, size: native.code.length() - mainStart, section: 1 })
@@ -304,9 +311,12 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push(self.stub('koji_task_switch', wordBytes([
             0xD102C3FF, 0xA90053F3, 0xA9015BF5, 0xA90263F7, 0xA9036BF9, 0xA90473FB, 0xA9057BFD, 0x6D0627E8, 0x6D072FEA, 0x6D0837EC, 0x6D093FEE,
             0xD53B4409, 0xF90053E9, 0x910003E9, 0xF9000009, 0x9100003F, 0xF94053E9, 0xD51B4409,
-            0xA94053F3, 0xA9415BF5, 0xA94263F7, 0xA9436BF9, 0xA94473FB, 0xA9457BFD, 0x6D4627E8, 0x6D472FEA, 0x6D4837EC, 0x6D493FEE,
+            0xA94053F3, 0xA9415BF5, 0xA94263F7, 0xA9436BF9, 0xF94023FB, 0xA9457BFD, 0x6D4627E8, 0x6D472FEA, 0x6D4837EC, 0x6D493FEE,
             0x9102C3FF, 0xD65F03C0
         ])))
+        // The block of a thread in its register (x28), the value it had returned: mov x9, x28; mov
+        // x28, x0; mov x0, x9; ret.
+        exported.push(self.stub('koji_thread_enter', wordBytes([0xAA1C03E9, 0xAA0003FC, 0xAA0903E0, 0xD65F03C0])))
         // A new task: koji_task_main(task), the task in x19: mov x0, x19; bl koji_task_main; brk 1
         immut entry = self.code.length()
         self.bytes(wordBytes([0xAA1303E0]))
@@ -326,15 +336,18 @@ function Native.runtimeCode(mut self): Export[] {
             0x48, 0x89, 0x27, 0x48, 0x89, 0xF4,
             0x0F, 0xAE, 0x14, 0x24, 0xD9, 0x6C, 0x24, 0x04, 0x48, 0x83, 0xC4, 0x08,
             0x65, 0x8F, 0x04, 0x25, 0x10, 0x00, 0x00, 0x00, 0x65, 0x8F, 0x04, 0x25, 0x08, 0x00, 0x00, 0x00,
-            0x41, 0x5F, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5B, 0x5D, 0xC3
+            0x48, 0x83, 0xC4, 0x08, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5B, 0x5D, 0xC3
         ]
         exported.push(self.stub('koji_task_switch', if (stackLimitsInThread()) { windowsSwitch } else { [
             0x55, 0x53, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57,
             0x48, 0x83, 0xEC, 0x08, 0x0F, 0xAE, 0x1C, 0x24, 0xD9, 0x7C, 0x24, 0x04,
             0x48, 0x89, 0x27, 0x48, 0x89, 0xF4,
             0x0F, 0xAE, 0x14, 0x24, 0xD9, 0x6C, 0x24, 0x04, 0x48, 0x83, 0xC4, 0x08,
-            0x41, 0x5F, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5B, 0x5D, 0xC3
+            0x48, 0x83, 0xC4, 0x08, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5B, 0x5D, 0xC3
         ] }))
+        // The block of a thread in its register (r15), the value it had returned: mov rax, r15; mov
+        // r15, rdi; ret.
+        exported.push(self.stub('koji_thread_enter', [0x4C, 0x89, 0xF8, 0x49, 0x89, 0xFF, 0xC3]))
         // A new task: koji_task_main(task), the task in rbx (koji_task_stack_start), on an aligned
         // stack.
         immut entry = self.code.length()
@@ -432,23 +445,16 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push(self.exportCode(keep))
     }
 
-    // The data: the heads of the pool (18 words), whether it is off, the test to run (-1).
-    self.alignData(8)
-    immut pool = self.data.length()
+    // The data: the block of the program's first thread (the heads of its pool, the state of its
+    // allocator: `MThread`), whether the pool is off, the test to run (-1).
+    self.alignData(16)
+    immut thread = self.data.length()
 
-    for _ in range(18) {
+    for _ in range(threadBytes / 8) {
         self.dataWord(0)
     }
 
-    exported.push({ name: 'koji_pool', at: pool, size: 144, section: 3 })
-    // The state of the allocator (koji:memory): its lists, its region, its cache of large blocks.
-    immut heap = self.data.length()
-
-    for _ in range(128) {
-        self.dataWord(0)
-    }
-
-    exported.push({ name: 'koji_heap', at: heap, size: 1024, section: 3 })
+    exported.push({ name: 'koji_thread', at: thread, size: threadBytes, section: 3 })
     immut off = self.data.length()
     self.dataWord(0)
     exported.push({ name: 'koji_pool_off', at: off, size: 8, section: 3 })
@@ -456,8 +462,8 @@ function Native.runtimeCode(mut self): Export[] {
     self.dataWord(-1)
     exported.push({ name: 'koji_test_selected', at: selected, size: 8, section: 3 })
 
-    exported.push(self.addressFunction('koji_pool_heads', 'koji_pool'))
-    exported.push(self.addressFunction('koji_heap_state', 'koji_heap'))
+    exported.push(self.threadFunction('koji_pool_heads', 0))
+    exported.push(self.threadFunction('koji_heap_state', threadHeap))
     exported.push(self.loadFunction('koji_pool_is_off', MSymbol('koji_pool_off', 0), 1))
     exported.push(self.loadFunction('koji_test_index', MSymbol('koji_test_selected', 0), 8))
     mut switchOff = builder('koji_pool_switch_off', [], [])
@@ -739,6 +745,15 @@ function Native.addressFunction(mut self, name: string, symbol: string): Export 
     return self.exportCode(code)
 }
 
+// A function that returns an address in the block of the thread that calls it.
+function Native.threadFunction(mut self, name: string, offset: int): Export {
+    mut code = builder(name, [], [false])
+    immut address = code.register(false)
+    code.add(MAddressOf(address, MThread(offset)))
+    code.end(MReturn([MReg(address)]), -1)
+    return self.exportCode(code)
+}
+
 // A function that reads `width` bytes at an address.
 function Native.loadFunction(mut self, name: string, at: MAddress, width: int): Export {
     mut code = builder(name, [], [false])
@@ -878,10 +893,13 @@ function Native.threadsCode(mut self): Export[] {
     if (threadAdapters()) {
         exported.push(self.windowsAdapter('koji_helper_start', 'koji_helper'))
         exported.push(self.windowsAdapter('koji_ticker_start', 'koji_ticker'))
+        exported.push(self.windowsAdapter('koji_memory_test_start', 'koji_memory_test_worker'))
     }
 
     exported.push(self.addressFunction('koji_helper_code', if (threadAdapters()) { 'koji_helper_start' } else { 'koji_helper' }))
     exported.push(self.addressFunction('koji_ticker_code', if (threadAdapters()) { 'koji_ticker_start' } else { 'koji_ticker' }))
+    // The thread of the test of the allocator (koji:memory), which runs Koji.
+    exported.push(self.addressFunction('koji_memory_test_code', if (threadAdapters()) { 'koji_memory_test_start' } else { 'koji_memory_test_worker' }))
 
     // A job: run here when the task is alone (koji_task_alone), else by a thread that helps while
     // the task waits (koji_task_offload), errno then the job's: its result.
@@ -1386,9 +1404,9 @@ function Native.recordFunctions(mut self): int[] {
                 code.add(MLoad(off, MSymbol('koji_pool_off', 0), 1))
                 code.end(MBranch('ne', MReg(off), MImm(0), slow, give), give)
                 immut head = code.register(false)
-                code.add(MLoad(head, MSymbol('koji_pool', 8 * size), 8))
+                code.add(MLoad(head, MThread(8 * size), 8))
                 code.add(MStore(MBase(held, 0), MReg(head), 8))
-                code.add(MStore(MSymbol('koji_pool', 8 * size), MReg(held), 8))
+                code.add(MStore(MThread(8 * size), MReg(held), 8))
                 code.end(MReturn([]), slow)
             }
 

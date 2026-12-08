@@ -4367,6 +4367,14 @@ function Lowerer.stdCall(mut self, mut builder: Builder, call: Node, module: str
             runner = 'koji_unsafe_atomic_add'
             arguments = [self.stdValue(mut builder, args, 0, IntTy)?, self.stdValue(mut builder, args, 1, IntTy)?]
         }
+        'koji:unsafe.atomicSwap' => {
+            runner = 'koji_unsafe_atomic_swap'
+            arguments = [self.stdValue(mut builder, args, 0, IntTy)?, self.stdValue(mut builder, args, 1, IntTy)?]
+        }
+        'koji:unsafe.atomicCompareSwap' => {
+            runner = 'koji_unsafe_atomic_compare_swap'
+            arguments = [self.stdValue(mut builder, args, 0, IntTy)?, self.stdValue(mut builder, args, 1, IntTy)?, self.stdValue(mut builder, args, 2, IntTy)?]
+        }
         'koji:unsafe.aesAvailable' => runner = 'koji_aes_available'
         'koji:unsafe.floatControl' => runner = 'koji_unsafe_float_control'
         'koji:unsafe.valgrind' => {
