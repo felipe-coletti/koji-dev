@@ -150,6 +150,22 @@ test 'file_tells_the_links' {
     assert(output.stdout == 'real false\nreal/inside.txt false\nto-dir true\nto-file true\ndangling true\nto-root true\nnothing false\n', output.stdout)
 }
 
+// `kojic fmt` and `kojic test` over a directory do not follow the links to directories, which may
+// lead back up (here to the directory itself and to the root, where they would never end).
+test 'the_directories_of_fmt_and_test_do_not_follow_links' {
+    immut directory = scratch('walk-links')
+    writeFile(path.join(directory, 'inner/lib.kj'), 'test \'inside\' {\n    assert(1 == 1)\n}\n')
+    mut links = system.command('sh', ['-c', 'ln -s .. inner/up && ln -s / root && ln -s inner again'])
+    links.directory = directory
+    immut linked = finish(links)
+    assert(linked.status == 0, linked.stderr)
+    immut formatted = kojicWith(directory, ['fmt', '--check'], [:])
+    assert(formatted.status == 0, formatted.stdout + formatted.stderr)
+    immut tested = kojicWith(directory, ['test'], [:])
+    assert(tested.status == 0, tested.stdout + tested.stderr)
+    assert(tested.stdout.split('1 passed').length() == 2, tested.stdout)
+}
+
 // A source that is not UTF-8 (here in Latin-1, as some editors save it): the place of its first
 // byte that is not, and what to do, for the program and for a module it imports.
 test 'a_source_that_is_not_utf8_says_where' {

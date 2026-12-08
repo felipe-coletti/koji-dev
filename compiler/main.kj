@@ -744,7 +744,8 @@ function runProgram(args: string[]) {
 }
 
 // The `.kj` files of `name`: itself, or those of a directory and its directories (sorted; those
-// whose names start with a dot left out).
+// whose names start with a dot left out, and the links to directories not followed, which may lead
+// back up).
 function sourceFiles(name: string, mut files: string[]) {
     match (file.list(name)) {
         Ok(entries) => {
@@ -756,7 +757,7 @@ function sourceFiles(name: string, mut files: string[]) {
                 if (entry.endsWith('.kj')) {
                     if (file.list(inner) is Err) { files.push(inner) }
                 } else {
-                    if (file.list(inner) is Ok) { sourceFiles(inner, mut files) }
+                    if (not file.isLink(inner) and file.list(inner) is Ok) { sourceFiles(inner, mut files) }
                 }
             }
         }
@@ -936,7 +937,8 @@ function testCommand(args: string[]) {
     system.exit(if (failed + broken > 0) { 1 } else { 0 })
 }
 
-// The .kj files of a directory and of the directories in it, but those whose names start with a dot.
+// The .kj files of a directory and of the directories in it, but those whose names start with a dot
+// and the links to directories (not followed, as they may lead back up).
 function sourcesIn(directory: string): string[] {
     mut found: string[] = []
 
@@ -953,7 +955,7 @@ function sourcesIn(directory: string): string[] {
                     continue
                 }
 
-                if (file.list(inner) is Ok) { found += sourcesIn(inner) }
+                if (not file.isLink(inner) and file.list(inner) is Ok) { found += sourcesIn(inner) }
             }
         }
         Err(_) => {}

@@ -477,7 +477,9 @@ function sourceFiles(directory: string, prefix: string, mut out: string[]) {
         immut relative = if (prefix == '') { name } else { `${prefix}/${name}` }
 
         if (file.exists(`${directory}/${relative}/`)) {
-            sourceFiles(directory, relative, mut out)
+            // A link to a directory is not followed: it may lead back up.
+            if (not file.isLink(`${directory}/${relative}`)) { sourceFiles(directory, relative, mut out) }
+
             continue
         }
 
