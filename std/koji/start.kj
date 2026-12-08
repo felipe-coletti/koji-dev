@@ -1,13 +1,11 @@
 // `koji:start`: the start of a program, in the library of the runtime written in Koji (the `main`
 // of a program calls `koji_init` first).
 
-import { startStreams } from 'koji:os'
 import { Address, CInt, nullAddress, read } from 'koji:unsafe'
 
 // The pool (std/koji/memory.kj) and the modules of the library.
 extern function koji_pool_start()
 extern function koji_library_init()
-// Windows (ucrtbase): the mode of a descriptor.
 
 // Safety: written once when the program starts, before any task; only read after.
 // The arguments of `main`, for std/system.kj: how many, and their strings of C.
@@ -16,11 +14,6 @@ unsafe mut argumentValues = nullAddress()
 
 extern function koji_init(count: CInt, values: Address) {
     koji_pool_start()
-
-    // The standard streams as bytes, where the system asks it (Windows: no line breaks of two
-    // characters).
-    startStreams()
-
     koji_library_init()
     // Once the modules are ready (their globals have their first values).
     argumentCount = count

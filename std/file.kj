@@ -17,7 +17,7 @@ extern function koji_blocking_readdir(directory: Address): Address
 extern function koji_blocking_access(path: Address, mode: CInt): CInt
 extern function koji_blocking_unlink(path: Address): CInt
 extern function koji_blocking_mkdir(path: Address, mode: CInt): CInt
-// Windows (ucrtbase), and the library there (koji:windows).
+// The library (koji:windows: the jobs above are its own on Windows).
 extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function koji_system_error(code: int): string
 extern function koji_system_errno(): CInt

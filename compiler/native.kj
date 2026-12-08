@@ -26,7 +26,7 @@ import { allocate } from 'mirregs.kj'
 import { emitX64, x64Registers } from 'x64.kj'
 import { emitA64, a64Registers } from 'a64.kj'
 import { ObjectRelocation, ObjectSymbol, append, utf8 } from 'objects.kj'
-import { environmentAccess, errnoFunction, kernelCalls, objectOf, ownEntry, sleepsInMilliseconds, stackLimitsInThread, targetArm, threadAdapters, variadicsOnStack, windowsCalls } from 'systems.kj'
+import { environmentAccess, errnoFunction, kernelCalls, objectOf, ownCalls, ownEntry, sleepsInMilliseconds, stackLimitsInThread, systemName, targetArm, threadAdapters, variadicsOnStack, windowsCalls } from 'systems.kj'
 import { ThroughTable, FromFunction, FromCFunction, FromEntry } from 'platform.kj'
 import system
 
@@ -245,25 +245,33 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
             exported.push(native.exportCode(environment))
         }
 
-        // Windows starts a program at its entry, with no arguments: those of C from the C library
-        // (ucrtbase), `main` with them, then `exit` with its result (which writes out the buffers
-        // of C).
+        // Windows starts a program at its entry, with no arguments: the arguments and the
+        // environment from those of the system (koji_windows_arguments, koji_windows_environment
+        // of std/koji/windows.kj: in UTF-8, as C has them), the environment kept
+        // (`koji_environment`), `main` with the arguments, then the end of the process with its
+        // result (ExitProcess).
         if (ownEntry()) {
             mut entry = builder('koji_windows_start', [], [])
+            immut counted = entry.slot(8)
             immut pointer = entry.register(false)
             immut argc = entry.register(false)
             immut argv = entry.register(false)
+            immut variables = entry.register(false)
             immut result = entry.register(false)
-            entry.add(MCall(MVariadic('_configure_narrow_argv', 1), [MImm(1)], []))
-            entry.add(MCall(MVariadic('_initialize_narrow_environment', 0), [], []))
-            entry.add(MCall(MVariadic('__p___argc', 0), [], [pointer]))
-            entry.add(MLoad(argc, MBase(pointer, 0), 4))
-            entry.add(MCall(MVariadic('__p___argv', 0), [], [pointer]))
-            entry.add(MLoad(argv, MBase(pointer, 0), 8))
+            entry.add(MAddressOf(pointer, MSlot(counted, 0)))
+            entry.add(MCall(MExternal('koji_windows_arguments'), [MReg(pointer)], [argv]))
+            entry.add(MLoad(argc, MSlot(counted, 0), 8))
+            entry.add(MCall(MExternal('koji_windows_environment'), [], [variables]))
+            entry.add(MStore(MSymbol('koji_environment', 0), MReg(variables), 8))
             entry.add(MCall(MExternal('main'), [MReg(argc), MReg(argv)], [result]))
-            entry.add(MCall(MVariadic('exit', 1), [MReg(result)], []))
+            entry.add(MCall(MVariadic('ExitProcess', 1), [MReg(result)], []))
             entry.end(MUnreachable, -1)
             exported.push(native.exportCode(entry))
+            mut environment = builder('koji_system_environment', [], [false])
+            immut value = environment.register(false)
+            environment.add(MLoad(value, MSymbol('koji_environment', 0), 8))
+            environment.end(MReturn([MReg(value)]), -1)
+            exported.push(native.exportCode(environment))
         }
     }
 
@@ -415,13 +423,9 @@ function Native.runtimeCode(mut self): Export[] {
     // block of each thread (`threadErrno`); the threads that help never touch it.
     if (kernelCalls()) {
         self.alignData(8)
-        immut environmentWord = self.data.length()
-        self.dataWord(0)
-        exported.push({ name: 'koji_environment', at: environmentWord, size: 8, section: 3 })
         immut hardwareWord = self.data.length()
         self.dataWord(0)
         exported.push({ name: 'koji_hardware', at: hardwareWord, size: 8, section: 3 })
-        exported.push(self.threadFunction('koji_errno_place', threadErrno))
         // The vDSO (koji:linux): its address (0 where the kernel gave none), then its clock_gettime
         // once looked for (0 not yet, 1 none).
         immut vdsoWords = self.data.length()
@@ -521,6 +525,17 @@ function Native.runtimeCode(mut self): Export[] {
         FromCFunction(name) => environment.add(MCall(MVariadic(name, 0), [], [place]))
         FromEntry => fromLibrary = false
     }
+
+    // The environment the entry keeps.
+    if (not fromLibrary) {
+        self.alignData(8)
+        immut environmentWord = self.data.length()
+        self.dataWord(0)
+        exported.push({ name: 'koji_environment', at: environmentWord, size: 8, section: 3 })
+    }
+
+    // errno, where the runtime makes the calls of the system: a word of the block of each thread.
+    if (ownCalls()) { exported.push(self.threadFunction('koji_errno_place', threadErrno)) }
 
     if (fromLibrary) {
         environment.add(MLoad(value, MBase(place, 0), 8))
@@ -744,10 +759,10 @@ function Native.keepHardware(self, mut start: MBuilder, variables: int) {
     start.end(MJump(auxiliary), run)
 }
 
-// The address of errno into `place`: the program's own word where it calls the kernel itself, else
-// what the function of the C library for it gives.
+// The address of errno into `place`: the program's own word where it makes the calls of the system
+// itself, else what the function of the C library for it gives.
 function Native.errnoPlace(self, mut code: MBuilder, place: int) {
-    if (kernelCalls()) {
+    if (ownCalls()) {
         code.add(MAddressOf(place, MThread(threadErrno)))
         return
     }
@@ -858,8 +873,9 @@ function Native.threadsCode(mut self): Export[] {
     helper.add(MLoad(called, MBase(job, 0), 8))
     helper.add(MCall(MIndirect(MReg(called)), [MReg(job)], []))
 
-    // Where the jobs call the kernel, they keep their error in the job themselves.
-    if (not kernelCalls()) {
+    // Where the runtime makes the calls of the system, the jobs keep their error in the job
+    // themselves.
+    if (not ownCalls()) {
         self.errnoPlace(mut helper, place)
         helper.add(MLoad(error, MBase(place, 0), 4))
         helper.add(MUnary(error, 'sext32', MReg(error), -1))
@@ -968,8 +984,8 @@ function Native.threadsCode(mut self): Export[] {
     blocking.add(MLoad(run, MBase(given, 0), 8))
     blocking.add(MCall(MIndirect(MReg(run)), [MReg(given)], []))
 
-    // A job that calls the kernel keeps its error in the job, here too: errno then the job's.
-    if (kernelCalls()) {
+    // A job of the runtime keeps its error in the job, here too: errno then the job's.
+    if (ownCalls()) {
         immut place = blocking.register(false)
         immut error = blocking.register(false)
         self.errnoPlace(mut blocking, place)
@@ -1008,14 +1024,14 @@ function Native.threadsCode(mut self): Export[] {
 
         immut value = code.register(false)
 
-        // Where the jobs call the kernel, the function of the job is given the job, where it keeps
-        // its error, and gives a word.
-        if (kernelCalls()) {
+        // Where the runtime makes the calls of the system, the function of the job is its own
+        // (koji_linux_fopen), given the job, where it keeps its error, and gives a word.
+        if (ownCalls()) {
             mut withJob: MValue[] = [MReg(code.params[0])]
             withJob += args
-            code.add(MCall(MExternal(`koji_linux_${name}`), withJob, [value]))
+            code.add(MCall(MExternal(`koji_${systemName()}_${name}`), withJob, [value]))
         } else {
-            code.add(MCall(self.job(name, shape[0]), args, [value]))
+            code.add(MCall(self.c(name, shape[0]), args, [value]))
 
             if (shape[1] == 1) { code.add(MUnary(value, 'sext32', MReg(value), -1)) }
         }
@@ -1068,23 +1084,6 @@ function Native.c(self, name: string, count: int): MCallee {
     return MVariadic(renamed, count)
 }
 
-// The function a job of a call that blocks calls: on Windows, those C has not there are functions of
-// the library (std/koji/windows.kj), and `poll` is WSAPoll.
-function Native.job(self, name: string, count: int): MCallee {
-    if (not windowsCalls()) { return MExternal(name) }
-
-    return match (name) {
-        'getline' => MExternal('koji_windows_getline')
-        'readv' => MExternal('koji_windows_readv')
-        'writev' => MExternal('koji_windows_writev')
-        'opendir' => MExternal('koji_windows_opendir')
-        'readdir' => MExternal('koji_windows_readdir')
-        'waitpid' => MExternal('koji_windows_waitpid')
-        'poll' => MVariadic('WSAPoll', count)
-        other => self.c(other, count)
-    }
-}
-
 // The start of a thread on Windows (its argument in rcx), for the code of Koji (System V, its
 // argument in rdi): rsi, rdi and xmm6 to xmm15, which Windows keeps across calls and the code of
 // Koji does not, saved around the call.
@@ -1134,6 +1133,13 @@ function Native.unlessInterrupted(mut self, mut code: MBuilder, again: int, othe
         return
     }
 
+    // The functions of the system's DLLs that the runtime calls are not interrupted (Windows has no
+    // signals).
+    if (ownCalls()) {
+        code.end(MJump(otherwise), -1)
+        return
+    }
+
     immut place = code.register(false)
     immut error = code.register(false)
     self.errnoPlace(mut code, place)
@@ -1142,9 +1148,14 @@ function Native.unlessInterrupted(mut self, mut code: MBuilder, again: int, othe
 }
 
 // A call of the threads that help and of the ticker (read, write, nanosleep): of the kernel where
-// programs make them (Linux: an error is then minus its number), else of the C library.
+// programs make them (Linux: an error is then minus its number), else a function of the runtime
+// where it makes the calls of the system (koji_windows_read), else of the C library.
 function Native.systemCall(self, name: string, args: MValue[], results: int[]): MInstruction {
-    if (not kernelCalls()) { return MCall(self.c(name, args.length()), args, results) }
+    if (not kernelCalls()) {
+        if (ownCalls()) { return MCall(MExternal(`koji_${systemName()}_${name}`), args, results) }
+
+        return MCall(self.c(name, args.length()), args, results)
+    }
 
     immut numbers: Map[string, int[]] = ['read': [0, 63], 'write': [1, 64], 'nanosleep': [35, 101]]
     immut number = numbers[name][if (self.arm) { 1 } else { 0 }]

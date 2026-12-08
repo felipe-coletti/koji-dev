@@ -21,7 +21,6 @@ import { fileRead, jobsDone, outputReady, pipeOf, pipeWithoutWaiting, threadStar
 import { Address, CInt, CSize, Location, Never, U128, atomicAdd, blankString, charOfCode, decimalHigh, decimalLow, decimalOf, distance, highWord, isNull, leadingZeros, lowWord, nullAddress, offset, panicAt, read, stringBytes, wide, wordProduct, wordQuotient, write } from 'koji:unsafe'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
-// Windows (ucrtbase, kernel32).
 extern function koji_system_errno(): CInt
 
 // The library written in Koji (by these names, with the types of C).

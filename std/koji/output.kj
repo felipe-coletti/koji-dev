@@ -10,7 +10,6 @@ import { errnoPlace, errorText, exitProcess, inputStream, streamClearError, stre
 extern function koji_blocking_getline(line: Address, capacity: Address, stream: Address): int
 extern function koji_blocking_fread(target: Address, size: CSize, count: CSize, file: Address): CSize
 // The place of errno (under names of their own: <errno.h> declares them otherwise).
-// Windows (ucrtbase), and the library there (koji:windows).
 // With other tasks alive (koji:task), a write that could wait is made by a thread that helps.
 extern function koji_task_alone(): boolean
 extern function koji_task_current(): int

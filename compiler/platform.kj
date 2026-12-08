@@ -29,8 +29,8 @@ export type Linker = {
 
 // How the variable of C `environ` is reached: through the table of the linker, its address from a
 // function of the system, or from a function of C (by the convention of C calls); or the
-// environment itself, which the entry of the program keeps (`koji_environment`) from the stack the
-// kernel gives (Linux).
+// environment itself, which the entry of the program keeps (`koji_environment`): from the stack the
+// kernel gives (Linux), or made of the system's (Windows).
 export type EnvironmentAccess = {
     ThroughTable
     FromFunction(name: string)
@@ -60,7 +60,7 @@ export type SystemDescription = {
     // stack (rather than in registers).
     variadicsOnStack: boolean
     // The function of the C library that gives the address of errno ('' where the runtime keeps its
-    // own: kernelCalls).
+    // own: ownCalls).
     errnoFunction: string
     // Whether the system starts a program at an entry of its own, with no arguments (those of C from
     // its C library), rather than the start files of C calling `main`.
@@ -78,4 +78,9 @@ export type SystemDescription = {
     // Whether the calls of the kernel are a stable interface that programs may use themselves (by
     // `koji_system_call`, rather than through the C library): Linux's are.
     kernelCalls: boolean
+    // Whether the runtime makes the calls of the system itself (by the calls of the kernel, or by the
+    // functions of the system's DLLs), never through the C library: the jobs of the calls that block
+    // are its functions (`koji_<name>_<call>`: koji_linux_fopen), given the job, where they keep
+    // their error, and errno is a word of the block of each thread (`threadErrno`).
+    ownCalls: boolean
 }

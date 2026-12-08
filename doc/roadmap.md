@@ -36,7 +36,7 @@ This document outlines the planned features and milestones for the Koji programm
 -   [x] Concurrency: lightweight tasks in groups, channels and shared values (`task`)
 -   [x] An HTTP server (`http.serve`), each connection in a task
 -   [x] Tasks over several threads, with atomic counts of references only for the values that tasks share
--   [ ] The C library only where the system asks for it: none on Linux (static executables), Win32 only on Windows, the thin functions of `libSystem` on macOS (see "The C library only where the system asks for it" in [internals.md](internals.md))
+-   [ ] The C library only where the system asks for it: none on Linux (static executables, done), Win32 only on Windows (done), the thin functions of `libSystem` on macOS (see "The C library only where the system asks for it" in [internals.md](internals.md))
 -   [x] A parser of the command line (`cli`), with the help made from the declarations
 -   [x] Foreign functions: `foreign` blocks with safe types and handles
 -   [x] Generating machine code without a C compiler (Linux on x86-64 and arm64, macOS on arm64 and x86-64, Windows on x86-64: the code, the runtime library and the linking, each tested in CI on its own system; the C backend retired)

@@ -254,8 +254,6 @@ export function inputStream(fd: int, mode: Address): Address {
     return posixStream(fd, mode)
 }
 
-export function startStreams() {}
-
 // A file read whole (the certificates of TLS): opened to read (O_RDONLY | O_CLOEXEC), its
 // descriptor or -1; read; closed.
 export function fileOpen(path: Address): int {

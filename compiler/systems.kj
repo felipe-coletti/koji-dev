@@ -109,6 +109,10 @@ export function kernelCalls(): boolean {
     return target().kernelCalls
 }
 
+export function ownCalls(): boolean {
+    return target().ownCalls
+}
+
 // The name of the system for messages and for KOJI_TARGET (`windows-x64`).
 export function systemName(): string {
     return target().name

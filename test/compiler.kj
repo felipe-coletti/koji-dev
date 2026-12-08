@@ -1041,6 +1041,21 @@ test 'koji_generates_macos_objects' {
     macosObjects(linker, 'macos-x64', 'x86_64', 0x07)
 }
 
+// Whether the bytes hold the ASCII `text`.
+function hasAscii(bytes: byte[], text: string): boolean {
+    mut wanted: byte[] = []
+
+    for c in text.chars() {
+        wanted.push(byte(c.code()))
+    }
+
+    for at in range(bytes.length() - wanted.length() + 1) {
+        if (bytes[at] == wanted[0] and bytes[at..at + wanted.length()] == wanted) { return true }
+    }
+
+    return false
+}
+
 // Executables of PE for Windows on x86-64 (KOJI_TARGET=windows-x64: compiler/coff.kj,
 // compiler/pelink.kj): the native library for Windows and a program linked by Koji's linker. Where
 // Wine is, the program runs there and prints what it prints on Linux.
@@ -1059,6 +1074,8 @@ test 'koji_generates_windows_executables' {
     assert(bytes[0..2] == [0x4D, 0x5A])
     immut header = int(bytes[60]) | int(bytes[61]) << 8 | int(bytes[62]) << 16 | int(bytes[63]) << 24
     assert(bytes[header..header + 6] == [0x50, 0x45, 0, 0, 0x64, 0x86], 'not an executable of PE for x86-64')
+    // The library calls the DLLs of the system, never the C library of Windows.
+    assert(not hasAscii(bytes, 'ucrtbase'), 'the executable imports ucrtbase')
     mut wine = ''
 
     for tool in ['/usr/lib/wine/wine64', '/usr/bin/wine64'] {

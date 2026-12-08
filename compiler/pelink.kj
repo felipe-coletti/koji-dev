@@ -1,7 +1,7 @@
 // The linker of Koji for Windows on x86-64 (see "A linker of Koji's own" in doc/internals.md): the
 // executable (PE32+) of the objects of COFF of a program and of its runtime library (coff.kj writes
-// them), linked with the DLLs of the system (the C library, ucrtbase, and kernel32, ws2_32 and
-// bcrypt), without the linker of the system.
+// them), linked with the DLLs of the system (kernel32, ws2_32 and bcrypt; the C library, ucrtbase,
+// only for the functions of C a program declares itself), without the linker of the system.
 //
 // The executable may be loaded anywhere (its addresses in the data are moved by the loader: the
 // relocations of .reloc). Its sections: .text (the code, then a stub `jmp [rip + entry]` for each
@@ -9,8 +9,8 @@
 // table of addresses of the DLLs that the loader fills, then the zeros), .reloc. Its entry is
 // `koji_windows_start` (native.kj), for the console.
 
-// The functions of the DLLs the library calls, but those of the C library (ucrtbase).
-immut kernel32 = ['CloseHandle', 'CreateFileA', 'CreatePipe', 'CreateProcessA', 'CreateThread', 'GetActiveProcessorCount', 'GetExitCodeProcess', 'GetFileAttributesA', 'GetLastError', 'GetModuleFileNameA', 'GetProcessHeap', 'GetSystemTimePreciseAsFileTime', 'HeapAlloc', 'HeapFree', 'HeapReAlloc', 'PeekNamedPipe', 'QueryPerformanceCounter', 'QueryPerformanceFrequency', 'ReadFile', 'SetHandleInformation', 'Sleep', 'SwitchToThread', 'VirtualAlloc', 'VirtualFree', 'VirtualProtect', 'WaitForSingleObject', 'WriteFile']
+// The functions of the DLLs the library calls (it calls none of the C library).
+immut kernel32 = ['CloseHandle', 'CreateDirectoryW', 'CreateFileA', 'CreateFileW', 'CreatePipe', 'CreateProcessW', 'CreateThread', 'DeleteFileW', 'ExitProcess', 'FindClose', 'FindFirstFileW', 'FindNextFileW', 'FreeEnvironmentStringsW', 'GetActiveProcessorCount', 'GetCommandLineW', 'GetCurrentDirectoryW', 'GetEnvironmentStringsW', 'GetExitCodeProcess', 'GetFileAttributesW', 'GetLastError', 'GetModuleFileNameW', 'GetProcessHeap', 'GetStdHandle', 'GetSystemTimePreciseAsFileTime', 'HeapAlloc', 'HeapFree', 'HeapReAlloc', 'MultiByteToWideChar', 'PeekNamedPipe', 'QueryPerformanceCounter', 'QueryPerformanceFrequency', 'ReadFile', 'RemoveDirectoryW', 'SetFileAttributesW', 'SetHandleInformation', 'Sleep', 'SwitchToThread', 'TerminateProcess', 'VirtualAlloc', 'VirtualFree', 'VirtualProtect', 'WaitForSingleObject', 'WideCharToMultiByte', 'WriteFile']
 immut ws2 = ['WSAGetLastError', 'WSAPoll', 'WSAStartup', 'accept', 'bind', 'closesocket', 'connect', 'freeaddrinfo', 'getaddrinfo', 'getsockopt', 'ioctlsocket', 'listen', 'recv', 'send', 'setsockopt', 'socket']
 immut bcrypt = ['BCryptGenRandom']
 // The names of POSIX that the C library of Windows has with an underscore (as oldnames.lib of

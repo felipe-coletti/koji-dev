@@ -31,7 +31,6 @@ extern function moveBytes(target: Address, source: Address, size: CSize): Addres
 extern function compareBytes(a: Address, b: Address, size: CSize): int from 'koji_bytes_compare'
 extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function koji_environment_value(name: Address): Address
-// Windows (ucrtbase): `time` is `_time64` there.
 
 // The results of a verification: why a chain is not trusted.
 export immut trusted = 0
