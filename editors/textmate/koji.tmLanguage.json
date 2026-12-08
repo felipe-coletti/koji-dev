@@ -68,6 +68,10 @@
                     "captures": { "1": { "name": "storage.type.koji" } }
                 },
                 {
+                    "match": "\\b(unsafe)\\s+(?=mut\\b)",
+                    "captures": { "1": { "name": "storage.modifier.koji" } }
+                },
+                {
                     "match": "\\b(mut|immut)\\s+([A-Za-z_][A-Za-z0-9_]*)",
                     "captures": {
                         "1": { "name": "storage.modifier.koji" },
