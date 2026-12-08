@@ -41,7 +41,7 @@ This document outlines the planned features and milestones for the Koji programm
 -   [x] Foreign functions: `foreign` blocks with safe types and handles
 -   [x] Generating machine code without a C compiler (Linux on x86-64 and arm64, macOS on arm64 and x86-64, Windows on x86-64: the code, the runtime library and the linking, each tested in CI on its own system; the C backend retired)
 -   [x] Koji alone builds and tests Koji: the test suite and the generators of the tables of the library are written in Koji (no Rust, no C compiler)
--   [ ] WebAssembly (WASM) compilation
+-   [ ] A playground on the web (`koji-playground`): programs compiled and run on a server, each isolated, as the playgrounds of Rust and Go do
 -   [x] Editor support: a language server (`kojic lsp`), a TextMate grammar, and an extension of VS Code on the Marketplace and Open VSX
 -   [ ] Runtime optimizations
 -   [ ] Production-ready tooling
