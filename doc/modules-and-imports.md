@@ -64,7 +64,7 @@ Imports apply to the whole file, wherever they are written: types and functions 
 
 ## Exported Variables
 
-An exported variable is `immut`: only the code at the top of its module could change a `mut` one, and it runs before other modules read it. Outside its module, it cannot be changed in any way: neither given a new value nor changed in its contents. What the functions of a module change goes in a cell of [`task.shared`](task.md), whose value importers read with `get`:
+An exported variable is `immut`: only the code at the top of its module could change a `mut` one, and it runs before other modules read it. Outside its module, it cannot be changed in any way: neither given a new value nor changed in its contents. What the functions of a module change goes in a cell of [`task.shared`](standard-library/task.md), whose value importers read with `get`:
 
 ```koji
 // file: counter.kj

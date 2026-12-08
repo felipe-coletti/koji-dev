@@ -707,9 +707,10 @@ import json
 
 function make(): int[] {
     mut x = 1
+    immut base = x
 
     function twice(n: int): int {
-        return n * 2 + x
+        return n * 2 + base
     }
 
     x = 5
@@ -1036,7 +1037,8 @@ print(parse(12), parse(-1), double, (x: int) => x)
 
 function run() {
 mut total = 10
-immut show = (): int => total
+immut first = total
+immut show = (): int => first
 total = 20
 print(show(), total)
 }
@@ -1619,7 +1621,8 @@ immut results = task.group((tasks) => {
     immut counter = tasks.spawn(() => {
         mut copy = names
         copy.push('davi')
-        totals.update((list) => list + [copy.length()])
+        immut length = copy.length()
+        totals.update((list) => list + [length])
         return points[1].label + names[0]
     })
     messages.send(names)

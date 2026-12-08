@@ -257,7 +257,7 @@ error: type error: case23.kj:1:1: 'f' must return a value of type int (add a 're
 ==== test/checker/cases.txt #24
 error: type error: case24.kj:1:16: cannot return a value from a function without a return type
 ==== test/checker/cases.txt #25
-error: type error: case25.kj:3:20: cannot modify 'items' here: functions capture a read-only copy of the variables around them
+error: type error: case25.kj:3:20: 'items' cannot be used in this function: it is a 'mut' variable of the function around it, which may change after this function is made (pass it as a parameter, or give its value to an 'immut' variable first)
 ==== test/checker/cases.txt #26
 error: type error: case26.kj:2:12: '?' cannot convert ParseError into string: use '.mapErr(...)' to convert ParseError into string
 ==== test/checker/cases.txt #27
@@ -1022,11 +1022,11 @@ error: type error: case208.kj:3:1: only a variable, a field or an element can be
 ==== test/checker/cases.txt #209
 error: type error: case209.kj:2:5: cannot modify 'x': parameters can only be modified when declared 'mut'
 ==== test/checker/cases.txt #210
-error: type error: case210.kj:3:9: cannot modify 'x' here: functions capture a read-only copy of the variables around them
+error: type error: case210.kj:3:9: cannot modify 'x' here: it is a variable of the function around this one, which only sees its value
 ==== test/checker/cases.txt #211
 error: type error: case211.kj:3:5: 'total' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time (pass it as a parameter, make it 'immut', or keep it in a 'task.shared' cell)
 ==== test/checker/cases.txt #212
-error: type error: case212.kj:4:9: cannot modify 'n' here: functions capture a read-only copy of the variables around them
+error: type error: case212.kj:4:9: 'n' cannot be used in this function: it is a 'mut' variable of the function around it, which may change after this function is made (pass it as a parameter, or give its value to an 'immut' variable first)
 ==== test/checker/cases.txt #213
 error: type error: case213.kj:3:1: variant 'A' has fields; use 'A(...)' in the pattern
 ==== test/checker/cases.txt #214

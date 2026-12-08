@@ -1184,30 +1184,38 @@ function isRuntimeModule(path: string): boolean {
     return path == 'std:library' or path.startsWith(foreignPath('')) or (path.startsWith('std:') and `koji:${path[4..]}` in internalModules)
 }
 
-// A `mut` variable of the module belongs to the code at the top of the module (and to its tests):
-// functions cannot read or change it, since tasks on other threads may run them at the same time
-// (the runtime modules keep their own state safe). `symbol` is what `name` names here.
-function Checker.ensureNotModuleVariable(self, name: string, symbol: Symbol): Result[void, string] {
+// A function sees the `immut` variables around it and its parameters, never a `mut` one: one of
+// the module belongs to the code at the top of the module (and to its tests), since tasks on other
+// threads may run the function at the same time; one of a function around it would be a copy that
+// no longer follows the variable once it changes. `symbol` is what `name` names here.
+function Checker.ensureNotOuterVariable(self, name: string, symbol: Symbol): Result[void, string] {
     immut functions = self.state.functionScopes
 
     if (functions.length() == 0 or symbol.isConst or self.state.runtime) { return Ok() }
     if (not (symbol.kind is ValueSymbol)) { return Ok() }
-    if (functions.length() == 1 and self.state.scopes[functions[0]].isTest) { return Ok() }
 
-    // The variable of the module itself, not a local one of the same name.
-    match (self.state.scopes[1].vars.get(name)) {
-        Some(top) if (top.decl == symbol.decl and top.line == symbol.line) => {}
-        _ => return Ok()
+    immut index = match (self.scopeOf(name)) {
+        Some(found) => found
+        None => return Ok()
     }
+
+    // 0 is the prelude and 1 the module scope; from the boundary on, the function's own scopes.
+    if (index == 0 or index >= functions[functions.length() - 1]) { return Ok() }
+
+    if (index > 1) {
+        return Err(self.failure(`'${name}' cannot be used in this function: it is a 'mut' variable of the function around it, which may change after this function is made (pass it as a parameter, or give its value to an 'immut' variable first)`))
+    }
+
+    if (functions.length() == 1 and self.state.scopes[functions[0]].isTest) { return Ok() }
 
     return Err(self.failure(`'${name}' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time (pass it as a parameter, make it 'immut', or keep it in a 'task.shared' cell)`))
 }
 
-// A function captures a read-only copy of the variables of the functions around it: they cannot
-// be assigned (module variables are not captured, they belong to the module).
+// A function sees the variables of the functions around it (their `immut` ones and parameters,
+// see `ensureNotOuterVariable`) but cannot change them: it holds their values, not the variables.
 function Checker.ensureNotCaptured(self, name: string): Result[void, string] {
     match (self.lookup(name)) {
-        Some(symbol) => self.ensureNotModuleVariable(name, symbol)?
+        Some(symbol) => self.ensureNotOuterVariable(name, symbol)?
         None => {}
     }
 
@@ -1218,7 +1226,7 @@ function Checker.ensureNotCaptured(self, name: string): Result[void, string] {
     match (self.scopeOf(name)) {
         // 0 is the prelude and 1 the module scope.
         Some(index) if (index > 1 and index < boundary) => {
-            return Err(self.failure(`cannot modify '${name}' here: functions capture a read-only copy of the variables around them`))
+            return Err(self.failure(`cannot modify '${name}' here: it is a variable of the function around this one, which only sees its value`))
         }
         _ => return Ok()
     }
@@ -4773,7 +4781,7 @@ function Checker.checkIdentifier(mut self, name: string, expected: Option[Type])
     }
 
     self.ensureNotMoved(name)?
-    self.ensureNotModuleVariable(name, symbol)?
+    self.ensureNotOuterVariable(name, symbol)?
     self.ensureNotCapturedMoveOnly(name, symbol.ty)?
     return Ok(symbol.ty)
 }

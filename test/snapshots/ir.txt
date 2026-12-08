@@ -59128,7 +59128,7 @@ record r19 Result[decimal, ParseError]
     Ok (value: Decimal)
     Err (error: Record(16))
 record r20 environment
-    {} (x: Int)
+    {} (base: Int)
 global g0: Bool // json initialized
 global g1: Bool // koji:core initialized
 global g2: Set(Str) // seen
@@ -59245,22 +59245,24 @@ function f2 koji:core (module)(): Void
 
 function f3 make(): List(Int)
     local l0: Int // x
-    local l1: Record(20)
-    local l2: Function([Int], Int)
-    local l3: Function([Int], Int) // twice
-    local l4: Int
+    local l1: Int // base
+    local l2: Record(20)
+    local l3: Function([Int], Int)
+    local l4: Function([Int], Int) // twice
     local l5: Int
-    local l6: List(Int)
+    local l6: Int
+    local l7: List(Int)
   b0:
     l0 = 1
-    l1 = record variant 0 (l0)
-    l2 = closure f70 with l1
-    l3 = l2
+    l1 = l0
+    l2 = record variant 0 (l1)
+    l3 = closure f70 with l2
+    l4 = l3
     l0 = 5
-    l4 = call l3(1)
-    l5 = call l3(l0)
-    l6 = list [l4, l5]
-    return l6
+    l5 = call l4(1)
+    l6 = call l4(l0)
+    l7 = list [l5, l6]
+    return l7
 
 function f4 JsonError.display(l0: Record(0)): Str
     local l1: Str
@@ -64547,7 +64549,7 @@ function f69 dropped(l0: Int, l1: Int): Bool
     return l6
 
 function f70 twice(l0: Record(20), l1: Int): Int
-    local l2: Int // x
+    local l2: Int // base
     local l3: Int
     local l4: Int
   b0:
