@@ -111,6 +111,17 @@ function shiftLeftOne(n: Address, count: int): int {
     return carry
 }
 
+// A modulus with its own space for sums and differences (the rest shared with `m`), for a thread
+// that works with a modulus other threads share; given back with `freeScratch`.
+export function withScratch(m: Modulus): Modulus {
+    return { count: m.count, limbs: m.limbs, inverse: m.inverse, squared: m.squared, sum: zeroNumber(m.count), difference: zeroNumber(m.count) }
+}
+
+export function freeScratch(m: Modulus) {
+    free(m.sum)
+    free(m.difference)
+}
+
 // The memory of a modulus given back.
 export function freeModulus(m: Modulus) {
     for each in [m.limbs, m.squared, m.sum, m.difference] {

@@ -489,6 +489,8 @@ function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
             self.loadValue(rcx, args[1])
             self.bytes([0x48, 0x01, 0xC8])
         }
+        // mfence
+        'fence' => self.bytes([0x0F, 0xAE, 0xF0])
         // xchg [rcx], rax (a lock without the prefix): the word it held.
         'atomicSwap' => {
             self.loadValue(rcx, args[0])

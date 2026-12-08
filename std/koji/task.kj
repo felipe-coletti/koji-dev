@@ -1,10 +1,11 @@
 // `koji:task`: the tasks of a program, in the library of the runtime written in Koji (std/task.kj,
-// the sockets of the runtime and so koji:tls call these functions by their names). A task
-// runs a function on a stack of its own, on the one thread of the program: it runs until it waits
-// (to be woken by another task, for a time, a socket or a job of a thread that helps) or has run
-// long enough (`koji_task_preempt`), and then the next task that is ready runs. No task runs while
-// another one does, so they share the memory of the library without locks. The first task, 0, is
-// the program itself, on the stack the system gave it.
+// the sockets of the runtime and so koji:tls call these functions by their names). A task runs a
+// function on a stack of its own, on one of the threads of tasks (one for each processor, or
+// KOJI_THREADS): it runs until it waits (to be woken by another task, for a time, a socket or a job
+// of a thread that helps) or has run long enough (`koji_task_preempt`), and then the next task that
+// is ready runs on that thread. The tasks of several threads run at once, so what the library
+// shares between them is kept with a lock (`koji_task_lock`), or made once and given after a fence.
+// The first task, 0, is the program itself, on the stack the system gave it.
 //
 // A task waits in `suspend`, and returns from it when something wakes it: `koji_task_wake`, its
 // socket, its time. A wait may also end early (a task woken for something it waited for before),
@@ -13,8 +14,8 @@
 // and the program stops with a panic.
 
 import system
-import { monotonicNanoseconds, pollerNew, pollerWait, pollerWatch, sleepFor, stackFree, stackNew, stackStart } from 'koji:os'
-import { Address, CInt, allocate, free, isNull, nullAddress, offset, read, switchStacks, write } from 'koji:unsafe'
+import { monotonicNanoseconds, pagesNew, pollerNew, pollerWait, pollerWatch, processorCount, sleepFor, stackFree, stackNew, stackStart, threadYield } from 'koji:os'
+import { Address, CInt, allocate, atomicAdd, atomicCompareSwap, atomicSwap, free, isNull, nullAddress, offset, read, switchStacks, write } from 'koji:unsafe'
 
 extern function koji_system_errno(): CInt
 // Windows (kernel32).
@@ -24,6 +25,13 @@ extern function koji_helpers_submit(job: Address)
 extern function koji_helpers_finished(out: Address, capacity: int): int
 extern function koji_ticks(on: boolean): boolean
 extern function koji_preempt_clear()
+extern function koji_helpers_wake()
+extern function koji_thread_new(block: Address): boolean
+extern function koji_park_pipe(block: Address, at: int): boolean
+extern function koji_park(fd: int)
+extern function koji_unpark(fd: int)
+// The blocks of the threads that run Koji (native.kj): their number, then their addresses.
+extern function koji_threads_list(): Address
 
 // The stacks of the tasks. Below each, a guard that nothing may touch (16 KB, a page of any system):
 // a task that overflows its stack stops the program there instead of writing over other memory.
@@ -61,20 +69,20 @@ function systemWords(): Address {
     return words
 }
 
-// Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
-// several.
+// The state of the scheduler, shared by the threads of tasks.
+// Safety: every variable below is read and changed with `schedulerLock` held (but `alive`, which
+// `koji_task_alone` reads without it, a word that only grows and shrinks by one, and `begun`, which
+// only becomes true).
 // The tasks, by number: an ended one leaves its number to a new one (the list is empty before the
 // first task).
 unsafe mut tasks: Task[] = []
-// The task that runs.
-unsafe mut current = 0
+// Whether the first task was made (`start`).
+unsafe mut begun = false
 // The tasks that are ready, in turn: those of `queue` from `head`.
 unsafe mut queue: int[] = []
 unsafe mut head = 0
 // The numbers of ended tasks, for new ones.
 unsafe mut freeTasks: int[] = []
-// A task that ended, whose stack the next task to run keeps or frees (it ran on it).
-unsafe mut finished = -1
 // The stacks kept for new tasks.
 unsafe mut stacks: Address[] = []
 // The timers, a heap: the first is the earliest.
@@ -92,9 +100,16 @@ unsafe mut lastPoll = 0
 immut pollInterval = 1000000
 // The tasks that have not ended, the program included.
 unsafe mut alive = 1
-// The jobs of the threads that help (made for the first one): the end of the pipe the jobs done
-// come back from (watched by the poller while jobs are out), the threads, the jobs out.
+// The jobs of the threads that help (made with the threads of tasks): the end of the pipe the jobs
+// done come back from (watched by the poller, which a job of address 0 wakes), the threads, the
+// jobs out.
 unsafe mut jobsDone = -1
+// The threads that run tasks, those of them that run one (not idle), the blocks of those that
+// wait for work on their pipes, and whether one waits in the poller.
+unsafe mut threads = 1
+unsafe mut runningThreads = 1
+unsafe mut parked: Address[] = []
+unsafe mut polling = false
 
 // The nanoseconds of a clock that only grows (CLOCK_MONOTONIC: 1 on Linux, 6 on macOS, 4 on the
 // BSDs), from a `struct timespec` (seconds, nanoseconds).
@@ -136,6 +151,10 @@ extern function koji_poller_wait(poller: int, milliseconds: int, ready: Address,
 // The stack of a task: 1 MB, of which the system only gives the memory a task uses (a few pages,
 // for most of them).
 immut stackSize = 1048576
+// The stack of the idle context of the program's first thread (the others are on their own).
+immut idleStackSize = 262144
+// The threads that run tasks, at most (`threadsMost` of compiler/mir.kj).
+immut threadsMost = 255
 // The stacks of ended tasks kept for new ones, at most.
 immut keptStacks = 16
 // The sockets that one wait of the poller can find ready, at most.
@@ -175,8 +194,7 @@ type Timer = {
     wait: int
 }
 
-// Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
-// several.
+// Safety: read and changed with `schedulerLock` held, as the state above.
 unsafe mut helpers = 0
 unsafe mut jobs = 0
 unsafe mut jobsWatched = false
@@ -186,18 +204,152 @@ function newTask(stack: Address): Task {
     return { work: None, stack: stack, top: allocate(8), state: ended, woken: false, waits: 0, late: false }
 }
 
-// The task 0, the program, the first time a function of tasks is called.
+// Locks
+
+// A lock is a word, 0 when no thread holds it: a thread takes it in one atomic step, and tries
+// again (letting the other threads run after a while) while another holds it. A lock is held for a
+// few steps only, never while a thread waits for something.
+immut held = offset(nullAddress(), 1)
+immut spinsBeforeYield = 64
+
+function newLock(): Address {
+    immut word = allocate(8)
+    write(word, 0, nullAddress())
+    return word
+}
+
+function lock(place: Address) {
+    mut spins = 0
+
+    while (not atomicCompareSwap(place, nullAddress(), held)) {
+        spins += 1
+
+        if (spins >= spinsBeforeYield) {
+            threadYield()
+            spins = 0
+        }
+    }
+}
+
+function unlock(place: Address) {
+    atomicSwap(place, nullAddress())
+}
+
+// The locks of std/task.kj (a word of a cell of its own for each channel, shared value, task and
+// group).
+extern function koji_task_lock(place: Address) {
+    lock(place)
+}
+
+extern function koji_task_unlock(place: Address) {
+    unlock(place)
+}
+
+// The lock of the state of the scheduler.
+immut schedulerLock = newLock()
+
+// The words of the block of a thread that are the scheduler's (from `threadTask`): the task it runs
+// (-1 when it is idle), its words of the system, the task that ended on it and whose stack the next
+// one to run frees (its number plus one, 0 for none), the top of the stack of its idle context, and
+// its pipe (the end it waits on, the end that wakes it).
+immut currentAt = threadTask
+immut finishedAt = threadTask + 16
+immut idleAt = threadTask + 24
+immut parkWord = (threadTask + 32) / 8
+immut parkRead = threadTask + 32
+immut parkWrite = threadTask + 40
+
+function threadWord(at: int): int {
+    immut value: int = read(koji_thread_block(), at)
+    return value
+}
+
+function setThreadWord(at: int, value: int) {
+    write(koji_thread_block(), at, value)
+}
+
+function currentTask(): int {
+    return threadWord(currentAt)
+}
+
+// The task 0, the program, the first time a function of tasks is called: with the threads of tasks,
+// the idle context of this one, the pipes of the jobs and the poller (`schedulerLock` held).
 function start() {
-    if (tasks.length() > 0) { return }
+    if (begun) { return }
 
     tasks.push(newTask(nullAddress()))
     tasks[0].state = running
+    startThreads()
+    begun = true
+}
+
+function started() {
+    if (begun) { return }
+
+    lock(schedulerLock)
+    start()
+    unlock(schedulerLock)
+}
+
+// The threads of tasks (`KOJI_THREADS`, else one for each processor), each with a block of its own
+// and its pipe, the idle context of this thread, and what the threads wait on together: the pipe
+// of the jobs done and the poller, which watches it.
+function startThreads() {
+    jobsDone = koji_helpers_start()
+
+    if (jobsDone < 0 or not startPoller()) { panic('the system cannot make what the threads of tasks wait on') }
+
+    jobsBack = allocate(readyCapacity * 8)
+    immut block = koji_thread_block()
+
+    if (not koji_park_pipe(block, parkWord)) { panic('the system cannot make what the threads of tasks wait on') }
+
+    immut idle = stackNew(idleStackSize, stackGuard)
+
+    if (isNull(idle)) { panic('there is no memory for the stack of a thread') }
+
+    write(block, idleAt, stackStart(idle, idleStackSize, -1))
+    immut list = koji_threads_list()
+
+    for _ in range(threadCount() - 1) {
+        // Its block, of zeros (a page of the system).
+        immut other = pagesNew(4096)
+
+        if (isNull(other) or not koji_park_pipe(other, parkWord)) { return }
+
+        write(other, currentAt, -1)
+        immut count: int = read(list, 0)
+        write(list, 8 + count * 8, other)
+        atomicAdd(list, 1)
+
+        if (not koji_thread_new(other)) { return }
+
+        threads += 1
+    }
+}
+
+// How many threads run tasks.
+function threadCount(): int {
+    immut wanted = match (system.env('KOJI_THREADS')) {
+        Some(text) => match (int(text)) {
+            Ok(count) => count
+            Err(_) => processorCount()
+        }
+        None => processorCount()
+    }
+
+    if (wanted < 1) { return 1 }
+
+    if (wanted > threadsMost) { return threadsMost }
+
+    return wanted
 }
 
 // A new task, which will run `work` when its turn comes: its number.
 extern function koji_task_spawn(work: () => void): int {
     if (not tasksSupported()) { panic('tasks need a processor of x86-64 or arm64') }
 
+    lock(schedulerLock)
     start()
     reap()
     mut stack = nullAddress()
@@ -229,64 +381,80 @@ extern function koji_task_spawn(work: () => void): int {
     // Two tasks: the one that runs long lets the other run (koji_task_preempt).
     if (alive == 2 and not koji_ticks(true)) { panic('the system cannot start the clock of tasks') }
 
+    notify()
+    unlock(schedulerLock)
     return id
 }
 
-// Where a new task starts, on its stack (koji_task_entry): it runs its work,
-// then the next task, and its stack is never used again.
+// Where a new task starts, on its stack (koji_task_entry), `schedulerLock` held: it runs its work,
+// then the next task, and its stack is never used again. -1 is the idle context of the program's
+// first thread.
 extern function koji_task_main(id: int) {
+    if (id < 0) { idle() }
+
     reap()
-    run(id)
+    immut work = tasks[id].work
+    tasks[id].work = None
+    unlock(schedulerLock)
+
+    match (work) {
+        Some(found) => found()
+        None => {}
+    }
+
+    lock(schedulerLock)
     tasks[id].state = ended
     alive -= 1
 
     if (alive == 1) { koji_ticks(false) }
 
-    finished = id
+    setThreadWord(finishedAt, id + 1)
     schedule()
 }
 
-// Runs the work of a task, which it then releases.
-function run(id: int) {
-    immut work = match (tasks[id].work) {
-        Some(found) => found
-        None => return
-    }
-
-    tasks[id].work = None
-    work()
+// Where a thread of tasks starts (koji_thread_main, its block in its register): it waits for work.
+extern function koji_task_worker(block: Address) {
+    lock(schedulerLock)
+    idle()
 }
 
-// Keeps or frees the stack of the task that ended (another stack runs now).
+// Keeps or frees the stack of the task that ended on this thread (another stack runs now).
 function reap() {
+    immut finished = threadWord(finishedAt) - 1
+
     if (finished < 0) { return }
 
-    immut id = finished
-    finished = -1
+    setThreadWord(finishedAt, 0)
 
     if (stacks.length() < keptStacks) {
-        stacks.push(tasks[id].stack)
+        stacks.push(tasks[finished].stack)
     } else {
-        stackFree(tasks[id].stack, stackSize, stackGuard)
+        stackFree(tasks[finished].stack, stackSize, stackGuard)
     }
 
-    tasks[id].stack = nullAddress()
-    freeTasks.push(id)
+    tasks[finished].stack = nullAddress()
+    freeTasks.push(finished)
 }
 
 // The task that runs: 0 for the program.
 extern function koji_task_current(): int {
-    return current
+    return currentTask()
 }
 
 // Waits until another task wakes this one (koji_task_wake), at once if one did since its last wait.
 extern function koji_task_suspend() {
-    start()
+    started()
     suspend(-1)
 }
 
 // Makes a task that waits ready; one that does not wait will not wait next time.
 extern function koji_task_wake(id: int) {
+    lock(schedulerLock)
+    wake(id)
+    unlock(schedulerLock)
+}
+
+function wake(id: int) {
     if (id < 0 or id >= tasks.length()) { return }
 
     immut state = tasks[id].state
@@ -294,40 +462,51 @@ extern function koji_task_wake(id: int) {
     if (state == waiting) {
         tasks[id].state = ready
         queue.push(id)
+        notify()
         return
     }
 
     if (state != ended) { tasks[id].woken = true }
 }
 
-// The current task has run for a while without waiting (the clock set `koji_preempt_flag`): the
-// tasks that sockets, timers and jobs woke meanwhile, and those that are ready, run before it goes
-// on.
+// A task became ready: a thread that waits on its pipe is woken for it, else the one that waits in
+// the poller.
+function notify() {
+    match (parked.pop()) {
+        Some(block) => {
+            immut fd: int = read(block, parkWrite)
+            koji_unpark(fd)
+        }
+        None => {
+            if (polling) { koji_helpers_wake() }
+        }
+    }
+}
+
+// The current task has run for a while without waiting (the clock set its flag): the tasks that
+// sockets, timers and jobs woke meanwhile, and those that are ready, run before it goes on.
 extern function koji_task_preempt() {
     koji_preempt_clear()
 
-    if (tasks.length() == 0) { return }
+    if (not begun) { return }
 
-    if (sockets + jobs > 0 or timers.length() > 0) {
-        lastPoll = koji_monotonic_nanoseconds()
-        pollReady(0)
+    lock(schedulerLock)
+    lastPoll = koji_monotonic_nanoseconds()
+    pollNow()
+
+    if (head < queue.length()) {
+        immut me = currentTask()
+        tasks[me].state = ready
+        queue.push(me)
+        schedule()
     }
 
-    giveWay()
-}
-
-// Lets the tasks that are ready run before the current one goes on.
-function giveWay() {
-    if (head == queue.length()) { return }
-
-    tasks[current].state = ready
-    queue.push(current)
-    schedule()
+    unlock(schedulerLock)
 }
 
 // Waits until the monotonic clock is at `deadline` (nanoseconds) while the other tasks run.
 extern function koji_task_sleep_until(deadline: int) {
-    start()
+    started()
 
     while (koji_monotonic_nanoseconds() < deadline) {
         suspend(deadline)
@@ -338,11 +517,13 @@ extern function koji_task_sleep_until(deadline: int) {
 // until `deadline` (a monotonic time in nanoseconds, or -1): 0 when it may be ready, 1 when the
 // time ran out first, -1 when the system cannot watch it (errno says why).
 extern function koji_task_wait_fd(fd: int, write: boolean, deadline: int): int {
-    start()
+    started()
+    lock(schedulerLock)
 
-    if (not startPoller()) { return -1 }
-
-    if (koji_poller_watch(poller, fd, write) != 0) { return -1 }
+    if (koji_poller_watch(poller, fd, write) != 0) {
+        unlock(schedulerLock)
+        return -1
+    }
 
     while (socketTasks.length() <= fd) {
         socketTasks.push(-1)
@@ -350,15 +531,18 @@ extern function koji_task_wait_fd(fd: int, write: boolean, deadline: int): int {
 
     if (socketTasks[fd] >= 0) { panic(`two tasks wait for the same socket (${fd})`) }
 
-    socketTasks[fd] = current
+    immut me = currentTask()
+    socketTasks[fd] = me
     sockets += 1
-    immut late = suspend(deadline)
+    immut late = waitLocked(deadline)
 
     // Woken by something else (or by its time): the socket is not its to wait for anymore.
-    if (socketTasks[fd] == current) {
+    if (socketTasks[fd] == me) {
         socketTasks[fd] = -1
         sockets -= 1
     }
+
+    unlock(schedulerLock)
 
     if (late) { return 1 }
 
@@ -373,15 +557,8 @@ extern function koji_task_alone(): boolean {
 // Runs a job (koji:prelude) on a thread that helps, while the other tasks run: it returns when
 // the job is done.
 extern function koji_task_offload(job: Address) {
-    start()
-
-    if (jobsDone < 0) {
-        jobsDone = koji_helpers_start()
-
-        if (jobsDone < 0 or not startPoller()) { panic('the system cannot make the threads that help tasks') }
-
-        jobsBack = allocate(readyCapacity * 8)
-    }
+    started()
+    lock(schedulerLock)
 
     // A thread for each job out, up to the most.
     if (jobs >= helpers and helpers < maxHelpers) {
@@ -390,7 +567,7 @@ extern function koji_task_offload(job: Address) {
 
     if (helpers == 0) { panic('the system cannot make the threads that help tasks') }
 
-    write(job, jobTask, current)
+    write(job, jobTask, currentTask())
     write(job, jobDone, 0)
     jobs += 1
     koji_helpers_submit(job)
@@ -398,13 +575,16 @@ extern function koji_task_offload(job: Address) {
     while (true) {
         immut done: int = read(job, jobDone)
 
-        if (done != 0) { return }
+        if (done != 0) {
+            unlock(schedulerLock)
+            return
+        }
 
-        suspend(-1)
+        waitLocked(-1)
     }
 }
 
-// The jobs that came back: done, and their tasks woken.
+// The jobs that came back: done, and their tasks woken (a job of address 0 only woke the poller).
 function finishJobs() {
     jobsWatched = false
 
@@ -415,10 +595,13 @@ function finishJobs() {
 
         for i in range(count) {
             immut job: Address = read(jobsBack, i * 8)
-            immut task: int = read(job, jobTask)
-            write(job, jobDone, 1)
-            jobs -= 1
-            koji_task_wake(task)
+
+            if (not isNull(job)) {
+                immut task: int = read(job, jobTask)
+                write(job, jobDone, 1)
+                jobs -= 1
+                wake(task)
+            }
         }
     }
 }
@@ -437,23 +620,34 @@ function startPoller(): boolean {
 
 // The current task waits until it is woken, or until `deadline` (or -1): whether its time ran out.
 function suspend(deadline: int): boolean {
-    if (tasks[current].woken) {
-        tasks[current].woken = false
+    lock(schedulerLock)
+    immut late = waitLocked(deadline)
+    unlock(schedulerLock)
+    return late
+}
+
+// `suspend`, `schedulerLock` held (and held again when it returns).
+function waitLocked(deadline: int): boolean {
+    immut me = currentTask()
+
+    if (tasks[me].woken) {
+        tasks[me].woken = false
         return false
     }
 
-    tasks[current].state = waiting
-    tasks[current].waits += 1
-    tasks[current].late = false
+    tasks[me].state = waiting
+    tasks[me].waits += 1
+    tasks[me].late = false
 
-    if (deadline >= 0) { addTimer({ at: deadline, task: current, wait: tasks[current].waits }) }
+    if (deadline >= 0) { addTimer({ at: deadline, task: me, wait: tasks[me].waits }) }
 
     schedule()
-    return tasks[current].late
+    return tasks[me].late
 }
 
-// Runs the next task that is ready, after waiting for one when none is: it returns when the current
-// task runs again (at once if it is the next one).
+// Runs the next task that is ready, on this thread, or else the idle context of this thread, which
+// waits for one (`schedulerLock` held): it returns when the current task runs again, maybe on
+// another thread, with the lock held.
 function schedule() {
     // The tasks that sockets and timers woke meanwhile take their turn too, after those already
     // ready: a queue of tasks that never wait does not keep them waiting.
@@ -462,83 +656,139 @@ function schedule() {
 
         if (now - lastPoll >= pollInterval) {
             lastPoll = now
-            pollReady(0)
+            pollNow()
         }
     }
 
-    while (true) {
-        if (head < queue.length()) {
-            immut next = queue[head]
-            head += 1
+    immut me = currentTask()
+    immut saved = tasks[me].top
 
-            // The queue is used again from its start when it is empty, and copied when most of
-            // it was used.
-            if (head == queue.length()) {
-                queue = []
-                head = 0
-            } else {
-                if (head >= 256 and head * 2 >= queue.length()) {
-                    queue = queue[head..]
-                    head = 0
-                }
-            }
+    if (head < queue.length()) {
+        immut next = dequeue()
+        tasks[next].state = running
 
-            tasks[next].state = running
+        if (next == me) { return }
 
-            if (next == current) { return }
+        setThreadWord(currentAt, next)
+        immut to: Address = read(tasks[next].top, 0)
+        switchStacks(saved, to)
+    } else {
+        setThreadWord(currentAt, -1)
+        runningThreads -= 1
+        immut block = koji_thread_block()
+        immut to: Address = read(block, idleAt)
+        switchStacks(saved, to)
+    }
 
-            immut previous = current
-            current = next
-            immut to: Address = read(tasks[next].top, 0)
-            switchStacks(tasks[previous].top, to)
-            // Back on this stack: the task that ran before may have ended.
-            reap()
-            return
+    // Back on this stack: the task that ran before may have ended.
+    reap()
+}
+
+// The next task that is ready, out of the queue.
+function dequeue(): int {
+    immut next = queue[head]
+    head += 1
+
+    // The queue is used again from its start when it is empty, and copied when most of it was
+    // used.
+    if (head == queue.length()) {
+        queue = []
+        head = 0
+    } else {
+        if (head >= 256 and head * 2 >= queue.length()) {
+            queue = queue[head..]
+            head = 0
         }
+    }
 
-        poll()
-        lastPoll = koji_monotonic_nanoseconds()
+    return next
+}
+
+// The idle context of a thread (`schedulerLock` held): it runs the tasks that are ready, and waits
+// for one when none is.
+function idle() {
+    while (true) {
+        reap()
+
+        if (head < queue.length()) {
+            immut next = dequeue()
+            tasks[next].state = running
+            setThreadWord(currentAt, next)
+            runningThreads += 1
+            immut block = koji_thread_block()
+            immut to: Address = read(tasks[next].top, 0)
+            switchStacks(offset(block, idleAt), to)
+        } else {
+            waitForWork()
+        }
     }
 }
 
-// Waits for the next timer or socket, and wakes the tasks waiting for them.
-function poll() {
-    if (timers.length() == 0 and sockets + jobs == 0) {
+// No task is ready (`schedulerLock` held): one thread waits in the poller for the timers, the
+// sockets and the jobs (and for a task made ready, which wakes it), the others on their pipes.
+// When nothing can make a task ready, the tasks wait for each other forever.
+function waitForWork() {
+    if (runningThreads == 0 and timers.length() == 0 and sockets + jobs == 0) {
         panic('every task waits for another one (for its result, a channel or a shared value), so none can go on: a deadlock')
     }
 
-    // Only timers: the system sleeps until the first one, to the nanosecond.
-    if (sockets + jobs == 0) {
-        koji_sleep_until(timers[0].at)
-        expire()
+    if (not polling) {
+        polling = true
+        mut milliseconds = -1
+
+        if (timers.length() > 0) {
+            immut left = timers[0].at - koji_monotonic_nanoseconds()
+            milliseconds = if (left <= 0) { 0 } else { (left + 999999) / 1000000 }
+        }
+
+        pollReady(milliseconds, true)
+        polling = false
+        lastPoll = koji_monotonic_nanoseconds()
         return
     }
 
-    mut milliseconds = -1
+    // The thread in the poller may have to find the deadlock.
+    if (runningThreads == 0) { koji_helpers_wake() }
 
-    if (timers.length() > 0) {
-        immut left = timers[0].at - koji_monotonic_nanoseconds()
-        milliseconds = if (left <= 0) { 0 } else { (left + 999999) / 1000000 }
-    }
-
-    pollReady(milliseconds)
+    immut block = koji_thread_block()
+    parked.push(block)
+    unlock(schedulerLock)
+    immut fd: int = read(block, parkRead)
+    koji_park(fd)
+    lock(schedulerLock)
 }
 
-// Waits at most `milliseconds` (0: not at all, -1: as long as it takes) for the sockets, then wakes
-// the tasks of the sockets ready and of the timers that are due.
-function pollReady(milliseconds: int) {
+// The sockets, the jobs and the timers looked at without waiting, unless a thread waits in the
+// poller (`schedulerLock` held).
+function pollNow() {
+    if (polling) {
+        expire()
+        return
+    }
+
     if (sockets + jobs == 0) {
         expire()
         return
     }
 
-    if (jobs > 0 and not jobsWatched) {
+    pollReady(0, false)
+}
+
+// Waits at most `milliseconds` (0: not at all, -1: as long as it takes) for the sockets and the
+// jobs, without `schedulerLock` while it waits when `unlocked`, then wakes the tasks of the sockets
+// ready and of the timers that are due.
+function pollReady(milliseconds: int, unlocked: boolean) {
+    if (not jobsWatched) {
         if (koji_poller_watch(poller, jobsDone, false) != 0) { panic('the system failed to wait for the threads that help tasks') }
 
         jobsWatched = true
     }
 
+    if (unlocked) { unlock(schedulerLock) }
+
     immut count = koji_poller_wait(poller, milliseconds, readyFds, readyCapacity)
+
+    if (unlocked) { lock(schedulerLock) }
 
     if (count < 0) { panic('the system failed to wait for sockets') }
 
@@ -564,7 +814,7 @@ function wakeSocket(fd: int) {
 
     socketTasks[fd] = -1
     sockets -= 1
-    koji_task_wake(id)
+    wake(id)
 }
 
 // Wakes the tasks whose time has come.
@@ -576,7 +826,7 @@ function expire() {
 
         if (tasks[timer.task].state == waiting and tasks[timer.task].waits == timer.wait) {
             tasks[timer.task].late = true
-            koji_task_wake(timer.task)
+            wake(timer.task)
         }
     }
 }

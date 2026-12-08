@@ -4367,6 +4367,7 @@ function Lowerer.stdCall(mut self, mut builder: Builder, call: Node, module: str
             runner = 'koji_unsafe_atomic_add'
             arguments = [self.stdValue(mut builder, args, 0, IntTy)?, self.stdValue(mut builder, args, 1, IntTy)?]
         }
+        'koji:unsafe.fence' => runner = 'koji_unsafe_fence'
         'koji:unsafe.atomicSwap' => {
             runner = 'koji_unsafe_atomic_swap'
             arguments = [self.stdValue(mut builder, args, 0, IntTy)?, self.stdValue(mut builder, args, 1, IntTy)?]

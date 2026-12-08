@@ -6,10 +6,14 @@
 // at infinity, a point added to itself), so a secret scalar multiplies with the same steps whatever
 // its bits ("double and add always", the sum chosen with a mask).
 
-import { Address, CInt, CSize, allocate, free, offset, read, stringBytes, write } from 'koji:unsafe'
-import { Modulus, addModulo, belowModulus, compare, fromBytes, fromForm, invertModulo, modulusOf, multiply, select, subtractInPlace, subtractModulo, toBytes, toForm, zeroNumber } from 'koji:bignum'
+import { Address, CInt, CSize, allocate, free, markShared, nullAddress, offset, read, stringBytes, write } from 'koji:unsafe'
+import { Modulus, addModulo, belowModulus, compare, freeScratch, fromBytes, fromForm, invertModulo, modulusOf, multiply, select, subtractInPlace, subtractModulo, toBytes, toForm, withScratch, zeroNumber } from 'koji:bignum'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+// The lock of the tables made the first time they are needed (native.kj, koji:task).
+extern function koji_tables_lock(): Address
+extern function koji_task_lock(place: Address)
+extern function koji_task_unlock(place: Address)
 
 // The parameters, in hexadecimal: p, b, the order n, and the generator (x, y).
 immut p256Text = 'ffffffff00000001000000000000000000000000ffffffffffffffffffffffff5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc6325516b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5'
@@ -17,7 +21,8 @@ immut p384Text = 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 immut p521Text = '01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f0001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e9138640900c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650'
 
 // A curve: its field and its order, b and the generator in the form of Montgomery, the bytes of a
-// coordinate, and the eight numbers the formulas of points work in (the library has one thread).
+// coordinate, and the eight numbers the formulas of points work in (null in the curves kept: each
+// operation has its own, as the threads share the curves).
 export type Curve = {
     field: Modulus
     order: Modulus
@@ -28,20 +33,41 @@ export type Curve = {
     work: Address
 }
 
-// Safety: safe while the tasks share one thread; made once for every thread (a lock, or before
-// the threads start) when they run on several.
+// Safety: read and written with the lock of the tables held, and marked shared before they are
+// kept; what a curve holds is not written after (the space to work in is each operation's).
 // The curves, made the first time they are needed (an empty list before).
 unsafe mut curves: Curve[] = []
 
-// The curve 0 (P-256), 1 (P-384) or 2 (P-521).
-export function curveOf(which: int): Curve {
+// The curve 0 (P-256), 1 (P-384) or 2 (P-521), with its own space to work in (given back with
+// `freeWork`).
+function curveOf(which: int): Curve {
+    koji_task_lock(koji_tables_lock())
+
     if (curves.length() == 0) {
-        curves.push(makeCurve(p256Text, 32))
-        curves.push(makeCurve(p384Text, 48))
-        curves.push(makeCurve(p521Text, 66))
+        koji_task_unlock(koji_tables_lock())
+        immut made = [makeCurve(p256Text, 32), makeCurve(p384Text, 48), makeCurve(p521Text, 66)]
+        markShared(made)
+        koji_task_lock(koji_tables_lock())
+
+        if (curves.length() == 0) { curves = made }
     }
 
-    return curves[which]
+    immut kept = curves[which]
+    koji_task_unlock(koji_tables_lock())
+    immut field = withScratch(kept.field)
+    return { field: field, order: withScratch(kept.order), b: kept.b, gx: kept.gx, gy: kept.gy, size: kept.size, work: zeroNumber(8 * (field.count + 1)) }
+}
+
+// The space a curve of `curveOf` works in given back.
+function freeWork(curve: Curve) {
+    freeScratch(curve.field)
+    freeScratch(curve.order)
+    free(curve.work)
+}
+
+// The bytes of a coordinate of the curve `which`.
+function sizeOf(which: int): int {
+    return if (which == 0) { 32 } else { if (which == 1) { 48 } else { 66 } }
 }
 
 function makeCurve(text: string, size: int): Curve {
@@ -60,7 +86,7 @@ function makeCurve(text: string, size: int): Curve {
     immut gy = formOf(field, offset(bytes, 4 * size), size, t)
     free(t)
     free(bytes)
-    return { field: field, order: order, b: b, gx: gx, gy: gy, size: size, work: zeroNumber(8 * (field.count + 1)) }
+    return { field: field, order: order, b: b, gx: gx, gy: gy, size: size, work: nullAddress() }
 }
 
 function hexDigit(digits: Address, at: int): int {
@@ -344,19 +370,20 @@ export function publicKey(which: int, secret: Address, out: Address) {
     free(point)
     free(g)
     free(t)
+    freeWork(curve)
 }
 
 // Diffie-Hellman: the shared secret (the x of secret * their point, `size` bytes) at `out`, or false
 // when their point (uncompressed, 1 + 2 size bytes) is not on the curve.
 export function sharedSecret(which: int, secret: Address, theirs: Address, theirsSize: int, out: Address): boolean {
-    immut curve = curveOf(which)
-    immut count = curve.field.count
-
-    if (theirsSize != 1 + 2 * curve.size) { return false }
+    if (theirsSize != 1 + 2 * sizeOf(which)) { return false }
 
     immut first: byte = read(theirs, 0)
 
     if (first != 4) { return false }
+
+    immut curve = curveOf(which)
+    immut count = curve.field.count
 
     immut t = zeroNumber(count + 2)
     immut point = newPoint(count)
@@ -372,6 +399,7 @@ export function sharedSecret(which: int, secret: Address, theirs: Address, their
 
     free(point)
     free(t)
+    freeWork(curve)
     return good
 }
 
@@ -379,16 +407,16 @@ export function sharedSecret(which: int, secret: Address, theirs: Address, their
 // (`digestSize` bytes) by the public key (uncompressed point): u1 = e / s, u2 = r / s modulo n, and
 // the x of u1 G + u2 Q modulo n must be r.
 export function verify(which: int, digest: Address, digestSize: int, r: Address, s: Address, key: Address, keySize: int): boolean {
-    immut curve = curveOf(which)
-    immut f = curve.field
-    immut n = curve.order
-    immut count = f.count
-
-    if (keySize != 1 + 2 * curve.size) { return false }
+    if (keySize != 1 + 2 * sizeOf(which)) { return false }
 
     immut first: byte = read(key, 0)
 
     if (first != 4) { return false }
+
+    immut curve = curveOf(which)
+    immut f = curve.field
+    immut n = curve.order
+    immut count = f.count
 
     immut t = zeroNumber(count + 2)
     immut q = newPoint(count)
@@ -472,6 +500,7 @@ export function verify(which: int, digest: Address, digestSize: int, r: Address,
         free(each)
     }
 
+    freeWork(curve)
     return good
 }
 

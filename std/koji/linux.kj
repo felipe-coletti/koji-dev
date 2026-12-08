@@ -429,6 +429,30 @@ export function outputReady(fd: int, place: Address): boolean {
 
 // A pipe, its two ends (ints of C) at `ends`, which the programs a program runs do not get
 // (pipe2, O_CLOEXEC): whether the system made it.
+// Lets the other threads run first (sched_yield).
+export function threadYield() {
+    koji_system_call(forProcessor(24, 124), 0, 0, 0, 0, 0, 0)
+}
+
+// The processors the program may run on (sched_getaffinity: the bits of its mask), 1 at least.
+export function processorCount(): int {
+    immut mask = allocate(128)
+    immut size = koji_system_call(forProcessor(204, 123), 0, 128, word(mask), 0, 0, 0)
+    mut count = 0
+
+    for at in range(if (size > 0) { size / 8 } else { 0 }) {
+        mut bits: int = read(mask, at * 8)
+
+        while (bits != 0) {
+            bits = bits & (bits - 1)
+            count += 1
+        }
+    }
+
+    free(mask)
+    return if (count > 0) { count } else { 1 }
+}
+
 export function pipeOf(ends: Address): boolean {
     return kernel(koji_system_call(forProcessor(293, 59), word(ends), 0x80000, 0, 0, 0, 0)) == 0
 }

@@ -392,7 +392,7 @@ The value of `Shared` is the one reference of Koji, which its copies share: the 
 
 **Alternatives**: atomic counts for every value (Swift), simple but slower everywhere; copying each value deeply where it crosses (Erlang), which costs the whole value at each send and loses the sharing of copy-on-write; a heap for each thread with no sharing (Erlang, Pony's actors), which needs the same deep copies; tracing the values with a garbage collector (Go), which Koji left for counts of references and ownership; a type that says which values can cross (Rust's `Send` and `Sync`), which every value of Koji already is.
 
-The rest of the runtime becomes safe for threads in the same phase: the allocator keeps pages for each thread and gives a block freed by another thread back to the page it came from (done: see "The block of a thread" in doc/internals.md), the scheduler gives tasks to the threads and lets an idle thread take them from a busy one, and the cells of `Shared` and the channels get a lock of their own, held for their operations only.
+The rest of the runtime becomes safe for threads in the same phase: the allocator keeps pages for each thread and gives a block freed by another thread back to the page it came from (done: see "The block of a thread" in doc/internals.md), the scheduler gives tasks to the threads, and the cells of `Shared` and the channels get a lock of their own, held for their operations only (done: see "The threads of tasks" in doc/internals.md); an idle thread taking the tasks of a busy one from its own queue comes next.
 
 ### Variables of a module: `mut` ones belong to the code at its top
 

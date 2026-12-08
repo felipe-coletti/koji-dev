@@ -11,6 +11,10 @@ import { cText } from 'koji:core'
 import { SocketNumbers } from 'koji:sockets'
 import { Address, CInt, CSize, Never, allocate, floatControl, free, isNull, nullAddress, offset, read, taskEntry, write } from 'koji:unsafe'
 
+// The lock of a word (koji:task).
+extern function koji_task_lock(place: Address)
+extern function koji_task_unlock(place: Address)
+
 // The C library of Windows (ucrtbase).
 extern function windowsWrite(fd: CInt, bytes: Address, size: CInt): CInt from '_write'
 extern function windowsRead(fd: CInt, bytes: Address, size: CInt): CInt from '_read'
@@ -28,6 +32,8 @@ extern function findClose(handle: int): CInt from '_findclose'
 extern function WaitForSingleObject(handle: Address, milliseconds: CInt): CInt
 extern function GetExitCodeProcess(process: Address, code: Address): CInt
 extern function CloseHandle(handle: Address): CInt
+extern function SwitchToThread(): CInt
+extern function GetActiveProcessorCount(group: CInt): CInt
 
 // `writev`: the buffers (an address and a size each) written in turn: the bytes written, or -1
 // when none could be.
@@ -294,11 +300,17 @@ export function sleepFor(nanoseconds: int, words: Address) {
     Sleep((nanoseconds + 999999) / 1000000)
 }
 
-// Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
-// several.
+// Safety: read and written with `watchLock` held (a thread watches a socket while another waits).
 // The sockets watched (twice their numbers, and 1 for those to write), until ready: one poller,
 // no handle.
 unsafe mut windowsWatched: int[] = []
+immut watchLock = zeroedWord()
+
+function zeroedWord(): Address {
+    immut word = allocate(8)
+    write(word, 0, 0)
+    return word
+}
 
 export function pollerNew(): int {
     return 0
@@ -306,9 +318,11 @@ export function pollerNew(): int {
 
 export function pollerWatch(poller: int, fd: int, writing: boolean, words: Address): int {
     immut entry = fd * 2 + (if (writing) { 1 } else { 0 })
+    koji_task_lock(watchLock)
 
     if (not (entry in windowsWatched)) { windowsWatched.push(entry) }
 
+    koji_task_unlock(watchLock)
     return 0
 }
 
@@ -324,12 +338,17 @@ export function pollerWait(poller: int, milliseconds: int, ready: Address, most:
         mut found = 0
         mut kept: int[] = []
         mut sockets: int[] = []
+        mut taken: int[] = []
+        koji_task_lock(watchLock)
+        immut watched = windowsWatched
+        koji_task_unlock(watchLock)
 
-        for entry in windowsWatched {
+        for entry in watched {
             if (jobsDone >= 0 and entry == pipeEntry) {
                 if (pipeWaiting(jobsDone) and found < most) {
                     write(ready, 8 * found, jobsDone)
                     found += 1
+                    taken.push(entry)
                 } else {
                     kept.push(entry)
                 }
@@ -363,6 +382,7 @@ export function pollerWait(poller: int, milliseconds: int, ready: Address, most:
                 if ((events >> 16) & 0xFFFF != 0 and found < most) {
                     write(ready, 8 * found, sockets[i] / 2)
                     found += 1
+                    taken.push(sockets[i])
                 } else {
                     kept.push(sockets[i])
                 }
@@ -373,7 +393,18 @@ export function pollerWait(poller: int, milliseconds: int, ready: Address, most:
             if (span > 0) { Sleep(span) }
         }
 
-        windowsWatched = kept
+        // Those ready are watched no more (others may have come while it waited).
+        if (taken.length() > 0) {
+            koji_task_lock(watchLock)
+            mut left: int[] = []
+
+            for entry in windowsWatched {
+                if (not (entry in taken)) { left.push(entry) }
+            }
+
+            windowsWatched = left
+            koji_task_unlock(watchLock)
+        }
 
         if (found > 0 or span == 0 and not piped) { return found }
 
@@ -422,18 +453,21 @@ export function socketNumbers(): SocketNumbers {
     return { level: 0xFFFF, reuseAddress: 4, socketError: 0x1007, wouldBlock: 10035, inProgress: 10035, timedOut: 10060, addressAt: 32, addressLength: false }
 }
 
-// Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
-// several.
+// Safety: read and written with `watchLock` held.
 // Winsock, started before the first socket.
 unsafe mut winsockStarted = false
 
 export function socketsStart() {
-    if (winsockStarted) { return }
+    koji_task_lock(watchLock)
 
-    immut data = allocate(512)
-    WSAStartup(0x0202, data)
-    free(data)
-    winsockStarted = true
+    if (not winsockStarted) {
+        immut data = allocate(512)
+        WSAStartup(0x0202, data)
+        free(data)
+        winsockStarted = true
+    }
+
+    koji_task_unlock(watchLock)
 }
 
 // The error of the last call of the sockets: Winsock's own.
@@ -563,6 +597,17 @@ extern function windowsFdopen(fd: CInt, mode: Address): Address from '_fdopen'
 // Whether a write would not wait: not known (a thread that helps writes, while other tasks run).
 export function outputReady(fd: int, place: Address): boolean {
     return false
+}
+
+// Lets the other threads run first.
+export function threadYield() {
+    SwitchToThread()
+}
+
+// The processors of the machine, of all their groups (ALL_PROCESSOR_GROUPS), 1 at least.
+export function processorCount(): int {
+    immut count = GetActiveProcessorCount(0xFFFF)
+    return if (count > 0) { count } else { 1 }
 }
 
 export function pipeOf(ends: Address): boolean {

@@ -2402,7 +2402,7 @@ function Checker.unsafeModule(mut self): int {
 
     mut module: ModuleInfo = { display: 'koji:unsafe', members: [:], types: [:], private: Set.from([]) }
 
-    for member in ['allocate', 'free', 'resize', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wordQuotient', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'aesAvailable', 'atomicAdd', 'atomicSwap', 'atomicCompareSwap', 'markShared'] {
+    for member in ['allocate', 'free', 'resize', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wordQuotient', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'aesAvailable', 'atomicAdd', 'atomicSwap', 'atomicCompareSwap', 'fence', 'markShared'] {
         module.members[member] = builtinSymbol(`unsafe.${member}`)
     }
 
@@ -5992,6 +5992,12 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
         }
         // The address at an address replaced by another, in one step that no other thread comes
         // between: the address it held (the blocks that other threads give back to an allocator).
+        // The reads and writes of memory before it seen by every thread before those after it (a
+        // value made, then the address where other threads find it).
+        'unsafe.fence' => {
+            self.checkExactly(name, types, [])?
+            return Ok(VoidType)
+        }
         'unsafe.atomicSwap' => {
             self.checkExactly(name, types, [named(b.address), named(b.address)])?
             return Ok(named(b.address))

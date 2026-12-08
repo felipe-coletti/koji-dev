@@ -160,6 +160,27 @@ test 'the_allocator_takes_back_the_blocks_of_other_threads' {
     assert(output.stdout == '0\n', output.stdout + output.stderr)
 }
 
+// Tasks on 1, 2 and 8 threads give the same output (test/programs/threads.kj: the tables of the
+// library made the first time, a shared value, a channel), many times over.
+test 'tasks_run_on_several_threads' {
+    immut executable = builtFile('threads')
+    mut first = ''
+
+    for round in range(12) {
+        immut threads = [1, 2, 8][round % 3]
+        mut command = system.command(executable, [])
+        command.environment['KOJI_THREADS'] = `${threads}`
+        immut output = finish(command)
+        assert(output.status == 0, output.stderr)
+
+        if (round == 0) { first = output.stdout }
+
+        assert(output.stdout == first, `${threads} threads: ${output.stdout}`)
+    }
+
+    assert(first.endsWith('3200 19900\n'), first)
+}
+
 // `kojic fmt` and `kojic test` over a directory do not follow the links to directories, which may
 // lead back up (here to the directory itself and to the root, where they would never end).
 test 'the_directories_of_fmt_and_test_do_not_follow_links' {

@@ -16,11 +16,16 @@
 // Everything here is public: nothing needs constant time.
 
 import { certificateFiles, fileClose, fileOpen, fileRead, seconds } from 'koji:os'
-import { Address, CInt, CSize, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
+import { Address, CInt, CSize, allocate, free, isNull, markShared, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { digest, digestSize } from 'koji:sha'
 import { verifyPkcs1, verifyPss } from 'koji:rsa'
 import { verify } from 'koji:ecc'
 import { rootCount, roots } from 'koji:roots'
+
+// The lock of the tables made the first time they are needed (native.kj, koji:task).
+extern function koji_tables_lock(): Address
+extern function koji_task_lock(place: Address)
+extern function koji_task_unlock(place: Address)
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function compareBytes(a: Address, b: Address, size: CSize): int from 'koji_bytes_compare'
@@ -1506,23 +1511,29 @@ function builtInAuthorities(): Authority[] {
     return authorities
 }
 
-// Safety: safe while the tasks share one thread; made once for every thread (a lock, or before
-// the threads start) when they run on several.
-// The authorities, read the first time they are needed (an empty list before), and whether they
-// were read.
+// Safety: read and written with the lock of the tables held (read from the system without it, as
+// reading files suspends the task), and marked shared before it is kept.
+// The authorities, read the first time they are needed (an empty list before).
 unsafe mut cache: Authority[] = []
-unsafe mut cacheRead = false
 
 export function trustedAuthorities(): Authority[] {
-    if (not cacheRead) {
-        cache = systemAuthorities()
+    koji_task_lock(koji_tables_lock())
 
-        if (cache.length() == 0) { cache = builtInAuthorities() }
+    if (cache.length() == 0) {
+        koji_task_unlock(koji_tables_lock())
+        mut found = systemAuthorities()
 
-        cacheRead = true
+        if (found.length() == 0) { found = builtInAuthorities() }
+
+        markShared(found)
+        koji_task_lock(koji_tables_lock())
+
+        if (cache.length() == 0) { cache = found }
     }
 
-    return cache
+    immut known = cache
+    koji_task_unlock(koji_tables_lock())
+    return known
 }
 
 // Verification

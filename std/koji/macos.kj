@@ -10,6 +10,8 @@ import { Address, Never, CInt, nullAddress, read, write } from 'koji:unsafe'
 extern function kqueue(): CInt
 extern function kevent(poller: CInt, changes: Address, changeCount: CInt, events: Address, capacity: CInt, timeout: Address): CInt
 extern function koji_system_errno(): CInt
+extern function sched_yield(): CInt
+extern function sysconf(name: CInt): int
 extern function errnoLocation(): Address from '__error'
 
 // O_NONBLOCK, SOL_SOCKET, SO_NOSIGPIPE, the size of a `struct kevent`.
@@ -208,6 +210,17 @@ export function errnoPlace(): Address {
 
 export function outputReady(fd: int, place: Address): boolean {
     return posixOutputReady(fd, place)
+}
+
+// Lets the other threads run first.
+export function threadYield() {
+    sched_yield()
+}
+
+// The processors of the machine (sysconf of _SC_NPROCESSORS_ONLN), 1 at least.
+export function processorCount(): int {
+    immut count = sysconf(58)
+    return if (count > 0) { count } else { 1 }
 }
 
 export function pipeOf(ends: Address): boolean {

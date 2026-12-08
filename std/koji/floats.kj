@@ -5,8 +5,13 @@
 // decides, in fixed point with big integers, as many bits as it takes, when it does not; and the
 // float of a decimal text, from the digits as a big integer.
 
-import { Address, U128, floatBits, floatOfBits, floatSqrt, leadingZeros, lowWord, read, stringBytes, truncate, wide } from 'koji:unsafe'
+import { Address, U128, floatBits, floatOfBits, floatSqrt, leadingZeros, lowWord, markShared, read, stringBytes, truncate, wide } from 'koji:unsafe'
 import { inversePowersOfFive, powersOfFive } from 'koji:ryu'
+
+// The lock of the tables made the first time they are needed (native.kj, koji:task).
+extern function koji_tables_lock(): Address
+extern function koji_task_lock(place: Address)
+extern function koji_task_unlock(place: Address)
 
 // The high 32 bits of a float, signed, and its low 32 bits (fdlibm's __HI and __LO).
 function high(x: float): int {
@@ -547,24 +552,34 @@ function atanhTwice(s: int[], bits: int): Fixed {
     return { negative: false, magnitude: shiftLeft(sum, 1), error: float(2 * (3 * k + 4)) }
 }
 
-// Safety: safe while the tasks share one thread; made once for every thread (a lock, or before
-// the threads start) when they run on several.
-// log 2 = 2 atanh(1/3), kept for the most bits it was computed with (a list of one: the library
-// has one thread).
+// Safety: read and written with the lock of the tables held, and marked shared before it is kept.
+// log 2 = 2 atanh(1/3), kept for the most bits it was computed with (a list of one), and those
+// bits.
 unsafe mut twoLogs: Fixed[] = []
-unsafe mut twoLogBits: int[] = []
+unsafe mut twoLogBits = 0
 
 function logOfTwo(bits: int): Fixed {
-    if (twoLogBits.length() == 0 or twoLogBits[0] < bits) {
+    koji_task_lock(koji_tables_lock())
+
+    if (twoLogBits < bits) {
+        koji_task_unlock(koji_tables_lock())
         immut value = atanhTwice(divideSmall(shiftLeft(bigOfInt(1), bits), 3), bits)
-        twoLogs = [value]
-        twoLogBits = [bits]
+        markShared(value)
+        koji_task_lock(koji_tables_lock())
+
+        if (twoLogBits < bits) {
+            twoLogs = [value]
+            twoLogBits = bits
+        }
+
+        koji_task_unlock(koji_tables_lock())
         return value
     }
 
     // Fewer bits than kept: rounded down, one more unit off.
-    immut drop = twoLogBits[0] - bits
+    immut drop = twoLogBits - bits
     immut kept = twoLogs[0]
+    koji_task_unlock(koji_tables_lock())
     return { negative: false, magnitude: shiftRight(kept.magnitude, drop), error: up(kept.error / powerOfTwo(drop) + 0x1p0) }
 }
 

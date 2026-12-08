@@ -317,6 +317,12 @@ function Native.runtimeCode(mut self): Export[] {
         // The block of a thread in its register (x28), the value it had returned: mov x9, x28; mov
         // x28, x0; mov x0, x9; ret.
         exported.push(self.stub('koji_thread_enter', wordBytes([0xAA1C03E9, 0xAA0003FC, 0xAA0903E0, 0xD65F03C0])))
+        // Where a thread of tasks starts, its block given: mov x28, x0; b koji_task_worker.
+        immut worker = self.code.length()
+        self.bytes(wordBytes([0xAA0003FC]))
+        self.relocation('koji_task_worker', 282, 0)
+        self.bytes(wordBytes([0x14000000]))
+        exported.push({ name: 'koji_thread_main', at: worker, size: self.code.length() - worker, section: 1 })
         // A new task: koji_task_main(task), the task in x19: mov x0, x19; bl koji_task_main; brk 1
         immut entry = self.code.length()
         self.bytes(wordBytes([0xAA1303E0]))
@@ -348,6 +354,12 @@ function Native.runtimeCode(mut self): Export[] {
         // The block of a thread in its register (r15), the value it had returned: mov rax, r15; mov
         // r15, rdi; ret.
         exported.push(self.stub('koji_thread_enter', [0x4C, 0x89, 0xF8, 0x49, 0x89, 0xFF, 0xC3]))
+        // Where a thread of tasks starts, its block given: mov r15, rdi; jmp koji_task_worker.
+        immut worker = self.code.length()
+        self.bytes([0x49, 0x89, 0xFF, 0xE9])
+        self.relocation('koji_task_worker', plt32, -4)
+        self.int32(0)
+        exported.push({ name: 'koji_thread_main', at: worker, size: self.code.length() - worker, section: 1 })
         // A new task: koji_task_main(task), the task in rbx (koji_task_stack_start), on an aligned
         // stack.
         immut entry = self.code.length()
@@ -466,6 +478,12 @@ function Native.runtimeCode(mut self): Export[] {
     immut off = self.data.length()
     self.dataWord(0)
     exported.push({ name: 'koji_pool_off', at: off, size: 8, section: 3 })
+    // The lock of the tables of the library made the first time they are needed (koji:text...),
+    // there before any module starts.
+    immut tables = self.data.length()
+    self.dataWord(0)
+    exported.push({ name: 'koji_tables_word', at: tables, size: 8, section: 3 })
+    exported.push(self.addressFunction('koji_tables_lock', 'koji_tables_word'))
     immut selected = self.data.length()
     self.dataWord(-1)
     exported.push({ name: 'koji_test_selected', at: selected, size: 8, section: 3 })
@@ -915,11 +933,14 @@ function Native.threadsCode(mut self): Export[] {
         exported.push(self.windowsAdapter('koji_helper_start', 'koji_helper'))
         exported.push(self.windowsAdapter('koji_ticker_start', 'koji_ticker'))
         exported.push(self.windowsAdapter('koji_memory_test_start', 'koji_memory_test_worker'))
+        exported.push(self.windowsAdapter('koji_thread_start', 'koji_thread_main'))
     }
 
     exported.push(self.addressFunction('koji_helper_code', if (threadAdapters()) { 'koji_helper_start' } else { 'koji_helper' }))
     exported.push(self.addressFunction('koji_ticker_code', if (threadAdapters()) { 'koji_ticker_start' } else { 'koji_ticker' }))
-    // The thread of the test of the allocator (koji:memory), which runs Koji.
+    // The threads of tasks (koji:task), and that of the test of the allocator (koji:memory), which
+    // run Koji.
+    exported.push(self.addressFunction('koji_thread_code', if (threadAdapters()) { 'koji_thread_start' } else { 'koji_thread_main' }))
     exported.push(self.addressFunction('koji_memory_test_code', if (threadAdapters()) { 'koji_memory_test_start' } else { 'koji_memory_test_worker' }))
 
     // A job: run here when the task is alone (koji_task_alone), else by a thread that helps while

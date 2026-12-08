@@ -18,25 +18,29 @@ extern function koji_task_suspend()
 extern function koji_task_wake(id: int)
 extern function koji_output_ready(fd: int): boolean
 extern function koji_blocking_writev(fd: CInt, buffers: Address, count: CInt): int
+extern function koji_task_lock(place: Address)
+extern function koji_task_unlock(place: Address)
 
 // Two buffers for `writev` (their addresses and sizes), and a line break.
 immut buffers = allocate(32)
 immut lineBreak = cString('\n')
 immut readMode = cString('r')
-// Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
-// several.
+// Safety: used by the task that has the turn of reading (`takeTurn`).
 // The standard input, opened when a program first reads it, and the block `getline` fills (its
 // address, then its capacity).
 unsafe mut input = nullAddress()
 immut line = zeroed(16)
 // The bytes at most that a write to a pipe ready for it takes without waiting, all at once (PIPE_BUF).
 immut atomicWrite = 4096
-// Safety: safe while the tasks share one thread; a lock, or one for each thread, when they run on
-// several.
-// Whether a task is writing (with other tasks alive, one at a time, so that their texts neither mix
-// nor change order), and the tasks waiting for their turn.
-unsafe mut writing = false
-unsafe mut writers: int[] = []
+// Safety: read and written with `turnLock` held.
+// The turns that a task has (with other tasks alive, one task at a time writes, so that their texts
+// neither mix nor change order, and one reads): a bit for each (`writingTurn`, `readingTurn`); and
+// the tasks waiting for one, each as its id times 2 plus the turn.
+unsafe mut turns = 0
+unsafe mut waiting: int[] = []
+immut turnLock = zeroed(8)
+immut writingTurn = 0
+immut readingTurn = 1
 
 function zeroed(size: int): Address {
     immut block = allocate(size)
@@ -106,24 +110,52 @@ function end(kind: string, here: Location, text: string): Never {
 // write that could wait (the output is a pipe that is full, or the text is long) is made by a thread
 // that helps, so the other tasks go on.
 function written(fd: int, text: string, ending: boolean): int {
-    if (koji_task_alone() and not writing) { return writtenNow(fd, text, ending) }
+    if (koji_task_alone() and turns == 0) { return writtenNow(fd, text, ending) }
 
-    while (writing) {
-        writers.push(koji_task_current())
+    takeTurn(writingTurn)
+    immut code = writtenNow(fd, text, ending)
+    giveTurn(writingTurn)
+    return code
+}
+
+// Waits for the turn (`writingTurn` or `readingTurn`) and takes it; a task woken in `giveTurn`
+// looks again, as another may have taken it first.
+function takeTurn(turn: int) {
+    koji_task_lock(turnLock)
+
+    while (((turns >> turn) & 1) == 1) {
+        waiting.push(koji_task_current() * 2 + turn)
+        koji_task_unlock(turnLock)
+        // A wake given between the two returns at once.
         koji_task_suspend()
+        koji_task_lock(turnLock)
     }
 
-    writing = true
-    immut code = writtenNow(fd, text, ending)
-    writing = false
-    immut waiting = writers
-    writers = []
+    turns |= 1 << turn
+    koji_task_unlock(turnLock)
+}
 
-    for id in waiting {
+// Gives the turn back, and wakes the tasks waiting for it.
+function giveTurn(turn: int) {
+    koji_task_lock(turnLock)
+    turns &= ~(1 << turn)
+    mut woken: int[] = []
+    mut kept: int[] = []
+
+    for each in waiting {
+        if (each % 2 == turn) {
+            woken.push(each / 2)
+        } else {
+            kept.push(each)
+        }
+    }
+
+    waiting = kept
+    koji_task_unlock(turnLock)
+
+    for id in woken {
         koji_task_wake(id)
     }
-
-    return code
 }
 
 function writtenNow(fd: int, text: string, ending: boolean): int {
@@ -197,6 +229,13 @@ extern function koji_read_line(prompt: string, here: Location, status: Address):
         if (code != 0) { end('panic', here, `cannot write output: ${message(code)}`) }
     }
 
+    takeTurn(readingTurn)
+    immut text = lineRead(here, status)
+    giveTurn(readingTurn)
+    return text
+}
+
+function lineRead(here: Location, status: Address): string {
     if (isNull(input)) { input = inputStream(0, readMode) }
 
     // A standard input that is closed is empty, as in Rust.
@@ -234,6 +273,13 @@ extern function koji_read_line(prompt: string, here: Location, status: Address):
 // buffer `input` reads too, as a text (bytes that are not UTF-8 become U+FFFD); `status` becomes 1
 // when nothing is left.
 extern function koji_read_bytes(count: int, here: Location, status: Address): string {
+    takeTurn(readingTurn)
+    immut text = bytesRead(count, here, status)
+    giveTurn(readingTurn)
+    return text
+}
+
+function bytesRead(count: int, here: Location, status: Address): string {
     if (isNull(input)) { input = inputStream(0, readMode) }
 
     if (isNull(input) or count <= 0) {

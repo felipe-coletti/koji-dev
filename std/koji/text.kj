@@ -4,11 +4,15 @@
 // the UTF-8 bytes. A function gives a new reference to the string it returns; it reads the strings
 // it is given, but those it takes (`take`: the caller gives its reference).
 
-import { Address, CInt, CSize, Location, U128, allocate, blankString, charOfCode, distance, isNull, leadingZeros, lowWord, newString, nullAddress, offset, panicAt, read, setStringSize, reverseBytes, stringBytes, stringCapacity, stringReferences, stringSize, wide, wordProduct, write } from 'koji:unsafe'
+import { Address, CInt, CSize, Location, U128, allocate, blankString, charOfCode, distance, fence, isNull, leadingZeros, lowWord, newString, nullAddress, offset, panicAt, read, reverseBytes, setStringSize, stringBytes, stringCapacity, stringReferences, stringSize, wide, wordProduct, write } from 'koji:unsafe'
 import { isContinuation, isSpace, isUtf8, textOf } from 'koji:core'
 import { alphabetic, cased, ignorable, lowerMultiple, lowerSingle, lowercase, numeric, upperMultiple, upperSingle, uppercase } from 'koji:unicode'
 
 extern function koji_memory_give(block: Address, words: int)
+// The lock of the tables made the first time they are needed (native.kj, koji:task).
+extern function koji_tables_lock(): Address
+extern function koji_task_lock(place: Address)
+extern function koji_task_unlock(place: Address)
 
 // The functions of bytes of the runtime, for every module (with `from 'koji_bytes_copy'` and the
 // like in the modules compiled with programs), rather than those of the C library (memcpy,
@@ -728,20 +732,19 @@ function codeAt(bytes: Address, at: int): int {
 // The methods of strings that need the tables of Unicode (std/koji/unicode.kj, as Rust has them).
 // A table is read from its text the first time it is needed.
 
-// Safety: safe while the tasks share one thread; made once for every thread (a lock, or before
-// the threads start) when they run on several.
+// Safety: each table is made once, with the lock of the tables held, and its address given to the
+// other threads after a fence, so that a thread that finds it reads it whole; the last runs found
+// are hints that any thread may write, each checked before it is used.
 // The mappings of upper and lower case: runs of 4 ints (the first and last characters, a stride and
 // the character of the first), in order; a negative character `t` is the record -1 - t of the
 // table of multiple mappings. And the last run found, as a text keeps to a few alphabets.
 unsafe mut upperRuns = nullAddress()
-unsafe mut upperCount = 0
 unsafe mut upperLast = 0
 unsafe mut lowerRuns = nullAddress()
-unsafe mut lowerCount = 0
 unsafe mut lowerLast = 0
-// The tables of ranges (pairs of ints), with their numbers of ranges: `alphabetic`, `numeric`,
+// The tables of ranges (their number of ranges, then pairs of ints) of `alphabetic`, `numeric`,
 // `lowercase`, `uppercase`, `cased` and `ignorable`.
-immut rangeTables = zeroed(6 * 16)
+immut rangeTables = zeroed(6 * 8)
 
 function zeroed(size: int): Address {
     immut block = allocate(size)
@@ -832,12 +835,9 @@ function putMapped(place: Address, mapped: int, upper: boolean): int {
 
 // The case of a character: a character, or a negative number for several (see `upperRuns`).
 function mappingOf(code: int, upper: boolean): int {
-    if (upper and isNull(upperRuns)) { upperRuns = decodeRuns(upperSingle, upperMultiple, mut upperCount) }
-
-    if (not upper and isNull(lowerRuns)) { lowerRuns = decodeRuns(lowerSingle, lowerMultiple, mut lowerCount) }
-
-    immut runs = if (upper) { upperRuns } else { lowerRuns }
-    immut index = runOf(runs, if (upper) { upperCount } else { lowerCount }, code, if (upper) { upperLast } else { lowerLast })
+    immut runs = caseRuns(upper)
+    immut count = if (upper) { runCount(upperSingle, upperMultiple) } else { runCount(lowerSingle, lowerMultiple) }
+    immut index = runOf(runs, count, code, if (upper) { upperLast } else { lowerLast })
 
     if (index < 0) { return code }
 
@@ -856,6 +856,35 @@ function mappingOf(code: int, upper: boolean): int {
     if ((code - start) % stride != 0) { return code }
 
     return target + code - start
+}
+
+// The runs of upper (or lower) case, read the first time.
+function caseRuns(upper: boolean): Address {
+    immut known = if (upper) { upperRuns } else { lowerRuns }
+
+    if (not isNull(known)) { return known }
+
+    koji_task_lock(koji_tables_lock())
+    mut runs = if (upper) { upperRuns } else { lowerRuns }
+
+    if (isNull(runs)) {
+        runs = if (upper) { decodeRuns(upperSingle, upperMultiple) } else { decodeRuns(lowerSingle, lowerMultiple) }
+        fence()
+
+        if (upper) {
+            upperRuns = runs
+        } else {
+            lowerRuns = runs
+        }
+    }
+
+    koji_task_unlock(koji_tables_lock())
+    return runs
+}
+
+// The number of runs of the tables of single and multiple mappings.
+function runCount(single: string, many: string): int {
+    return stringSize(single) / 19 + stringSize(many) / 25
 }
 
 // The run of `code`, or -1: the run `hint` first.
@@ -890,7 +919,7 @@ function runOf(runs: Address, count: int, code: int, hint: int): int {
 
 // The runs of a table of single mappings (a start, an end, a stride and the character of the start)
 // and of multiple mappings (the character, their number and three characters), in order.
-function decodeRuns(single: string, many: string, mut count: int): Address {
+function decodeRuns(single: string, many: string): Address {
     immut singleDigits = stringBytes(single)
     immut manyDigits = stringBytes(many)
     immut singles = stringSize(single) / 19
@@ -898,7 +927,7 @@ function decodeRuns(single: string, many: string, mut count: int): Address {
     immut runs = allocate((singles + multiples) * 32)
     mut i = 0
     mut j = 0
-    count = 0
+    mut count = 0
 
     while (i < singles or j < multiples) {
         immut at = count * 32
@@ -1072,12 +1101,13 @@ function widthOf(first: byte): int {
 
 // Whether `code` is in the table of ranges `id` (see `rangeTables`).
 function inTable(id: int, code: int): boolean {
-    mut ranges: Address = read(rangeTables, id * 16)
+    mut table: Address = read(rangeTables, id * 8)
 
-    if (isNull(ranges)) { ranges = decodeRanges(id) }
+    if (isNull(table)) { table = decodeRanges(id) }
 
+    immut ranges = offset(table, 8)
     mut low = 0
-    mut high: int = read(rangeTables, id * 16 + 8)
+    mut high: int = read(table, 0)
 
     while (low < high) {
         immut middle = (low + high) >> 1
@@ -1101,21 +1131,32 @@ function inTable(id: int, code: int): boolean {
     return false
 }
 
-// The ranges of a table (a start and an end, 6 digits each), as ints.
+// The ranges of a table (a start and an end, 6 digits each), as ints after their number, read the
+// first time.
 function decodeRanges(id: int): Address {
-    immut table = rangeText(id)
-    immut digits = stringBytes(table)
-    immut count = stringSize(table) / 12
-    immut ranges = allocate(count * 16 + 16)
+    koji_task_lock(koji_tables_lock())
+    immut known: Address = read(rangeTables, id * 8)
 
-    for i in range(count) {
-        write(ranges, i * 16, hexAt(digits, i * 12, 6))
-        write(ranges, i * 16 + 8, hexAt(digits, i * 12 + 6, 6))
+    if (not isNull(known)) {
+        koji_task_unlock(koji_tables_lock())
+        return known
     }
 
-    write(rangeTables, id * 16, ranges)
-    write(rangeTables, id * 16 + 8, count)
-    return ranges
+    immut text = rangeText(id)
+    immut digits = stringBytes(text)
+    immut count = stringSize(text) / 12
+    immut table = allocate(count * 16 + 16)
+    write(table, 0, count)
+
+    for i in range(count) {
+        write(table, 8 + i * 16, hexAt(digits, i * 12, 6))
+        write(table, 16 + i * 16, hexAt(digits, i * 12 + 6, 6))
+    }
+
+    fence()
+    write(rangeTables, id * 8, table)
+    koji_task_unlock(koji_tables_lock())
+    return table
 }
 
 function rangeText(id: int): string {

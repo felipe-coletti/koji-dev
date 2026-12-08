@@ -17,7 +17,7 @@
 // name, the number of fields, their names, their descriptions, their types of records, where each
 // field starts) and the functions that free and show it.
 
-import { jobsDone, outputReady, pipeOf, pipeWithoutWaiting, threadStart, writeNow } from 'koji:os'
+import { fileRead, jobsDone, outputReady, pipeOf, pipeWithoutWaiting, threadStart, writeNow } from 'koji:os'
 import { Address, CInt, CSize, Location, Never, U128, atomicAdd, blankString, charOfCode, decimalHigh, decimalLow, decimalOf, distance, highWord, isNull, leadingZeros, lowWord, nullAddress, offset, panicAt, read, stringBytes, wide, wordProduct, wordQuotient, write } from 'koji:unsafe'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
@@ -71,6 +71,7 @@ extern function koji_record_release(record: Address)
 extern function koji_threads_place(): Address
 extern function koji_helper_code(): Address
 extern function koji_ticker_code(): Address
+extern function koji_thread_code(): Address
 
 // The pool (std/koji/memory.kj has the rest): a block of `words` words from the list of its size,
 // or a new chunk; a block back to its list (or to the system).
@@ -887,6 +888,38 @@ extern function koji_helpers_start(): int {
     pipeWithoutWaiting(done)
 
     return done
+}
+
+// Wakes the thread that waits in the poller (koji:task): a job of address 0 on the pipe of the jobs
+// done, which it watches.
+extern function koji_helpers_wake() {
+    immut fd: int = read(koji_threads_place(), 24)
+    written(fd, 0, 8)
+}
+
+// The threads of tasks (koji:task). A new one, running the tasks with its block: whether the system
+// made it.
+extern function koji_thread_new(block: Address): boolean {
+    return started(koji_thread_code(), block)
+}
+
+// A pipe whose ends go to the words `at` and `at + 1` of `block` (that a thread waits on): whether
+// the system made it.
+extern function koji_park_pipe(block: Address, at: int): boolean {
+    return closedPipe(block, at)
+}
+
+// Waits for a byte on the pipe `fd` (from `koji_unpark`).
+extern function koji_park(fd: int) {
+    immut place = koji_pool_take(1)
+
+    while (fileRead(fd, place, 1) < 0 and koji_system_errno() == 4) {}
+
+    koji_pool_give(place, 1)
+}
+
+extern function koji_unpark(fd: int) {
+    written(fd, 1, 1)
 }
 
 // One more thread that helps: whether the system made it.

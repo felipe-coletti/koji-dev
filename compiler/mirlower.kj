@@ -310,7 +310,7 @@ immut accessors: Map[string, int] = ['koji_list_length': 32, 'koji_record_tag': 
 immut memoryWidths: Map[string, int] = ['koji_unsafe_read_int': 8, 'koji_unsafe_read_float': 8, 'koji_unsafe_read_bool': 1, 'koji_unsafe_read_byte': 1, 'koji_unsafe_read_char': 4, 'koji_unsafe_write_int': 8, 'koji_unsafe_write_float': 8, 'koji_unsafe_write_bool': 1, 'koji_unsafe_write_byte': 1, 'koji_unsafe_write_char': 4]
 
 // The instructions of the processor `koji:unsafe` names (`MMachine`).
-immut machineInstructions: Map[string, string] = ['koji_unsafe_reverse_bytes': 'bswap', 'koji_aes_available': 'aesAvailable', 'koji_unsafe_aes_round': 'aesRound', 'koji_unsafe_aes_last_round': 'aesLastRound', 'koji_unsafe_carryless_product': 'carryless', 'koji_unsafe_float_control': 'floatControl', 'koji_unsafe_valgrind': 'valgrind', 'koji_unsafe_atomic_add': 'atomicAdd', 'koji_unsafe_atomic_swap': 'atomicSwap', 'koji_unsafe_atomic_compare_swap': 'atomicCompareSwap']
+immut machineInstructions: Map[string, string] = ['koji_unsafe_reverse_bytes': 'bswap', 'koji_aes_available': 'aesAvailable', 'koji_unsafe_aes_round': 'aesRound', 'koji_unsafe_aes_last_round': 'aesLastRound', 'koji_unsafe_carryless_product': 'carryless', 'koji_unsafe_float_control': 'floatControl', 'koji_unsafe_valgrind': 'valgrind', 'koji_unsafe_atomic_add': 'atomicAdd', 'koji_unsafe_atomic_swap': 'atomicSwap', 'koji_unsafe_atomic_compare_swap': 'atomicCompareSwap', 'koji_unsafe_fence': 'fence']
 
 // The functions of `koji:unsafe` and of the pool the machine IR writes itself (see `libraryCall`).
 immut inlineLibrary = ['koji_unsafe_switch_stacks', 'koji_unsafe_task_entry', 'koji_unsafe_wide', 'koji_unsafe_float_bits', 'koji_unsafe_float_of_bits', 'koji_unsafe_float_sqrt', 'koji_unsafe_low_word', 'koji_unsafe_high_word', 'koji_unsafe_word_product', 'koji_unsafe_word_quotient', 'koji_unsafe_decimal_low', 'koji_unsafe_decimal_high', 'koji_unsafe_decimal_of', 'koji_unsafe_leading_zeros', 'koji_unsafe_offset', 'koji_unsafe_distance', 'koji_unsafe_allocate', 'koji_unsafe_free', 'koji_unsafe_resize', 'koji_heap_state', 'koji_unsafe_new_string', 'koji_unsafe_blank_string', 'koji_unsafe_set_string_size', 'koji_unsafe_set_list_length', 'koji_pool_heads', 'koji_thread_block', 'koji_pool_is_off', 'koji_memory_take', 'koji_pool_take', 'koji_memory_give', 'koji_pool_give', 'koji_record_field_count', 'koji_record_field_type', 'koji_record_field_slot', 'koji_record_get', 'koji_element_counted', 'koji_element_retain', 'koji_element_release', 'koji_element_mark']
@@ -3229,7 +3229,7 @@ function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: S
 
         immut results = match (dest) {
             Some(local) => self.registersOf(local)
-            None => if (op == 'bswap' or op == 'aesAvailable' or op == 'floatControl' or op == 'valgrind' or op == 'atomicAdd' or op == 'atomicSwap' or op == 'atomicCompareSwap') { [self.temporary()] } else { [self.temporary(), self.temporary()] }
+            None => if (op == 'bswap' or op == 'aesAvailable' or op == 'floatControl' or op == 'valgrind' or op == 'atomicAdd' or op == 'atomicSwap' or op == 'atomicCompareSwap' or op == 'fence') { [self.temporary()] } else { [self.temporary(), self.temporary()] }
         }
         self.current.push(MMachine(results, op, given))
         return
