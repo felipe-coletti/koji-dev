@@ -1,0 +1,28 @@
+// Tasks on several threads (KOJI_THREADS) that call the functions of a block with a `blocking`
+// one, for test/compiler.kj: the functions of the block run one at a time, and a task that waits
+// for its turn is woken when it comes (else the program waits forever).
+
+import task
+
+foreign 'c' {
+    blocking function usleep(microseconds: CInt): CInt
+    function getpid(): CInt
+}
+
+immut calls = task.shared(0)
+mut works: (() => int)[] = []
+
+for _ in range(8) {
+    works.push(() => {
+        for _ in range(300) {
+            usleep(0)
+            getpid()
+            calls.update((n) => n + 1)
+        }
+
+        return 0
+    })
+}
+
+task.all(works)
+print(calls.get())

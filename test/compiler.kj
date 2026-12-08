@@ -181,6 +181,19 @@ test 'tasks_run_on_several_threads' {
     assert(first.endsWith('3200 19900\n'), first)
 }
 
+// Tasks on 4 threads that call the functions of a block with a `blocking` one take turns, and none
+// is left waiting for its turn (test/programs/blocking_tasks.kj).
+test 'blocking_functions_take_turns_across_threads' {
+    immut executable = builtFile('blocking_tasks')
+
+    for _ in range(5) {
+        mut command = system.command(executable, [])
+        command.environment['KOJI_THREADS'] = '4'
+        immut output = finish(command)
+        assert(output.status == 0 and output.stdout == '2400\n', output.stdout + output.stderr)
+    }
+}
+
 // A task on another thread that gives back the values one task makes does not keep their blocks:
 // they go back to the thread that makes them (without, the peak of the memory is 20 to 40 MB).
 test 'the_pool_balances_between_threads' {
