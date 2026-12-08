@@ -421,33 +421,34 @@ function Shared.update(self, change: (T) => T): T {
     return changed
 }
 
-// Waits until no other task owns it, then owns it: its value.
+// Waits until no other task owns it, then owns it: its value. A task that releases it hands it to
+// the first that waits, which so owns it when woken, without other tasks taking it meanwhile.
 function Shared.acquire(self, what: string): T {
     immut me = koji_task_current()
     self.guard.take()
 
-    while (self.owner.get() != -1) {
-        if (self.owner.get() == me) {
-            self.guard.give()
-            panic(`'${what}' of a shared value inside the function of its own 'update'`)
-        }
-
-        waitIn(self.waiters, self.guard)
+    if (self.owner.get() == me) {
+        self.guard.give()
+        panic(`'${what}' of a shared value inside the function of its own 'update'`)
     }
 
-    leave(self.waiters)
-    self.owner.set(me)
+    if (self.owner.get() == -1) {
+        self.owner.set(me)
+    }
+
+    while (self.owner.get() != me) { waitIn(self.waiters, self.guard) }
+
     immut value = self.value.get()
     self.guard.give()
     return value
 }
 
-// Gives it `value` and owns it no more: one task that waits for it is woken.
+// Gives it `value` and owns it no more: it is handed to the first task that waits for it, woken.
 function Shared.release(self, value: T) {
     self.guard.take()
     self.value.set(value)
-    self.owner.set(-1)
     immut next = takeFirst(self.waiters)
+    self.owner.set(next)
     self.guard.give()
     wakeOne(next)
 }
