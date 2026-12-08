@@ -986,6 +986,11 @@ function macosObjects(linker: string, target: string, arch: string, cpu: int) {
         assert(not (linux in needed), `${linux} is of Linux`)
     }
 
+    // The thin functions of libSystem only: the streams are the runtime's, not those of `stdio`.
+    for stdio in ['_fopen', '_fdopen', '_fread', '_getline', '_fclose', '_fileno', '_clearerr', '_ferror', '_time'] {
+        assert(not (stdio in needed), `${stdio} is of stdio`)
+    }
+
     mut quoted: string[] = []
 
     for name in needed + ['dyld_stub_binder'] {

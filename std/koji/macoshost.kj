@@ -2,11 +2,13 @@
 // is on macOS (each system has one, with the same functions: koji:linuxhost, koji:windowshost).
 // Compiled with the programs: no globals.
 
-import { Address, CInt, allocate, free, write } from 'koji:unsafe'
-import { posixArchitectureName, posixChangeMode, posixClock, posixClose, posixCloseDirectory, posixCloseFile, posixCurrentDirectory, posixDescriptor, posixIgnorePipeSignal, posixKernelName, posixOpenMode, posixPipe, posixReadVector, posixIsLink, posixRemoveDirectory, posixRestorePipeSignal, posixSpawn, posixWriteVector } from 'koji:posixhost'
+import { Address, CInt, allocate, free, read, write } from 'koji:unsafe'
+import { posixArchitectureName, posixChangeMode, posixClock, posixClose, posixCloseDirectory, posixCurrentDirectory, posixIgnorePipeSignal, posixKernelName, posixOpenMode, posixPipe, posixReadVector, posixIsLink, posixRemoveDirectory, posixRestorePipeSignal, posixSpawn, posixWriteVector } from 'koji:posixhost'
 
 extern function executablePathInto(buffer: Address, size: Address): CInt from '_NSGetExecutablePath'
 extern function textLength(text: Address): int from 'koji_bytes_length'
+// The streams of the runtime (koji:macos).
+extern function koji_macos_fclose(stream: Address): CInt
 
 export function openMode(kind: string): string {
     return posixOpenMode(kind)
@@ -19,11 +21,12 @@ export function directoryRefused(): boolean {
 }
 
 export function closeFile(handle: Address) {
-    posixCloseFile(handle)
+    koji_macos_fclose(handle)
 }
 
+// The descriptor of a stream: its first word (koji:macos).
 export function descriptor(handle: Address): int {
-    return posixDescriptor(handle)
+    return read(handle, 0)
 }
 
 // Where `d_name` is in a `struct dirent`.

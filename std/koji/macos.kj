@@ -1,11 +1,14 @@
 // `koji:macos`: macOS for the runtime, the module `koji:os` is on macOS (each system has one, with
 // the same functions: koji:linux, koji:windows; the compiler takes the one of its target, and the
 // common modules know no system). Its poller is kqueue; the rest it shares with Linux
-// (koji:posix), with the numbers of a BSD.
+// (koji:posix), with the numbers of a BSD. It calls the thin functions of libSystem, those that make
+// a call of the system (`open`, `read`, `kevent`...), the interface of macOS, and not the C library
+// above them: its streams are its own, not those of `stdio` (see "The C library only where the
+// system asks for it" in doc/internals.md).
 
 import { SocketNumbers } from 'koji:sockets'
-import { posixAbort, posixAccept, posixBind, posixClose, posixConnect, posixDirectoryNames, posixDnsMessage, posixErrorText, posixExit, posixListen, posixNamesFind, posixNamesFree, posixNanoseconds, posixOpenRead, posixOptionGet, posixOptionOn, posixOptionSet, posixOutputReady, posixPagesFree, posixPagesNew, posixPagesRelease, posixPipe, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixSocket, posixStackFree, posixStackNew, posixStackStart, posixStream, posixStreamClearError, posixStreamFailed, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
-import { Address, Never, CInt, nullAddress, read, write } from 'koji:unsafe'
+import { posixAbort, posixAccept, posixBind, posixClose, posixConnect, posixDirectoryNames, posixDnsMessage, posixErrorText, posixExit, posixListen, posixNamesFind, posixNamesFree, posixNanoseconds, posixOpenRead, posixOptionGet, posixOptionOn, posixOptionSet, posixOutputReady, posixPagesFree, posixPagesNew, posixPagesRelease, posixPipe, posixOpen, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixSocket, posixStackFree, posixStackNew, posixStackStart, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
+import { Address, Never, CInt, CSize, distance, isNull, nullAddress, offset, read, write } from 'koji:unsafe'
 
 extern function kqueue(): CInt
 extern function kevent(poller: CInt, changes: Address, changeCount: CInt, events: Address, capacity: CInt, timeout: Address): CInt
@@ -13,6 +16,8 @@ extern function koji_system_errno(): CInt
 extern function sched_yield(): CInt
 extern function sysconf(name: CInt): int
 extern function errnoLocation(): Address from '__error'
+extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+extern function findByte(bytes: Address, value: int, size: CSize): Address from 'koji_bytes_find'
 
 // O_NONBLOCK, SOL_SOCKET, SO_NOSIGPIPE, the size of a `struct kevent`.
 immut nonBlocking = 4
@@ -250,8 +255,9 @@ export function writevNow(fd: int, buffers: Address, count: int): int {
     return posixWritev(fd, buffers, count)
 }
 
+// A stream of `fd` (koji_macos_fread, koji_macos_getline).
 export function inputStream(fd: int, mode: Address): Address {
-    return posixStream(fd, mode)
+    return streamOf(fd)
 }
 
 // A file read whole (the certificates of TLS): opened to read (O_RDONLY | O_CLOEXEC), its
@@ -269,11 +275,12 @@ export function fileClose(fd: int) {
 }
 
 export function streamClearError(stream: Address) {
-    posixStreamClearError(stream)
+    write(stream, 8, 0)
 }
 
 export function streamFailed(stream: Address): boolean {
-    return posixStreamFailed(stream)
+    immut flags: int = read(stream, 8)
+    return flags & 1 != 0
 }
 
 // Certificates and randomness (koji:x509, koji:tls).
@@ -302,4 +309,168 @@ export function exitProcess(code: int): Never {
 
 export function abortProcess(): Never {
     posixAbort()
+}
+
+// The streams (the FILE of C, for the public modules: file, and the standard input), the runtime's
+// own rather than those of `stdio`: pages of their own with the descriptor, the flags (1 an error,
+// 2 its end), where the bytes read and not yet given start and end, then those bytes. The jobs of the
+// calls that block (native.kj) call fopen, fread and getline here, on a thread that helps or on the
+// thread of the program: their memory is pages of their own, never the allocator's (koji:memory),
+// and the calls they make leave their error in errno, which the thread that helps keeps for the job.
+immut streamBytes = 16384
+immut streamBuffer = 32
+
+function streamOf(fd: int): Address {
+    immut stream = posixPagesNew(streamBytes, 2 | 0x1000)
+
+    if (isNull(stream)) { return stream }
+
+    write(stream, 0, fd)
+    write(stream, 8, 0)
+    write(stream, 16, 0)
+    write(stream, 24, 0)
+    return stream
+}
+
+// fopen: the mode `r`, `w` (O_WRONLY | O_CREAT | O_TRUNC) or `a` (O_WRONLY | O_CREAT | O_APPEND),
+// `+` to read and write, `e` for O_CLOEXEC (the mode of a new file 0666).
+extern function koji_macos_fopen(path: Address, mode: Address): Address {
+    immut kind: byte = read(mode, 0)
+    mut flags = if (kind == 119) { 1 | 0x200 | 0x400 } else { if (kind == 97) { 1 | 0x200 | 8 } else { 0 } }
+    mut at = 1
+
+    while (true) {
+        immut c: byte = read(mode, at)
+
+        if (c == 0) { break }
+
+        if (c == 43) { flags = flags & ~3 | 2 }
+
+        if (c == 101) { flags = flags | 0x1000000 }
+
+        at += 1
+    }
+
+    immut fd = posixOpen(path, flags, 438)
+
+    if (fd < 0) { return nullAddress() }
+
+    immut stream = streamOf(fd)
+
+    if (isNull(stream)) { posixClose(fd) }
+
+    return stream
+}
+
+// read of the stream's descriptor, again when a signal ends it (EINTR): its bytes, 0 at the end,
+// or -1 (errno says why).
+function readAgain(fd: int, bytes: Address, size: int): int {
+    while (true) {
+        immut got = posixRead(fd, bytes, size)
+
+        if (got >= 0 or koji_system_errno() != 4) { return got }
+    }
+
+    return 0
+}
+
+// The flags of a stream after a read that gave nothing: its end, or an error.
+function streamEnded(stream: Address, got: int) {
+    immut flags: int = read(stream, 8)
+    write(stream, 8, flags | (if (got == 0) { 2 } else { 1 }))
+}
+
+// fread of `count` items of `size` bytes: the bytes read and not yet given first, then from the
+// descriptor; the items read (fewer at the end of the stream, or on an error, which its flags say).
+extern function koji_macos_fread(bytes: Address, size: int, count: int, stream: Address): int {
+    immut total = size * count
+    immut start: int = read(stream, 16)
+    immut end: int = read(stream, 24)
+    mut done = if (end - start < total) { end - start } else { total }
+    moveBytes(bytes, offset(stream, streamBuffer + start), done)
+    write(stream, 16, start + done)
+
+    while (done < total) {
+        immut fd: int = read(stream, 0)
+        immut got = readAgain(fd, offset(bytes, done), total - done)
+
+        if (got <= 0) {
+            streamEnded(stream, got)
+            break
+        }
+
+        done += got
+    }
+
+    return if (size > 0) { done / size } else { 0 }
+}
+
+// getline: a line with its line break, in the block at `*line` of `*capacity` bytes (pages, new
+// ones when it grows: macOS has no mremap), ended by 0: its size, or -1 at the end of the stream (or
+// on an error, which its flags and errno say).
+extern function koji_macos_getline(line: Address, capacity: Address, stream: Address): int {
+    mut block: Address = read(line, 0)
+    mut room: int = read(capacity, 0)
+    mut size = 0
+
+    while (true) {
+        mut start: int = read(stream, 16)
+        mut end: int = read(stream, 24)
+
+        if (start == end) {
+            immut fd: int = read(stream, 0)
+            immut got = readAgain(fd, offset(stream, streamBuffer), streamBytes - streamBuffer)
+
+            if (got <= 0) {
+                streamEnded(stream, got)
+                break
+            }
+
+            start = 0
+            end = got
+            write(stream, 16, 0)
+            write(stream, 24, end)
+        }
+
+        // The bytes up to a line break, or all of them.
+        immut found = findByte(offset(stream, streamBuffer + start), 10, end - start)
+        immut taken = if (isNull(found)) { end - start } else { distance(offset(stream, streamBuffer + start), found) + 1 }
+
+        if (size + taken + 1 > room) {
+            mut grown = if (room < 16384) { 16384 } else { room * 2 }
+
+            while (grown < size + taken + 1) {
+                grown *= 2
+            }
+
+            immut moved = posixPagesNew(grown, 2 | 0x1000)
+            moveBytes(moved, block, size)
+
+            if (room > 0) { posixPagesFree(block, room) }
+
+            block = moved
+            room = grown
+            write(line, 0, block)
+            write(capacity, 0, room)
+        }
+
+        moveBytes(offset(block, size), offset(stream, streamBuffer + start), taken)
+        size += taken
+        write(stream, 16, start + taken)
+
+        if (not isNull(found)) { break }
+    }
+
+    if (size == 0) { return -1 }
+
+    write(block, size, byte(0))
+    return size
+}
+
+// The streams for the public modules (koji:macoshost: fclose).
+extern function koji_macos_fclose(stream: Address): CInt {
+    immut fd: int = read(stream, 0)
+    posixClose(fd)
+    posixPagesFree(stream, streamBytes)
+    return 0
 }

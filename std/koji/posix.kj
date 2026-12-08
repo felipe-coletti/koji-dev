@@ -21,10 +21,6 @@ extern function pthread_detach(thread: int): CInt
 extern function systemRead(fd: CInt, bytes: Address, size: CSize): int from 'read'
 extern function systemWrite(fd: CInt, bytes: Address, size: CSize): int from 'write'
 extern function writev(fd: CInt, buffers: Address, count: CInt): int
-extern function fdopen(fd: CInt, mode: Address): Address
-extern function clearerr(stream: Address)
-extern function ferror(stream: Address): CInt
-extern function time(place: Address): int
 extern function getentropy(buffer: Address, size: CSize): CInt
 extern function opendir(path: Address): Address
 extern function readdir(directory: Address): Address
@@ -165,23 +161,13 @@ export function posixWritev(fd: int, buffers: Address, count: int): int {
     return writev(fd, buffers, count)
 }
 
-// A stream of C of `fd`.
-export function posixStream(fd: int, mode: Address): Address {
-    return fdopen(fd, mode)
-}
-
-// The error of a stream of C forgotten (clearerr), and whether it has one (ferror).
-export function posixStreamClearError(stream: Address) {
-    clearerr(stream)
-}
-
-export function posixStreamFailed(stream: Address): boolean {
-    return ferror(stream) != 0
-}
-
-// The seconds since 1970, now.
+// The seconds since 1970, now (CLOCK_REALTIME, 0 on both).
 export function posixSeconds(): int {
-    return time(nullAddress())
+    immut time = allocate(16)
+    clock_gettime(0, time)
+    immut seconds: int = read(time, 0)
+    free(time)
+    return seconds
 }
 
 // `size` random bytes at `bytes` (at most 256): whether the system gave them.
@@ -274,6 +260,11 @@ export function posixClose(fd: int) {
 // descriptor, or -1.
 export function posixOpenRead(path: Address, flags: int): int {
     return open(path, flags, 0)
+}
+
+// A file opened with `flags`, the bits of a new one `mode`: its descriptor, or -1 (errno says why).
+export function posixOpen(path: Address, flags: int, mode: int): int {
+    return open(path, flags, mode)
 }
 
 // The text of an error of the system (strerror).

@@ -5,8 +5,6 @@
 import { Address, CInt, CSize, CVariadic, allocate, free, isNull, nullAddress, offset, read } from 'koji:unsafe'
 import { cString, cText } from 'koji:core'
 
-extern function fileno(file: Address): CInt
-extern function fclose(file: Address): CInt
 extern function closedir(directory: Address): CInt
 extern function chmod(path: Address, mode: CInt): CInt
 extern function clock_gettime(clock: CInt, time: Address): CInt
@@ -31,14 +29,6 @@ extern function readlink(path: Address, buffer: Address, size: CSize): int
 // runs.
 export function posixOpenMode(kind: string): string {
     return `${kind}e`
-}
-
-export function posixDescriptor(handle: Address): int {
-    return fileno(handle)
-}
-
-export function posixCloseFile(handle: Address) {
-    fclose(handle)
 }
 
 export function posixCloseDirectory(directory: Address) {

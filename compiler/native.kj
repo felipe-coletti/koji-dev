@@ -1031,7 +1031,7 @@ function Native.threadsCode(mut self): Export[] {
             withJob += args
             code.add(MCall(MExternal(`koji_${systemName()}_${name}`), withJob, [value]))
         } else {
-            code.add(MCall(self.c(name, shape[0]), args, [value]))
+            code.add(MCall(self.job(name, shape[0]), args, [value]))
 
             if (shape[1] == 1) { code.add(MUnary(value, 'sext32', MReg(value), -1)) }
         }
@@ -1066,6 +1066,15 @@ function Native.threadsCode(mut self): Export[] {
     }
 
     return exported
+}
+
+// The function a job calls where the runtime does not make the calls of the system itself (macOS):
+// that of C, but for the streams, which are the runtime's (koji_macos_fopen): `stdio` is a layer of
+// the C library above the calls of the system.
+function Native.job(self, name: string, count: int): MCallee {
+    if (name in ['fopen', 'fread', 'getline']) { return MExternal(`koji_${systemName()}_${name}`) }
+
+    return self.c(name, count)
 }
 
 // A function of C: on Windows, by its convention (as a variadic one, see callForeign of
