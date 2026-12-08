@@ -1,9 +1,12 @@
 // Tasks on several threads (KOJI_THREADS), for test/compiler.kj: each makes the tables of the
 // library that are made the first time (cases, ranges, Ryu, logarithms, SHA, curves), changes a
 // shared value and passes values through a channel; the output is the same on any number of threads.
+// Changes that wait (a sleep) keep the others waiting longer than 1 ms, so the value is handed to
+// them in turn.
 
 import hash
 import task
+import time
 
 function work(i: int): string {
     immut text = `Ärger ßtraße ǅemal ${i}`
@@ -63,4 +66,21 @@ for line in lines.results {
     print(line)
 }
 
-print(`${count.get()} ${lines.sum}`)
+immut slow = task.shared(0)
+mut slowWorks: (() => int)[] = []
+
+for _ in range(6) {
+    slowWorks.push(() => {
+        for _ in range(4) {
+            slow.update((n) => {
+                time.sleep(0.0015)
+                return n + 1
+            })
+        }
+
+        return 0
+    })
+}
+
+task.all(slowWorks)
+print(`${count.get()} ${lines.sum} ${slow.get()}`)

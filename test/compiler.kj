@@ -161,7 +161,7 @@ test 'freed_blocks_return_to_their_thread' {
 }
 
 // Tasks on 1, 2 and 8 threads give the same output (test/programs/threads.kj: the tables of the
-// library made the first time, a shared value, a channel), many times over.
+// library made the first time, a shared value, changed fast and slowly, a channel), many times over.
 test 'tasks_run_on_several_threads' {
     immut executable = builtFile('threads')
     mut first = ''
@@ -178,7 +178,7 @@ test 'tasks_run_on_several_threads' {
         assert(output.stdout == first, `${threads} threads: ${output.stdout}`)
     }
 
-    assert(first.endsWith('3200 19900\n'), first)
+    assert(first.endsWith('3200 19900 24\n'), first)
 }
 
 // Tasks on 4 threads that call the functions of a block with a `blocking` one take turns, and none

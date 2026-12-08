@@ -132,7 +132,7 @@ A `Shared[T]` is a value that all its copies see: the one way tasks share a vari
     Gives it a new value.
 
 -   `Shared.update(change: (T) -> T) -> T`  
-    Gives it the value `change` returns for the current one, and returns it. No other task changes the value until `change` returns, even if `change` waits; calling `set` or `update` of the same value inside `change` panics. Tasks that wait to change it do so in the order they came.
+    Gives it the value `change` returns for the current one, and returns it. No other task changes the value until `change` returns, even if `change` waits; calling `set` or `update` of the same value inside `change` panics. A task that waits to change it gets its turn: one that has waited a millisecond gets it before the tasks that come after.
 
 ```koji
 import task
