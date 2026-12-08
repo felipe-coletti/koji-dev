@@ -183,7 +183,7 @@ test 'tasks_run_on_several_threads' {
 
 // A task on another thread that gives back the values one task makes does not keep their blocks:
 // they go back to the thread that makes them (without, the peak of the memory is 20 to 40 MB).
-test 'the_threads_give_each_other_the_blocks_of_the_pool' {
+test 'the_pool_balances_between_threads' {
     if (system.os != system.Linux) { return }
 
     immut executable = builtFile('pool_exchange')
