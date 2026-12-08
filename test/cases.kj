@@ -3,18 +3,22 @@
 
 import { runCases } from 'koji.kj'
 
-test 'programs run by kojic run' {
+// The programs of test/cases/language.txt, run by `kojic run`.
+test 'run_cases' {
     runCases('test/cases/language.txt', false)
 }
 
-test 'programs run by kojic run, with other files' {
+// The same with modules of their own (test/cases/language-modules.txt).
+test 'run_cases_with_modules' {
     runCases('test/cases/language-modules.txt', false)
 }
 
-test 'programs built by kojic build' {
+// The programs of test/cases/compiler.txt, built by `kojic build` and run.
+test 'build_cases' {
     runCases('test/cases/compiler.txt', true)
 }
 
-test 'programs built by kojic build, with other files' {
+// The same with modules of their own (test/cases/compiler-modules.txt).
+test 'build_cases_with_modules' {
     runCases('test/cases/compiler-modules.txt', true)
 }
