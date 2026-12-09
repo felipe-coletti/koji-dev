@@ -73,6 +73,8 @@ language server of `kojic`.
 ### The standard library
 
 -   `file.isLink` tells whether a path is a symbolic link, whatever it points to.
+-   `hash` has SHA-3 and SHAKE: `sha3256`, `sha3512`, `shake128` and `shake256` (with an output
+    length), each also on bytes (`sha3256Bytes`...).
 
 ### The compiler
 
