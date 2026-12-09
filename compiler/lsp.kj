@@ -15,9 +15,6 @@ import { format } from 'format.kj'
 import { display } from 'types.kj'
 import { stdSource } from 'stdlib.kj'
 
-// The text of each open file, by its URI.
-mut documents: Map[string, string] = [:]
-
 // Messages
 
 // The next message, or `None` at the end of the input.
@@ -308,7 +305,7 @@ function diagnostic(error: string, name: string, lines: string[]): json.Json {
 }
 
 // The errors of a file, checked from the text the editor has, and its hints.
-function publishDiagnostics(uri: string) {
+function publishDiagnostics(documents: Map[string, string], uri: string) {
     immut text = match (documents.get(uri)) {
         Some(found) => found
         None => ''
@@ -445,7 +442,7 @@ function hoverContents(label: string, documented: string): json.Json {
     return json.Object(['kind': json.String('markdown'), 'value': json.String(value)])
 }
 
-function hover(id: json.Json, message: json.Json) {
+function hover(documents: Map[string, string], id: json.Json, message: json.Json) {
     immut uri = textAt(message, ['params', 'textDocument', 'uri'])
     immut text = match (documents.get(uri)) {
         Some(found) => found
@@ -545,6 +542,7 @@ function unwrapped(node: Node): Node {
     return match (node.kind) {
         Located(_, inner) => unwrapped(inner)
         Export(inner, _) => unwrapped(inner)
+        Unsafe(inner) => unwrapped(inner)
         _ => node
     }
 }
@@ -565,6 +563,7 @@ function declares(statement: Node, name: string): boolean {
         Located(_, inner) => declares(inner, name)
         Export(inner, _) => declares(inner, name)
         ForC(inner) => declares(inner, name)
+        Unsafe(inner) => declares(inner, name)
         VarDecl(declared, _, _, _) => declared == name
         FunctionDecl(declared, owner, _, _, _, _) => declared == name and owner is None
         ExternDecl(declared, _, _, _, _) => declared == name
@@ -720,7 +719,7 @@ function orElse(first: Option[Place], second: Option[Place]): Option[Place] {
     }
 }
 
-function definition(id: json.Json, message: json.Json) {
+function definition(documents: Map[string, string], id: json.Json, message: json.Json) {
     immut uri = textAt(message, ['params', 'textDocument', 'uri'])
     immut text = match (documents.get(uri)) {
         Some(found) => found
@@ -788,7 +787,7 @@ function definition(id: json.Json, message: json.Json) {
 
 // `textDocument/formatting`: the text in the style of Koji (compiler/format.kj), as one edit of the
 // whole text; none when it is already in it, or does not parse (the errors say why).
-function formatting(id: json.Json, uri: string) {
+function formatting(documents: Map[string, string], id: json.Json, uri: string) {
     immut text = match (documents.get(uri)) {
         Some(found) => found
         None => {
@@ -835,6 +834,8 @@ function capabilities(): json.Json {
 }
 
 export function serve() {
+    // The text of each file the editor has open, by its URI.
+    mut documents: Map[string, string] = [:]
     mut shutDown = false
 
     while (true) {
@@ -858,7 +859,7 @@ export function serve() {
             'exit' => system.exit(if (shutDown) { 0 } else { 1 })
             'textDocument/didOpen' => {
                 documents[uri] = textAt(message, ['params', 'textDocument', 'text'])
-                publishDiagnostics(uri)
+                publishDiagnostics(documents, uri)
             }
             'textDocument/didChange' => {
                 // The whole text (`change: 1`), in the last change.
@@ -869,16 +870,16 @@ export function serve() {
                     _ => {}
                 }
 
-                publishDiagnostics(uri)
+                publishDiagnostics(documents, uri)
             }
-            'textDocument/didSave' => publishDiagnostics(uri)
+            'textDocument/didSave' => publishDiagnostics(documents, uri)
             'textDocument/didClose' => {
                 documents.remove(uri)
-                publishDiagnostics(uri)
+                publishDiagnostics(documents, uri)
             }
-            'textDocument/hover' => hover(id, message)
-            'textDocument/definition' => definition(id, message)
-            'textDocument/formatting' => formatting(id, uri)
+            'textDocument/hover' => hover(documents, id, message)
+            'textDocument/definition' => definition(documents, id, message)
+            'textDocument/formatting' => formatting(documents, id, uri)
             _ => {
                 // A request the server does not know: an error, as the protocol asks (a
                 // notification is ignored).

@@ -3,12 +3,12 @@
 
 import file
 import system
-import { Node, Pattern, TypeExpr, TypeDef, Param, TypeParam, Field, Arm, Entry, ObjectEntry, Span, parseFrom, annotated } from 'parser.kj'
+import { Node, Pattern, TypeExpr, TypeDef, Param, TypeParam, Field, Arm, Entry, ObjectEntry, Span, parseFrom, annotated, isTestName } from 'parser.kj'
 import { tokenize, isDot } from 'lexer.kj'
 import { Type, TypeKind, TypeInfo, FieldType, VariantInfo, unconstrained, equatable, orderable, constraintName, isNumeric, mixesFloatAndDecimal, containsUnknown, anyUnknown, fillUnknown, substitute, signatureParams, assignable, join, namedParts, display, displayAll, fieldsOf, variantsOf, findField } from 'types.kj'
 import { decimalLiteral } from 'decimal.kj'
 import { foreignModule } from 'foreign.kj'
-import { isPackagePath, packageFile, foreignAllowed, preparePackages } from 'packages.kj'
+import { Packages, isPackagePath, packageFile, foreignAllowed, preparePackages, noPackages } from 'packages.kj'
 import { kojiModules, stdSource } from 'stdlib.kj'
 import { systemName } from 'systems.kj'
 
@@ -115,10 +115,12 @@ type Scope = {
     // began (after an error in it, a variable may only seem unread).
     unread: Map[string, Unread]
     errors: int
+    // The parameter scope of a test: its body is code of the top of the module.
+    isTest: boolean
 }
 
 function emptyScope(): Scope {
-    return { vars: [:], types: [:], unread: [:], errors: 0 }
+    return { vars: [:], types: [:], unread: [:], errors: 0, isTest: false }
 }
 
 // A local variable not read yet: how it was declared (`variable`, `for`, `for mut <list>` or
@@ -206,12 +208,14 @@ type ModuleState = {
     loopScopes: int[]
     // While checking the patterns of a `match` on a variable: its bindings borrow.
     borrowingMatch: boolean
+    // Its `unsafe mut` variables, which its functions may use.
+    unsafeVariables: Set[string]
 }
 
 function emptyState(): ModuleState {
     return {
         isEntry: false, scopes: [], functionScopes: [], returns: [], file: '', path: '', dir: '', line: 0,
-        span: noSpan(), lines: [], moved: [:], loopScopes: [], borrowingMatch: false
+        span: noSpan(), lines: [], moved: [:], loopScopes: [], borrowingMatch: false, unsafeVariables: Set.from([])
     }
 }
 
@@ -297,6 +301,8 @@ export type Program = {
     modules: LoadedModule[]
     table: TypeInfo[]
     tables: Tables
+    // The packages its imports name.
+    packages: Packages
 }
 
 type Checker = {
@@ -329,6 +335,8 @@ type Checker = {
     // Whether each type is move-only, as found so far (emptied when a type is resolved or a
     // `drop` method declared, which can change the answer).
     moveOnly: Map[Type, boolean]
+    // The packages of the program (see `packages.kj`).
+    packages: Packages
 }
 
 // Built-in types
@@ -446,7 +454,7 @@ function Checker.create(): Checker {
     return {
         table: table, builtins: builtins, modules: [], moduleByPath: [:], stdlib: [:], loading: [], loaded: [],
         methods: [:], lastArgTypes: [], errors: [], recovered: Set.from([]), builtinArgs: [], typeArgs: None, writeRoot: -1, tables: emptyTables(), state: emptyState(), nextId: 0,
-        moveOnly: [:]
+        moveOnly: [:], packages: noPackages()
     }
 }
 
@@ -582,6 +590,7 @@ function unlocated(node: Node): Node {
         Located(_, statement) => unlocated(statement)
         Export(declaration, _) => unlocated(declaration)
         ForC(declaration) => unlocated(declaration)
+        Unsafe(declaration) => unlocated(declaration)
         _ => node
     }
 }
@@ -631,7 +640,7 @@ function isStatement(node: Node): boolean {
         TypeDecl(_, _, _) => true
         ImportModule(_, _) => true
         ImportNames(_, _) => true
-        Foreign(_, _, _) => true
+        Foreign(_, _, _, _) => true
         _ => false
     }
 }
@@ -1170,9 +1179,44 @@ function Checker.lookupType(self, name: string): Option[TypeRef] {
     return None
 }
 
-// A function captures a read-only copy of the variables of the functions around it: they cannot
-// be assigned (module variables are not captured, they belong to the module).
+// A function sees the `immut` variables around it and its parameters, never a `mut` one: one of
+// the module belongs to the code at the top of the module (and to its tests), since tasks on other
+// threads may run the function at the same time; one of a function around it would be a copy that
+// no longer follows the variable once it changes. `symbol` is what `name` names here.
+function Checker.ensureNotOuterVariable(self, name: string, symbol: Symbol): Result[void, string] {
+    immut functions = self.state.functionScopes
+
+    if (functions.length() == 0 or symbol.isConst) { return Ok() }
+    if (not (symbol.kind is ValueSymbol)) { return Ok() }
+
+    immut index = match (self.scopeOf(name)) {
+        Some(found) => found
+        None => return Ok()
+    }
+
+    // 0 is the prelude and 1 the module scope; from the boundary on, the function's own scopes.
+    if (index == 0 or index >= functions[functions.length() - 1]) { return Ok() }
+
+    if (index > 1) {
+        return Err(self.failure(`'${name}' cannot be used in this function: it is a 'mut' variable of the function around it, which may change after this function is made (pass it as a parameter, or give its value to an 'immut' variable first)`))
+    }
+
+    if (functions.length() == 1 and self.state.scopes[functions[0]].isTest) { return Ok() }
+
+    // A variable of the module that the module makes safe for tasks itself (`unsafe mut`).
+    if (symbol.owner is None and self.state.unsafeVariables.has(name)) { return Ok() }
+
+    return Err(self.failure(`'${name}' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time (pass it as a parameter, make it 'immut', or keep it in a 'task.shared' cell)`))
+}
+
+// A function sees the variables of the functions around it (their `immut` ones and parameters,
+// see `ensureNotOuterVariable`) but cannot change them: it holds their values, not the variables.
 function Checker.ensureNotCaptured(self, name: string): Result[void, string] {
+    match (self.lookup(name)) {
+        Some(symbol) => self.ensureNotOuterVariable(name, symbol)?
+        None => {}
+    }
+
     if (self.state.functionScopes.length() == 0) { return Ok() }
 
     immut boundary = self.state.functionScopes[self.state.functionScopes.length() - 1]
@@ -1180,7 +1224,7 @@ function Checker.ensureNotCaptured(self, name: string): Result[void, string] {
     match (self.scopeOf(name)) {
         // 0 is the prelude and 1 the module scope.
         Some(index) if (index > 1 and index < boundary) => {
-            return Err(self.failure(`cannot modify '${name}' here: functions capture a read-only copy of the variables around them`))
+            return Err(self.failure(`cannot modify '${name}' here: it is a variable of the function around this one, which only sees its value`))
         }
         _ => return Ok()
     }
@@ -1606,7 +1650,7 @@ function Checker.importedModule(mut self, given: string): Result[int, string] {
     mut resolved = resolvePath(self.state.dir, path)
 
     if (isPackagePath(path)) {
-        resolved = match (packageFile(path)) {
+        resolved = match (packageFile(self.packages, path)) {
             Ok(found) => found
             Err(message) => return Err(self.failure(message))
         }
@@ -1639,7 +1683,7 @@ export function foreignPath(source: string): string {
 // `foreign 'library' { ... }`: its module, checked like one of the standard library, gives the
 // names it declares to the module of the block.
 function Checker.checkForeign(mut self, library: string, source: string, names: string[]): Result[void, string] {
-    match (foreignAllowed(self.state.path)) {
+    match (foreignAllowed(self.packages, self.state.path)) {
         Ok(_) => {}
         Err(message) => return Err(self.failure(message))
     }
@@ -2091,8 +2135,8 @@ function Checker.hoist(mut self, statements: Node[]): Result[void, string] {
         match (unlocated(statement).kind) {
             ImportModule(name, path) => self.checkImport(None, name, path)?
             ImportNames(names, path) => self.checkImport(Some(names), '', path)?
-            Foreign(library, handles, functions) => {
-                match (foreignModule(library, handles, functions)) {
+            Foreign(library, handles, functions, exclusive) => {
+                match (foreignModule(library, handles, functions, exclusive)) {
                     Ok(module) => self.checkForeign(library, module.source, module.names)?
                     Err(message) => return Err(self.failure(message))
                 }
@@ -2358,7 +2402,7 @@ function Checker.unsafeModule(mut self): int {
 
     mut module: ModuleInfo = { display: 'koji:unsafe', members: [:], types: [:], private: Set.from([]) }
 
-    for member in ['allocate', 'free', 'resize', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wordQuotient', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'aesAvailable'] {
+    for member in ['allocate', 'free', 'resize', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wordQuotient', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'aesAvailable', 'atomicAdd', 'atomicSwap', 'atomicCompareSwap', 'fence', 'markShared'] {
         module.members[member] = builtinSymbol(`unsafe.${member}`)
     }
 
@@ -3228,10 +3272,32 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
             self.state.line = line
             return self.checkStatement(statement, expected)
         }
-        Export(declaration, _) => return self.checkStatement(declaration, expected)
+        Export(declaration, _) => {
+            match (unlocated(declaration).kind) {
+                // Only the code at the top of its module could change it, which runs before the
+                // importers read it: it is a constant for them.
+                VarDecl(name, _, _, false) => {
+                    return Err(self.failure(`an exported variable cannot be 'mut' ('${name}'): only the code at the top of its module can change it, before other modules read it (export it as 'immut', or keep what changes in a 'task.shared' cell)`))
+                }
+                _ => {}
+            }
+
+            return self.checkStatement(declaration, expected)
+        }
         ForC(declaration) => {
             self.checkForC(declaration)?
             return self.checkStatement(declaration, expected)
+        }
+        Unsafe(declaration) => {
+            if (not self.state.path.startsWith('std:')) { return Err(self.failure("'unsafe mut' is only for the standard library")) }
+
+            immut name = match (unlocated(declaration).kind) {
+                VarDecl(name, _, _, false) => name
+                _ => return Err(self.failure("'unsafe' marks a 'mut' variable"))
+            }
+            self.checkStatement(declaration, expected)?
+            self.state.unsafeVariables.add(name)
+            return Ok(VoidType)
         }
         VarDecl(name, annotation, value, isImmut) => {
             mut declared: Option[Type] = None
@@ -3316,7 +3382,7 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
         // Imports are processed when the block is hoisted.
         ImportModule(_, _) => return Ok(VoidType)
         ImportNames(_, _) => return Ok(VoidType)
-        Foreign(_, _, _) => return Ok(VoidType)
+        Foreign(_, _, _, _) => return Ok(VoidType)
         While(condition, body) => {
             self.checkCondition(condition, 'while')?
             self.state.loopScopes.push(self.state.scopes.length())
@@ -3777,6 +3843,7 @@ function Checker.checkFunction(mut self, name: string, params: Param[], signatur
     }
     immut declared = if (parts.returns == UnknownType) { None } else { Some(parts.returns) }
     self.pushScope()
+    self.state.scopes[self.lastScope()].isTest = isTestName(name)
     self.state.functionScopes.push(self.state.scopes.length() - 1)
 
     for i in range(params.length()) {
@@ -4722,6 +4789,7 @@ function Checker.checkIdentifier(mut self, name: string, expected: Option[Type])
     }
 
     self.ensureNotMoved(name)?
+    self.ensureNotOuterVariable(name, symbol)?
     self.ensureNotCapturedMoveOnly(name, symbol.ty)?
     return Ok(symbol.ty)
 }
@@ -5916,6 +5984,30 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [IntType])?
             return Ok(IntType)
         }
+        // The word at an address plus a number, in one step that no other thread comes between: the
+        // new word (the counts of references of values that tasks share).
+        'unsafe.atomicAdd' => {
+            self.checkExactly(name, types, [named(b.address), IntType])?
+            return Ok(IntType)
+        }
+        // The address at an address replaced by another, in one step that no other thread comes
+        // between: the address it held (the blocks that other threads give back to an allocator).
+        // The reads and writes of memory before it seen by every thread before those after it (a
+        // value made, then the address where other threads find it).
+        'unsafe.fence' => {
+            self.checkExactly(name, types, [])?
+            return Ok(VoidType)
+        }
+        'unsafe.atomicSwap' => {
+            self.checkExactly(name, types, [named(b.address), named(b.address)])?
+            return Ok(named(b.address))
+        }
+        // Whether the address at an address was `expected`, then replaced by another, in one step
+        // that no other thread comes between (it is left as it was when it was not).
+        'unsafe.atomicCompareSwap' => {
+            self.checkExactly(name, types, [named(b.address), named(b.address), named(b.address)])?
+            return Ok(BooleanType)
+        }
         'unsafe.aesAvailable' => {
             self.checkExactly(name, types, [])?
             return Ok(BooleanType)
@@ -5961,6 +6053,12 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.expectList(name, types[0])?
             self.expectArg(name, 1, IntType, types[1])?
             self.expectArg(name, 2, listItem(types[0]), types[2])?
+            return Ok(VoidType)
+        }
+        // `markShared(work)`: a value of any type, and all it holds, now shared by tasks (see
+        // "Several threads" in doc/design.md).
+        'unsafe.markShared' => {
+            self.arity(name, types, 1, 1)?
             return Ok(VoidType)
         }
         // The text of a place (`main.kj:12`), as C has it.
@@ -6621,7 +6719,7 @@ function Checker.finished(mut self, result: Result[int, string]): Result[Program
 
     if (self.errors.length() > 0) { return Err(report(self.errors, stopped)) }
 
-    return Ok({ modules: self.loaded, table: self.table, tables: self.tables })
+    return Ok({ modules: self.loaded, table: self.table, tables: self.tables, packages: self.packages })
 }
 
 // What the checker found in a text (for `kojic lsp`, which checks what an editor holds, saved or
@@ -6634,8 +6732,11 @@ export type Checked = {
 
 export function checkText(path: string, source: string): Checked {
     // The packages already downloaded (the language server downloads nothing).
-    preparePackages(path, false)
     mut checker = Checker.create()
+    checker.packages = match (preparePackages(path, false)) {
+        Ok(packages) => packages
+        Err(_) => noPackages()
+    }
     immut result = checker.checkModule(resolvePath('', path), path, source)
     mut errors = checker.errors
 
@@ -6646,7 +6747,7 @@ export function checkText(path: string, source: string): Checked {
         }
     }
 
-    return { program: { modules: checker.loaded, table: checker.table, tables: checker.tables }, errors: errors }
+    return { program: { modules: checker.loaded, table: checker.table, tables: checker.tables, packages: checker.packages }, errors: errors }
 }
 
 export function check(path: string): Result[Program, string] {
@@ -6655,8 +6756,8 @@ export function check(path: string): Result[Program, string] {
         Err(error) => return Err(sourceError(path, error))
     }
 
-    preparePackages(path, true)?
     mut checker = Checker.create()
+    checker.packages = preparePackages(path, true)?
     immut result = checker.checkModule(resolvePath('', path), path, source)
     return checker.finished(result)
 }

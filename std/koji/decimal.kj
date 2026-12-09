@@ -11,12 +11,16 @@
 //
 // Numbers of 256 bits (products, dividends) are two `U128`: `high` and `low`.
 
-import { Address, CInt, CSize, Location, U128, allocate, decimalHigh, decimalLow, decimalOf, floatBits, free, highWord, isNull, leadingZeros, listItems, lowWord, nullAddress, offset, panicAt, read, reserve, setListLength, stringBytes, stringSize, wide, wideToFloat, wordProduct, write } from 'koji:unsafe'
+import { Address, CInt, CSize, Location, U128, allocate, decimalHigh, decimalLow, decimalOf, fence, floatBits, free, highWord, isNull, leadingZeros, listItems, lowWord, markShared, nullAddress, offset, panicAt, read, reserve, setListLength, stringBytes, stringSize, wide, wideToFloat, wordProduct, write } from 'koji:unsafe'
 import { trim } from 'koji:core'
 import { inversePowersOfFive, powersOfFive } from 'koji:ryu'
 
 // The C library, for memory.
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
+// The lock of the tables made the first time they are needed (native.kj, koji:task).
+extern function koji_tables_lock(): Address
+extern function koji_task_lock(place: Address)
+extern function koji_task_unlock(place: Address)
 extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
 // The functions of floats (std/koji/floats.kj), and the float of a decimal text, correctly rounded.
 extern function koji_float_sqrt(x: float): float
@@ -1040,10 +1044,12 @@ function shown(given: decimal): string {
 
 // Floats
 
+// Safety: made once, with the lock of the tables held, and each given to the other threads after a
+// fence; a thread uses them once it finds both.
 // The tables of Ryu as ints, read from their texts the first time a float needs them: two words
 // for each number of 128 bits, its high one first.
-mut fives = nullAddress()
-mut inverseFives = nullAddress()
+unsafe mut fives = nullAddress()
+unsafe mut inverseFives = nullAddress()
 
 // The shortest decimal that is the same float again (at most 17 digits): exact both ways. Of the
 // shortest ones, the nearest to the float (half up, as Rust). By Ulf Adams' Ryu: the ends of the
@@ -1178,10 +1184,19 @@ extern function koji_decimal_from_float(value: float): decimal {
 }
 
 function powersOfFiveRead() {
-    if (not isNull(fives)) { return }
+    if (not isNull(fives) and not isNull(inverseFives)) { return }
 
-    fives = numbersOf(powersOfFive)
-    inverseFives = numbersOf(inversePowersOfFive)
+    koji_task_lock(koji_tables_lock())
+
+    if (isNull(fives)) {
+        immut made = numbersOf(powersOfFive)
+        immut inverse = numbersOf(inversePowersOfFive)
+        fence()
+        inverseFives = inverse
+        fives = made
+    }
+
+    koji_task_unlock(koji_tables_lock())
 }
 
 function numbersOf(table: string): Address {
@@ -1703,13 +1718,25 @@ type Fixed = {
 
 immut places = 64
 
+// Safety: read and written with the lock of the tables held, and marked shared before it is kept.
 // 1, computed the first time.
-mut oneKnown: Fixed[] = []
+unsafe mut oneKnown: Fixed[] = []
 
 function fixedOne(): Fixed {
-    if (oneKnown.length() == 0) { oneKnown.push({ negative: false, magnitude: bigTimesTenTo(bigFrom(1), places) }) }
+    koji_task_lock(koji_tables_lock())
 
-    return oneKnown[0]
+    if (oneKnown.length() == 0) {
+        koji_task_unlock(koji_tables_lock())
+        immut made: Fixed = { negative: false, magnitude: bigTimesTenTo(bigFrom(1), places) }
+        markShared(made)
+        koji_task_lock(koji_tables_lock())
+
+        if (oneKnown.length() == 0) { oneKnown.push(made) }
+    }
+
+    immut one = oneKnown[0]
+    koji_task_unlock(koji_tables_lock())
+    return one
 }
 
 function fixedFromInt(n: int): Fixed {
@@ -1964,13 +1991,26 @@ function expSeriesLists(x: Fixed): Fixed {
     return sum
 }
 
+// Safety: read and written with the lock of the tables held (computed without it, as computing it
+// needs 1), and marked shared before it is kept.
 // ln(10), computed the first time.
-mut ln10Known: Fixed[] = []
+unsafe mut ln10Known: Fixed[] = []
 
 function ln10(): Fixed {
-    if (ln10Known.length() == 0) { ln10Known.push(newtonLn(fixedFromInt(10), koji_float_log(float(10)))) }
+    koji_task_lock(koji_tables_lock())
 
-    return ln10Known[0]
+    if (ln10Known.length() == 0) {
+        koji_task_unlock(koji_tables_lock())
+        immut made = newtonLn(fixedFromInt(10), koji_float_log(float(10)))
+        markShared(made)
+        koji_task_lock(koji_tables_lock())
+
+        if (ln10Known.length() == 0) { ln10Known.push(made) }
+    }
+
+    immut known = ln10Known[0]
+    koji_task_unlock(koji_tables_lock())
+    return known
 }
 
 // ln(m) for m from 1 to 10, from a first estimate, by Newton's method on e^y = m: y + m e^-y - 1.

@@ -31,7 +31,7 @@ extern function koji_tls_send(handle: int, data: Address, size: int): int
 extern function koji_tls_receive(handle: int, out: Address, size: int): int
 extern function koji_tls_problem(handle: int): int
 extern function koji_tls_message(problem: int): string
-extern function koji_tls_errno(): int
+extern function koji_tls_errno(handle: int): int
 extern function koji_tls_close(handle: int)
 
 // The problems of koji:tls that are not of TLS: a failure of the connection, and the connection
@@ -204,15 +204,16 @@ function exchange(method: string, target: Url, body: Option[string], contentType
     mut connection: Connection = { fd: fd, tls: 0 }
 
     if (target.secure) {
-        immut problemPlace = allocate(8)
+        immut problemPlace = allocate(16)
         immut handle = koji_tls_connect(fd, target.host, problemPlace)
         immut problem: int = read(problemPlace, 0)
+        immut errno: int = read(problemPlace, 8)
         free(problemPlace)
 
         if (handle == 0) {
             koji_net_close(fd)
 
-            if (problem == tlsSystemError) { return Err(ConnectionFailed(url, `${target.text}: Network Error: ${systemMessage(koji_tls_errno())}`)) }
+            if (problem == tlsSystemError) { return Err(ConnectionFailed(url, `${target.text}: Network Error: ${systemMessage(errno)}`)) }
 
             return Err(Tls(url, `${target.text}: ${koji_tls_message(problem)}`))
         }
@@ -259,7 +260,7 @@ function sendAll(connection: Connection, text: string): int {
     mut done = 0
 
     if (connection.tls > 0) {
-        if (koji_tls_send(connection.tls, bytes, size) < 0) { return koji_tls_errno() }
+        if (koji_tls_send(connection.tls, bytes, size) < 0) { return koji_tls_errno(connection.tls) }
 
         return 0
     }
@@ -287,13 +288,13 @@ function systemMessage(code: int): string {
 }
 
 // The error of a failed read (`got`, below 0: -errno, or a problem of TLS).
-function readFailure(got: int, target: Url, url: string): HttpError {
+function readFailure(got: int, connection: Connection, target: Url, url: string): HttpError {
     if (got <= tlsProblems) {
         immut problem = tlsProblems - got
 
         if (problem != tlsSystemError) { return Tls(url, `${target.text}: ${koji_tls_message(problem)}`) }
 
-        return InvalidResponse(url, systemMessage(koji_tls_errno()))
+        return InvalidResponse(url, systemMessage(koji_tls_errno(connection.tls)))
     }
 
     return InvalidResponse(url, systemMessage(-got))
@@ -318,7 +319,7 @@ function receive(connection: Connection, target: Url, url: string): Result[Answe
 
         if (got < 0) {
             free(buffer)
-            return Err(readFailure(got, target, url))
+            return Err(readFailure(got, connection, target, url))
         }
 
         if (got == 0) {
@@ -401,7 +402,7 @@ function receive(connection: Connection, target: Url, url: string): Result[Answe
 
         if (got < 0) {
             free(buffer)
-            return Err(readFailure(got, target, url))
+            return Err(readFailure(got, connection, target, url))
         }
 
         if (got == 0) {

@@ -1,0 +1,63 @@
+// One task makes values and another, on another thread, gives them back (test/compiler.kj): the
+// blocks it gives back go to the threads that make values, so the memory stays small. Prints the
+// peak of the memory of the process in kB (Linux).
+
+import file
+import task
+
+immut items: task.Channel[string] = task.channel(1024)
+
+function work(n: int): int {
+    mut x = n
+
+    for _ in range(300) {
+        x = (x * 31 + 7) % 1000003
+    }
+
+    return x
+}
+
+immut total: int = task.group((tasks) => {
+    immut consumer = tasks.spawn(() => {
+        mut sum = 0
+
+        while (true) {
+            match (items.receive()) {
+                Some(text) => sum += work(text.length())
+                None => break
+            }
+        }
+
+        return sum
+    })
+
+    for i in range(400000) {
+        items.send(`item ${work(i)}`)
+    }
+
+    items.close()
+    return consumer.wait()
+})
+
+mut peak = -1
+
+immut status = match (file.open('/proc/self/status', file.Read)) {
+    Ok(opened) => opened.read()
+    Err(error) => Err(error)
+}
+
+match (status) {
+    Ok(text) => {
+        for line in text.split('\n') {
+            if (line.startsWith('VmHWM:')) {
+                match (int(line[6..].trim().split(' ')[0])) {
+                    Ok(kb) => peak = kb
+                    Err(_) => {}
+                }
+            }
+        }
+    }
+    Err(_) => {}
+}
+
+print(`${total > 0} ${peak}`)

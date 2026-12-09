@@ -1,5 +1,97 @@
 # Changelog
 
+## 0.4.0 (preview)
+
+A preview of Koji whose tasks run on all the processors: a program that starts tasks runs them on
+one thread of the system for each processor it may use, with no change to its code, and still
+without data races, since tasks share values only through channels and shared values. Programs on
+Windows call Win32 themselves, without the C library, and those on macOS call only the thin
+functions of libSystem. Expect breaking changes before 1.0: this one has four (below).
+
+### Getting it
+
+Download the package of your platform below, unpack it and put its directory on your `PATH`:
+
+| Platform | Package |
+| --- | --- |
+| Linux, x86-64 | `koji-0.4.0-linux-x64.tar.gz` |
+| Linux, arm64 | `koji-0.4.0-linux-arm64.tar.gz` |
+| macOS, Apple silicon | `koji-0.4.0-macos-arm64.tar.gz` |
+| macOS, Intel | `koji-0.4.0-macos-x64.tar.gz` |
+| Windows, x86-64 | `koji-0.4.0-windows-x64.zip` |
+
+`SHA256SUMS` has the checksums of the packages. For VS Code, the extension
+[Koji](https://marketplace.visualstudio.com/items?itemName=koji-language.koji) (also on
+[Open VSX](https://open-vsx.org/extension/koji-language/koji)) colors the code and runs the
+language server of `kojic`.
+
+### Breaking changes
+
+-   **A function sees only the `immut` variables around it.** A closure or a nested function that
+    reads a `mut` variable of the function around it is an error (it kept a copy, which went stale
+    once the variable changed): give its value to an `immut` variable first, or pass it as a
+    parameter.
+-   **The `mut` variables of a module belong to the code at its top.** A function, a method or a
+    closure can no longer read or change one, since tasks on other threads may run it at the same
+    time: pass it as a parameter, give its value to an `immut` variable, or keep it in a
+    `task.shared` value. An exported variable must be `immut`.
+-   **A variable that is never read, and an import that is never used, are errors.** A `for mut`
+    variable changed and never read changed a copy that was lost: the message shows how to change
+    the list by index.
+-   **The functions of a `foreign` block run at once.** A block with a `blocking` function ran its
+    functions one at a time, so a blocking call held the library while it waited (a task in
+    `accept` kept the others from reading their connections, and a read that waited for a write of
+    the same block waited forever). A block of a library that is not safe for threads must now be
+    marked `exclusive` (`foreign 'name' exclusive { ... }`): its functions, blocking or not, then
+    run one at a time.
+
+### Tasks on several threads
+
+-   Tasks run on one thread for each processor the program may use (`KOJI_THREADS` chooses),
+    started with the second task: a program with one task starts none. Each thread has a queue of
+    its own and takes from the others when it has nothing to run; a task that another wakes runs
+    next on its thread, so that two tasks that take turns stay together.
+-   Each thread has an allocator of its own; a block freed by another thread goes back to the
+    thread that made it.
+-   A value counts its references atomically only once it crosses to another task (the function of
+    a task, a value sent or shared): every other value keeps its plain count.
+-   On 4 threads: 100,000 exchanges between two tasks take 0.04 s (1.2 s with one queue for all),
+    20,000 small tasks 0.09 s (3.5 times faster than one thread), and 8 tasks that change one
+    shared value as fast as one thread.
+-   A shared value is taken by the task that finds it free; a task that has waited for it a
+    millisecond gets it before the tasks that come after.
+-   What tasks print never mixes, and comes out in the order they printed it.
+
+### Windows and macOS
+
+-   Programs for Windows import only `kernel32`, `ws2_32` and `bcrypt`, not the C library
+    (`ucrtbase`): files, directories, pipes and the programs a program runs by Win32, with paths,
+    arguments and variables of the environment of any characters (in UTF-8 for Koji, UTF-16 for
+    Windows).
+-   The runtime on macOS no longer calls stdio: its streams are its own, over `open` and `read`.
+
+### The standard library
+
+-   `file.isLink` tells whether a path is a symbolic link, whatever it points to.
+
+### The compiler
+
+-   Faster code for lists and loops: a list a `for` went through is released when the loop ends
+    (changing it after the loop no longer copies it), values read from a global are borrowed, and
+    an item is changed after its last read in a loop.
+-   The language server hints where a loop copies a value it could keep (a change inside a value
+    read into a variable that is read after the change).
+-   `kojic fmt` and `kojic test` over a directory no longer follow links to directories.
+
+### Fixes
+
+-   An item read from a global could be freed by a call that changed the global while it read the
+    item (`emptied(mut points, points[0])`).
+
+### Feedback
+
+Issues and ideas are welcome at https://github.com/koji-language/koji/issues.
+
 ## 0.3.1 (preview)
 
 A preview of Koji that fixes two bugs of reading text: JSON strings with escapes that JSON does not

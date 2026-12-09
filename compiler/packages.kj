@@ -47,7 +47,7 @@ export type ModFile = {
 
 // A module of the build: its path, its version ('' for the program and one replaced), and its
 // directory.
-type Root = {
+export type Root = {
     path: string
     version: string
     directory: string
@@ -55,8 +55,14 @@ type Root = {
 
 // The modules of the program being built (none outside a module), and the paths of those allowed
 // to have foreign functions.
-mut roots: Root[] = []
-mut allowedForeign: string[] = []
+export type Packages = {
+    roots: Root[]
+    allowed: string[]
+}
+
+export function noPackages(): Packages {
+    return { roots: [], allowed: [] }
+}
 
 // The directory where the program runs.
 export function currentDirectory(): string {
@@ -471,7 +477,9 @@ function sourceFiles(directory: string, prefix: string, mut out: string[]) {
         immut relative = if (prefix == '') { name } else { `${prefix}/${name}` }
 
         if (file.exists(`${directory}/${relative}/`)) {
-            sourceFiles(directory, relative, mut out)
+            // A link to a directory is not followed: it may lead back up.
+            if (not file.isLink(`${directory}/${relative}`)) { sourceFiles(directory, relative, mut out) }
+
             continue
         }
 
@@ -517,8 +525,8 @@ function readSums(path: string): Result[Map[string, string], string] {
 }
 
 // Chooses the versions of the modules a program requires (MVS), downloads those missing, checks
-// them against `koji.sum` (and adds the new ones to it), and keeps the modules for the imports.
-export function prepare(mod: ModFile): Result[void, string] {
+// them against `koji.sum` (and adds the new ones to it), and gives the modules for the imports.
+export function prepare(mod: ModFile): Result[Packages, string] {
     mut selected: Map[string, string] = [:]
     mut visited: Set[string] = Set.from([])
     mut queue = mod.requires
@@ -593,14 +601,12 @@ export function prepare(mod: ModFile): Result[void, string] {
         found.push({ path: path, version: if (directories.has(path)) { '' } else { version }, directory: directory })
     }
 
-    roots = found
-    allowedForeign = mod.allowed
-    return Ok()
+    return Ok({ roots: found, allowed: mod.allowed })
 }
 
 // The modules of the program for its imports, without downloading anything (the language server):
 // those already in the cache.
-export function prepareCached(mod: ModFile) {
+export function prepareCached(mod: ModFile): Packages {
     mut found: Root[] = [{ path: mod.module, version: '', directory: mod.directory }]
 
     for each in mod.requires {
@@ -613,8 +619,7 @@ export function prepareCached(mod: ModFile) {
         found.push({ path: each.path, version: each.version, directory: directory })
     }
 
-    roots = found
-    allowedForeign = mod.allowed
+    return { roots: found, allowed: mod.allowed }
 }
 
 // Imports
@@ -629,7 +634,8 @@ export function isPackagePath(path: string): boolean {
 }
 
 // The file of an import of a module of a package, or why there is none.
-export function packageFile(path: string): Result[string, string] {
+export function packageFile(packages: Packages, path: string): Result[string, string] {
+    immut roots = packages.roots
     mut best = -1
 
     for i in range(roots.length()) {
@@ -663,13 +669,15 @@ function lastName(path: string): string {
 
 // Whether the file of a module may declare foreign functions: those of the program, and of the
 // modules it allows.
-export function foreignAllowed(path: string): Result[void, string] {
+export function foreignAllowed(packages: Packages, path: string): Result[void, string] {
+    immut roots = packages.roots
+
     for i in range(roots.length()) {
         immut root = roots[i]
 
         if (i == 0 or not path.startsWith(`${root.directory}/`)) { continue }
 
-        if (root.path in allowedForeign) { return Ok() }
+        if (root.path in packages.allowed) { return Ok() }
 
         return Err(`the module ${root.path} has foreign functions (a 'foreign' block), which call code that is not Koji: if you trust it, allow it in koji.mod with 'allow foreign ${root.path}'`)
     }
@@ -798,37 +806,22 @@ function setRequirement(mut mod: ModFile, path: string, version: string): Result
     return Ok()
 }
 
-// Prepares the packages of the program of the file `entry` (nothing outside a module): with
-// `download`, as `prepare` does; without, from the cache only (the language server). Once for each
-// koji.mod.
-mut preparedFor = ''
-
-export function preparePackages(entry: string, download: boolean): Result[void, string] {
+// The packages of the program of the file `entry` (none outside a module): with `download`, as
+// `prepare` gives them; without, from the cache only (the language server).
+export function preparePackages(entry: string, download: boolean): Result[Packages, string] {
     immut found = match (findModFile(entry)) {
         Some(path) => path
-        None => {
-            roots = []
-            preparedFor = ''
-            return Ok()
-        }
+        None => return Ok(noPackages())
     }
-
-    if (found == preparedFor) { return Ok() }
-
     immut mod = match (readModFile(found)) {
         Ok(read) => read
         Err(message) => return Err(`package error: ${message}`)
     }
 
-    if (download) {
-        match (prepare(mod)) {
-            Ok(_) => {}
-            Err(message) => return Err(`package error: ${message}`)
-        }
-    } else {
-        prepareCached(mod)
-    }
+    if (not download) { return Ok(prepareCached(mod)) }
 
-    preparedFor = found
-    return Ok()
+    return match (prepare(mod)) {
+        Ok(packages) => Ok(packages)
+        Err(message) => Err(`package error: ${message}`)
+    }
 }

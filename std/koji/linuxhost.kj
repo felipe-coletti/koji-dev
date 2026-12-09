@@ -144,3 +144,11 @@ export function restorePipeSignal(handler: Address) {
 export function removeDirectory(cPath: Address): boolean {
     return koji_linux_remove_directory(cPath) == 0
 }
+
+// Whether the path is a symbolic link (readlinkat reads one, and fails on anything else).
+export function isLinkAt(cPath: Address): boolean {
+    immut buffer = allocate(8)
+    immut length = koji_linux_read_link(cPath, buffer, 8)
+    free(buffer)
+    return length >= 0
+}

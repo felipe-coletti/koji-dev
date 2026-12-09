@@ -381,7 +381,8 @@ export function machArchive(objects: byte[][]): byte[] {
         order.push(i)
     }
 
-    order.sortBy((a, b) => entries[a] < entries[b])
+    immut names = entries
+    order.sortBy((a, b) => names[a] < names[b])
     mut strings: byte[] = []
     mut starts: int[] = []
 

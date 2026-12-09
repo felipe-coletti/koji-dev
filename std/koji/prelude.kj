@@ -17,11 +17,10 @@
 // name, the number of fields, their names, their descriptions, their types of records, where each
 // field starts) and the functions that free and show it.
 
-import { jobsDone, outputReady, pipeOf, pipeWithoutWaiting, threadStart, writeNow } from 'koji:os'
-import { Address, CInt, CSize, Location, Never, U128, blankString, charOfCode, decimalHigh, decimalLow, decimalOf, distance, highWord, isNull, leadingZeros, lowWord, nullAddress, offset, panicAt, read, stringBytes, wide, wordProduct, wordQuotient, write } from 'koji:unsafe'
+import { fileRead, jobsDone, outputReady, pipeOf, pipeWithoutWaiting, threadStart, writeNow } from 'koji:os'
+import { Address, CInt, CSize, Location, Never, U128, atomicAdd, blankString, charOfCode, decimalHigh, decimalLow, decimalOf, distance, highWord, isNull, leadingZeros, lowWord, nullAddress, offset, panicAt, read, stringBytes, wide, wordProduct, wordQuotient, write } from 'koji:unsafe'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
-// Windows (ucrtbase, kernel32).
 extern function koji_system_errno(): CInt
 
 // The library written in Koji (by these names, with the types of C).
@@ -54,6 +53,9 @@ extern function koji_map_free(map: Address)
 extern function koji_closure_repr(closure: Address): string
 extern function koji_closure_equal(a: Address, b: Address): boolean
 extern function koji_closure_free(closure: Address)
+extern function koji_list_mark(list: Address)
+extern function koji_map_mark(map: Address)
+extern function koji_record_mark(record: Address)
 extern function koji_decimal_compare(a: decimal, b: decimal): CInt
 extern function koji_decimal_hash(value: decimal): int
 extern function koji_decimal_add(a: decimal, b: decimal, here: Location): decimal
@@ -68,6 +70,7 @@ extern function koji_record_release(record: Address)
 extern function koji_threads_place(): Address
 extern function koji_helper_code(): Address
 extern function koji_ticker_code(): Address
+extern function koji_thread_code(): Address
 
 // The pool (std/koji/memory.kj has the rest): a block of `words` words from the list of its size,
 // or a new chunk; a block back to its list (or to the system).
@@ -630,6 +633,8 @@ extern function koji_hash_byte(slot: Address): int {
 }
 
 // The counted values: the address in the slot (0 for none), its count of references the first word.
+// A count is positive while one thread only can reach the value, and negative once tasks share it
+// (see "Several threads" in doc/design.md): it then changes atomically, toward zero.
 
 function retained(slot: Address) {
     immut value: Address = read(slot, 0)
@@ -637,6 +642,12 @@ function retained(slot: Address) {
     if (isNull(value)) { return }
 
     immut references: int = read(value, 0)
+
+    if (references < 0) {
+        atomicAdd(value, -1)
+        return
+    }
+
     write(value, 0, references + 1)
 }
 
@@ -647,8 +658,31 @@ function released(slot: Address): boolean {
     if (isNull(value)) { return false }
 
     immut references: int = read(value, 0)
+
+    if (references < 0) { return atomicAdd(value, 1) == 0 }
+
     write(value, 0, references - 1)
     return references == 1
+}
+
+// The count of the literals, which are never freed: 2^62 (compiler/native.kj), and anything above
+// 2^61 after the references of the threads.
+immut literalReferences = 2305843009213693952
+
+// The value in the slot made shared by tasks: its count turned negative. Whether it was not yet,
+// so that what it holds is marked too (what a shared value holds is always shared). A literal
+// stays as it is.
+function marked(slot: Address): boolean {
+    immut value: Address = read(slot, 0)
+
+    if (isNull(value)) { return false }
+
+    immut references: int = read(value, 0)
+
+    if (references <= 0 or references >= literalReferences) { return false }
+
+    write(value, 0, -references)
+    return true
 }
 
 function at(slot: Address): Address {
@@ -658,6 +692,10 @@ function at(slot: Address): Address {
 
 extern function koji_retain_string(slot: Address) {
     retained(slot)
+}
+
+extern function koji_mark_string(slot: Address) {
+    marked(slot)
 }
 
 extern function koji_release_string(slot: Address) {
@@ -690,6 +728,10 @@ extern function koji_retain_list(slot: Address) {
     retained(slot)
 }
 
+extern function koji_mark_list(slot: Address) {
+    if (marked(slot)) { koji_list_mark(at(slot)) }
+}
+
 extern function koji_release_list(slot: Address) {
     if (released(slot)) { koji_list_free(at(slot)) }
 }
@@ -708,6 +750,10 @@ extern function koji_hash_list(slot: Address): int {
 
 extern function koji_retain_record(slot: Address) {
     retained(slot)
+}
+
+extern function koji_mark_record(slot: Address) {
+    if (marked(slot)) { koji_record_mark(at(slot)) }
 }
 
 extern function koji_release_record(slot: Address) {
@@ -730,6 +776,10 @@ extern function koji_retain_map(slot: Address) {
     retained(slot)
 }
 
+extern function koji_mark_map(slot: Address) {
+    if (marked(slot)) { koji_map_mark(at(slot)) }
+}
+
 extern function koji_release_map(slot: Address) {
     if (released(slot)) { koji_map_free(at(slot)) }
 }
@@ -748,6 +798,11 @@ extern function koji_hash_map(slot: Address): int {
 
 extern function koji_retain_closure(slot: Address) {
     retained(slot)
+}
+
+// A closure, and its environment (a record, its word 2).
+extern function koji_mark_closure(slot: Address) {
+    if (marked(slot)) { koji_mark_record(offset(at(slot), 16)) }
 }
 
 extern function koji_release_closure(slot: Address) {
@@ -832,6 +887,38 @@ extern function koji_helpers_start(): int {
     pipeWithoutWaiting(done)
 
     return done
+}
+
+// Wakes the thread that waits in the poller (koji:task): a job of address 0 on the pipe of the jobs
+// done, which it watches.
+extern function koji_helpers_wake() {
+    immut fd: int = read(koji_threads_place(), 24)
+    written(fd, 0, 8)
+}
+
+// The threads of tasks (koji:task). A new one, running the tasks with its block: whether the system
+// made it.
+extern function koji_thread_new(block: Address): boolean {
+    return started(koji_thread_code(), block)
+}
+
+// A pipe whose ends go to the words `at` and `at + 1` of `block` (that a thread waits on): whether
+// the system made it.
+extern function koji_park_pipe(block: Address, at: int): boolean {
+    return closedPipe(block, at)
+}
+
+// Waits for a byte on the pipe `fd` (from `koji_unpark`).
+extern function koji_park(fd: int) {
+    immut place = koji_pool_take(1)
+
+    while (fileRead(fd, place, 1) < 0 and koji_system_errno() == 4) {}
+
+    koji_pool_give(place, 1)
+}
+
+extern function koji_unpark(fd: int) {
+    written(fd, 1, 1)
 }
 
 // One more thread that helps: whether the system made it.

@@ -30,27 +30,44 @@
 // inline (`koji_pool_take` and `koji_pool_give`); an empty list gets a chunk of blocks of its size
 // from the allocator here, at once. Larger blocks are the allocator's.
 //
-// The heads of the lists of the pool are `koji_pool` (koji:prelude), whose word 17 holds the chunks
-// taken, each holding the one before in its first word (they are never given back: their blocks
-// are in the lists); the state of the allocator is `koji_heap`. These functions run before the
-// modules of the library are (`koji_pool_start` first), so the module has no top-level variables.
+// Each thread has its own pool and allocator, in its block (see "The block of a thread" in
+// doc/internals.md), which the code finds in a register: the heads of the lists of the pool first
+// (`koji_pool_heads`), whose word 17 holds the chunks taken, each holding the one before in its
+// first word (they are never given back: their blocks are in the lists), then the state of the
+// allocator (`koji_heap_state`). A thread takes blocks from its own pages only, with no lock. A
+// block of a class may be given back by another thread (a value that crossed between tasks): its
+// page knows the thread that owns it, and the block goes, in one atomic step, to a list of that
+// thread's, which takes the blocks back as its own when a class has no page with room or a page
+// fills. A block of the pool given back goes to the lists of the thread that gives it, and a large
+// block to the large blocks kept of that thread: neither belongs to a page. A thread that gives back
+// the values others made would then keep ever more blocks, so from time to time (`koji_pool_trim`)
+// it gives those beyond `keptBlocks` of a list to the lists the threads share
+// (`koji_pool_exchange`), where a thread whose list is empty takes them before a new chunk. These functions run
+// before the modules of the library are (`koji_pool_start` first), so the module has no top-level
+// variables.
 // With `KOJI_POOL=0` in the environment, there is no pool and the allocator reuses no block: each
 // is new, cut from a region of its own, and valgrind is told of each (as a block of malloc:
 // VALGRIND_MALLOCLIKE_BLOCK, VALGRIND_FREELIKE_BLOCK; the rest of the region it cannot touch), so
 // that it sees each error of memory (the tests run their programs so). The first word of the
 // header is then the size asked for.
 
-import { Address, CSize, allocate, distance, free, isNull, nullAddress, offset, read, resize, valgrind, write } from 'koji:unsafe'
-import { abortProcess, pagesFree, pagesNew, pagesRelease, pagesResize, pagesReuse } from 'koji:os'
+import { Address, CSize, allocate, atomicAdd, atomicCompareSwap, atomicSwap, distance, free, isNull, nullAddress, offset, read, resize, valgrind, write } from 'koji:unsafe'
+import { abortProcess, pagesFree, pagesNew, pagesRelease, pagesResize, pagesReuse, sleepFor, threadStart } from 'koji:os'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function koji_environment_value(name: Address): Address
 // The heads of the lists, and whether the pool is off (koji:prelude).
 extern function koji_pool_heads(): Address
+// The lists of blocks the threads give each other, one for each size (native.kj).
+extern function koji_pool_exchange(): Address
 extern function koji_pool_is_off(): boolean
 extern function koji_pool_switch_off()
 // The state of the allocator (koji:prelude), in words: see below.
 extern function koji_heap_state(): Address
+// The block of the thread in its register, the one it held returned (native.kj), and the code of
+// the thread of the test below.
+extern function koji_thread_enter(block: Address): Address
+extern function koji_memory_test_code(): Address
 
 // The bytes of a chunk, cut into blocks of one size when a list is empty: with its first word (the
 // chunk before it), 16 KB, the size of a class.
@@ -64,7 +81,7 @@ immut headerSize = 16
 immut largest = 32768
 immut classCount = 72
 immut pageBytes = 262144
-immut pageHeader = 64
+immut pageHeader = 80
 immut chunkBytes = 4194304
 immut systemPage = 4096
 // The pages of no class kept with their memory; beyond, it goes back to the system.
@@ -73,7 +90,8 @@ immut emptyKept = 8
 // The words of the state: 0 to 71 the first page with room of each class; then the pages of no class
 // (the first, how many, how many of them have their memory), the chunk being cut (where, its end),
 // the region of the blocks of `KOJI_POOL=0` (where, its end), the bytes of the large blocks kept,
-// and those blocks (each its pages and their size); no more than `keptLimit` bytes are kept.
+// and those blocks (each its pages and their size), then the blocks that other threads gave back
+// (`remoteWord`, each holding the next in its first word); no more than `keptLimit` bytes are kept.
 immut emptyWord = 72
 immut emptyCountWord = 73
 immut emptyHeldWord = 74
@@ -84,10 +102,12 @@ immut keptWord = 80
 immut keptCount = 16
 immut keptLimit = 16777216
 immut keptHeld = 8388608
+immut remoteWord = 112
 
 // The words of the header of a page: its class, its blocks in use, its first free block, where its
 // blocks not yet cut start, the next and the one before in its list, whether it is in the list of
-// its class (1), and whether its memory went back to the system (1).
+// its class (1), whether its memory went back to the system (1), and the state of the allocator of
+// the thread that owns it.
 immut pageClass = 0
 immut pageUsed = 8
 immut pageFree = 16
@@ -96,6 +116,7 @@ immut pageNext = 32
 immut pagePrevious = 40
 immut pageListed = 48
 immut pageReleased = 56
+immut pageOwner = 64
 
 // The requests of valgrind (valgrind.h, memcheck.h).
 immut mallocLike = 0x1301
@@ -154,6 +175,12 @@ extern function koji_heap_allocate(size: CSize): Address {
     immut index = classOf(if (size > 0) { size } else { 1 })
     mut page = stateAddress(index)
 
+    // No page with room: the blocks other threads gave back may make some, before a new page.
+    if (isNull(page)) {
+        takeBack()
+        page = stateAddress(index)
+    }
+
     if (isNull(page)) {
         page = newPage(index)
         list(page, index)
@@ -177,12 +204,35 @@ extern function koji_heap_allocate(size: CSize): Address {
     immut uncut: Address = read(page, pageUncut)
     immut next: Address = read(page, pageFree)
 
-    if (isNull(next) and distance(uncut, offset(page, pageBytes)) < classSize(index) + headerSize) { unlist(page, index) }
-
     immut block = offset(start, headerSize)
     write(block, -16, page)
     write(block, -8, index)
+
+    // Full: and those given back by other threads taken (they may be of this page).
+    if (isNull(next) and distance(uncut, offset(page, pageBytes)) < classSize(index) + headerSize) {
+        unlist(page, index)
+        takeBack()
+    }
+
     return block
+}
+
+// The blocks that other threads gave back to this one, given back to their pages.
+function takeBack() {
+    immut place = offset(koji_heap_state(), remoteWord * 8)
+    immut first: Address = read(place, 0)
+
+    if (isNull(first)) { return }
+
+    mut block = atomicSwap(place, nullAddress())
+
+    while (not isNull(block)) {
+        immut next: Address = read(block, 0)
+        immut page: Address = read(block, -16)
+        immut index: int = read(block, -8)
+        freeOwn(block, page, index)
+        block = next
+    }
 }
 
 // A page for the class `index`: one of no class, or one cut from the chunk. When the chunk is all
@@ -248,6 +298,7 @@ function newPage(index: int): Address {
     write(page, pagePrevious, nullAddress())
     write(page, pageListed, 0)
     write(page, pageReleased, 0)
+    write(page, pageOwner, koji_heap_state())
     return page
 }
 
@@ -282,8 +333,8 @@ function unlist(page: Address, index: int) {
 
 // Gives back the block at `block` (`free` of koji:unsafe): to the free blocks of its page, the page
 // back in the list of its class if it was full, and among the pages of no class when no block of it
-// is in use (unless it is the only page with room of its class); a large block's pages kept, or
-// given back to the system.
+// is in use (unless it is the only page with room of its class); to the thread that owns its page,
+// when it is another; a large block's pages kept, or given back to the system.
 extern function koji_heap_free(block: Address) {
     if (isNull(block)) { return }
 
@@ -300,6 +351,28 @@ extern function koji_heap_free(block: Address) {
     }
 
     immut page: Address = read(block, -16)
+    immut owner: Address = read(page, pageOwner)
+
+    // A block of another thread's page: to the blocks given back to that thread, in one step (the
+    // first word of the block holds the one before it).
+    if (distance(owner, koji_heap_state()) != 0) {
+        immut place = offset(owner, remoteWord * 8)
+        mut first: Address = read(place, 0)
+        write(block, 0, first)
+
+        while (not atomicCompareSwap(place, first, block)) {
+            first = read(place, 0)
+            write(block, 0, first)
+        }
+
+        return
+    }
+
+    freeOwn(block, page, index)
+}
+
+// Gives back the block at `block` of a page of this thread, of the class `index`.
+function freeOwn(block: Address, page: Address, index: int) {
     immut start = offset(block, -headerSize)
     immut free: Address = read(page, pageFree)
     write(start, 0, free)
@@ -548,6 +621,15 @@ function systemBlock(words: int): Address {
 extern function koji_pool_refill(words: CSize): Address {
     if (words > pooled or koji_pool_is_off()) { return systemBlock(words) }
 
+    // The blocks other threads gave, all at once.
+    immut given = atomicSwap(offset(koji_pool_exchange(), words * 8), nullAddress())
+
+    if (not isNull(given)) {
+        immut rest: Address = read(given, 0)
+        write(koji_pool_heads(), words * 8, rest)
+        return given
+    }
+
     immut size = (if (words > 0) { words } else { 1 }) * 8
     immut count = chunk / size
     immut taken = systemBlock(1 + size / 8 * count)
@@ -567,6 +649,63 @@ extern function koji_pool_refill(words: CSize): Address {
     }
 
     return first
+}
+
+// The blocks of a list of the pool kept by a thread, and those given at most in one batch.
+immut keptBlocks = 1024
+immut givenMost = 65536
+
+// For each size, the blocks of this thread's list beyond the first `keptBlocks` (`givenMost` at
+// most) given to the list the threads share; called from time to time (koji:task).
+extern function koji_pool_trim() {
+    if (koji_pool_is_off()) { return }
+
+    immut heads = koji_pool_heads()
+
+    for words in range(pooled + 1) {
+        mut last: Address = read(heads, words * 8)
+        mut kept = 1
+
+        if (isNull(last)) { continue }
+
+        while (kept < keptBlocks) {
+            immut next: Address = read(last, 0)
+
+            if (isNull(next)) { break }
+
+            last = next
+            kept += 1
+        }
+
+        immut first: Address = read(last, 0)
+
+        if (isNull(first)) { continue }
+
+        mut tail = first
+        mut given = 1
+
+        while (given < givenMost) {
+            immut next: Address = read(tail, 0)
+
+            if (isNull(next)) { break }
+
+            tail = next
+            given += 1
+        }
+
+        immut after: Address = read(tail, 0)
+        write(last, 0, after)
+        // Pushed in one atomic step; a thread takes the whole list at once, so a block never
+        // comes back to its place in between.
+        immut place = offset(koji_pool_exchange(), words * 8)
+
+        while (true) {
+            immut old: Address = read(place, 0)
+            write(tail, 0, old)
+
+            if (atomicCompareSwap(place, old, first)) { break }
+        }
+    }
 }
 
 // A block of `words` words, from its list or a new chunk (for the runtime in Rust).
@@ -621,4 +760,101 @@ function give(block: Address, words: int) {
     immut next: Address = read(heads, words * 8)
     write(block, 0, next)
     write(heads, words * 8, block)
+}
+
+// For the tests of the library: two threads, this one and another with a block of its own, each
+// putting blocks of many sizes (and some large ones) into the same slots and giving back what it
+// takes out of them, so that most blocks are given back by the thread that does not own them. The
+// blocks it found changed (and -1 when the thread did not start): 0 when the allocator is right.
+extern function koji_memory_test_threads(rounds: int): int {
+    immut state = systemBlock(8)
+    immut slots = 256
+    immut mailbox = systemBlock(slots)
+
+    for slot in range(slots) {
+        write(mailbox, slot * 8, nullAddress())
+    }
+
+    // Its block, of zeros (a page of the system).
+    immut block = pagesNew(systemPage)
+    immut place = systemBlock(8)
+    write(state, 0, mailbox)
+    write(state, 8, slots)
+    write(state, 16, rounds)
+    write(state, 24, block)
+    write(state, 32, 0)
+    write(state, 40, 0)
+
+    if (not threadStart(koji_memory_test_code(), state, place)) { return -1 }
+
+    exchange(state, 1)
+    immut words = systemBlock(8)
+
+    mut done = 0
+
+    while (done == 0) {
+        sleepFor(1000000, words)
+        done = atomicAdd(offset(state, 32), 0)
+    }
+
+    for slot in range(slots) {
+        immut left = atomicSwap(offset(mailbox, slot * 8), nullAddress())
+
+        if (not isNull(left)) {
+            if (not unchanged(left)) { atomicAdd(offset(state, 40), 1) }
+
+            free(left)
+        }
+    }
+
+    // The blocks the other thread gave back, taken (a class with no page).
+    takeBack()
+    immut changed: int = read(state, 40)
+    return changed
+}
+
+// The other thread of the test: its block in the register, then the exchanges, then the end told.
+extern function koji_memory_test_worker(state: Address): int {
+    immut kept = koji_thread_enter(read(state, 24))
+    exchange(state, 2)
+    atomicAdd(offset(state, 32), 1)
+    koji_thread_enter(kept)
+    return 0
+}
+
+// The rounds of a thread of the test, with its own `seed`: a block in each slot, the one taken out
+// checked and given back.
+function exchange(state: Address, seed: int) {
+    immut mailbox: Address = read(state, 0)
+    immut slots: int = read(state, 8)
+    immut rounds: int = read(state, 16)
+    mut changed = 0
+    mut mixed = seed
+
+    for _ in range(rounds) {
+        for slot in range(slots) {
+            mixed = (mixed ^ mixed << 13) & 0x7FFFFFFFFFFFFFFF
+            mixed = mixed ^ mixed >> 7
+            mixed = (mixed ^ mixed << 17) & 0x7FFFFFFFFFFFFFFF
+            immut size = if (mixed % 97 == 0) { 40000 + mixed % 5000 } else { 16 + mixed % 3000 }
+            immut block = allocate(size)
+            write(block, 0, size)
+            write(block, 8, size ^ 0x5A5A5A5A)
+            immut old = atomicSwap(offset(mailbox, slot * 8), block)
+
+            if (not isNull(old)) {
+                if (not unchanged(old)) { changed += 1 }
+
+                free(old)
+            }
+        }
+    }
+
+    atomicAdd(offset(state, 40), changed)
+}
+
+function unchanged(block: Address): boolean {
+    immut size: int = read(block, 0)
+    immut check: int = read(block, 8)
+    return check == size ^ 0x5A5A5A5A
 }

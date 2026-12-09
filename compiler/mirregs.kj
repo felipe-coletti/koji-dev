@@ -477,7 +477,8 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         if (first[id] >= 0) { order.push(id) }
     }
 
-    order.sortBy((a, b) => first[a] < first[b])
+    immut starts = first
+    order.sortBy((a, b) => starts[a] < starts[b])
     mut registers: int[] = []
     mut spills: int[] = []
 

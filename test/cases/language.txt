@@ -158,7 +158,7 @@ print(work([1, 2]), json.parse('1') is Ok)
 ---- output
 unlocked work
 16 true
-==== functions_can_update_globals
+==== functions_cannot_use_mut_globals #1
 ---- source
 mut count = 0
 
@@ -167,11 +167,61 @@ function increment() {
 }
 
 increment()
-increment()
+print(count)
+---- error
+type error: test.kj:4:5: 'count' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time (pass it as a parameter, make it 'immut', or keep it in a 'task.shared' cell)
+    4 |     count += 1
+      |     ^^^^^^^^^^
+==== functions_cannot_use_mut_globals #2
+---- source
+// A `mut` variable of the module belongs to the code at the top of the module: functions take
+// what they need as parameters, and give back what changed.
+mut count = 0
+
+function incremented(n: int): int {
+    return n + 1
+}
+
+function increment(mut n: int) {
+    n += 1
+}
+
+count = incremented(count)
+increment(mut count)
+
+for i in range(3) {
+    count += i
+}
 
 print(count)
 ---- output
-2
+5
+==== functions_cannot_use_mut_globals #3
+---- source
+mut names = ['ana']
+immut read = () => names.length()
+
+print(read())
+---- error
+type error: test.kj:2:20: 'names' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time (pass it as a parameter, make it 'immut', or keep it in a 'task.shared' cell)
+    2 | immut read = () => names.length()
+      |                    ^^^^^
+==== functions_cannot_use_mut_globals #4
+---- source
+// Values that tasks change together are kept in a cell of `task.shared`.
+import task
+
+immut total = task.shared(0)
+
+function add(n: int) {
+    total.update((current) => current + n)
+}
+
+add(2)
+add(3)
+print(total.get())
+---- output
+5
 ==== immut_cannot_change #1
 ---- source (no line break at the end)
 immut pi = 3.14159
@@ -1406,12 +1456,15 @@ print(apply(double, 21))
 20 30
 6
 42
-==== closures_capture_a_read_only_copy #1
+==== functions_see_the_immut_variables_around_them #1
 ---- source
 function make(): int[] {
     mut results: int[] = []
     mut x = 1
-    immut read = () => x
+    // A function sees the `immut` variables around it: the value of a `mut` one is given to an
+    // `immut` one first, which says which value it sees.
+    immut first = x
+    immut read = () => first
 
     x = 2
     results += [read()]
@@ -1426,7 +1479,9 @@ function make(): int[] {
         results += [f()]
     }
 
-    function inner(): int { return x }
+    immut last = x
+
+    function inner(): int { return last }
 
     x = 3
     results += [inner()]
@@ -1436,21 +1491,56 @@ function make(): int[] {
 
 print(make())
 
-// Module variables are not captured: functions read and change them.
-mut total = 0
+// Module variables are not captured: functions read them where they are ('immut' ones only).
+immut base = 5
 
-function add(n: int) {
-    total += n
+function add(n: int): int {
+    return base + n
 }
 
-add(2)
-add(3)
-
-print(total)
+print(add(2))
 ---- output
 [1, 0, 10, 20, 2]
-5
-==== closures_capture_a_read_only_copy #2
+7
+==== functions_see_the_immut_variables_around_them #4
+---- source
+function f(): int {
+    mut x = 1
+    immut read = () => x
+    x = 2
+    return read()
+}
+
+print(f())
+---- error
+type error: test.kj:3:24: 'x' cannot be used in this function: it is a 'mut' variable of the function around it, which may change after this function is made (pass it as a parameter, or give its value to an 'immut' variable first)
+    3 |     immut read = () => x
+      |                        ^
+==== unsafe_mut_is_only_for_the_standard_library #1
+---- source
+unsafe mut count = 0
+print(count)
+---- error
+type error: test.kj:1:8: 'unsafe mut' is only for the standard library
+    1 | unsafe mut count = 0
+      |        ^^^^^^^^^^^^^
+==== unsafe_mut_is_only_for_the_standard_library #2
+---- source
+function f() {
+    unsafe mut count = 0
+}
+---- error
+syntax error: test.kj:2:5: an 'unsafe mut' variable can only be at the top level of a file
+    2 |     unsafe mut count = 0
+      |     ^
+==== unsafe_mut_is_only_for_the_standard_library #3
+---- source
+// `unsafe` is a name anywhere else.
+immut unsafe = 1
+print(unsafe)
+---- output
+1
+==== functions_see_the_immut_variables_around_them #2
 ---- source (no line break at the end)
 
         function makeCounter(): () => int {
@@ -1464,17 +1554,23 @@ print(total)
         }
     
 ---- error
-type error: test.kj:6:17: cannot modify 'count' here: functions capture a read-only copy of the variables around them
+type error: test.kj:6:17: 'count' cannot be used in this function: it is a 'mut' variable of the function around it, which may change after this function is made (pass it as a parameter, or give its value to an 'immut' variable first)
     6 |                 count += 1
       |                 ^^^^^^^^^^
-==== closures_capture_a_read_only_copy #3
+
+type error: test.kj:8:24: 'count' cannot be used in this function: it is a 'mut' variable of the function around it, which may change after this function is made (pass it as a parameter, or give its value to an 'immut' variable first)
+    8 |                 return count
+      |                        ^^^^^
+
+2 errors
+==== functions_see_the_immut_variables_around_them #3
 ---- source (no line break at the end)
 function f() {
  mut items = [1]
  immut g = () => { items[0] = 2 }
 }
 ---- error
-type error: test.kj:3:20: cannot modify 'items' here: functions capture a read-only copy of the variables around them
+type error: test.kj:3:20: 'items' cannot be used in this function: it is a 'mut' variable of the function around it, which may change after this function is made (pass it as a parameter, or give its value to an 'immut' variable first)
     3 |  immut g = () => { items[0] = 2 }
       |                    ^^^^^^^^^^^^
 ==== functions_are_hoisted
@@ -2947,7 +3043,7 @@ mut b = 1
 function inner() { f(mut b) }
 }
 ---- error
-type error: test.kj:4:20: cannot modify 'b' here: functions capture a read-only copy of the variables around them
+type error: test.kj:4:20: 'b' cannot be used in this function: it is a 'mut' variable of the function around it, which may change after this function is made (pass it as a parameter, or give its value to an 'immut' variable first)
     4 | function inner() { f(mut b) }
       |                    ^^^^^^^^
 ==== mut_self #1

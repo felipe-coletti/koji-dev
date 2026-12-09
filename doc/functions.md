@@ -64,7 +64,7 @@ print(twice((x) => x + 1, 5)) // 7
 
 ## Capturing Variables
 
-A function created inside another function can read the variables around it. It captures a **read-only copy**: it sees the values from the moment it was created, and cannot change them.
+A function created inside another function sees the `immut` variables and the parameters around it: it holds their values, which never change. It cannot see a `mut` variable around it, which could change after the function is made: give its value to an `immut` variable first, which says which value the function sees, or pass it as a parameter.
 
 ```koji
 function makeAdder(amount: int): (int) => int {
@@ -77,25 +77,36 @@ print(addFive(1)) // 6
 
 function count(): int {
 	mut total = 0
-	immut add = () => { total += 1 } // Error! cannot modify 'total' here: functions capture a read-only copy of the variables around them
+	immut read = () => total // Error! 'total' cannot be used in this function: it is a 'mut' variable of the function around it
 
-	return total
+	immut first = total
+	immut readFirst = () => first // the value `total` had here
+
+	total += 1
+	return total + readFirst()
 }
 ```
 
-Variables at the top level of a module are not captured: functions can read and change them.
+Functions read the `immut` variables at the top level of a module where they are. A `mut` variable at the top level belongs to the code at the top of its module: a function cannot read or change it, since [tasks](standard-library/task.md) on other threads may run the function at the same time. A function takes what it needs as a parameter, and gives back what changed (or changes a [`mut` parameter](#mut-parameters)):
 
 ```koji
+immut rate = 2
 mut total = 0
 
-function add(n: int) {
-	total += n
+function doubled(n: int): int {
+	return n * rate // reads an `immut` variable of the module
 }
 
-add(2)
+function add(n: int) {
+	total += n // Error! 'total' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time
+}
+
+total += doubled(1)
 
 print(total) // 2
 ```
+
+What several functions change together goes in a cell of [`task.shared`](standard-library/task.md), which tasks change one at a time.
 
 ## Parameters Are Read-Only
 

@@ -20,6 +20,10 @@ import { Algorithm, Authority, Certificate, PublicKey, authoritiesOfPem, certifi
 import aes from 'koji:aes'
 import chacha from 'koji:chacha'
 
+// The lock of a word (koji:task).
+extern function koji_task_lock(place: Address)
+extern function koji_task_unlock(place: Address)
+
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
 extern function compareBytes(a: Address, b: Address, size: CSize): int from 'koji_bytes_compare'
@@ -280,10 +284,21 @@ type Session = {
     requestContext: Buffer
     closed: boolean
     problem: int
+    // The error of the system of the problem `systemError`.
+    errno: int
 }
 
+// Safety: read and written with `sessionsLock` held; a session is used by one task at a time, which
+// takes it out and puts it back, without the lock while it sends and receives.
 // The sessions by handle (handle - 1); `fd` -1 for a free one.
-mut sessions: Session[] = []
+unsafe mut sessions: Session[] = []
+immut sessionsLock = zeroedWord()
+
+function zeroedWord(): Address {
+    immut word = allocate(8)
+    write(word, 0, 0)
+    return word
+}
 
 // The largest records: 16384 bytes of plaintext, and 256 more when encrypted.
 immut largestPlaintext = 16384
@@ -297,7 +312,7 @@ function newSession(fd: int): Session {
     return {
         fd: fd, suite: 0, keyed: false, reading: noDirection(), writing: noDirection(),
         record: allocate(largestRecord + 5), recordSize: 0, used: 0, recordType: 0, pending: newBuffer(4096), requested: false,
-        requestContext: newBuffer(16), closed: false, problem: 0
+        requestContext: newBuffer(16), closed: false, problem: 0, errno: 0
     }
 }
 
@@ -335,9 +350,6 @@ function receiveExactly(fd: int, bytes: Address, size: int): int {
     return done
 }
 
-// The last error of the system, for std/http.kj.
-mut lastErrno = 0
-
 // Sends a record of `type` with the `size` bytes at `data` (at most 16384): encrypted once the
 // session is keyed. False when the connection failed.
 function sendRecord(mut s: Session, kind: int, data: Address, size: int): boolean {
@@ -372,7 +384,7 @@ function sendRecord(mut s: Session, kind: int, data: Address, size: int): boolea
 
     immut sent = sendAll(s.fd, out.bytes, out.size)
 
-    if (not sent) { lastErrno = koji_system_errno() }
+    if (not sent) { s.errno = koji_system_errno() }
 
     free(out.bytes)
     return sent
@@ -395,7 +407,7 @@ function receiveRecord(mut s: Session): int {
         immut got = receiveExactly(s.fd, s.record, 5)
 
         if (got < 0) {
-            lastErrno = koji_system_errno()
+            s.errno = koji_system_errno()
             s.problem = systemError
             return -1
         }
@@ -423,7 +435,7 @@ function receiveRecord(mut s: Session): int {
         immut body = receiveExactly(s.fd, offset(s.record, 5), size)
 
         if (body < size) {
-            if (body < 0) { lastErrno = koji_system_errno() }
+            if (body < 0) { s.errno = koji_system_errno() }
 
             s.problem = if (body < 0) { systemError } else { closedEarly }
             return -1
@@ -570,11 +582,12 @@ function transcriptDigest(hash: int, transcript: Buffer, out: Address) {
     digest(hash, transcript.bytes, transcript.size, out)
 }
 
+// Safety: set by the tests of the library before anything else runs.
 // For the tests of the library (koji_tls_test_replay): the random bytes made from a seed (SHA-256 of
 // the seed and a counter) instead of the system's, and the time fixed; 0 when off.
-mut testSeed = 0
-mut testCounter = 0
-mut testTime = 0
+unsafe mut testSeed = 0
+unsafe mut testCounter = 0
+unsafe mut testTime = 0
 
 // The random bytes of the system, or false.
 function randomBytes(out: Address, size: int): boolean {
@@ -1302,7 +1315,7 @@ function clientFlight(mut s: Session, mut transcript: Buffer, clientSecret: Addr
     free(change)
 
     if (not sent) {
-        lastErrno = koji_system_errno()
+        s.errno = koji_system_errno()
         s.problem = systemError
         return
     }
@@ -1468,29 +1481,53 @@ function releaseSession(s: Session) {
 
 // A new handle for a session (a free one first).
 function store(s: Session): int {
+    koji_task_lock(sessionsLock)
+
     for i in range(sessions.length()) {
         if (sessions[i].fd < 0) {
             sessions[i] = s
+            koji_task_unlock(sessionsLock)
             return i + 1
         }
     }
 
     sessions.push(s)
-    return sessions.length()
+    immut handle = sessions.length()
+    koji_task_unlock(sessionsLock)
+    return handle
 }
 
 function validHandle(handle: int): boolean {
-    return handle >= 1 and handle <= sessions.length() and sessions[handle - 1].fd >= 0
+    koji_task_lock(sessionsLock)
+    immut valid = handle >= 1 and handle <= sessions.length() and sessions[handle - 1].fd >= 0
+    koji_task_unlock(sessionsLock)
+    return valid
+}
+
+// The session of a valid handle, taken out to be used.
+function sessionOf(handle: int): Session {
+    koji_task_lock(sessionsLock)
+    immut s = sessions[handle - 1]
+    koji_task_unlock(sessionsLock)
+    return s
+}
+
+// The session of a handle put back.
+function putSession(handle: int, s: Session) {
+    koji_task_lock(sessionsLock)
+    sessions[handle - 1] = s
+    koji_task_unlock(sessionsLock)
 }
 
 // The handshake on the connected socket `fd` for `host`: a handle (1 or more), or 0 with the problem
-// at `problem` (an int).
+// at `problem` (an int, then the error of the system of `systemError`).
 extern function koji_tls_connect(fd: int, host: string, problem: Address): int {
     immut result = handshake(fd, host, trustedAuthorities())
 
     if (result.problem != 0) {
         releaseSession(result.session)
         write(problem, 0, result.problem)
+        write(problem, 8, result.session.errno)
         return 0
     }
 
@@ -1528,9 +1565,9 @@ extern function koji_tls_test_replay(seed: int, time: int) {
 extern function koji_tls_send(handle: int, data: Address, size: int): int {
     if (not validHandle(handle)) { return -1 }
 
-    mut s = sessions[handle - 1]
+    mut s = sessionOf(handle)
     immut good = sendData(mut s, data, size)
-    sessions[handle - 1] = s
+    putSession(handle, s)
     return if (good) { size } else { -1 }
 }
 
@@ -1538,15 +1575,15 @@ extern function koji_tls_send(handle: int, data: Address, size: int): int {
 extern function koji_tls_receive(handle: int, out: Address, size: int): int {
     if (not validHandle(handle)) { return -1 }
 
-    mut s = sessions[handle - 1]
+    mut s = sessionOf(handle)
     immut got = receiveData(mut s, out, size)
-    sessions[handle - 1] = s
+    putSession(handle, s)
     return got
 }
 
 // The problem of a session, after -1.
 extern function koji_tls_problem(handle: int): int {
-    return if (validHandle(handle)) { sessions[handle - 1].problem } else { systemError }
+    return if (validHandle(handle)) { sessionOf(handle).problem } else { systemError }
 }
 
 // The text of a problem.
@@ -1554,9 +1591,9 @@ extern function koji_tls_message(problem: int): string {
     return problemMessage(problem)
 }
 
-// The error of the system of the last problem `systemError`.
-extern function koji_tls_errno(): int {
-    return lastErrno
+// The error of the system of the problem `systemError` of a session.
+extern function koji_tls_errno(handle: int): int {
+    return if (validHandle(handle)) { sessionOf(handle).errno } else { 0 }
 }
 
 // The session closed (close_notify sent when it is still good) and freed; the socket is the
@@ -1564,7 +1601,7 @@ extern function koji_tls_errno(): int {
 extern function koji_tls_close(handle: int) {
     if (not validHandle(handle)) { return }
 
-    mut s = sessions[handle - 1]
+    mut s = sessionOf(handle)
 
     if (s.problem == 0 and not s.closed) {
         immut alert = allocate(2)
@@ -1576,5 +1613,5 @@ extern function koji_tls_close(handle: int) {
 
     releaseSession(s)
     s.fd = -1
-    sessions[handle - 1] = s
+    putSession(handle, s)
 }

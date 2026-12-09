@@ -9,7 +9,7 @@ type Hidden = { value: int }
 
 export type Box = { label: string, size: int }
 
-export mut count = 0
+export immut count = 0
 export immut origin = [0, 0]
 
 export function area(shape: Shape): float {

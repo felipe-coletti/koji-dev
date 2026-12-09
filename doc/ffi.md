@@ -67,7 +67,18 @@ A task cannot capture a handle (a copy of it would be a second owner): a task th
 
 ## Tasks
 
-A foreign function runs on the thread of the program: while it runs, the other [tasks](standard-library/task.md) wait. A function marked `blocking` (one that waits for a disk, the network, a lock) runs on a thread that helps while other tasks are alive, and the task waits for it as for the network. In a block with a `blocking` function, the functions run one at a time, so a library that is not safe for threads stays safe.
+A foreign function runs on the thread of the task that calls it: while it runs, the other [tasks](standard-library/task.md) of that thread wait (those of the other threads go on). A function marked `blocking` (one that waits for a disk, the network, a lock) runs on a thread that helps while other tasks are alive, and the task waits for it as for the network; several run at once, each on its own thread, so a task that waits to read a pipe does not keep another from writing to it.
+
+The functions of a block may so run on several threads at once, as most libraries of the system allow. For a library that does not (one with state of its own and no lock), mark the block `exclusive`: its functions then run one at a time, a task waiting for its turn as for a lock.
+
+```koji
+foreign 'legacy' exclusive {
+    function legacy_init(): CInt
+    blocking function legacy_fetch(key: string): Option[string]
+}
+```
+
+A `blocking` function of an `exclusive` block holds the library while it waits: one that waits for another function of the block (a read that waits for a write) waits forever.
 
 ## Safety
 

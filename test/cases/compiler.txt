@@ -39,12 +39,12 @@ a 1 2.5 false
 ---- source
 mut calls = 0
 
-function factorial(n: int): int {
+function factorial(n: int, mut calls: int): int {
     calls += 1
 
     if (n <= 1) { return 1 }
 
-    return n * factorial(n - 1)
+    return n * factorial(n - 1, mut calls)
 }
 
 function greet(name: string): string {
@@ -59,7 +59,7 @@ function show(label: string, value: int) {
     print(label, value)
 }
 
-print(factorial(10), calls)
+print(factorial(10, mut calls), calls)
 print(greet('World'), half(3))
 show('answer', 42)
 ---- output
@@ -243,12 +243,13 @@ Set([9.75, 2.25, 1.5]) [9.75] [9.75, 2.25, 9.75, 2.25]
 ---- source
 mut names: string[] = ['a', 'b']
 
-function reset() {
-    names = ['x']
+function reset(mut list: string[]) {
+    list = ['x']
 }
 
-function show(items: string[]): string {
-    reset()
+// `items` and `list` are the same variable: changing it leaves `items` as it was.
+function show(items: string[], mut list: string[]): string {
+    reset(mut list)
     return items.join(',')
 }
 
@@ -262,7 +263,7 @@ function longest(words: string[], fallback: string): string {
     return best
 }
 
-print(show(names), names)
+print(show(names, mut names), names)
 print(longest(['ab', 'abc'], ''), longest([], 'none'))
 ---- output
 a,b ['x']
@@ -274,13 +275,13 @@ type Outer = { inner: Inner, name: string }
 
 mut current: Outer = { inner: { words: ['a', 'b'] }, name: 'first' }
 
-function reset() {
-    current = { inner: { words: [] }, name: 'second' }
+function reset(mut outer: Outer) {
+    outer = { inner: { words: [] }, name: 'second' }
 }
 
-function words(outer: Outer): string[] {
+function words(outer: Outer, mut same: Outer): string[] {
     immut list = outer.inner.words
-    reset()
+    reset(mut same)
     mut more = list
     more.push(outer.name)
     return [list.join(','), more.join(',')]
@@ -291,7 +292,7 @@ function last(outer: Outer): string {
     return list[list.length() - 1]
 }
 
-print(words(current), current.name)
+print(words(current, mut current), current.name)
 print(last({ inner: { words: ['x', 'y'] }, name: 'z' }))
 ---- output
 ['a,b', 'a,b,first'] second
@@ -310,7 +311,7 @@ function describe(point: Point): string {
     return `${point.name}:${point.tags.join('+')}`
 }
 
-function keep(point: Point) {
+function keep(mut kept: Point[], point: Point) {
     kept.push(point)
 }
 
@@ -324,7 +325,7 @@ for i in range(3) {
     immut point: Point = { name: `p${i}`, tags: [string(i), 'x'] }
     texts.push(deeper(point))
     immut other: Point = { name: `k${i}`, tags: [] }
-    keep(other)
+    keep(mut kept, other)
     immut shape = Line(`a${i}`, 'b')
 
     if (shape == Line('a1', 'b')) { texts.push('found') }
@@ -347,12 +348,12 @@ function later(p: P): () => string {
     return () => p.name
 }
 
-function store(p: P) {
+function store(mut saved: P[], p: P) {
     saved.push(p)
 }
 
-function relay(p: P) {
-    store(p)
+function relay(mut saved: P[], p: P) {
+    store(mut saved, p)
 }
 
 function depth(p: P, n: int): int {
@@ -362,18 +363,18 @@ function depth(p: P, n: int): int {
     return depth(inner, n - 1)
 }
 
-function run(): string[] {
+function run(mut saved: P[]): string[] {
     immut a: P = { name: 'a' }
     immut b = same(a)
     immut c: P = { name: 'c' }
     immut f = later(c)
     immut d: P = { name: 'd' }
-    relay(d)
+    relay(mut saved, d)
     immut e: P = { name: 'e' }
     return [b.name, f(), string(depth(e, 3))]
 }
 
-print(run(), saved)
+print(run(mut saved), saved)
 ---- output
 ['a', 'c', '4'] [{ name: 'd' }]
 ==== pushes_and_comparisons_inline
@@ -464,7 +465,7 @@ print(found, table.names, before.names, before.ids.length(), table.ids['d'])
 immut fixed = ['x', 'y']
 mut changing = ['a', 'b']
 
-function joined(words: string[]): string {
+function joined(words: string[], mut changing: string[]): string {
     mut text = ''
 
     for word in words {
@@ -477,14 +478,14 @@ function joined(words: string[]): string {
     return text + first
 }
 
-function fromGlobal(): string {
+function fromGlobal(mut changing: string[]): string {
     immut item = changing[0]
     changing = ['z']
     immut copy = fixed
     return item + copy[1] + fixed[0]
 }
 
-print(joined(changing), changing, fromGlobal(), changing, joined(fixed))
+print(joined(changing, mut changing), changing, fromGlobal(mut changing), changing, joined(fixed, mut changing))
 ---- output
 aba ['q'] qyx ['z'] xyx
 ==== items_of_globals_read_for_a_short_while
@@ -493,7 +494,7 @@ type Point = { x: int, y: int, name: string }
 
 mut points: Point[] = [{ x: 1, y: 2, name: 'a' }, { x: 3, y: 4, name: 'b' }]
 
-function reset(): int {
+function reset(mut points: Point[]): int {
     points = [{ x: 0, y: 0, name: 'z' }]
     return 0
 }
@@ -509,7 +510,7 @@ points = []
 immut before = points.length()
 points.push({ x: 5, y: 6, name: 'c' })
 immut called = points[0]
-immut zero = reset()
+immut zero = reset(mut points)
 print(sums, kept.name, before, called.name, zero, points[0].name)
 ---- output
 3 7 b! b! 0 c 0 z
@@ -519,19 +520,19 @@ type Point = { x: int, y: int, name: string }
 
 mut points: Point[] = [{ x: 1, y: 2, name: 'a' }, { x: 3, y: 4, name: 'b' }]
 
-function emptied(p: Point): string {
+function emptied(mut points: Point[], p: Point): string {
     points = []
     return p.name + '!'
 }
 
-function replaced(p: Point, q: Point): string {
+function replaced(mut points: Point[], p: Point, q: Point): string {
     points = [q]
     return p.name + q.name
 }
 
-print(emptied(points[0]), points.length())
+print(emptied(mut points, points[0]), points.length())
 points = [{ x: 1, y: 2, name: 'c' }, { x: 3, y: 4, name: 'd' }]
-print(replaced(points[0], points[1]), points.length())
+print(replaced(mut points, points[0], points[1]), points.length())
 points.push({ x: 5, y: 6, name: 'e' })
 points[1] = points[0]
 points[0] = points[0]
@@ -706,9 +707,10 @@ import json
 
 function make(): int[] {
     mut x = 1
+    immut base = x
 
     function twice(n: int): int {
-        return n * 2 + x
+        return n * 2 + base
     }
 
     x = 5
@@ -831,7 +833,7 @@ function total(items: int[]): int {
     return sum
 }
 
-function doubled(items: int[]): int[] {
+function doubled(items: int[], mut log: string[]): int[] {
     mut result: int[] = []
 
     for item in items {
@@ -851,7 +853,7 @@ for n in numbers {
     if (n == 2) { break }
 }
 
-print(numbers, total(numbers), doubled(numbers), log)
+print(numbers, total(numbers), doubled(numbers, mut log), log)
 ---- output
 [1, 2, 3, 10, 20] 36 [2, 4, 6, 20, 40] ['doubled']
 ==== list_panics #1
@@ -978,18 +980,13 @@ name: string
 age: int
 }
 
-mut calls = 0
-
 function makeAdder(amount: int): (int) => int {
 return (x: int) => x + amount
 }
 
 function makeGreeter(greeting: string, names: string[]): () => string {
 immut count = names.length()
-return (): string => {
-calls += 1
-`${greeting}, ${names.join(' and ')} (${count})`
-}
+return (): string => `${greeting}, ${names.join(' and ')} (${count})`
 }
 
 function apply(f: (int) => int, value: int): int {
@@ -1009,7 +1006,7 @@ mut names = ['Ana', 'Bia']
 immut greet = makeGreeter('Hello', names)
 names.push('Caio')
 print(addFive(1), apply(addFive, 10), apply(double, 4), makeAdder(1)(1))
-print(greet(), greet(), calls, names)
+print(greet(), greet(), names)
 print(compose(double, addFive)(3), compose(addFive, double)(3))
 
 immut operations: ((int) => int)[] = [double, addFive, (n: int) => n * n]
@@ -1040,7 +1037,8 @@ print(parse(12), parse(-1), double, (x: int) => x)
 
 function run() {
 mut total = 10
-immut show = (): int => total
+immut first = total
+immut show = (): int => first
 total = 20
 print(show(), total)
 }
@@ -1048,7 +1046,7 @@ print(show(), total)
 run()
 ---- output
 6 15 8 2
-Hello, Ana and Bia (2) Hello, Ana and Bia (2) 2 ['Ana', 'Bia', 'Caio']
+Hello, Ana and Bia (2) Hello, Ana and Bia (2) ['Ana', 'Bia', 'Caio']
 11 16
 6
 8
@@ -1558,6 +1556,88 @@ inner
 done
 2999000
 ---- without valgrind
+==== immut_globals_are_shared_from_the_start
+---- source
+// The values of `immut` variables of the module are marked shared when they are given (any task
+// may read them): their counts are atomic, and changing a copy still copies them first.
+type Point = { x: int, label: string }
+
+immut base = ['a', 'b']
+immut table: Map[string, int] = ['a': 1]
+immut origin: Point = { x: 0, label: 'origin' }
+immut double = (n: int) => n * 2
+immut word = 'literal'
+
+function grown(item: string): string[] {
+    mut list = base
+    list.push(item)
+    return list
+}
+
+function counted(key: string): int {
+    mut copy = table
+    copy[key] = 9
+    return copy.length()
+}
+
+function moved(): Point {
+    mut point = origin
+    point.x = double(21)
+    point.label += word
+    return point
+}
+
+print(grown('c'), grown('d'), base, counted('z'), table)
+print(moved(), origin)
+---- output
+['a', 'b', 'c'] ['a', 'b', 'd'] ['a', 'b'] 2 ['a': 1]
+{ x: 42, label: 'originliteral' } { x: 0, label: 'origin' }
+==== values_cross_between_tasks
+---- source
+// Values that tasks share (captured by their functions, sent on a channel, put in a shared value)
+// count their references atomically, and a change still copies them first.
+import task
+
+type Point = { x: int, label: string }
+
+immut names = ['ana', 'bia', 'caio']
+immut points: Point[] = [{ x: 1, label: 'um' }, { x: 2, label: 'dois' }]
+immut totals = task.shared([0])
+immut messages: task.Channel[string[]] = task.channel(2)
+
+immut results = task.group((tasks) => {
+    immut reader = tasks.spawn(() => {
+        mut seen: string[] = []
+
+        while (true) {
+            match (messages.receive()) {
+                Some(batch) => seen = seen + batch
+                None => break
+            }
+        }
+
+        return seen
+    })
+    immut counter = tasks.spawn(() => {
+        mut copy = names
+        copy.push('davi')
+        immut length = copy.length()
+        totals.update((list) => list + [length])
+        return points[1].label + names[0]
+    })
+    messages.send(names)
+    messages.send(['eva'])
+    messages.close()
+    return [reader.wait().length(), counter.wait().length()]
+})
+
+mut mine = names
+mine[0] = 'zoe'
+mut moved = points
+moved[0].label = 'outro'
+print(results, names, mine, totals.get(), points[0].label, moved[0].label)
+---- output
+[4, 7] ['ana', 'bia', 'caio'] ['zoe', 'bia', 'caio'] [0, 4] um outro
 ==== tasks_share_through_channels_and_shared_values
 ---- source
 import task
@@ -1619,6 +1699,40 @@ task.group((tasks) => {
 receiving
 Some('hello')
 received
+==== calls_that_block_while_tasks_run
+---- source
+import file
+import system
+import task
+
+// Calls that block while other tasks run, made by the threads that help: failing ones, which make
+// their errors there (on Windows, jobs of the runtime with no allocator), and waits for programs,
+// whose jobs keep words of their own beside those of the scheduler.
+function opened(path: string): string {
+    return match (file.open(path, file.Read)) {
+        Ok(_) => 'opened'
+        Err(error) => `${error}`
+    }
+}
+
+function exited(code: int): string {
+    immut ran = if (system.os == system.Windows) {
+        system.run('cmd', ['/c', `exit ${code}`])
+    } else {
+        system.run('sh', ['-c', `exit ${code}`])
+    }
+
+    return match (ran) {
+        Ok(status) => `exit ${status}`
+        Err(error) => `${error}`
+    }
+}
+
+print(task.all([() => opened('missing-a.txt'), () => opened('missing-b.txt'), () => opened('missing-c.txt')]))
+print(task.all([() => exited(3), () => exited(4), () => exited(5)]))
+---- output
+['file \'missing-a.txt\' not found', 'file \'missing-b.txt\' not found', 'file \'missing-c.txt\' not found']
+['exit 3', 'exit 4', 'exit 5']
 ==== tasks_that_wait_for_each_other_are_a_deadlock #1
 ---- source
 import task
@@ -1850,37 +1964,9 @@ function inside() {
     print(local.code.length())
 }
 inside()
-
-// Functions that read the global they are given.
-mut seen: int[] = [1, 2]
-
-function peek(mut items: int[]) {
-    items.push(seen.length())
-}
-
-function peekLater(mut items: int[]) {
-    items.push(count())
-}
-
-function count(): int {
-    return seen.length()
-}
-
-peek(mut seen)
-peekLater(mut seen)
-print(seen)
-
-immut lengths = [() => seen.length()]
-function viaClosure(mut items: int[]) {
-    items.push(lengths[0]())
-}
-viaClosure(mut seen)
-print(seen)
 ---- output
 200000 200000 199999
 200000
-[1, 2, 2, 3]
-[1, 2, 2, 3, 4]
 ==== items_set_and_pushed_in_place
 ---- source
 type Box = {

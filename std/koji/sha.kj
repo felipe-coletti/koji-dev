@@ -4,10 +4,14 @@
 // A word of SHA-256 is an int below 2^32 (its sums are masked); one of SHA-512 is the 64 bits of an
 // int (its sums wrap through U128, its shifts to the right are logical).
 
-import { Address, CInt, CSize, U128, allocate, free, isNull, lowWord, nullAddress, offset, read, stringBytes, stringSize, wide, write } from 'koji:unsafe'
+import { Address, CInt, CSize, U128, allocate, fence, free, isNull, lowWord, nullAddress, offset, read, stringBytes, stringSize, wide, write } from 'koji:unsafe'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
+// The lock of the tables made the first time they are needed (native.kj, koji:task).
+extern function koji_tables_lock(): Address
+extern function koji_task_lock(place: Address)
+extern function koji_task_unlock(place: Address)
 
 // The constants, in hexadecimal: the first 32 (or 64) bits of the fractional parts of the cube roots
 // of the first 64 (or 80) primes, and the first values, of their square roots (of the 9th to 16th
@@ -18,9 +22,34 @@ immut k512Text = '428a2f98d728ae227137449123ef65cdb5c0fbcfec4d3b2fe9b5dba58189db
 immut h512Text = '6a09e667f3bcc908bb67ae8584caa73b3c6ef372fe94f82ba54ff53a5f1d36f1510e527fade682d19b05688c2b3e6c1f1f83d9abfb41bd6b5be0cd19137e2179'
 immut h384Text = 'cbbb9d5dc1059ed8629a292a367cd5079159015a3070dd17152fecd8f70e593967332667ffc00b318eb44a8768581511db0c2e0d64f98fa747b5481dbefa4fa4'
 
+// Safety: made once, with the lock of the tables held, and given to the other threads after a
+// fence, so that a thread that finds it finds it whole.
 // The constants as ints, read the first time a hash needs them.
-mut k256 = nullAddress()
-mut k512 = nullAddress()
+unsafe mut k256 = nullAddress()
+unsafe mut k512 = nullAddress()
+
+// The constants of SHA-256 (`digits` 8) or SHA-512 (16), read from `text` the first time.
+function readConstants(text: string, digits: int) {
+    immut known = if (digits == 8) { k256 } else { k512 }
+
+    if (not isNull(known)) { return }
+
+    koji_task_lock(koji_tables_lock())
+    immut found = if (digits == 8) { k256 } else { k512 }
+
+    if (isNull(found)) {
+        immut made = wordsOf(text, digits)
+        fence()
+
+        if (digits == 8) {
+            k256 = made
+        } else {
+            k512 = made
+        }
+    }
+
+    koji_task_unlock(koji_tables_lock())
+}
 
 // Ints from groups of `digits` hexadecimal digits of `text`.
 function wordsOf(text: string, digits: int): Address {
@@ -66,7 +95,7 @@ function rotr32(x: int, n: int): int {
 
 // The digest of SHA-256 (32 bytes) of the `size` bytes at `data`, at `out`.
 export function sha256(data: Address, size: int, out: Address) {
-    if (isNull(k256)) { k256 = wordsOf(k256Text, 8) }
+    readConstants(k256Text, 8)
 
     immut state = wordsOf(h256Text, 8)
     immut schedule = allocate(64 * 8)
@@ -188,7 +217,7 @@ export function sha384(data: Address, size: int, out: Address) {
 }
 
 function sha512Family(data: Address, size: int, out: Address, first: string, length: int) {
-    if (isNull(k512)) { k512 = wordsOf(k512Text, 16) }
+    readConstants(k512Text, 16)
 
     immut state = wordsOf(first, 16)
     immut schedule = allocate(80 * 8)

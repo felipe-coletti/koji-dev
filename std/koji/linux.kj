@@ -8,7 +8,7 @@
 import system
 import { SocketNumbers } from 'koji:sockets'
 import { posixStackStart } from 'koji:posix'
-import { cString, cText } from 'koji:core'
+import { cString, cText, linuxErrorText } from 'koji:core'
 import { Address, CInt, CSize, Never, allocate, charOfCode, distance, free, nullAddress, offset, read, valgrind, write } from 'koji:unsafe'
 
 extern function koji_system_errno(): CInt
@@ -429,6 +429,30 @@ export function outputReady(fd: int, place: Address): boolean {
 
 // A pipe, its two ends (ints of C) at `ends`, which the programs a program runs do not get
 // (pipe2, O_CLOEXEC): whether the system made it.
+// Lets the other threads run first (sched_yield).
+export function threadYield() {
+    koji_system_call(forProcessor(24, 124), 0, 0, 0, 0, 0, 0)
+}
+
+// The processors the program may run on (sched_getaffinity: the bits of its mask), 1 at least.
+export function processorCount(): int {
+    immut mask = allocate(128)
+    immut size = koji_system_call(forProcessor(204, 123), 0, 128, word(mask), 0, 0, 0)
+    mut count = 0
+
+    for at in range(if (size > 0) { size / 8 } else { 0 }) {
+        mut bits: int = read(mask, at * 8)
+
+        while (bits != 0) {
+            bits = bits & (bits - 1)
+            count += 1
+        }
+    }
+
+    free(mask)
+    return if (count > 0) { count } else { 1 }
+}
+
 export function pipeOf(ends: Address): boolean {
     return kernel(koji_system_call(forProcessor(293, 59), word(ends), 0x80000, 0, 0, 0, 0)) == 0
 }
@@ -476,8 +500,6 @@ export function writevNow(fd: int, buffers: Address, count: int): int {
 export function inputStream(fd: int, mode: Address): Address {
     return streamOf(fd)
 }
-
-export function startStreams() {}
 
 // Certificates and randomness (koji:x509, koji:tls).
 
@@ -713,14 +735,14 @@ extern function koji_linux_waitpid(job: Address, pid: int, status: Address, opti
 }
 
 // poll: ppoll, its time (in milliseconds, -1 for as long as it takes) a `struct timespec` in the
-// job (its words at 72 and 80, which no argument takes).
+// job (its own words, at 88 and 96).
 extern function koji_linux_poll(job: Address, fds: Address, count: int, milliseconds: int): int {
     mut time = 0
 
     if (milliseconds >= 0) {
-        write(job, 72, milliseconds / 1000)
-        write(job, 80, milliseconds % 1000 * 1000000)
-        time = word(offset(job, 72))
+        write(job, 88, milliseconds / 1000)
+        write(job, 96, milliseconds % 1000 * 1000000)
+        time = word(offset(job, 88))
     }
 
     return failing(job, koji_system_call(forProcessor(271, 73), word(fds), count, time, 0, 8, 0))
@@ -827,145 +849,7 @@ export function streamFailed(stream: Address): boolean {
 
 // The text of an error of the system: those of the C library on Linux (glibc's), by their numbers.
 export function errorText(code: int): string {
-    immut texts = [
-        'Operation not permitted',
-        'No such file or directory',
-        'No such process',
-        'Interrupted system call',
-        'Input/output error',
-        'No such device or address',
-        'Argument list too long',
-        'Exec format error',
-        'Bad file descriptor',
-        'No child processes',
-        'Resource temporarily unavailable',
-        'Cannot allocate memory',
-        'Permission denied',
-        'Bad address',
-        'Block device required',
-        'Device or resource busy',
-        'File exists',
-        'Invalid cross-device link',
-        'No such device',
-        'Not a directory',
-        'Is a directory',
-        'Invalid argument',
-        'Too many open files in system',
-        'Too many open files',
-        'Inappropriate ioctl for device',
-        'Text file busy',
-        'File too large',
-        'No space left on device',
-        'Illegal seek',
-        'Read-only file system',
-        'Too many links',
-        'Broken pipe',
-        'Numerical argument out of domain',
-        'Numerical result out of range',
-        'Resource deadlock avoided',
-        'File name too long',
-        'No locks available',
-        'Function not implemented',
-        'Directory not empty',
-        'Too many levels of symbolic links',
-        'Unknown error 41',
-        'No message of desired type',
-        'Identifier removed',
-        'Channel number out of range',
-        'Level 2 not synchronized',
-        'Level 3 halted',
-        'Level 3 reset',
-        'Link number out of range',
-        'Protocol driver not attached',
-        'No CSI structure available',
-        'Level 2 halted',
-        'Invalid exchange',
-        'Invalid request descriptor',
-        'Exchange full',
-        'No anode',
-        'Invalid request code',
-        'Invalid slot',
-        'Unknown error 58',
-        'Bad font file format',
-        'Device not a stream',
-        'No data available',
-        'Timer expired',
-        'Out of streams resources',
-        'Machine is not on the network',
-        'Package not installed',
-        'Object is remote',
-        'Link has been severed',
-        'Advertise error',
-        'Srmount error',
-        'Communication error on send',
-        'Protocol error',
-        'Multihop attempted',
-        'RFS specific error',
-        'Bad message',
-        'Value too large for defined data type',
-        'Name not unique on network',
-        'File descriptor in bad state',
-        'Remote address changed',
-        'Can not access a needed shared library',
-        'Accessing a corrupted shared library',
-        '.lib section in a.out corrupted',
-        'Attempting to link in too many shared libraries',
-        'Cannot exec a shared library directly',
-        'Invalid or incomplete multibyte or wide character',
-        'Interrupted system call should be restarted',
-        'Streams pipe error',
-        'Too many users',
-        'Socket operation on non-socket',
-        'Destination address required',
-        'Message too long',
-        'Protocol wrong type for socket',
-        'Protocol not available',
-        'Protocol not supported',
-        'Socket type not supported',
-        'Operation not supported',
-        'Protocol family not supported',
-        'Address family not supported by protocol',
-        'Address already in use',
-        'Cannot assign requested address',
-        'Network is down',
-        'Network is unreachable',
-        'Network dropped connection on reset',
-        'Software caused connection abort',
-        'Connection reset by peer',
-        'No buffer space available',
-        'Transport endpoint is already connected',
-        'Transport endpoint is not connected',
-        'Cannot send after transport endpoint shutdown',
-        'Too many references: cannot splice',
-        'Connection timed out',
-        'Connection refused',
-        'Host is down',
-        'No route to host',
-        'Operation already in progress',
-        'Operation now in progress',
-        'Stale file handle',
-        'Structure needs cleaning',
-        'Not a XENIX named type file',
-        'No XENIX semaphores available',
-        'Is a named type file',
-        'Remote I/O error',
-        'Disk quota exceeded',
-        'No medium found',
-        'Wrong medium type',
-        'Operation canceled',
-        'Required key not available',
-        'Key has expired',
-        'Key has been revoked',
-        'Key was rejected by service',
-        'Owner died',
-        'State not recoverable',
-        'Operation not possible due to RF-kill',
-        'Memory page has hardware error',
-    ]
-
-    if (code < 1 or code > texts.length()) { return `Unknown error ${code}` }
-
-    return texts[code - 1]
+    return linuxErrorText(code)
 }
 
 // uname, for the public modules (koji:linuxhost): its record at `buffer`.

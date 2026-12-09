@@ -21,7 +21,8 @@ extern function koji_system_argument(index: int): Address
 extern function koji_system_errno(): CInt
 extern function koji_system_environment(): Address
 // Windows (kernel32).
-extern function CreateProcessA(application: Address, commandLine: Address, processAttributes: Address, threadAttributes: Address, inherit: CInt, flags: CInt, environment: Address, directory: Address, startup: Address, information: Address): CInt
+extern function CreateProcessW(application: Address, commandLine: Address, processAttributes: Address, threadAttributes: Address, inherit: CInt, flags: CInt, environment: Address, directory: Address, startup: Address, information: Address): CInt
+extern function MultiByteToWideChar(page: CInt, flags: CInt, text: Address, size: CInt, wide: Address, units: CInt): CInt
 extern function CreatePipe(reading: Address, writing: Address, attributes: Address, size: CInt): CInt
 extern function SetHandleInformation(handle: Address, mask: CInt, flags: CInt): CInt
 extern function CreateFileA(name: Address, access: CInt, share: CInt, attributes: Address, disposition: CInt, flags: CInt, template: Address): Address
@@ -146,13 +147,11 @@ export function currentDirectory(): Option[string] {
 }
 
 // The path of the executable of this program, or `None` where the system cannot tell it (read
-// once, as the system may say it no longer exists later).
-mut executableKnown: Option[string][] = []
+// when the program starts, as the system may say it no longer exists later).
+immut executableKnown = executablePath()
 
 export function executable(): Option[string] {
-    if (executableKnown.length() == 0) { executableKnown.push(executablePath()) }
-
-    return executableKnown[0]
+    return executableKnown
 }
 
 function executablePath(): Option[string] {
@@ -404,8 +403,9 @@ function wait(pid: int): int {
     return (code >> 8) & 0xFF
 }
 
-// Windows: the program by CreateProcessA, its command line made of the arguments quoted as the C
-// library of Windows reads them; captured, its outputs to pipes (their ends that read are not
+// Windows: the program by CreateProcessW (its texts in UTF-16, the environment too:
+// CREATE_UNICODE_ENVIRONMENT), its command line made of the arguments quoted as the C library of
+// Windows reads them (and koji_windows_arguments of koji:windows); captured, its outputs to pipes (their ends that read are not
 // inherited) and its input from NUL, or from a pipe large enough for the input given, written
 // whole before its outputs are read. The handle of the process stands for its number.
 function windowsSpawn(given: Command, captured: boolean): Result[Started, SystemError] {
@@ -488,13 +488,16 @@ function windowsSpawn(given: Command, captured: boolean): Result[Started, System
         }
 
         write(block, at, byte(0))
+        immut wideBlock = wideOf(block, size)
+        free(block)
+        block = wideBlock
     }
 
-    immut directory = if (given.directory == '') { nullAddress() } else { cString(given.directory) }
-    immut cLine = cString(line)
-    immut made = CreateProcessA(nullAddress(), cLine, nullAddress(), nullAddress(), 1, 0, block, directory, startup, information) != 0
+    immut directory = if (given.directory == '') { nullAddress() } else { wideText(given.directory) }
+    immut wideLine = wideText(line)
+    immut made = CreateProcessW(nullAddress(), wideLine, nullAddress(), nullAddress(), 1, 0x400, block, directory, startup, information) != 0
     immut error = if (made) { 0 } else { GetLastError() }
-    free(cLine)
+    free(wideLine)
 
     if (not isNull(block)) { free(block) }
 
@@ -553,6 +556,22 @@ function windowsSpawn(given: Command, captured: boolean): Result[Started, System
     CloseHandle(thread)
     free(information)
     return Ok({ pid: process, stdout: stdout, stderr: stderr, stdin: -1 })
+}
+
+// The UTF-16 of `size` bytes of UTF-8 (CP_UTF8), in a block of the allocator.
+function wideOf(text: Address, size: int): Address {
+    immut units = MultiByteToWideChar(65001, 0, text, size, nullAddress(), 0)
+    immut wide = allocate(2 * units + 2)
+    MultiByteToWideChar(65001, 0, text, size, wide, units)
+    return wide
+}
+
+// A text as Windows takes it: in UTF-16, ended by 0.
+function wideText(text: string): Address {
+    immut cText = cString(text)
+    immut wide = wideOf(cText, stringSize(text) + 1)
+    free(cText)
+    return wide
 }
 
 function windowsHandle(value: int): Address {

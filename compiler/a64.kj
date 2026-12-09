@@ -11,7 +11,7 @@
 // (`a64Registers`). The frame: x29 and x30 at x29, then below it the registers kept that the
 // function uses, its slots and the slots of the spilled values, its size a multiple of 16.
 
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted, threadPreempt } from 'mir.kj'
 import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt } from 'mirregs.kj'
 
 // The registers: x0 to x30, then the floats from 32 (d0 is 32). 31 is the stack pointer or the zero
@@ -26,7 +26,10 @@ immut sc = 8
 immut address = 16
 immut offsetRegister = 17
 
-export immut a64Registers: RegisterSet = { kept: [19, 20, 21, 22, 23, 24, 25, 26, 27, 28], free: [2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15], floats: [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63], limited: [], arguments: [0, 1, 2, 3, 4, 5, 6, 7] }
+// The register that holds the block of the thread (`MThread`), which no function is given: one
+// that calls keep, so that a call of C leaves it as it was (Go keeps its own state there too).
+export immut threadRegister = 28
+export immut a64Registers: RegisterSet = { kept: [19, 20, 21, 22, 23, 24, 25, 26, 27], free: [2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15], floats: [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63], limited: [], arguments: [0, 1, 2, 3, 4, 5, 6, 7] }
 
 // The relocations of ELF for AArch64.
 immut call26 = 283
@@ -315,25 +318,43 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
         }
         MMachine(dests, op, args) => self.machine(dests, op, args)
         MWide(dests, op, left, right) => self.wide(dests, op, left, right)
-        // cbz r, none; ldr x17, [r]; add x17, x17, 1; str x17, [r]
+        // A count of one thread (positive) changes with a plain addition, a shared one (negative,
+        // see "Several threads" in doc/design.md) atomically, toward zero (exclusive loads and
+        // stores, which every ARMv8 has): cbz r, none; ldr x17, [r]; tbnz x17, 63, shared;
+        // add x17, x17, 1; str x17, [r]; b none; shared: ldxr x17, [r]; sub x17, x17, 1;
+        // stxr w16, x17, [r]; cbnz w16, shared
         MRetain(value) => {
             immut held = self.valueRegister(value, sa)
             immut none = self.out.length()
             self.word32(0xB4000000 | held)
             self.word32(0xF9400000 | held << 5 | offsetRegister)
+            self.word32(0xB7F80000 | 4 << 5 | offsetRegister)
             self.word32(0x91000400 | offsetRegister << 5 | offsetRegister)
             self.word32(0xF9000000 | held << 5 | offsetRegister)
+            self.word32(0x14000005)
+            self.word32(0xC85F7C00 | held << 5 | offsetRegister)
+            self.word32(0xD1000400 | offsetRegister << 5 | offsetRegister)
+            self.word32(0xC8007C00 | address << 16 | held << 5 | offsetRegister)
+            self.word32(0x35000000 | (-3 & 0x7FFFF) << 5 | address)
             self.patchBranch(none, self.out.length(), 1)
         }
-        // cbz r, none; ldr x17, [r]; subs x17, x17, 1; str x17, [r]; b.ne none; then the registers
-        // alive saved around the call that frees it (mov x0, r).
+        // cbz r, none; ldr x17, [r]; tbnz x17, 63, shared; subs x17, x17, 1; str x17, [r]; b check;
+        // shared: ldaxr x17, [r]; adds x17, x17, 1; stlxr w16, x17, [r]; cbnz w16, shared; check:
+        // b.ne none (the flags of either); then the registers alive saved around the call that frees
+        // it (mov x0, r).
         MRelease(value, kind) => {
             immut held = self.valueRegister(value, sa)
             immut none = self.out.length()
             self.word32(0xB4000000 | held)
             self.word32(0xF9400000 | held << 5 | offsetRegister)
+            self.word32(0xB7F80000 | 4 << 5 | offsetRegister)
             self.word32(0xF1000400 | offsetRegister << 5 | offsetRegister)
             self.word32(0xF9000000 | held << 5 | offsetRegister)
+            self.word32(0x14000005)
+            self.word32(0xC85FFC00 | held << 5 | offsetRegister)
+            self.word32(0xB1000400 | offsetRegister << 5 | offsetRegister)
+            self.word32(0xC800FC00 | address << 16 | held << 5 | offsetRegister)
+            self.word32(0x35000000 | (-3 & 0x7FFFF) << 5 | address)
             immut alive = self.out.length()
             self.word32(0x54000001)
             immut saved = self.liveCallerSaved()
@@ -374,6 +395,7 @@ function Emitter.base(mut self, at: MAddress): int[] {
             [address, offset]
         }
         MSlot(slot, offset) => [fp, self.slots[slot] + offset]
+        MThread(offset) => [threadRegister, offset]
         // adrp x16, symbol; add x16, x16, :lo12:symbol
         MSymbol(name, offset) => {
             self.relocate(name, page21, offset)
@@ -907,13 +929,11 @@ function Emitter.restoreRegisters(mut self, saved: int[], size: int) {
     self.adjustStack(size)
 }
 
-// The check of preemption: adrp x16, flag; ldr w16, [x16, :lo12:flag]; cbz w16, calm; the registers
-// that calls do not keep and that hold a value alive, saved around bl koji_task_preempt.
+// The check of preemption: ldr w16, [x28, threadPreempt] (the flag of the thread, in its block);
+// cbz w16, calm; the registers that calls do not keep and that hold a value alive, saved around bl
+// koji_task_preempt.
 function Emitter.preempt(mut self) {
-    self.relocate('koji_preempt_flag', page21, 0)
-    self.word32(0x90000000 | address)
-    self.relocate('koji_preempt_flag', load32lo12, 0)
-    self.word32(0xB9400000 | address << 5 | address)
+    self.word32(0xB9400000 | threadPreempt / 4 << 10 | threadRegister << 5 | address)
     immut calm = self.out.length()
     self.word32(0x34000000 | address)
     immut saved = self.liveCallerSaved()
@@ -1290,6 +1310,47 @@ function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
         'bswap' => {
             self.loadValue(sa, args[0])
             self.word32(0xDAC00C00 | sa << 5 | sa)
+        }
+        // mov x16, address; loop: ldaxr x9, [x16]; add x9, x9, x10; stlxr w17, x9, [x16];
+        // cbnz w17, loop: the new value.
+        'atomicAdd' => {
+            self.loadValue(sb, args[1])
+            self.loadValue(sa, args[0])
+            self.word32(0xAA0003E0 | sa << 16 | address)
+            self.word32(0xC85FFC00 | address << 5 | sa)
+            self.word32(0x8B000000 | sb << 16 | sa << 5 | sa)
+            self.word32(0xC800FC00 | offsetRegister << 16 | address << 5 | sa)
+            self.word32(0x35000000 | (-3 & 0x7FFFF) << 5 | offsetRegister)
+        }
+        // dmb ish
+        'fence' => self.word32(0xD5033BBF)
+        // mov x16, address; loop: ldaxr x9, [x16]; stlxr w17, x10, [x16]; cbnz w17, loop: the word
+        // it held.
+        'atomicSwap' => {
+            self.loadValue(sb, args[1])
+            self.loadValue(sa, args[0])
+            self.word32(0xAA0003E0 | sa << 16 | address)
+            self.word32(0xC85FFC00 | address << 5 | sa)
+            self.word32(0xC800FC00 | offsetRegister << 16 | address << 5 | sb)
+            self.word32(0x35000000 | (-2 & 0x7FFFF) << 5 | offsetRegister)
+        }
+        // The expected word in x10, the new one in x8: mov x16, address; loop: ldaxr x9, [x16]; cmp
+        // x9, x10; b.ne differs; stlxr w17, x8, [x16]; cbnz w17, loop; mov x9, 1; b done; differs:
+        // clrex; mov x9, 0; done.
+        'atomicCompareSwap' => {
+            self.loadValue(sb, args[1])
+            self.loadValue(sc, args[2])
+            self.loadValue(sa, args[0])
+            self.word32(0xAA0003E0 | sa << 16 | address)
+            self.word32(0xC85FFC00 | address << 5 | sa)
+            self.word32(0xEB00001F | sb << 16 | sa << 5)
+            self.word32(0x54000001 | 5 << 5)
+            self.word32(0xC800FC00 | offsetRegister << 16 | address << 5 | sc)
+            self.word32(0x35000000 | (-4 & 0x7FFFF) << 5 | offsetRegister)
+            self.word32(0xD2800020 | sa)
+            self.word32(0x14000003)
+            self.word32(0xD5033F5F)
+            self.word32(0xD2800000 | sa)
         }
         // AES on arm64 goes through the library's own code (none of the instructions is used yet).
         'aesAvailable' => self.moveConstant(sa, 0)

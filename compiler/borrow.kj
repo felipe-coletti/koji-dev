@@ -304,6 +304,10 @@ function shortBorrows(routine: IrFunction, writes: int[], mut flags: boolean[]) 
                 if (source in last[block][between]) { kept = false }
             }
 
+            // Nor does the last read give the source to the same call as a `mut` argument
+            // (`emptied(mut points, points[0])`): the call may change it while it reads the value.
+            if (lastRead[dest] < instructions.length() and writesBack(instructions[lastRead[dest]], source)) { kept = false }
+
             if (kept) {
                 candidates[dest] = true
                 sources[dest] = source
@@ -327,6 +331,24 @@ function changesGlobal(instruction: Instruction, id: int): boolean {
         CopyIns(GlobalPlace(target), _) => return target == id
         _ => return id in changedGlobals(instruction)
     }
+}
+
+// Whether a call writes a `mut` argument back to the local `source` (a global as -1 - its id).
+function writesBack(instruction: Instruction, source: int): boolean {
+    immut writebacks = match (instruction) {
+        CallIns(_, _, _, found, _) => found
+        _ => return false
+    }
+
+    for writeback in writebacks {
+        match (writeback.target.root) {
+            LocalPlace(id) if (id == source) => return true
+            GlobalPlace(id) if (-1 - id == source) => return true
+            _ => {}
+        }
+    }
+
+    return false
 }
 
 // A value read for a local, and what it is read from.

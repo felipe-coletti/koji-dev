@@ -1,0 +1,86 @@
+// Tasks on several threads (KOJI_THREADS), for test/compiler.kj: each makes the tables of the
+// library that are made the first time (cases, ranges, Ryu, logarithms, SHA, curves), changes a
+// shared value and passes values through a channel; the output is the same on any number of threads.
+// Changes that wait (a sleep) keep the others waiting longer than 1 ms, so the value is handed to
+// them in turn.
+
+import hash
+import task
+import time
+
+function work(i: int): string {
+    immut text = `Ärger ßtraße ǅemal ${i}`
+    immut cased = `${text.upper()} ${text.lower()} ${text.isAlpha()}`
+    immut f = float(i) / float(7)
+    immut d = decimal(i) / decimal(3)
+    immut powers = `${f} ${float(2) ** (f + float(0.5))} ${decimal(2) ** (d + decimal(0.5))}`
+    return `${cased} ${powers} ${hash.sha256(text)}`
+}
+
+immut count = task.shared(0)
+immut numbers: task.Channel[int] = task.channel(4)
+
+type Lines = {
+    results: string[]
+    sum: int
+}
+
+immut lines: Lines = task.group((tasks) => {
+    tasks.spawn(() => {
+        for i in range(200) {
+            numbers.send(i)
+        }
+
+        numbers.close()
+    })
+    immut summer = tasks.spawn(() => {
+        mut sum = 0
+
+        while (true) {
+            match (numbers.receive()) {
+                Some(n) => sum += n
+                None => break
+            }
+        }
+
+        return sum
+    })
+    mut works: (() => string)[] = []
+
+    for i in range(32) {
+        works.push(() => {
+            for _ in range(100) {
+                count.update((n) => n + 1)
+            }
+
+            return work(i % 4)
+        })
+    }
+
+    immut results = task.all(works)
+    immut found: Lines = { results: results, sum: summer.wait() }
+    return found
+})
+
+for line in lines.results {
+    print(line)
+}
+
+immut slow = task.shared(0)
+mut slowWorks: (() => int)[] = []
+
+for _ in range(6) {
+    slowWorks.push(() => {
+        for _ in range(4) {
+            slow.update((n) => {
+                time.sleep(0.0015)
+                return n + 1
+            })
+        }
+
+        return 0
+    })
+}
+
+task.all(slowWorks)
+print(`${count.get()} ${lines.sum} ${slow.get()}`)

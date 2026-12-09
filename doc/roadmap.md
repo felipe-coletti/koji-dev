@@ -33,15 +33,15 @@ This document outlines the planned features and milestones for the Koji programm
 
 -   [x] Package manager: packages are repositories of git, versions are tags, chosen by MVS (`koji.mod`, `koji.sum`)
 -   [x] Built-in testing framework (`test` blocks, `assert`, `kojic test`)
--   [x] Concurrency: lightweight tasks in groups, channels and shared values (`task`), on one thread
+-   [x] Concurrency: lightweight tasks in groups, channels and shared values (`task`)
 -   [x] An HTTP server (`http.serve`), each connection in a task
--   [ ] Tasks over several threads
--   [ ] The C library only where the system asks for it: none on Linux (static executables), Win32 only on Windows, the thin functions of `libSystem` on macOS (see "The C library only where the system asks for it" in [internals.md](internals.md))
+-   [x] Tasks over several threads, with atomic counts of references only for the values that tasks share
+-   [x] The C library only where the system asks for it: none on Linux (static executables), Win32 only on Windows, the thin functions of `libSystem` on macOS (see "The C library only where the system asks for it" in [internals.md](internals.md))
 -   [x] A parser of the command line (`cli`), with the help made from the declarations
 -   [x] Foreign functions: `foreign` blocks with safe types and handles
 -   [x] Generating machine code without a C compiler (Linux on x86-64 and arm64, macOS on arm64 and x86-64, Windows on x86-64: the code, the runtime library and the linking, each tested in CI on its own system; the C backend retired)
 -   [x] Koji alone builds and tests Koji: the test suite and the generators of the tables of the library are written in Koji (no Rust, no C compiler)
--   [ ] WebAssembly (WASM) compilation
+-   [ ] A playground on the web (`koji-playground`): programs compiled and run on a server, each isolated, as the playgrounds of Rust and Go do
 -   [x] Editor support: a language server (`kojic lsp`), a TextMate grammar, and an extension of VS Code on the Marketplace and Open VSX
 -   [ ] Runtime optimizations
 -   [ ] Production-ready tooling

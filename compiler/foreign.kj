@@ -76,9 +76,10 @@ function typeName(written: TypeExpr): string {
     }
 }
 
-// The module of a block of `library`, or an error (`line N: ...` is the parser's to place).
-export function foreignModule(library: string, handles: ForeignHandle[], functions: ForeignFunction[]): Result[ForeignModule, string] {
-    immut serialized = anyBlocking(functions)
+// The module of a block of `library`, or an error (`line N: ...` is the parser's to place): with
+// `exclusive`, its functions run one at a time.
+export function foreignModule(library: string, handles: ForeignHandle[], functions: ForeignFunction[], exclusive: boolean): Result[ForeignModule, string] {
+    immut serialized = exclusive
     mut names: string[] = []
     mut text = `// The functions of the library '${library}' (a block \`foreign\`, written by compiler/foreign.kj).\n\n`
     text += "import { Address, CInt, CSize, Location, allocate, free, isNull, nullAddress, panicAt, read, write } from 'koji:unsafe'\n"
@@ -87,24 +88,46 @@ export function foreignModule(library: string, handles: ForeignHandle[], functio
     if (serialized) {
         text += 'extern function koji_task_current(): int\n'
         text += 'extern function koji_task_suspend()\n'
-        text += 'extern function koji_task_wake(id: int)\n\n'
-        text += '// The functions of the library run one at a time: the task that runs one, and those waiting.\n'
-        text += 'mut kojiBusy = false\n'
-        text += 'mut kojiWaiting: int[] = []\n\n'
+        text += 'extern function koji_task_wake(id: int)\n'
+        text += 'extern function koji_task_lock(place: Address)\n'
+        text += 'extern function koji_task_unlock(place: Address)\n\n'
+        text += '// The functions of the library run one at a time: whether one runs, and the tasks that wait to\n'
+        text += '// run one, kept with a lock (tasks run on several threads). A task that waits puts itself among\n'
+        text += '// those waiting with the lock held, then waits without it: a wake that comes between makes its\n'
+        text += '// wait end at once.\n'
+        text += 'immut kojiGuard = kojiNewGuard()\n'
+        text += 'unsafe mut kojiBusy = false\n'
+        text += 'unsafe mut kojiWaiting: int[] = []\n\n'
+        text += 'function kojiNewGuard(): Address {\n'
+        text += '    immut place = allocate(8)\n'
+        text += '    write(place, 0, 0)\n'
+        text += '    return place\n'
+        text += '}\n\n'
         text += 'function kojiEnter() {\n'
+        text += '    immut me = koji_task_current()\n'
+        text += '    koji_task_lock(kojiGuard)\n\n'
         text += '    while (kojiBusy) {\n'
-        text += '        kojiWaiting.push(koji_task_current())\n'
+        text += '        if (not (me in kojiWaiting)) { kojiWaiting.push(me) }\n\n'
+        text += '        koji_task_unlock(kojiGuard)\n'
         text += '        koji_task_suspend()\n'
+        text += '        koji_task_lock(kojiGuard)\n'
         text += '    }\n\n'
         text += '    kojiBusy = true\n'
+        text += '    // Out of those waiting (it may have been woken for something else): one woken next waits.\n'
+        text += '    if (me in kojiWaiting) { kojiWaiting = kojiWaiting.filter((id) => id != me) }\n\n'
+        text += '    koji_task_unlock(kojiGuard)\n'
         text += '}\n\n'
+        text += '// The library is free: the first task that waits for it is woken (it takes it, or waits again).\n'
         text += 'function kojiLeave() {\n'
+        text += '    koji_task_lock(kojiGuard)\n'
         text += '    kojiBusy = false\n'
-        text += '    immut waiting = kojiWaiting\n'
-        text += '    kojiWaiting = []\n\n'
-        text += '    for id in waiting {\n'
-        text += '        koji_task_wake(id)\n'
-        text += '    }\n'
+        text += '    mut next = -1\n\n'
+        text += '    if (kojiWaiting.length() > 0) {\n'
+        text += '        next = kojiWaiting[0]\n'
+        text += '        kojiWaiting = kojiWaiting[1..]\n'
+        text += '    }\n\n'
+        text += '    koji_task_unlock(kojiGuard)\n\n'
+        text += '    if (next >= 0) { koji_task_wake(next) }\n'
         text += '}\n\n'
     }
 
@@ -127,14 +150,6 @@ export function foreignModule(library: string, handles: ForeignHandle[], functio
     }
 
     return Ok({ source: text, names: names })
-}
-
-function anyBlocking(functions: ForeignFunction[]): boolean {
-    for each in functions {
-        if (each.blocking) { return true }
-    }
-
-    return false
 }
 
 // What the functions around those of the library use.

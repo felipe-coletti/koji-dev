@@ -11,7 +11,7 @@
 // with two results or through an address). The frame: rbp, the registers kept that the function uses, its
 // slots, then the slots of the spilled values, its size a multiple of 16.
 
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted, threadPreempt } from 'mir.kj'
 import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt } from 'mirregs.kj'
 
 immut rax = 0
@@ -22,7 +22,10 @@ immut rbp = 5
 immut xmm = 16
 immut argumentRegisters = [7, 6, 2, 1, 8, 9]
 
-export immut x64Registers: RegisterSet = { kept: [3, 12, 13, 14, 15], free: [6, 7, 8, 9, 10], floats: [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], limited: [2, 11], arguments: [7, 6, 2, 1, 8, 9] }
+// The register that holds the block of the thread (`MThread`), which no function is given: one
+// that calls keep, so that a call of C leaves it as it was.
+export immut threadRegister = 15
+export immut x64Registers: RegisterSet = { kept: [3, 12, 13, 14], free: [6, 7, 8, 9, 10], floats: [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], limited: [2, 11], arguments: [7, 6, 2, 1, 8, 9] }
 
 // Where a virtual register is: a register, or a word of the frame (its offset from rbp).
 type Place = {
@@ -357,21 +360,44 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
         MPairs(starts, _) => self.pairs = starts
         MMachine(dests, op, args) => self.machine(dests, op, args)
         MWide(dests, op, left, right) => self.wide(dests, op, left, right)
-        // test r, r; jz none; inc qword [r]
+        // A count of one thread (positive) changes with a plain addition, a shared one (negative,
+        // see "Several threads" in doc/design.md) with an atomic one, toward zero: test r, r;
+        // jz none; cmp qword [r], 0; jl shared; inc qword [r]; jmp none; shared: lock dec qword [r]
         MRetain(value) => {
             immut held = self.valueRegister(value, rax)
             self.bytes([rex(held, held), 0x85, 0xC0 | (held & 7) << 3 | (held & 7)])
             immut none = self.jumpForward(0x4)
+            self.modrm([0x83], 7, OMemory(held, -1, 1, 0), true, 1)
+            self.bytes([0])
+            immut shared = self.jumpForward(0xC)
             self.modrm([0xFF], 0, OMemory(held, -1, 1, 0), true, 0)
+            self.bytes([0xE9])
+            immut done = self.out.length()
+            self.int32(0)
+            self.patchHere(shared)
+            self.bytes([0xF0])
+            self.modrm([0xFF], 1, OMemory(held, -1, 1, 0), true, 0)
             self.patchHere(none)
+            self.patchHere(done)
         }
-        // test r, r; jz none; dec qword [r]; jnz none; then the registers alive saved around
-        // the call that frees it (mov rdi, r).
+        // test r, r; jz none; cmp qword [r], 0; jl shared; dec qword [r]; jmp check; shared:
+        // lock inc qword [r]; check: jnz none (the flags of either); then the registers alive saved
+        // around the call that frees it (mov rdi, r).
         MRelease(value, kind) => {
             immut held = self.valueRegister(value, rax)
             self.bytes([rex(held, held), 0x85, 0xC0 | (held & 7) << 3 | (held & 7)])
             immut none = self.jumpForward(0x4)
+            self.modrm([0x83], 7, OMemory(held, -1, 1, 0), true, 1)
+            self.bytes([0])
+            immut shared = self.jumpForward(0xC)
             self.modrm([0xFF], 1, OMemory(held, -1, 1, 0), true, 0)
+            self.bytes([0xE9])
+            immut check = self.out.length()
+            self.int32(0)
+            self.patchHere(shared)
+            self.bytes([0xF0])
+            self.modrm([0xFF], 0, OMemory(held, -1, 1, 0), true, 0)
+            self.patchHere(check)
             immut alive = self.jumpForward(0x5)
             immut saved = self.liveCallerSaved()
             immut size = self.saveRegisters(saved)
@@ -454,6 +480,30 @@ function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
             self.bytes([0x66, 0x48, 0x0F, 0x6E, 0xC0, 0x66, 0x48, 0x0F, 0x3A, 0x22, 0xC2, 0x01])
             self.bytes([0x66, 0x0F, 0x38, if (other == 'aesRound') { 0xDC } else { 0xDD }, 0xC1])
             self.bytes([0x66, 0x48, 0x0F, 0x7E, 0xC0, 0x66, 0x48, 0x0F, 0x3A, 0x16, 0xC2, 0x01])
+        }
+        // lock xadd [rcx], rax, then the delta added to the old value: the new one.
+        'atomicAdd' => {
+            self.loadValue(rcx, args[0])
+            self.loadValue(rax, args[1])
+            self.bytes([0xF0, 0x48, 0x0F, 0xC1, 0x01])
+            self.loadValue(rcx, args[1])
+            self.bytes([0x48, 0x01, 0xC8])
+        }
+        // mfence
+        'fence' => self.bytes([0x0F, 0xAE, 0xF0])
+        // xchg [rcx], rax (a lock without the prefix): the word it held.
+        'atomicSwap' => {
+            self.loadValue(rcx, args[0])
+            self.loadValue(rax, args[1])
+            self.bytes([0x48, 0x87, 0x01])
+        }
+        // The expected word in rax, the new one in rdx: lock cmpxchg [rcx], rdx; sete al; movzx
+        // rax, al.
+        'atomicCompareSwap' => {
+            self.loadValue(rcx, args[0])
+            self.loadValue(rdx, args[2])
+            self.loadValue(rax, args[1])
+            self.bytes([0xF0, 0x48, 0x0F, 0xB1, 0x11, 0x0F, 0x94, 0xC0, 0x48, 0x0F, 0xB6, 0xC0])
         }
         // pclmulqdq of the two words (in xmm0 and xmm1): the product in rax and rdx.
         'carryless' => {
@@ -972,12 +1022,12 @@ function Emitter.finite(mut self, check: int) {
     self.panicIf(0x4, check)
 }
 
-// The check of preemption: cmp dword [rip + koji_preempt_flag], 0; je on; the registers that calls
-// do not keep and that hold a value alive, saved around call koji_task_preempt.
+// The check of preemption: cmp dword [r15 + threadPreempt], 0 (the flag of the thread, in its
+// block); je on; the registers that calls do not keep and that hold a value alive, saved around
+// call koji_task_preempt.
 function Emitter.preempt(mut self) {
-    self.bytes([0x83, 0x3D])
-    self.relocations.push({ at: self.out.length(), symbol: 'koji_preempt_flag', kind: 2, addend: -5 })
-    self.int32(0)
+    self.bytes([0x41, 0x83, 0xBF])
+    self.int32(threadPreempt)
     self.out.push(0)
     immut calm = self.jumpForward(0x4)
     immut saved = self.liveCallerSaved()
@@ -1351,6 +1401,7 @@ function Emitter.memory(mut self, at: MAddress): Operand {
         }
         MSlot(slot, offset) => OMemory(rbp, -1, 1, self.slots[slot] + offset)
         MSymbol(name, offset) => ORip(name, offset)
+        MThread(offset) => OMemory(threadRegister, -1, 1, offset)
         MCode(id) => OCode(id)
         MGot(name) => OGot(name)
         MText(text) => OText(text)

@@ -1,7 +1,7 @@
 // The `file` module: files and directories (see doc/standard-library/file.md). A `File` is
 // move-only: it is closed when it is dropped, and `close()` drops it.
 
-import { changeMode, closeDirectory, closeFile, descriptor, directoryRefused, entryNameAt, openMode, removeDirectory } from 'koji:host'
+import { changeMode, closeDirectory, closeFile, descriptor, directoryRefused, entryNameAt, isLinkAt, openMode, removeDirectory } from 'koji:host'
 import { Address, CInt, Location, allocate, free, isNull, newString, offset, panicAt, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, hasNul, isUtf8, textOf } from 'koji:core'
 
@@ -17,7 +17,7 @@ extern function koji_blocking_readdir(directory: Address): Address
 extern function koji_blocking_access(path: Address, mode: CInt): CInt
 extern function koji_blocking_unlink(path: Address): CInt
 extern function koji_blocking_mkdir(path: Address, mode: CInt): CInt
-// Windows (ucrtbase), and the library there (koji:windows).
+// The library (koji:windows: the jobs above are its own on Windows).
 extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function koji_system_error(code: int): string
 extern function koji_system_errno(): CInt
@@ -252,6 +252,18 @@ export function exists(path: string): boolean {
     if (hasNul(path)) { return false }
 
     return reachable(path)
+}
+
+// Whether the path is a symbolic link (on Windows, also a junction), whatever it points to: a link
+// to a directory is listed like one, and a walk through directories that follows it can come back
+// where it started.
+export function isLink(path: string): boolean {
+    if (hasNul(path)) { return false }
+
+    immut cPath = cString(path)
+    immut found = isLinkAt(cPath)
+    free(cPath)
+    return found
 }
 
 // Removes the file at `path` (not a directory).

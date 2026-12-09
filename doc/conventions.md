@@ -9,6 +9,7 @@
 -   Imports are written at the top of the file.
 -   A variable is annotated only when its type is not evident from its value: `immut person = Person.create('Ana')`, but `immut person: Person = { name: 'Ana', age: 30 }` (an object literal needs the type).
 -   Variables are `immut` unless they need to change.
+-   A test has a short name, a few words that say what it checks: `assert_shows_both_sides`, `lsp_shows_documentation`. The file it is in gives the context (`ok test/compiler.kj: fmt_and_test_skip_links`), so the name does not repeat it, and what the name cannot say goes in a comment above the test.
 -   A blank line separates statements of different kinds: declarations, assignments, calls of different functions, `return`, and blocks (`if`, `for`, `while`, `match`). Consecutive statements of the same kind, such as a few declarations or several `print` calls, stay together. Functions, types and multi-line statements are always separated from their neighbors, and a comment on its own line goes with the statement below it:
 
     ```koji

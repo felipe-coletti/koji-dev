@@ -7,7 +7,7 @@ import { MethodRef, LoadedModule, Tables, Program, coreStringMethods, listFuncti
 import { IrExtern, IrForC, IrTest, Ty, Operand, Place, Step, Target, IrField, IrVariant, IrRecord, StdArg, Writeback, MapEntry, Instruction, Terminator, IrBlock, IrLocal, IrFunction, IrGlobal, IrProgram, isManaged, itemOf, tyText, tysText } from 'ir.kj'
 import { decimalLiteral } from 'decimal.kj'
 import { foreignModule } from 'foreign.kj'
-import { isPackagePath, packageFile } from 'packages.kj'
+import { Packages, isPackagePath, packageFile } from 'packages.kj'
 import { kojiModules } from 'stdlib.kj'
 
 // The functions of `math` for several types of numbers: a call is one of the function of
@@ -205,6 +205,8 @@ type Instance = {
 }
 
 type Lowerer = {
+    // The packages the imports name.
+    packages: Packages
     // `kojic test`: the tests of the main file are lowered, and its top-level function runs the one
     // asked for; otherwise tests are left out.
     // The globals `system.os` and `system.architecture`, or -1 (see `IrProgram`).
@@ -272,6 +274,7 @@ function unlocated(node: Node): Node {
         Located(_, statement) => unlocated(statement)
         Export(declaration, _) => unlocated(declaration)
         ForC(declaration) => unlocated(declaration)
+        Unsafe(declaration) => unlocated(declaration)
         _ => node
     }
 }
@@ -679,7 +682,7 @@ function importOf(node: Node): Option[Import] {
         ImportModule(name, path) => Some({ name: name, names: None, path: path })
         ImportNames(names, path) => Some({ name: '', names: Some(names), path: path })
         // A foreign block imports the names of its module.
-        Foreign(library, handles, functions) => match (foreignModule(library, handles, functions)) {
+        Foreign(library, handles, functions, exclusive) => match (foreignModule(library, handles, functions, exclusive)) {
             Ok(module) => Some({ name: '', names: Some(module.names), path: foreignPath(module.source) })
             Err(_) => None
         }
@@ -802,14 +805,14 @@ function Lowerer.externNamed(self, name: string): Option[IrExtern] {
 
 // The key of an imported module: `std:json` for a module of the standard library written in Koji
 // (as the checker names it), the resolved path of a file otherwise.
-function modulePath(directory: string, given: string): string {
+function modulePath(packages: Packages, directory: string, given: string): string {
     // `koji:os`: the module of the system compiled for (see `systemModule`).
     immut path = resolvedModule(given)
 
     if (path.startsWith(foreignPrefix)) { return path }
 
     if (isPackagePath(path)) {
-        return match (packageFile(path)) {
+        return match (packageFile(packages, path)) {
             Ok(found) => found
             Err(_) => path
         }
@@ -873,7 +876,7 @@ function Lowerer.loadModule(mut self, path: string, isEntry: boolean): Result[in
             Some(found) => {
                 // The standard library is in the runtime, but the modules written in Koji (std/).
                 match (unlocated(statement).kind) {
-                    Foreign(library, _, _) if (library != 'c' and not (library in self.libraries)) => self.libraries.push(library)
+                    Foreign(library, _, _, _) if (library != 'c' and not (library in self.libraries)) => self.libraries.push(library)
                     _ => {}
                 }
 
@@ -883,7 +886,7 @@ function Lowerer.loadModule(mut self, path: string, isEntry: boolean): Result[in
                     continue
                 }
 
-                immut module = self.loadModule(modulePath(directory, found.path), false)?
+                immut module = self.loadModule(modulePath(self.packages, directory, found.path), false)?
                 self.importTargets[nodeId(statement)] = module
                 imports.push(module)
             }
@@ -909,7 +912,7 @@ function Lowerer.loadModule(mut self, path: string, isEntry: boolean): Result[in
         mut module = -1
 
         if (found.path.endsWith('.kj') or isKojiModule(found.path) or isPackagePath(found.path)) {
-            module = self.loadModule(modulePath(directory, found.path), false)?
+            module = self.loadModule(modulePath(self.packages, directory, found.path), false)?
             modules.push(module)
         }
 
@@ -1787,7 +1790,7 @@ function isExpression(node: Node): boolean {
         TypeDecl(_, _, _) => false
         ImportModule(_, _) => false
         ImportNames(_, _) => false
-        Foreign(_, _, _) => false
+        Foreign(_, _, _, _) => false
         _ => true
     }
 }
@@ -2088,6 +2091,7 @@ function Lowerer.statement(mut self, mut builder: Builder, node: Node): Result[v
         }
         Export(declaration, _) => return self.statement(mut builder, declaration)
         ForC(declaration) => return self.statement(mut builder, declaration)
+        Unsafe(declaration) => return self.statement(mut builder, declaration)
         // Declared with the module's functions.
         ExternDecl(_, _, _, _, _) => return Ok()
         FunctionDecl(name, owner, typeParams, params, _, body) => {
@@ -2122,8 +2126,8 @@ function Lowerer.statement(mut self, mut builder: Builder, node: Node): Result[v
         // Hoisted to the start of the block (`enterImports`).
         ImportModule(_, _) => return Ok()
         ImportNames(_, _) => return Ok()
-        Foreign(_, _, _) => return Ok()
-        VarDecl(name, annotation, value, _) => {
+        Foreign(_, _, _, _) => return Ok()
+        VarDecl(name, annotation, value, isImmut) => {
             immut variableType = self.variableType(node, annotation, value)?
             immut operand = self.valueAs(mut builder, value, variableType)?
             mut place = LocalPlace(0)
@@ -2142,6 +2146,13 @@ function Lowerer.statement(mut self, mut builder: Builder, node: Node): Result[v
             match (operand) {
                 Some(value) => builder.emit(CopyIns(place, value))
                 None => {}
+            }
+
+            // An `immut` variable of a module is read by every task, on every thread: its value is
+            // shared from the start (only the code at the top of the module reads a `mut` one).
+            match (place) {
+                GlobalPlace(id) if (isImmut and isManaged(variableType)) => builder.emit(StdCallIns(None, 'koji_unsafe_mark_shared', [ValueArg(GlobalOp(id))]))
+                _ => {}
             }
 
             // Declared after its value: `immut x = x + 1` reads the outer `x`.
@@ -4309,6 +4320,11 @@ function Lowerer.stdCall(mut self, mut builder: Builder, call: Node, module: str
             builder.emit(StdCallIns(None, 'koji_list_shared_set', [ValueArg(list), index, value, LocationArg(line)]))
             return Ok(None)
         }
+        'koji:unsafe.markShared' => {
+            immut value = self.stdValue(mut builder, args, 0, self.typeIn(builder, args[0])?)?
+            builder.emit(StdCallIns(None, 'koji_unsafe_mark_shared', [value]))
+            return Ok(None)
+        }
         'koji:unsafe.setStringSize' => {
             builder.emit(StdCallIns(None, 'koji_unsafe_set_string_size', [self.stdValue(mut builder, args, 0, StrTy)?, self.stdValue(mut builder, args, 1, IntTy)?]))
             return Ok(None)
@@ -4346,6 +4362,19 @@ function Lowerer.stdCall(mut self, mut builder: Builder, call: Node, module: str
         'koji:unsafe.reverseBytes' => {
             runner = 'koji_unsafe_reverse_bytes'
             arguments = [self.stdValue(mut builder, args, 0, IntTy)?]
+        }
+        'koji:unsafe.atomicAdd' => {
+            runner = 'koji_unsafe_atomic_add'
+            arguments = [self.stdValue(mut builder, args, 0, IntTy)?, self.stdValue(mut builder, args, 1, IntTy)?]
+        }
+        'koji:unsafe.fence' => runner = 'koji_unsafe_fence'
+        'koji:unsafe.atomicSwap' => {
+            runner = 'koji_unsafe_atomic_swap'
+            arguments = [self.stdValue(mut builder, args, 0, IntTy)?, self.stdValue(mut builder, args, 1, IntTy)?]
+        }
+        'koji:unsafe.atomicCompareSwap' => {
+            runner = 'koji_unsafe_atomic_compare_swap'
+            arguments = [self.stdValue(mut builder, args, 0, IntTy)?, self.stdValue(mut builder, args, 1, IntTy)?, self.stdValue(mut builder, args, 2, IntTy)?]
         }
         'koji:unsafe.aesAvailable' => runner = 'koji_aes_available'
         'koji:unsafe.floatControl' => runner = 'koji_unsafe_float_control'
@@ -5089,6 +5118,7 @@ function identifiers(node: Node, mut out: string[]) {
         Asserted(_, call) => identifiers(call, mut out)
         Export(inner, _) => identifiers(inner, mut out)
         ForC(inner) => identifiers(inner, mut out)
+        Unsafe(inner) => identifiers(inner, mut out)
         Located(_, inner) => identifiers(inner, mut out)
         IndexNode(target, index) => {
             identifiers(target, mut out)
@@ -5178,7 +5208,7 @@ function lowerProgram(program: Program, testing: boolean): Result[IrProgram, str
         functions: [], signatures: [:], globals: [], strings: [], stringIds: [:], emptyEnvironment: None, wrappers: [:],
         genericFunctions: [:], instances: [:], pending: [], substitution: [], typeNames: [], recordTypes: [:],
         externs: [], libraries: [], forC: [], constants: [:], dropFunctions: [:], modules: [], moduleIds: [:], module: 0, owningMatch: false, importTargets: [:], blockItems: [],
-        checked: checked
+        checked: checked, packages: program.packages
     }
     // The top-level statements of the main file are function 0.
     lowerer.functions.push(None)

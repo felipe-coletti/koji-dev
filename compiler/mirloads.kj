@@ -97,6 +97,9 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
 }
 
+// The name of the entries of the block of the thread (`MThread`), which no symbol has.
+immut threadBlock = '(thread)'
+
 // The entry known at an address, or -1.
 function find(known: Known[], at: MAddress, width: int): int {
     for i in range(known.length()) {
@@ -110,6 +113,9 @@ function find(known: Known[], at: MAddress, width: int): int {
             }
             MSymbol(name, offset) => {
                 if (each.base < 0 and each.symbol == name and each.offset == offset) { return i }
+            }
+            MThread(offset) => {
+                if (each.base < 0 and each.symbol == threadBlock and each.offset == offset) { return i }
             }
             _ => {}
         }
@@ -131,6 +137,10 @@ function remember(mut known: Known[], at: MAddress, width: int, value: int) {
         }
         MSymbol(name, offset) => {
             entry.symbol = name
+            entry.offset = offset
+        }
+        MThread(offset) => {
+            entry.symbol = threadBlock
             entry.offset = offset
         }
         _ => return
@@ -157,16 +167,16 @@ function without(known: Known[], id: int): Known[] {
     return if (changed) { kept } else { known }
 }
 
-// After a store: a word of the pool's lists (which nothing else addresses) changes only those
-// entries; one at a base and an offset, all but the other words at the same base (another base
-// may address the same memory); any other, everything.
+// After a store: a word of the block of the thread (the pool's lists, which nothing else addresses
+// so) changes only those entries; one at a base and an offset, all but the other words at the same
+// base (another base may address the same memory); any other, everything.
 function afterStore(known: Known[], at: MAddress, width: int): Known[] {
     return match (at) {
-        MSymbol(name, offset) if (name == 'koji_pool') => {
+        MThread(offset) => {
             mut kept: Known[] = []
 
             for each in known {
-                if (not (each.base < 0 and each.symbol == name and overlaps(each.offset, each.width, offset, width))) { kept.push(each) }
+                if (not (each.base < 0 and each.symbol == threadBlock and overlaps(each.offset, each.width, offset, width))) { kept.push(each) }
             }
 
             kept

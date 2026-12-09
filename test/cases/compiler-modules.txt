@@ -228,9 +228,9 @@ import { count, increment } from 'lib/counter.kj'
 import shapes from 'lib/shapes.kj'
 import { Shape, largest } from 'lib/shapes.kj'
 
-print('main starts', count)
+print('main starts', count.get())
 increment()
-print(count, shapes.largest([3, 7, 2]), largest(['a', 'c']))
+print(count.get(), shapes.largest([3, 7, 2]), largest(['a', 'c']))
 
 immut all: Shape[] = [Circle(1), shapes.Square(2), shapes.Dot, shapes.unit]
 
@@ -245,13 +245,15 @@ return 'from main'
 print(helper(), shapes.describe(), shapes.divide(7, 2))
 print(shapes.divide(1, 0))
 ---- file lib/counter.kj
+import task
+
 print('counter loaded')
 
-export mut count = 0
+// What the functions of the module change: in a cell, as tasks may call them at the same time.
+export immut count = task.shared(0)
 
 export function increment(): int {
-count += 1
-return count
+return count.update((n) => n + 1)
 }
 ---- file lib/shapes.kj
 import { increment } from 'counter.kj'
@@ -316,7 +318,7 @@ function greet(name: string): string {
 import { shout, uses } from 'tools.kj'
 import math
 
-print('uses before', uses, math.floor(2.7))
+print('uses before', uses.get(), math.floor(2.7))
 return shout(name)
 }
 
@@ -331,15 +333,17 @@ print(greet('bia'))
 
 if (true) {
 import tools from 'tools.kj'
-print(tools.uses, area(1))
+print(tools.uses.get(), area(1))
 }
 ---- file tools.kj
+import task
+
 print('tools loaded')
 
-export mut uses = 0
+export immut uses = task.shared(0)
 
 export function shout(text: string): string {
-uses += 1
+uses.update((n) => n + 1)
 return `${text.upper()}!`
 }
 ---- output
