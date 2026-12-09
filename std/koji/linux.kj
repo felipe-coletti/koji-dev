@@ -735,14 +735,14 @@ extern function koji_linux_waitpid(job: Address, pid: int, status: Address, opti
 }
 
 // poll: ppoll, its time (in milliseconds, -1 for as long as it takes) a `struct timespec` in the
-// job (its words at 72 and 80, which no argument takes).
+// job (its own words, at 88 and 96).
 extern function koji_linux_poll(job: Address, fds: Address, count: int, milliseconds: int): int {
     mut time = 0
 
     if (milliseconds >= 0) {
-        write(job, 72, milliseconds / 1000)
-        write(job, 80, milliseconds % 1000 * 1000000)
-        time = word(offset(job, 72))
+        write(job, 88, milliseconds / 1000)
+        write(job, 96, milliseconds % 1000 * 1000000)
+        time = word(offset(job, 88))
     }
 
     return failing(job, koji_system_call(forProcessor(271, 73), word(fds), count, time, 0, 8, 0))

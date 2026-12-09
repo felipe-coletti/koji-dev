@@ -98,9 +98,10 @@ extern function koji_fail(here: Location, text: string): Never {
 }
 
 // Ends the program with `panic: main.kj:12: message` (or `error: ...`) on the standard error, and
-// the exit code 1.
+// the exit code 1. It writes on this thread, never by one that helps: a panic of the scheduler holds
+// its lock, which a task that waits for a thread that helps takes.
 function end(kind: string, here: Location, text: string): Never {
-    writtenNow(2, `${kind}: ${cText(locationAddress(here))}: ${text}`, true)
+    writtenNow(2, `${kind}: ${cText(locationAddress(here))}: ${text}`, true, false)
     exitProcess(1)
 }
 
@@ -109,10 +110,10 @@ function end(kind: string, here: Location, text: string): Never {
 // write that could wait (the output is a pipe that is full, or the text is long) is made by a thread
 // that helps, so the other tasks go on.
 function written(fd: int, text: string, ending: boolean): int {
-    if (koji_task_alone() and turns == 0) { return writtenNow(fd, text, ending) }
+    if (koji_task_alone() and turns == 0) { return writtenNow(fd, text, ending, true) }
 
     takeTurn(writingTurn)
-    immut code = writtenNow(fd, text, ending)
+    immut code = writtenNow(fd, text, ending, true)
     giveTurn(writingTurn)
     return code
 }
@@ -157,7 +158,8 @@ function giveTurn(turn: int) {
     }
 }
 
-function writtenNow(fd: int, text: string, ending: boolean): int {
+// Writes as `written` says, a write that could wait by a thread that helps only when `helped`.
+function writtenNow(fd: int, text: string, ending: boolean, helped: boolean): int {
     mut at = stringBytes(text)
     mut size = stringSize(text)
     mut breakSize = if (ending) { 1 } else { 0 }
@@ -177,8 +179,8 @@ function writtenNow(fd: int, text: string, ending: boolean): int {
             count += 1
         }
 
-        immut alone = koji_task_alone()
-        immut done = if (alone or (size + breakSize <= atomicWrite and koji_output_ready(fd))) { writevNow(fd, buffers, count) } else { koji_blocking_writev(fd, buffers, count) }
+        immut here = not helped or koji_task_alone() or (size + breakSize <= atomicWrite and koji_output_ready(fd))
+        immut done = if (here) { writevNow(fd, buffers, count) } else { koji_blocking_writev(fd, buffers, count) }
 
         if (done < 0) {
             immut code = koji_system_errno()

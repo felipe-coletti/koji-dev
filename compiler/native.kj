@@ -817,7 +817,7 @@ function Native.loadFunction(mut self, name: string, at: MAddress, width: int): 
 }
 
 // The threads of the runtime (see "The threads of the runtime" in doc/internals.md), code that runs no
-// Koji: the threads that help with the calls that block, each taking jobs (a KojiJob: its code, 6 arguments, its result, errno, the task that waits, done) from a pipe
+// Koji: the threads that help with the calls that block, each taking jobs (a KojiJob: its code, 6 arguments, its result, errno, the task that waits, done, 2 words of its own) from a pipe
 // and giving them back through another; the thread that ticks for preemption; the job of each call
 // that blocks of the library, and running a job (on this thread when the task is alone). Their
 // state, which koji:prelude starts and stops: the pipes of the jobs, whether the clock ticks, the
@@ -1039,8 +1039,9 @@ function Native.threadsCode(mut self): Export[] {
         code.add(MStore(MBase(code.params[0], 56), MReg(value), 8))
         code.end(MReturn([]), -1)
         exported.push(self.exportCode(code))
-        // The function the library calls: the job in its frame (the arguments, the rest zero),
-        // then koji_task_blocking.
+        // The function the library calls: the job in its frame (the arguments, the rest zero: the
+        // result, errno, the task that waits and whether it is done, which koji:task keeps, and
+        // two words of the job's own, at 88 and 96), then koji_task_blocking.
         mut classes: boolean[] = []
 
         for _ in range(shape[0]) {
@@ -1048,14 +1049,14 @@ function Native.threadsCode(mut self): Export[] {
         }
 
         mut call = builder(`koji_blocking_${name}`, classes, [false])
-        immut frame = call.slot(96)
+        immut frame = call.slot(112)
         immut jobCode = call.register(false)
         immut address = call.register(false)
         immut answer = call.register(false)
         call.add(MAddressOf(jobCode, MSymbol(`koji_job_${name}`, 0)))
         call.add(MStore(MSlot(frame, 0), MReg(jobCode), 8))
 
-        for i in range(10) {
+        for i in range(12) {
             call.add(MStore(MSlot(frame, 8 + 8 * i), if (i < shape[0]) { MReg(call.params[i]) } else { MImm(0) }, 8))
         }
 

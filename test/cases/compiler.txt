@@ -1699,6 +1699,40 @@ task.group((tasks) => {
 receiving
 Some('hello')
 received
+==== calls_that_block_while_tasks_run
+---- source
+import file
+import system
+import task
+
+// Calls that block while other tasks run, made by the threads that help: failing ones, which make
+// their errors there (on Windows, jobs of the runtime with no allocator), and waits for programs,
+// whose jobs keep words of their own beside those of the scheduler.
+function opened(path: string): string {
+    return match (file.open(path, file.Read)) {
+        Ok(_) => 'opened'
+        Err(error) => `${error}`
+    }
+}
+
+function exited(code: int): string {
+    immut ran = if (system.os == system.Windows) {
+        system.run('cmd', ['/c', `exit ${code}`])
+    } else {
+        system.run('sh', ['-c', `exit ${code}`])
+    }
+
+    return match (ran) {
+        Ok(status) => `exit ${status}`
+        Err(error) => `${error}`
+    }
+}
+
+print(task.all([() => opened('missing-a.txt'), () => opened('missing-b.txt'), () => opened('missing-c.txt')]))
+print(task.all([() => exited(3), () => exited(4), () => exited(5)]))
+---- output
+['file \'missing-a.txt\' not found', 'file \'missing-b.txt\' not found', 'file \'missing-c.txt\' not found']
+['exit 3', 'exit 4', 'exit 5']
 ==== tasks_that_wait_for_each_other_are_a_deadlock #1
 ---- source
 import task

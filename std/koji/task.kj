@@ -185,7 +185,8 @@ immut keptStacks = 64
 // The sockets that one wait of the poller can find ready, at most.
 immut readyCapacity = 64
 // The threads that help with the calls that block, at most (koji:prelude), and where a job
-// has the task that waits for it and whether it is done.
+// has the task that waits for it and whether it is done (words no job function writes: theirs are
+// at 88 and 96, native.kj).
 immut maxHelpers = 16
 immut jobTask = 72
 immut jobDone = 80

@@ -102,35 +102,44 @@ extern function koji_windows_free(block: Address) {
 
 // The errors of Windows (GetLastError) by the numbers of Linux, as the C library of Windows gives
 // them (_dosmaperr), so that the public modules know them everywhere: ENOENT, EACCES, EEXIST...;
-// any other, EIO.
+// any other, EIO. The jobs call it on the threads that help, which have no allocator: it makes no
+// list.
 function posixError(error: int): int {
-    // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_INVALID_DRIVE, ERROR_BAD_NETPATH,
-    // ERROR_BAD_NET_NAME, ERROR_INVALID_NAME, ERROR_BAD_PATHNAME.
-    if (error in [2, 3, 15, 53, 67, 123, 161]) { return 2 }
-
-    // ERROR_ACCESS_DENIED, ERROR_WRITE_PROTECT, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION,
-    // ERROR_CANNOT_MAKE.
-    if (error in [5, 19, 32, 33, 82]) { return 13 }
-
-    // ERROR_NOT_ENOUGH_MEMORY, ERROR_OUTOFMEMORY.
-    if (error in [8, 14]) { return 12 }
-
-    // ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS.
-    if (error in [80, 183]) { return 17 }
-
-    // ERROR_INVALID_FUNCTION, ERROR_INVALID_PARAMETER.
-    if (error in [1, 87]) { return 22 }
-
-    // ERROR_BROKEN_PIPE, ERROR_NO_DATA.
-    if (error in [109, 232]) { return 32 }
-
     return match (error) {
+        // ERROR_INVALID_FUNCTION, ERROR_INVALID_PARAMETER.
+        1 => 22
+        87 => 22
+        // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_INVALID_DRIVE, ERROR_BAD_NETPATH,
+        // ERROR_BAD_NET_NAME, ERROR_INVALID_NAME, ERROR_BAD_PATHNAME.
+        2 => 2
+        3 => 2
+        15 => 2
+        53 => 2
+        67 => 2
+        123 => 2
+        161 => 2
         // ERROR_TOO_MANY_OPEN_FILES.
         4 => 24
+        // ERROR_ACCESS_DENIED, ERROR_WRITE_PROTECT, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION,
+        // ERROR_CANNOT_MAKE.
+        5 => 13
+        19 => 13
+        32 => 13
+        33 => 13
+        82 => 13
         // ERROR_INVALID_HANDLE.
         6 => 9
+        // ERROR_NOT_ENOUGH_MEMORY, ERROR_OUTOFMEMORY.
+        8 => 12
+        14 => 12
         // ERROR_NOT_SAME_DEVICE.
         17 => 18
+        // ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS.
+        80 => 17
+        183 => 17
+        // ERROR_BROKEN_PIPE, ERROR_NO_DATA.
+        109 => 32
+        232 => 32
         // ERROR_DISK_FULL.
         112 => 28
         // ERROR_DIR_NOT_EMPTY.
@@ -224,14 +233,14 @@ function vectorWritten(fd: int, buffers: Address, count: int, place: Address): i
 
 // The jobs of the calls that block (native.kj: koji_job_* calls these on a thread that helps, or on
 // the thread of the program when its task is alone). They are given the job, where they keep the
-// error of a call (its word at 64; the word at 72 is theirs, for the counts of Windows), and give
+// error of a call (its word at 64; the word at 88 is theirs, for the counts of Windows), and give
 // what the function of C gives (-1 or none when it fails); they touch no global, and their memory
 // is the heap of the process (`threadBlock`).
 
 extern function koji_windows_writev(job: Address, fd: CInt, buffers: Address, count: CInt): int {
     if (system.os != system.Windows) { return -1 }
 
-    immut done = vectorWritten(fd, buffers, count, offset(job, 72))
+    immut done = vectorWritten(fd, buffers, count, offset(job, 88))
 
     if (done < 0) { failing(job) }
 
@@ -247,7 +256,7 @@ extern function koji_windows_readv(job: Address, fd: CInt, buffers: Address, cou
         immut size: int = read(buffers, 16 * i + 8)
 
         if (size > 0) {
-            immut got = transferred(fd, false, at, size, offset(job, 72))
+            immut got = transferred(fd, false, at, size, offset(job, 88))
 
             if (got < 0) { failing(job) }
 
@@ -493,7 +502,7 @@ extern function koji_windows_waitpid(job: Address, pid: int, status: Address, op
     immut process = offset(nullAddress(), pid)
     // INFINITE
     WaitForSingleObject(process, -1)
-    immut code = offset(job, 72)
+    immut code = offset(job, 88)
     write(code, 0, 0)
 
     if (GetExitCodeProcess(process, code) == 0) { return failing(job) }
