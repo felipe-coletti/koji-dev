@@ -1684,6 +1684,13 @@ failed: file '/nonexistent/notes.txt' not found true
 invalid JSON at line 1, column 4: unexpected end of input
 the result is not a real number (it is complex) | Complex
 Err(InvalidNumber('abc'))
+==== a_top_level_variable_can_take_the_name_of_what_it_calls
+---- source
+immut range = range(3)
+immut Some = Some(1)
+print(range, Some)
+---- output
+[0, 1, 2] Some(1)
 ==== readable_error_messages #2
 ---- source (no line break at the end)
 print(int('a').message())

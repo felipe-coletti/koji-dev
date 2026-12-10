@@ -2507,7 +2507,8 @@ function Lowerer.constructor(self, builder: Builder, node: Node, record: int): O
     }
     immut isName = builder.lookup(call.name) is Some or self.item(call.name) is Some
 
-    if (isName) { return None }
+    // A call the checker found a constructor for, though a variable of the name comes later.
+    if (isName and not self.tables.namedCalls.has(inner.id)) { return None }
 
     for variant in self.records[record].variants {
         if (variant.name == Some(call.name)) { return Some(call) }
@@ -3845,7 +3846,9 @@ function Lowerer.lowerCall(mut self, mut builder: Builder, node: Node, callee: N
 
     match (unlocated(callee).kind) {
         Name(name) => {
-            if (builder.lookup(name) is Some or self.globalNamed(name) is Some) { return self.callClosure(mut builder, callee, args) }
+            immut variable = builder.lookup(name) is Some or self.globalNamed(name) is Some
+
+            if (variable and not self.tables.namedCalls.has(nodeId(node))) { return self.callClosure(mut builder, callee, args) }
 
             return self.call(mut builder, node, name, args, displays)
         }
