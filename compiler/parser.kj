@@ -36,6 +36,8 @@ export type Param = {
 export type TypeParam = {
     name: string
     constraint: Option[string]
+    // `[take T]`: it may stand for a move-only value (a `File`), which the generic code moves.
+    take: boolean
 }
 
 export type Field = {
@@ -995,6 +997,10 @@ function Parser.typeDeclaration(mut self): Result[Node, string] {
 }
 
 function Parser.typeParameter(mut self): Result[TypeParam, string] {
+    immut moves = self.current() == Keyword('take')
+
+    if (moves) { self.advance() }
+
     immut name = self.expectIdentifier('type parameter name')?
     mut constraint: Option[string] = None
 
@@ -1003,7 +1009,7 @@ function Parser.typeParameter(mut self): Result[TypeParam, string] {
         constraint = Some(self.expectIdentifier('constraint (equatable or orderable)')?)
     }
 
-    return Ok({ name: name, constraint: constraint })
+    return Ok({ name: name, constraint: constraint, take: moves })
 }
 
 // `[A, B: orderable]` after the name of a generic type or function.
@@ -1910,9 +1916,11 @@ function typeParametersText(params: TypeParam[]): string {
     mut texts: string[] = []
 
     for param in params {
+        immut name = if (param.take) { `take ${param.name}` } else { param.name }
+
         match (param.constraint) {
-            Some(constraint) => texts.push(`${param.name}:${constraint}`)
-            None => texts.push(param.name)
+            Some(constraint) => texts.push(`${name}:${constraint}`)
+            None => texts.push(name)
         }
     }
 

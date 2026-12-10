@@ -3983,13 +3983,13 @@ type error: test.kj:20:1: a value of type Conn cannot be moved out of a variable
     function use(conn: Conn) {
         print(`using ${conn.name}`)
     }
-type Pair = { a: Conn }
-immut p: Pair = { a: Conn.open('x') }
-immut q = p.a
+type Pair = { a: Conn[] }
+immut p: Pair = { a: [Conn.open('x')] }
+immut q = p.a[0]
 ---- error
 type error: test.kj:21:1: a value of type Conn cannot be copied out of a field or an element (it is move-only)
-    21 | immut q = p.a
-       | ^^^^^^^^^^^^^
+    21 | immut q = p.a[0]
+       | ^^^^^^^^^^^^^^^^
 ==== move_only_values_cannot_be_used_after_a_move #9
 ---- source (no line break at the end)
 
@@ -4446,7 +4446,7 @@ import file
 type Box[T] = { value: T }
 function f(b: Box[file.File]) {}
 ---- error
-type error: test.kj:3: a type parameter cannot be File: type parameters cannot be move-only values yet
+type error: test.kj:3: 'Box' cannot take File, a move-only value: its type parameter would need 'take' ('[take T]'), so that its code moves the value rather than copying it
 ==== generic_errors #8
 ---- source (no line break at the end)
 type Alias[T] = int
@@ -4472,6 +4472,219 @@ function pair[A, B](a: A, b: B): A { return b }
 type error: test.kj:1:45: returning B, but the function returns A
     1 | function pair[A, B](a: A, b: B): A { return b }
       |                                             ^
+==== take_type_parameters #1
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {
+    print(`closed ${self.name}`)
+}
+
+type Box[take T] = { value: T }
+
+function Box.unwrap(take self): T {
+    return self.value
+}
+
+function keep[take T](take value: T): T {
+    return value
+}
+
+function first[take T](take items: T[]): Option[T] {
+    mut all = items
+    return all.removeAt(0)
+}
+
+immut box: Box[Conn] = { value: { name: 'a' } }
+immut conn = box.unwrap()
+immut kept = keep(conn)
+print(kept.name)
+
+immut conns: Conn[] = [{ name: 'b' }, { name: 'c' }]
+
+match (first(conns)) {
+    Some(found) => print(`found ${found.name}`)
+    None => {}
+}
+
+immut numbers: Box[int] = { value: 1 }
+print(numbers.unwrap())
+---- output
+a
+closed c
+found b
+closed b
+1
+closed a
+==== take_type_parameters #2
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {}
+
+type Box[T] = { value: T }
+
+immut box: Box[Conn] = { value: { name: 'a' } }
+---- error
+type error: test.kj:7:1: 'Box' cannot take Conn, a move-only value: its type parameter would need 'take' ('[take T]'), so that its code moves the value rather than copying it
+    7 | immut box: Box[Conn] = { value: { name: 'a' } }
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+==== take_type_parameters #3
+---- source
+function same[take T: equatable](take a: T, take b: T): boolean {
+    return a == b
+}
+---- error
+type error: test.kj:1: 'take T' cannot have a constraint: a move-only value is neither equatable nor orderable
+==== take_type_parameters #4
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {}
+
+function keep[T](value: T): T {
+    return value
+}
+
+immut conn: Conn = { name: 'a' }
+immut kept = keep(conn)
+---- error
+type error: test.kj:10:14: 'keep' cannot take Conn, a move-only value: its type parameter would need 'take' ('[take T]'), so that its code moves the value rather than copying it
+    10 | immut kept = keep(conn)
+       |              ^^^^^^^^^^
+==== move_only_map_values #1
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {
+    print(`closed ${self.name}`)
+}
+
+function open(name: string): Conn {
+    return { name: name }
+}
+
+mut conns: Map[string, Conn] = [:]
+conns['a'] = open('a1')
+conns['b'] = open('b')
+conns['a'] = open('a2')
+print(conns['a'].name, conns.length())
+
+match (conns.remove('b')) {
+    Some(conn) => print(`took ${conn.name}`)
+    None => {}
+}
+
+print('end')
+---- output
+closed a1
+a2 2
+took b
+closed b
+end
+closed a2
+==== move_only_map_values #2
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {}
+
+mut conns: Map[string, Conn] = [:]
+immut found = conns.get('a')
+---- error
+type error: test.kj:6:15: 'get' gives copies of the values, and Conn is move-only: use 'map[key]' in place, or take it out with 'remove'
+    6 | immut found = conns.get('a')
+      |               ^^^^^^^^^^^^^^
+==== replaced_items_are_dropped
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {
+    print(`closed ${self.name}`)
+}
+
+function open(name: string): Conn {
+    return { name: name }
+}
+
+type Pool = { main: Conn, spare: Conn[] }
+
+mut pool: Pool = { main: open('m1'), spare: [open('s1')] }
+pool.main = open('m2')
+pool.spare[0] = open('s2')
+print('end')
+---- output
+closed m1
+closed s1
+end
+closed m2
+closed s2
+==== move_a_field_out #1
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {
+    print(`closed ${self.name}`)
+}
+
+type Pair = { left: Conn, right: Conn }
+
+immut pair: Pair = { left: { name: 'l' }, right: { name: 'r' } }
+immut left = pair.left
+print(`moved ${left.name}`)
+---- output
+closed r
+moved l
+closed l
+==== move_a_field_out #2
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {}
+
+type Pair = { left: Conn, right: Conn }
+
+function split(pair: Pair) {
+    immut left = pair.left
+}
+---- error
+type error: test.kj:8:5: 'left' cannot be moved out of 'pair': it is a parameter, which only borrows its value (to move what it holds, declare it 'take pair')
+    8 |     immut left = pair.left
+      |     ^^^^^^^^^^^^^^^^^^^^^^
+==== move_a_field_out #3
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {}
+
+type Owner = { conn: Conn }
+
+function Owner.drop(mut self) {}
+
+immut owner: Owner = { conn: { name: 'a' } }
+immut conn = owner.conn
+---- error
+type error: test.kj:10:1: 'conn' cannot be moved out of 'owner': 'Owner' has a 'drop', which runs on the whole value
+    10 | immut conn = owner.conn
+       | ^^^^^^^^^^^^^^^^^^^^^^^
+==== is_drops_a_temporary
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {
+    print(`closed ${self.name}`)
+}
+
+function open(): Option[Conn] {
+    return Some({ name: 'a' })
+}
+
+print(open() is Some)
+print('end')
+---- output
+closed a
+true
+end
 ==== generic_constraints #1
 ---- source
 type Point = {

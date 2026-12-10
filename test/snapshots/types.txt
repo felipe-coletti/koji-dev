@@ -419,7 +419,7 @@ error: type error: case100.kj:7:1: a value of type Conn cannot be moved out of a
 ==== test/checker/cases.txt #101
 error: type error: case101.kj:5:13: undefined variable 'Conn'
 ==== test/checker/cases.txt #102
-error: type error: case102.kj:9:11: a type parameter cannot be Conn: type parameters cannot be move-only values yet
+error: type error: case102.kj:9:11: 'first' cannot take Conn, a move-only value: its type parameter would need 'take' ('[take T]'), so that its code moves the value rather than copying it
 ==== test/checker/cases.txt #103
 error: type error: case103.kj:6:7: values of type Conn cannot be compared with '==': it is not equatable (it holds functions or move-only values)
 ==== test/checker/cases.txt #104

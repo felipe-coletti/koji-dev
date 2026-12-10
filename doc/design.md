@@ -222,6 +222,14 @@ The cost is speed, and a `float` is there when it matters. 34 digits hold every 
 
 **Why**: a resource must be released exactly once; two copies of a file would close it twice. The property follows from the type's contents, so there is no separate marker to keep in sync.
 
+### Move-only type arguments with `[take T]`
+
+**Decision**: a type parameter accepts move-only values only when declared `[take T]`; in the generic code, a `T` then follows the rules of move-only values, whatever type it becomes. `Map` values are `take` (as list items are), and its keys are equatable.
+
+**Why**: generic code is checked once, not for each type it is used with. Without the marker, `keep[T](value: T)` could copy `value`, and a `File` given to it would be closed twice; checking each use would make an error in the generic code appear only at some calls. The marker says in the signature what the code promises, so the error is where the promise is broken.
+
+**Alternatives**: every type parameter move-only, which would forbid copies in all generic code (`[value, value]`), for the few types that need it; checking the generic code again for each type argument, whose errors would point at the caller of code it did not write.
+
 ### No `defer`
 
 **Decision**: there is no `defer`.

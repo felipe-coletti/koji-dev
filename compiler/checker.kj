@@ -5,7 +5,7 @@ import file
 import system
 import { Node, Pattern, TypeExpr, TypeDef, Param, TypeParam, Field, Arm, Entry, ObjectEntry, Span, parseFrom, annotated, isTestName } from 'parser.kj'
 import { tokenize, isDot } from 'lexer.kj'
-import { Type, TypeKind, TypeInfo, FieldType, VariantInfo, unconstrained, equatable, orderable, constraintName, isNumeric, mixesFloatAndDecimal, containsUnknown, anyUnknown, fillUnknown, substitute, signatureParams, assignable, join, namedParts, display, displayAll, fieldsOf, variantsOf, findField } from 'types.kj'
+import { Type, TypeKind, TypeInfo, FieldType, VariantInfo, movable, unconstrained, equatable, orderable, constraintName, isNumeric, mixesFloatAndDecimal, containsUnknown, anyUnknown, fillUnknown, substitute, signatureParams, assignable, join, namedParts, display, displayAll, fieldsOf, variantsOf, findField } from 'types.kj'
 import { decimalLiteral } from 'decimal.kj'
 import { foreignModule } from 'foreign.kj'
 import { Packages, isPackagePath, packageFile, foreignAllowed, preparePackages, noPackages } from 'packages.kj'
@@ -255,6 +255,9 @@ export type Tables = {
     types: Map[int, Type]
     // Variables read by moving them out (`g = f` reads `f`).
     moves: Set[int]
+    // Fields moved out of a variable that owns its value (`box.value` in `Box.unwrap(take self)`):
+    // the variable is taken whole, and its other fields are dropped.
+    fieldMoves: Set[int]
     // Declarations of a variable that owns a move-only value: it is dropped at the end of its block.
     declares: Set[int]
     // Assignments that replace a move-only value: the old one is dropped.
@@ -301,7 +304,7 @@ export type Tables = {
 
 function emptyTables(): Tables {
     return {
-        types: [:], moves: Set.from([]), declares: Set.from([]), replaces: Set.from([]), temporaries: Set.from([]),
+        types: [:], moves: Set.from([]), fieldMoves: Set.from([]), declares: Set.from([]), replaces: Set.from([]), temporaries: Set.from([]),
         owningMatches: Set.from([]), drops: [:], charLiterals: Set.from([]), mutatingCalls: Set.from([]),
         dropMethods: [:], functionTypes: [:], typeArgs: [:], fieldOrders: [:], toFloat: Set.from([]), toDecimal: Set.from([]),
         variableTypes: [:], methods: [:], displays: [:], templateDisplays: [:], wraps: [:], namedCalls: Set.from([]), opaque: [:]
@@ -431,9 +434,10 @@ function Checker.create(): Checker {
         ids[sum.name] = addType(mut table, sum.name, sum.params, Pending)
     }
 
-    // `Map[K: equatable, V]` and `Set[T: equatable]`.
+    // `Map[K: equatable, take V]` and `Set[T: equatable]`: a map can own move-only values, like a
+    // list its items.
     immut map = addType(mut table, 'Map', 2, MapKind(ParamType(0), ParamType(1)))
-    table[map].constraints = [equatable, unconstrained]
+    table[map].constraints = [equatable, movable]
     immut set = addType(mut table, 'Set', 1, SetKind(ParamType(0)))
     table[set].constraints = [equatable]
 
@@ -1923,10 +1927,10 @@ function Checker.resolveType(mut self, written: TypeExpr): Result[Type, string] 
                 resolved.push(self.resolveType(arg)?)
             }
 
-            // `Option[File]` is fine; a user generic type cannot hold a move-only value yet.
+            // `Option[File]` is fine; a generic type holds a move-only value where it says `take`.
             if (id != self.builtins.option and id != self.builtins.result) {
-                self.ensureCopyableArgs(resolved)?
                 immut info = self.table[id]
+                self.ensureCopyableArgs(resolved, info.constraints, info.name)?
                 self.ensureConstraints(resolved, info.constraints, info.name)?
             }
 
@@ -2634,6 +2638,15 @@ function Checker.constraints(self, params: TypeParam[]): Result[int[], string] {
     mut result: int[] = []
 
     for param in params {
+        if (param.take) {
+            if (param.constraint is Some) {
+                return Err(self.failure(`'take ${param.name}' cannot have a constraint: a move-only value is neither equatable nor orderable`))
+            }
+
+            result.push(movable)
+            continue
+        }
+
         match (param.constraint) {
             None => result.push(unconstrained)
             Some('equatable') => result.push(equatable)
@@ -2741,7 +2754,7 @@ function unify(pattern: Type, actual: Type, mut generic: Type[]) {
 // Whether `ty` meets `constraint`: a type is equatable when everything it holds is (no functions,
 // no move-only values), and orderable when it is a number, a string or a char.
 function Checker.satisfies(mut self, ty: Type, constraint: int): boolean {
-    if (constraint == unconstrained) { return true }
+    if (constraint <= unconstrained) { return true }
 
     if (constraint == equatable) {
         mut visited: Set[int] = Set.from([])
@@ -2827,11 +2840,14 @@ function Checker.ensureConstraints(mut self, args: Type[], constraints: int[], w
     return Ok()
 }
 
-// Type parameters cannot stand for move-only values yet: a generic function could copy them.
-function Checker.ensureCopyableArgs(mut self, args: Type[]): Result[void, string] {
-    for arg in args {
-        if (self.isMoveOnly(arg)) {
-            return Err(self.failure(`a type parameter cannot be ${self.show(arg)}: type parameters cannot be move-only values yet`))
+// A type parameter stands for a move-only value only when it is declared with `take`: the code of
+// the others may copy their values.
+function Checker.ensureCopyableArgs(mut self, args: Type[], constraints: int[], what: string): Result[void, string] {
+    for i in range(args.length()) {
+        immut takes = i < constraints.length() and constraints[i] == movable
+
+        if (not takes and self.isMoveOnly(args[i])) {
+            return Err(self.failure(`'${what}' cannot take ${self.show(args[i])}, a move-only value: its type parameter would need 'take' ('[take T]'), so that its code moves the value rather than copying it`))
         }
     }
 
@@ -2936,7 +2952,7 @@ function Checker.checkGenericCall(mut self, signature: Type, initial: Type[], co
         if (mode == 'borrow') { self.noteTemporary(arg, actual) }
     }
 
-    self.ensureCopyableArgs(generic)?
+    self.ensureCopyableArgs(generic, constraints, what)?
     self.ensureConstraints(generic, constraints, what)?
     self.typeArgs = Some(generic)
     return Ok(substitute(parts.returns, generic))
@@ -2998,6 +3014,9 @@ function Checker.moveOnlyIn(self, ty: Type, mut visited: Set[int]): boolean {
     }
 
     if (self.methods.has(`${parts.id} drop`)) { return true }
+
+    // `[take T]`, in the generic code: what it stands for may be move-only.
+    if (self.table[parts.id].kind == ParamKind(movable)) { return true }
 
     for arg in parts.args {
         if (self.moveOnlyIn(arg, mut visited)) { return true }
@@ -3068,7 +3087,7 @@ function Checker.consume(mut self, value: Node, ty: Type): Result[void, string] 
 
     match (node.kind) {
         Name(name) => return self.moveVariable(value, name, ty)
-        Member(_, _) => return Err(self.failure(`a value of type ${self.show(ty)} cannot be copied out of a field or an element (it is move-only)`))
+        Member(object, field) => return self.moveField(value, object, field, ty)
         IndexNode(_, _) => return Err(self.failure(`a value of type ${self.show(ty)} cannot be copied out of a field or an element (it is move-only)`))
         If(_, _, _) => {}
         Match(_, _) => {}
@@ -3108,6 +3127,53 @@ function hasVariableTail(node: Node): boolean {
 }
 
 // Moves the value out of the variable `name` (read by `node`).
+// `box.value` moved out of `box`, a variable that owns its value: `box` is moved, and its other
+// fields are dropped. Not out of a value of a type with `drop`, which runs on the whole value.
+function Checker.moveField(mut self, value: Node, object: Node, field: string, ty: Type): Result[void, string] {
+    immut copied = `a value of type ${self.show(ty)} cannot be copied out of a field or an element (it is move-only)`
+
+    immut name = match (unlocated(object).kind) {
+        Name(found) => found
+        _ => return Err(self.failure(`${copied}; it can be moved out of a variable that owns the value it is in ('${field}' of a 'take' parameter or a local variable)`))
+    }
+    immut symbol = match (self.lookup(name)) {
+        Some(found) if (found.kind == ValueSymbol) => found
+        _ => return Err(self.failure(copied))
+    }
+
+    match (namedParts(symbol.ty)) {
+        Some(parts) => {
+            if (self.methods.has(`${parts.id} drop`)) {
+                return Err(self.failure(`'${field}' cannot be moved out of '${name}': '${self.show(symbol.ty)}' has a 'drop', which runs on the whole value`))
+            }
+        }
+        None => return Err(self.failure(copied))
+    }
+
+    // The fields of a shape (those of a variant depend on which one it is).
+    immut shape = match (symbol.ty) {
+        NamedType(id, _) => match (self.table[id].kind) {
+            ShapeKind(_) => true
+            _ => false
+        }
+        _ => false
+    }
+
+    if (not shape) { return Err(self.failure(copied)) }
+
+    match (symbol.borrowed) {
+        Some(borrowed) => {
+            immut taken = if (name == 'self') { "'take self'" } else { `'take ${name}'` }
+            return Err(self.failure(`'${field}' cannot be moved out of '${name}': it is ${borrowed}, which only borrows its value (to move what it holds, declare it ${taken})`))
+        }
+        None => {}
+    }
+
+    self.moveVariable(object, name, symbol.ty)?
+    self.tables.fieldMoves.add(nodeId(value))
+    return Ok()
+}
+
 function Checker.moveVariable(mut self, node: Node, name: string, ty: Type): Result[void, string] {
     immut symbol = match (self.lookup(name)) {
         Some(symbol) => symbol
@@ -4707,6 +4773,8 @@ function Checker.checkVariantTest(mut self, left: Node, right: Node): Result[Opt
         None => return Ok(None)
     }
     immut leftType = self.checkValue(left, None)?
+    // `make() is Some`: a move-only value checked in place is dropped after.
+    self.noteTemporary(left, leftType)
 
     if (leftType == UnknownType) { return Ok(Some(BooleanType)) }
 
@@ -4991,8 +5059,8 @@ function Checker.checkObject(mut self, entries: ObjectEntry[], expected: Option[
 
                     if (missing.length() > 0) { return Err(self.failure(`missing field(s) ${missing.join(', ')} in ${typeName}`)) }
 
-                    self.ensureCopyableArgs(generic)?
                     immut info = self.table[id]
+                    self.ensureCopyableArgs(generic, info.constraints, info.name)?
                     self.ensureConstraints(generic, info.constraints, info.name)?
                     return Ok(NamedType(id, generic))
                 }
@@ -5777,6 +5845,11 @@ function Checker.checkCollectionMethod(mut self, callee: Node, object: Node, obj
                 None => return Ok(None)
             }
         }
+    }
+
+    // `get` and `values` give copies of the values, which a move-only value has none of.
+    if (isMap and (name == 'get' or name == 'values') and self.isMoveOnly(value)) {
+        return Err(self.failure(`'${name}' gives copies of the values, and ${self.show(value)} is move-only: use 'map[key]' in place, or take it out with 'remove'`))
     }
 
     immut mutating = name == 'remove' or (not isMap and name == 'add')

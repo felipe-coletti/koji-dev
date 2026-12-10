@@ -16,6 +16,15 @@
     type `boolean` is named. In `system`, the method `output()` of a `Command` is `capture()`, as
     the function `capture` that it runs.
 -   `hash.sha256Bytes` and `hash.sha512Bytes` give the digests of bytes, as SHA-3 and SHAKE did.
+-   A type parameter declared `[take T]` accepts move-only values (a `File`, a type with `drop`):
+    `type Box[take T]`, `function keep[take T](take value: T): T`. Its code moves a `T`, never
+    copies it. Without `take`, `Box[file.File]` says that the parameter needs it, rather than that
+    type parameters cannot be move-only values yet.
+-   A map can hold move-only values, as a list can: `map[key]` uses one in place and `remove` takes
+    it out (`get` and `values`, which copy, are errors for them).
+-   A field can be moved out of a variable that owns its value (`immut left = pair.left`); the
+    variable cannot be used after it, and its other fields are dropped there. Not when the type has
+    a `drop`, which runs on the whole value.
 
 ### The compiler
 
@@ -33,6 +42,9 @@
 -   The reserved words `async`, `await`, `default` and `fallthrough` give errors that point to what
     Koji has instead (tasks of ordinary code, `wait()`, the wildcard `_`); used as a name, each of
     them (and `var`, `const` and `let`) says it is a reserved word.
+-   Assigning to an item of a list, a field or a value of a map (`pool.main = open('b')`) drops the
+    move-only value it replaces, as assigning to a variable does: the old value was never dropped.
+-   `make() is Some` drops the move-only value that `make()` gave, which was never dropped.
 
 ## 0.4.1 (preview)
 

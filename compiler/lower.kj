@@ -2688,11 +2688,20 @@ function Lowerer.assign(mut self, mut builder: Builder, node: Node, target: Node
             return Ok()
         }
         IndexNode(container, index) => {
+            immut replaces = self.tables.replaces.has(nodeId(node))
+
             match (self.placeType(builder, container)?) {
                 MapTy(keyType, _) => {
                     immut map = self.target(mut builder, container)?
                     immut key = self.key(mut builder, index, keyType)?
                     immut newValue = self.required(self.assignedValue(mut builder, op, target, targetType, value)?)?
+
+                    if (replaces) {
+                        mut old = map
+                        old.path.push(KeyStep(key))
+                        self.dropReplaced(mut builder, old, targetType, Some(key))?
+                    }
+
                     builder.emit(MapSetIns(map, key, Some(newValue), self.line))
                     return Ok()
                 }
@@ -2702,6 +2711,13 @@ function Lowerer.assign(mut self, mut builder: Builder, node: Node, target: Node
             immut list = self.target(mut builder, container)?
             immut position = self.index(mut builder, index)?
             immut newValue = self.required(self.assignedValue(mut builder, op, target, targetType, value)?)?
+
+            if (replaces) {
+                mut old = list
+                old.path.push(IndexStep(position))
+                self.dropReplaced(mut builder, old, targetType, None)?
+            }
+
             builder.emit(ListSetIns(list, position, newValue, self.line))
             return Ok()
         }
@@ -2709,11 +2725,97 @@ function Lowerer.assign(mut self, mut builder: Builder, node: Node, target: Node
             immut found = self.field(builder, object, name)?
             immut record = self.target(mut builder, object)?
             immut newValue = self.required(self.assignedValue(mut builder, op, target, targetType, value)?)?
+
+            if (self.tables.replaces.has(nodeId(node))) {
+                mut old = record
+                old.path.push(FieldStep(found.index))
+                self.dropReplaced(mut builder, old, targetType, None)?
+            }
+
             builder.emit(FieldSetIns(record, found.index, newValue, self.line))
             return Ok()
         }
         _ => return Err(self.internalError('assigning to this value'))
     }
+}
+
+// `items[i] = value`, `person.file = value`, `files[name] = value`: the move-only value that the
+// assignment replaces is dropped (for a map, only when the key is there). The value is read at
+// `target`, of type `ty`, without a copy: the set that follows frees it.
+function Lowerer.dropReplaced(mut self, mut builder: Builder, target: Target, ty: Ty, key: Option[Operand]): Result[void, string] {
+    immut runner = match (self.dropFunction(ty)?) {
+        Some(found) => found
+        None => return Ok()
+    }
+    mut done = -1
+
+    match (key) {
+        Some(found) => {
+            immut container = self.readTarget(mut builder, target.root, target.path[..target.path.length() - 1])
+            immut present = self.binary(mut builder, 'MapContains', found, container, BoolTy)
+            immut body = builder.newBlock()
+            done = builder.newBlock()
+            builder.terminate(BranchT(present, body, done))
+            builder.switchTo(body)
+        }
+        None => {}
+    }
+
+    // The path ends in a step: the value read is in a local of its own.
+    match (self.readTarget(mut builder, target.root, target.path)) {
+        LocalOp(old) => builder.emit(DropIns(LocalPlace(old), runner))
+        _ => {}
+    }
+
+    if (done >= 0) {
+        builder.terminate(GotoT(done))
+        builder.switchTo(done)
+    }
+
+    return Ok()
+}
+
+// The value at the end of `path` from `root`, read step by step.
+function Lowerer.readTarget(mut self, mut builder: Builder, root: Place, path: Step[]): Operand {
+    mut ty = match (root) {
+        LocalPlace(id) => builder.locals[id].ty
+        GlobalPlace(id) => self.globals[id].ty
+    }
+    mut current = match (root) {
+        LocalPlace(id) => LocalOp(id)
+        GlobalPlace(id) => GlobalOp(id)
+    }
+
+    for step in path {
+        match (step) {
+            IndexStep(index) => {
+                ty = itemOf(ty)
+                immut dest = builder.local(ty, None)
+                builder.emit(ListGetIns(dest, current, index, self.line))
+                current = LocalOp(dest)
+            }
+            KeyStep(key) => {
+                ty = match (ty) {
+                    MapTy(_, value) => value
+                    _ => VoidTy
+                }
+                immut dest = builder.local(ty, None)
+                builder.emit(MapGetIns(dest, current, key, self.line))
+                current = LocalOp(dest)
+            }
+            FieldStep(field) => {
+                ty = match (ty) {
+                    RecordTy(record) => self.records[record].variants[0].fields[field].ty
+                    _ => VoidTy
+                }
+                immut dest = builder.local(ty, None)
+                builder.emit(FieldGetIns(dest, current, field))
+                current = LocalOp(dest)
+            }
+        }
+    }
+
+    return current
 }
 
 // A value that must be there: an expression of type `void` (`Some(work())`, where the type
@@ -3113,11 +3215,49 @@ function Lowerer.member(mut self, mut builder: Builder, node: Node, object: Node
     }
 
     immut found = self.field(builder, object, name)?
+
+    if (self.tables.fieldMoves.has(nodeId(node))) { return Ok(Some(self.movedField(mut builder, object, found)?)) }
+
     immut record = self.value(mut builder, object)?
     immut dest = builder.local(found.ty, None)
     builder.emit(FieldGetIns(dest, record, found.index))
     self.dropTemporary(mut builder, object, Some(record))?
     return Ok(Some(LocalOp(dest)))
+}
+
+// A field moved out of the variable `object`, which owns its value: the variable is taken whole
+// (so that it is not dropped again), the field kept, and the other fields dropped.
+function Lowerer.movedField(mut self, mut builder: Builder, object: Node, found: FieldFound): Result[Operand, string] {
+    immut name = match (unlocated(object).kind) {
+        Name(variable) => variable
+        _ => return Err(self.internalError('moving a field out of this value'))
+    }
+    immut variable = self.variable(builder, name)?
+    immut whole = builder.local(variable.ty, None)
+    builder.emit(TakeIns(whole, variable.place))
+    immut dest = builder.local(found.ty, None)
+    builder.emit(FieldGetIns(dest, LocalOp(whole), found.index))
+
+    immut record = match (variable.ty) {
+        RecordTy(record) => record
+        _ => return Err(self.internalError('moving a field out of this value'))
+    }
+    immut fields = self.records[record].variants[0].fields
+
+    for i in range(fields.length()) {
+        if (i == found.index) { continue }
+
+        match (self.dropFunction(fields[i].ty)?) {
+            Some(runner) => {
+                immut other = builder.local(fields[i].ty, None)
+                builder.emit(FieldGetIns(other, LocalOp(whole), i))
+                builder.emit(DropIns(LocalPlace(other), runner))
+            }
+            None => {}
+        }
+    }
+
+    return Ok(LocalOp(dest))
 }
 
 // Indexes, slices, operators and `if`.
@@ -3230,7 +3370,9 @@ function Lowerer.compound(mut self, mut builder: Builder, node: Node): Result[Op
                     _ => return Err(self.internalError("'is' with this pattern"))
                 }
                 immut value = self.value(mut builder, left)?
-                return Ok(Some(self.isVariant(mut builder, value, record, variantName)?))
+                immut result = self.isVariant(mut builder, value, record, variantName)?
+                self.dropTemporary(mut builder, left, Some(value))?
+                return Ok(Some(result))
             }
 
             mut leftType = self.typeIn(builder, left)?
