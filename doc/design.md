@@ -284,7 +284,7 @@ The cost is speed, and a `float` is there when it matters. 34 digits hold every 
 
 ### `system.command`: a program with its input, directory and environment
 
-**Decision**: `system.command(program, args)` gives a `Command`, a record whose fields say how it runs (`input`, `directory`, `environment`, `cleared`), changed before it runs; its methods `output()` and `run()` run it, as `capture` and `run` do (which are `command(...).output()` and `command(...).run()`). The input is written while the outputs are read, so that neither side waits for the other, and a program that does not read it does not stop this one (SIGPIPE is ignored while it is written).
+**Decision**: `system.command(program, args)` gives a `Command`, a record whose fields say how it runs (`input`, `directory`, `environment`, `cleared`), changed before it runs; its methods `capture()` and `run()` run it, as the functions `capture` and `run` do (which are `command(...).capture()` and `command(...).run()`). The input is written while the outputs are read, so that neither side waits for the other, and a program that does not read it does not stop this one (SIGPIPE is ignored while it is written).
 
 **Why**: the tests of Koji, written in Koji, run the compiler and their programs with an input, in a directory of their own and with variables of their own (`KOJI_TARGET`, `TMPDIR`), as any program that drives others does. A record changed field by field needs nothing new of the language, where a builder would need methods for each option, and its defaults are those of `capture`.
 

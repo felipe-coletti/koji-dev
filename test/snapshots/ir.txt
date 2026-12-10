@@ -19309,7 +19309,7 @@ record r0 JsonError
     NumberOutOfRange (text: Str, line: Int, column: Int)
 record r1 Json
     Null ()
-    Bool (value: Bool)
+    Boolean (value: Bool)
     Int (value: Int)
     Decimal (value: Decimal)
     String (value: Str)
@@ -21963,7 +21963,7 @@ function f31 asDecimal(l0: Record(1)): Record(14)
   b6:
     unreachable
 
-function f32 asBool(l0: Record(1)): Record(15)
+function f32 asBoolean(l0: Record(1)): Record(15)
     local l1: Record(15)
     local l2: Record(1)
     local l3: Int
@@ -37865,7 +37865,7 @@ function f107 Command.run(l0: Record(18)): Record(19)
     l11 = record variant 0 (l10)
     return l11
 
-function f108 Command.output(l0: Record(18)): Record(21)
+function f108 Command.capture(l0: Record(18)): Record(21)
     local l1: Record(23)
     local l2: Record(23)
     local l3: Int
@@ -60394,7 +60394,7 @@ function f107 Command.run(l0: Record(18)): Record(19)
     l11 = record variant 0 (l10)
     return l11
 
-function f108 Command.output(l0: Record(18)): Record(21)
+function f108 Command.capture(l0: Record(18)): Record(21)
     local l1: Record(23)
     local l2: Record(23)
     local l3: Int
@@ -62832,7 +62832,7 @@ record r0 JsonError
     NumberOutOfRange (text: Str, line: Int, column: Int)
 record r1 Json
     Null ()
-    Bool (value: Bool)
+    Boolean (value: Bool)
     Int (value: Int)
     Decimal (value: Decimal)
     String (value: Str)
@@ -65439,7 +65439,7 @@ function f31 asDecimal(l0: Record(1)): Record(14)
   b6:
     unreachable
 
-function f32 asBool(l0: Record(1)): Record(15)
+function f32 asBoolean(l0: Record(1)): Record(15)
     local l1: Record(15)
     local l2: Record(1)
     local l3: Int

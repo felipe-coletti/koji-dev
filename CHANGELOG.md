@@ -12,6 +12,10 @@
     the methods others use, and keep their helpers to themselves (the standard library had
     `group.finish()` and `regex.noTables()` in sight). `display` and `drop` take no `export`: they
     run wherever a value is shown or dropped.
+-   **Breaking:** in `json`, the variant `Bool` is `Boolean` and `asBool` is `asBoolean`, as the
+    type `boolean` is named. In `system`, the method `output()` of a `Command` is `capture()`, as
+    the function `capture` that it runs.
+-   `hash.sha256Bytes` and `hash.sha512Bytes` give the digests of bytes, as SHA-3 and SHAKE did.
 
 ### The compiler
 

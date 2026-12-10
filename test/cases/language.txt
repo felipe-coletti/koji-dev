@@ -2899,7 +2899,7 @@ match (json.parse('{"year": 2025}')) {
     Err(error) => print(error)
 }
 
-print(json.stringify(json.Array([json.Decimal(2.0), json.Int(2), json.String('a'), json.Null, json.Bool(false), json.Decimal(6.022e23)])))
+print(json.stringify(json.Array([json.Decimal(2.0), json.Int(2), json.String('a'), json.Null, json.Boolean(false), json.Decimal(6.022e23)])))
 
 // parse and stringify give back the same text; floats keep their decimal point
 for text in ['{"name":"koji","year":2025,"tags":[1,2.5,null]}', '[2.0, 1e3]'] {
