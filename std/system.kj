@@ -202,13 +202,13 @@ export function command(program: string, args: string[]): Command {
 }
 
 // Runs the command with the terminal of this program and waits for it: its exit code.
-function Command.run(self): Result[int, SystemError] {
+export function Command.run(self): Result[int, SystemError] {
     immut started = spawn(self, false)?
     return Ok(wait(started.pid))
 }
 
 // Runs the command, gives it its input, and keeps what it prints.
-function Command.output(self): Result[Output, SystemError] {
+export function Command.output(self): Result[Output, SystemError] {
     immut started = spawn(self, true)?
     immut printed = readBoth(started.stdout, started.stderr, started.stdin, self.input)
     immut status = wait(started.pid)

@@ -42,6 +42,32 @@ export function inner(): Result[int, Inner] {
 }
 ---- output
 Err(Parse(InvalidNumber('x'))) Err(Failed(Bad(2)))
+==== methods_are_private_unless_exported
+---- main main.kj
+---- source
+import { Counter } from 'counter.kj'
+
+mut c = Counter.start()
+c.add()
+print(c.doubled())
+---- file counter.kj
+export type Counter = { count: int }
+
+export function Counter.start(): Counter {
+    return { count: 0 }
+}
+
+export function Counter.add(mut self) {
+    self.count += 1
+}
+
+function Counter.doubled(self): int {
+    return self.count * 2
+}
+---- error
+type error: main.kj:5:7: 'Counter.doubled' is not exported by 'counter.kj': a method is seen outside its module when it is declared with 'export'
+    5 | print(c.doubled())
+      |       ^^^^^^^^^^^
 ==== unused_imports_are_errors
 ---- main main.kj
 ---- source
@@ -86,11 +112,11 @@ function Counter.display(self): string {
     return `<counter ${self.name}=${self.count}>`
 }
 
-function Counter.add(mut self) {
+export function Counter.add(mut self) {
     self.count += 1
 }
 
-function Counter.total(self): int {
+export function Counter.total(self): int {
     return self.count
 }
 
@@ -98,7 +124,7 @@ export function circle(radius: int): Shape {
     return Circle(radius)
 }
 
-function Shape.area(self): int {
+export function Shape.area(self): int {
     return match (self) {
         Circle(radius) => 3 * radius * radius
         Square(side) => side * side
@@ -480,11 +506,11 @@ export type Point = {
     y: int
 }
 
-function Point.origin(): Point {
+export function Point.origin(): Point {
     return { x: 0, y: 0 }
 }
 
-function Point.sum(self): int {
+export function Point.sum(self): int {
     return self.x + self.y
 }
 
@@ -546,7 +572,7 @@ export type Box[T] = {
     value: T
 }
 
-function Box.get(self): T {
+export function Box.get(self): T {
     return self.value
 }
 

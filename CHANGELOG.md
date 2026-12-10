@@ -7,6 +7,11 @@
 -   `text.bytes()` gives the bytes of a string in UTF-8, and `bytes.text()` the string of a list of
     bytes: a `Result[string, TextError]`, whose `InvalidUtf8(at)` says where the bytes stop being
     UTF-8. `hash` uses them in place of the encoding it wrote itself.
+-   **Breaking:** a method is private to its module unless declared with `export`, as everything
+    else in a module is: `export function Point.origin(): Point`. Modules that export types now mark
+    the methods others use, and keep their helpers to themselves (the standard library had
+    `group.finish()` and `regex.noTables()` in sight). `display` and `drop` take no `export`: they
+    run wherever a value is shown or dropped.
 
 ### The compiler
 

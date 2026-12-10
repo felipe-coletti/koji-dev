@@ -5254,6 +5254,20 @@ function Checker.methodName(self, id: int, name: string): string {
     return `${self.table[id].name}.${name}`
 }
 
+// A method of another module is seen only when it is exported.
+function Checker.ensureMethodExported(self, info: MethodInfo, full: string): Result[void, string] {
+    // `display` takes no `export`: a value is shown anywhere.
+    if (info.exported or info.module == self.state.path or full.endsWith('.display')) { return Ok() }
+
+    mut display = info.module
+
+    for loaded in self.loaded {
+        if (loaded.path == info.module) { display = loaded.display }
+    }
+
+    return Err(self.failure(`'${full}' is not exported by '${display}': a method is seen outside its module when it is declared with 'export'`))
+}
+
 // `Person.create('Ana')`
 function Checker.checkAssociatedCall(mut self, node: Node, id: int, name: string, args: Node[], expected: Option[Type]): Result[Type, string] {
     immut full = self.methodName(id, name)
@@ -5261,6 +5275,8 @@ function Checker.checkAssociatedCall(mut self, node: Node, id: int, name: string
         Some(info) => info
         None => return Err(self.failure(`'${full}' is not declared`))
     }
+
+    self.ensureMethodExported(info, full)?
 
     if (info.hasSelf) { return Err(self.failure(`'${full}' takes 'self': call it on a value ('value.${name}(...)')`)) }
 
@@ -5277,6 +5293,8 @@ function Checker.checkAssociatedCall(mut self, node: Node, id: int, name: string
 // `person.greet()`
 function Checker.checkMethod(mut self, node: Node, object: Node, id: int, receiverArgs: Type[], name: string, info: MethodInfo, args: Node[], expected: Option[Type]): Result[Type, string] {
     immut full = self.methodName(id, name)
+
+    self.ensureMethodExported(info, full)?
 
     if (not info.hasSelf) { return Err(self.failure(`'${full}' has no 'self': call it on the type ('${full}(...)')`)) }
 
