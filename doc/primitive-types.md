@@ -113,6 +113,24 @@ print(data, 255 in data) // [1, 2, 255] true
 -   Bytes go with bytes: `low + 1` is a byte (the literal takes the type of the other side), but a byte and an `int` variable do not mix; convert one with `byte(n)` or `int(b)`.
 -   Arithmetic (`+`, `-`, `*`, `/`, `%`, `**`) panics when the result is not a byte (`byte overflow`), like that of ints; the bits (`&`, `|`, `^`, `~`, `<<`, `>>`) stay in 8 bits, and a shift by more than 7 panics. A byte has no `-`.
 -   `byte(n)` converts an `int` and panics outside 0 to 255; `int(b)`, `float(b)` and `decimal(b)` convert back. A byte is shown as its number.
+-   `text.bytes()` gives the bytes of a string, in UTF-8, and `bytes.text()` the string of bytes. Not every list of bytes is UTF-8, so `text()` returns a `Result[string, TextError]`, whose error says where the bytes stop being UTF-8:
+
+```koji
+type TextError = {
+	InvalidUtf8(at: int) // the bytes from `at` on are not UTF-8
+}
+```
+
+```koji
+print('é'.bytes()) // [195, 169]
+
+immut cut: byte[] = [104, 195]
+
+match (cut.text()) {
+	Ok(text) => print(text)
+	Err(InvalidUtf8(at)) => print(`not UTF-8 from byte ${at}`) // not UTF-8 from byte 1
+}
+```
 
 ## Boolean
 

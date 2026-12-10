@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### The language
+
+-   `text.bytes()` gives the bytes of a string in UTF-8, and `bytes.text()` the string of a list of
+    bytes: a `Result[string, TextError]`, whose `InvalidUtf8(at)` says where the bytes stop being
+    UTF-8. `hash` uses them in place of the encoding it wrote itself.
+
 ## 0.4.1 (preview)
 
 A preview of Koji that fixes a bug of the compiler: a variable at the top level of a file named

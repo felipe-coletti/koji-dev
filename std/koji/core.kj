@@ -385,6 +385,55 @@ function chars(text: string): char[] {
     return found
 }
 
+// `text.bytes()`: the bytes of UTF-8 of the string, which are those of the string itself.
+function utf8Bytes(text: string): byte[] {
+    immut source = stringBytes(text)
+    immut size = stringSize(text)
+    mut found: byte[] = []
+    // A word for each byte, written in place.
+    reserve(found, size)
+    immut slot = listItems(found)
+
+    for i in range(size) {
+        immut b: byte = read(source, i)
+        write(slot, i * 8, int(b))
+    }
+
+    setListLength(found, size)
+    return found
+}
+
+// `bytes.text()`: the text of the bytes, or `InvalidUtf8` with the first byte that does not
+// start a character of UTF-8 (an overlong form, a surrogate and a code beyond U+10FFFF are not).
+function utf8Text(bytes: byte[]): Result[string, TextError] {
+    immut size = bytes.length()
+    immut slot = listItems(bytes)
+    immut buffer = allocate(size + 1)
+
+    for i in range(size) {
+        // The low byte of the word of the item.
+        immut b: byte = read(slot, i * 8)
+        write(buffer, i, b)
+    }
+
+    mut at = 0
+
+    while (at < size) {
+        immut valid = validAt(buffer, at, size)
+
+        if (valid < 0) {
+            free(buffer)
+            return Err(InvalidUtf8(at))
+        }
+
+        at += valid
+    }
+
+    immut text = newString(buffer, size)
+    free(buffer)
+    return Ok(text)
+}
+
 // `char(code)`: the character with that code, or `None` (above U+10FFFF, or a surrogate).
 function charOf(code: int): Option[char] {
     if (code < 0 or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF)) { return None }
