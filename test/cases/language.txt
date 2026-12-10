@@ -1319,6 +1319,57 @@ immut interface = 1
 syntax error: test.kj:1:7: 'interface' is a reserved word: it cannot be a name
     1 | immut interface = 1
       |       ^
+==== reserved_words_point_to_what_koji_has #1
+---- source (no line break at the end)
+import task
+
+async function load(): int {
+    return 1
+}
+---- error
+syntax error: test.kj:3:1: Koji has no 'async': the code of a task is ordinary code, started with the module 'task'
+    3 | async function load(): int {
+      | ^
+==== reserved_words_point_to_what_koji_has #2
+---- source (no line break at the end)
+function load(): int {
+    return 1
+}
+
+immut n = await load()
+---- error
+syntax error: test.kj:5:11: Koji has no 'await': a task is waited for with 'wait()' (see the module 'task')
+    5 | immut n = await load()
+      |           ^
+==== reserved_words_point_to_what_koji_has #3
+---- source (no line break at the end)
+match (1) {
+    1 => print('one')
+    default => print('other')
+}
+---- error
+syntax error: test.kj:3:5: Koji has no 'default': write '_' for the arm that matches every other value
+    3 |     default => print('other')
+      |     ^
+==== reserved_words_point_to_what_koji_has #4
+---- source (no line break at the end)
+match (1) {
+    1 => fallthrough
+    _ => print('other')
+}
+---- error
+syntax error: test.kj:2:10: Koji has no 'fallthrough': an arm never runs into the next one (to share code between arms, call a function from each)
+    2 |     1 => fallthrough
+      |          ^
+==== reserved_words_point_to_what_koji_has #5
+---- source (no line break at the end)
+function f(default: int): int {
+    return default
+}
+---- error
+syntax error: test.kj:1:12: 'default' is a reserved word: it cannot be a name
+    1 | function f(default: int): int {
+      |            ^
 ==== functions #1
 ---- source
 function sum(a: int, b: int): int {

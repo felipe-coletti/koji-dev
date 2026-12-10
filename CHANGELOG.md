@@ -21,6 +21,9 @@
     value (`items.pop()`) reads it.
 -   What the checker accepts and the compiler cannot compile is reported as a bug of the compiler,
     rather than "not supported by 'kojic build' yet (use 'kojic run')": both compile the same way.
+-   The reserved words `async`, `await`, `default` and `fallthrough` give errors that point to what
+    Koji has instead (tasks of ordinary code, `wait()`, the wildcard `_`); used as a name, each of
+    them (and `var`, `const` and `let`) says it is a reserved word.
 
 ## 0.4.1 (preview)
 
