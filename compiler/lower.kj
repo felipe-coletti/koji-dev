@@ -4549,6 +4549,7 @@ function Lowerer.builtinMethod(mut self, mut builder: Builder, call: Node, objec
 
                     return self.coreCall(mut builder, name, all)
                 }
+                'bytes' => return self.coreCall(mut builder, 'utf8Bytes', [object])
                 'length' => {
                     immut value = self.value(mut builder, object)?
                     return Ok(Some(self.unary(mut builder, 'StrLength', value, IntTy)))
@@ -4573,6 +4574,7 @@ function Lowerer.builtinMethod(mut self, mut builder: Builder, call: Node, objec
                     immut separator = self.valueOf(mut builder, args[0], StrTy)?
                     return Ok(Some(self.binary(mut builder, 'ListJoin', list, separator, StrTy)))
                 }
+                'text' => return self.coreCall(mut builder, 'utf8Text', [object])
                 'push' => {
                     immut list = self.target(mut builder, object)?
                     immut value = self.valueOf(mut builder, args[0], element)?

@@ -198,9 +198,11 @@ extern function koji_record_display(record: Address): string {
 }
 
 // The message of an error of the standard library, from the texts of its fields, or '' for another
-// value (`ParseError`, which the compiler declares; the errors of the modules written in Koji have
-// `display` methods).
+// value (`ParseError` and `TextError`, which the compiler declares; the errors of the modules
+// written in Koji have `display` methods).
 function errorMessage(typeName: string, variant: string, record: Address): string {
+    if (typeName == 'TextError' and variant == 'InvalidUtf8') { return `the bytes are not UTF-8 from byte ${fieldText(record, 0)}` }
+
     if (typeName != 'ParseError') { return '' }
 
     return match (variant) {

@@ -32,6 +32,7 @@ For a standard library error, `display()` is a readable message (`'abc' is not a
 | `str.endsWith(s)`       | Whether it ends with `s`                     | `'Koji'.endsWith('ji') → true`          |
 | `str.indexOf(s)`        | Position (in characters) of the first `s`    | `'Koji'.indexOf('j') → Some(2)`         |
 | `str.chars()`           | Its characters                               | `'ab'.chars() → ['a', 'b']`             |
+| `str.bytes()`           | Its bytes of UTF-8                           | `'é'.bytes() → [195, 169]`              |
 
 ## Char Methods
 
@@ -54,6 +55,7 @@ The `is...` methods return `false` for an empty string.
 | `list.sortBy(f)`      | Sorts with `f(a, b)`: whether `a` goes before `b` (stable)     | `sortBy((a, b) => a.age < b.age)`    |
 | `list.indexOf(x)`     | Position of the first `x` (equatable items)                    | `[5, 6].indexOf(6) → Some(1)`        |
 | `list.join(sep)`      | Joins a list of strings, with `sep` between them               | `['a', 'b'].join(', ') → 'a, b'`     |
+| `bytes.text()`        | The text of a list of bytes of UTF-8: `Ok(text)`, or `Err(InvalidUtf8(at))` | `'é'.bytes().text() → Ok('é')` |
 
 Methods that take a function, which receives each item (its parameters need no types: they are those of the items). None changes the list:
 

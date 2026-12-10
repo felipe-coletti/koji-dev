@@ -1691,6 +1691,73 @@ immut Some = Some(1)
 print(range, Some)
 ---- output
 [0, 1, 2] Some(1)
+==== the_bytes_of_a_string_are_its_utf8
+---- source
+print('Koji'.bytes(), 'é'.bytes(), '🍚'.bytes(), ''.bytes())
+print('olá, 🍚'.bytes().length(), 'olá, 🍚'.length())
+mut bytes = 'ab'.bytes()
+bytes.push(33)
+print(bytes)
+---- output
+[75, 111, 106, 105] [195, 169] [240, 159, 141, 154] []
+10 6
+[97, 98, 33]
+==== the_text_of_utf8_bytes
+---- source
+immut accent: byte[] = [195, 169]
+immut empty: byte[] = []
+print(accent.text(), empty.text(), 'olá, 🍚'.bytes().text())
+
+match ('Koji'.bytes().text()) {
+    Ok(text) => print(text.upper())
+    Err(error) => print(error)
+}
+---- output
+Ok('é') Ok('') Ok('olá, 🍚')
+KOJI
+==== bytes_that_are_not_utf8_are_an_error
+---- source
+// A byte that starts nothing, a cut character, an overlong '/', a surrogate, a code beyond
+// U+10FFFF, and a continuation alone.
+for numbers in [[0xFF], [104, 105, 0xC3], [0xC0, 0xAF], [0xED, 0xA0, 0x80], [0xF4, 0x90, 0x80, 0x80], [104, 0x80, 105]] {
+    immut bytes: byte[] = numbers.map((n) => byte(n))
+
+    match (bytes.text()) {
+        Ok(text) => print(`Ok: ${text}`)
+        Err(InvalidUtf8(at)) => print(`not UTF-8 from byte ${at}`)
+    }
+}
+
+immut cut: byte[] = [104, 0xC3]
+print(cut.text())
+
+match (cut.text()) {
+    Ok(_) => print('?')
+    Err(error) => print(error)
+}
+---- output
+not UTF-8 from byte 0
+not UTF-8 from byte 2
+not UTF-8 from byte 0
+not UTF-8 from byte 0
+not UTF-8 from byte 0
+not UTF-8 from byte 1
+Err(InvalidUtf8(1))
+the bytes are not UTF-8 from byte 1
+==== text_needs_a_list_of_bytes #1
+---- source (no line break at the end)
+print([195, 169].text())
+---- error
+type error: test.kj:1:7: 'text' needs a list of bytes, found int[] (for literals, declare the list: immut bytes: byte[] = [...])
+    1 | print([195, 169].text())
+      |       ^^^^^^^^^^^^^^^^^
+==== text_needs_a_list_of_bytes #2
+---- source (no line break at the end)
+print(['a'].text())
+---- error
+type error: test.kj:1:7: 'text' needs a list of bytes, found string[]
+    1 | print(['a'].text())
+      |       ^^^^^^^^^^^^
 ==== readable_error_messages #2
 ---- source (no line break at the end)
 print(int('a').message())

@@ -178,6 +178,7 @@ type Builtins = {
     option: int
     result: int
     parseError: int
+    textError: int
     // `MathError` of `math` (std/math.kj), once it is imported.
     mathError: int
     // `Address` of `koji:unsafe`: a place in memory.
@@ -379,7 +380,9 @@ function builtinSums(): BuiltinSum[] {
             name: 'Result', module: None, params: 2,
             variants: [variant('Ok', [field('value', 'T0')]), variant('Err', [field('error', 'T1')])]
         },
-        { name: 'ParseError', module: None, params: 0, variants: [variant('InvalidNumber', text), variant('OutOfRange', text)] }
+        { name: 'ParseError', module: None, params: 0, variants: [variant('InvalidNumber', text), variant('OutOfRange', text)] },
+        // `bytes.text()`: the bytes from `at` on are not UTF-8.
+        { name: 'TextError', module: None, params: 0, variants: [variant('InvalidUtf8', [field('at', 'int')])] }
     ]
 }
 
@@ -452,7 +455,7 @@ function Checker.create(): Checker {
     immut location = addType(mut table, 'Location', 0, BuiltinKind([], []))
     immut builtins: Builtins = {
         address: address, location: location, option: sumId(ids, 'Option'), result: result,
-        parseError: sumId(ids, 'ParseError'), mathError: -1, map: map, set: set
+        parseError: sumId(ids, 'ParseError'), textError: sumId(ids, 'TextError'), mathError: -1, map: map, set: set
     }
     return {
         table: table, builtins: builtins, modules: [], moduleByPath: [:], stdlib: [:], loading: [], loaded: [],
@@ -468,6 +471,7 @@ function Checker.builtinSumId(self, name: string): int {
         'Option' => b.option
         'Result' => b.result
         'ParseError' => b.parseError
+        'TextError' => b.textError
         _ => b.parseError
     }
 }
@@ -6196,7 +6200,7 @@ function Checker.checkMethodCall(mut self, objectType: Type, name: string, args:
 
     match (objectType) {
         StringType => {
-            if (name in coreStringMethods) { self.coreModule()? }
+            if (name in coreStringMethods or name == 'bytes') { self.coreModule()? }
 
             match (name) {
                 'length' => signature = Some({ params: [], returns: IntType })
@@ -6209,6 +6213,7 @@ function Checker.checkMethodCall(mut self, objectType: Type, name: string, args:
                 other if (other == 'startsWith' or other == 'endsWith') => signature = Some({ params: [s], returns: BooleanType })
                 'indexOf' => signature = Some({ params: [s], returns: self.optionOf(IntType) })
                 'chars' => signature = Some({ params: [], returns: ListType(CharType) })
+                'bytes' => signature = Some({ params: [], returns: ListType(ByteType) })
                 _ => {}
             }
         }
@@ -6225,6 +6230,18 @@ function Checker.checkMethodCall(mut self, objectType: Type, name: string, args:
                 }
 
                 signature = Some({ params: [s], returns: StringType })
+            }
+
+            // `[195, 169].text()` gives `Ok('é')`: the text of UTF-8 bytes.
+            if (name == 'text') {
+                if (item != ByteType and not containsUnknown(item)) {
+                    // A list of literals is a list of ints unless a list of bytes is expected.
+                    immut hint = if (item == IntType) { ` (for literals, declare the list: immut bytes: byte[] = [...])` } else { '' }
+                    return Err(self.failure(`'text' needs a list of bytes, found ${self.show(objectType)}${hint}`))
+                }
+
+                self.coreModule()?
+                signature = Some({ params: [], returns: self.resultWith(StringType, self.builtins.textError) })
             }
         }
         UnknownType => {
