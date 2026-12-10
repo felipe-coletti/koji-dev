@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.4.1 (preview)
+
+A preview of Koji that fixes a bug of the compiler: a variable at the top level of a file named
+like the built-in function or the constructor it calls. Expect breaking changes before 1.0.
+
+### Getting it
+
+Download the package of your platform below, unpack it and put its directory on your `PATH`:
+
+| Platform | Package |
+| --- | --- |
+| Linux, x86-64 | `koji-0.4.1-linux-x64.tar.gz` |
+| Linux, arm64 | `koji-0.4.1-linux-arm64.tar.gz` |
+| macOS, Apple silicon | `koji-0.4.1-macos-arm64.tar.gz` |
+| macOS, Intel | `koji-0.4.1-macos-x64.tar.gz` |
+| Windows, x86-64 | `koji-0.4.1-windows-x64.zip` |
+
+`SHA256SUMS` has the checksums of the packages. For VS Code, the extension
+[Koji](https://marketplace.visualstudio.com/items?itemName=koji-language.koji) (also on
+[Open VSX](https://open-vsx.org/extension/koji-language/koji)) colors the code and runs the
+language server of `kojic`.
+
+### The compiler
+
+-   A variable at the top level of a file can take the name of the built-in function or the
+    constructor it calls (`immut range = range(3)`, `immut Some = Some(1)`), as in a function,
+    rather than stopping the compiler with "not supported".
+
+### Feedback
+
+Issues and ideas are welcome at https://github.com/koji-language/koji/issues.
+
 ## 0.4.0 (preview)
 
 A preview of Koji whose tasks run on all the processors: a program that starts tasks runs them on
