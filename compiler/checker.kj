@@ -282,6 +282,9 @@ export type Tables = {
     templateDisplays: Map[int, Option[MethodRef]]
     // The variant `?` wraps the error in.
     wraps: Map[int, TryWrap]
+    // Calls of a built-in function or a constructor by its name: at the top level, a variable of
+    // that name declared by the same statement, or later, does not hide it (`immut range = range(3)`).
+    namedCalls: Set[int]
     // The opaque types (`export opaque type`), by id: the path of the module that declares them,
     // the only one that sees their structure.
     opaque: Map[int, string]
@@ -292,7 +295,7 @@ function emptyTables(): Tables {
         types: [:], moves: Set.from([]), declares: Set.from([]), replaces: Set.from([]), temporaries: Set.from([]),
         owningMatches: Set.from([]), drops: [:], charLiterals: Set.from([]), mutatingCalls: Set.from([]),
         dropMethods: [:], functionTypes: [:], typeArgs: [:], fieldOrders: [:], toFloat: Set.from([]), toDecimal: Set.from([]),
-        variableTypes: [:], methods: [:], displays: [:], templateDisplays: [:], wraps: [:], opaque: [:]
+        variableTypes: [:], methods: [:], displays: [:], templateDisplays: [:], wraps: [:], namedCalls: Set.from([]), opaque: [:]
     }
 }
 
@@ -4959,8 +4962,14 @@ function Checker.checkCall(mut self, node: Node, callee: Node, args: Node[], exp
                     if (symbol.kind == ValueSymbol) { self.noteRead(name) }
 
                     match (symbol.kind) {
-                        BuiltinSymbol(builtin) => return self.checkBuiltinCall(builtin, args, expected)
-                        ConstructorSymbol(id, variantName) => return self.checkConstructor(id, variantName, args, expected)
+                        BuiltinSymbol(builtin) => {
+                            self.tables.namedCalls.add(nodeId(node))
+                            return self.checkBuiltinCall(builtin, args, expected)
+                        }
+                        ConstructorSymbol(id, variantName) => {
+                            self.tables.namedCalls.add(nodeId(node))
+                            return self.checkConstructor(id, variantName, args, expected)
+                        }
                         ValueSymbol => {
                             if (symbol.generics > 0) {
                                 return self.checkGenericCall(symbol.ty, unknowns(symbol.generics), symbol.constraints, symbol.modes, name, args, expected)
