@@ -1886,11 +1886,14 @@ function Lowerer.closure(mut self, mut builder: Builder, closureType: Ty, params
         Some(parts) => parts
         None => return Err(self.unsupported('this function'))
     }
+    immut own = name
     mut names: string[] = []
     identifiers(body, mut names)
     names.sort()
     mut captures: Capture[] = []
     mut previous = ''
+    // A nested function that calls itself: its name, inside it, is the closure being called.
+    mut recursive = false
 
     for name in names {
         if (name == previous) { continue }
@@ -1903,6 +1906,11 @@ function Lowerer.closure(mut self, mut builder: Builder, closureType: Ty, params
         }
 
         if (isParam) { continue }
+
+        if (name == own) {
+            recursive = true
+            continue
+        }
 
         match (builder.lookup(name)) {
             Some(LocalVar(id)) => captures.push({ name: name, local: id })
@@ -1934,6 +1942,14 @@ function Lowerer.closure(mut self, mut builder: Builder, closureType: Ty, params
         immut local = inner.local(fields[field].ty, Some(fields[field].name))
         inner.emit(FieldGetIns(local, LocalOp(environmentLocal), field))
         inner.declare(fields[field].name, LocalVar(local))
+    }
+
+    // After the parameters, which are the first locals.
+    if (recursive) {
+        immut itself = inner.local(closureType, Some(own))
+        immut captured = if (captures.length() > 0) { Some(LocalOp(environmentLocal)) } else { None }
+        inner.emit(MakeClosureIns(itself, id, captured))
+        inner.declare(own, LocalVar(itself))
     }
 
     inner.pushScope()
@@ -2118,11 +2134,8 @@ function Lowerer.statement(mut self, mut builder: Builder, node: Node): Result[v
             builder.declare(name, LocalVar(local))
             return Ok()
         }
-        TypeDecl(_, _, _) => {
-            if (self.atTopLevel(builder)) { return Ok() }
-
-            return Err(self.unsupported('a type declared inside a block'))
-        }
+        // Its records come from the table of the checker, wherever it is declared.
+        TypeDecl(_, _, _) => return Ok()
         // Hoisted to the start of the block (`enterImports`).
         ImportModule(_, _) => return Ok()
         ImportNames(_, _) => return Ok()

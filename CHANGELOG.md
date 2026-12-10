@@ -8,6 +8,13 @@
     bytes: a `Result[string, TextError]`, whose `InvalidUtf8(at)` says where the bytes stop being
     UTF-8. `hash` uses them in place of the encoding it wrote itself.
 
+### The compiler
+
+-   A function declared inside another can call itself, and a type can be declared inside a
+    function, rather than stopping the compiler with "not supported". A nested function, like an
+    anonymous one, cannot have `mut` or `take` parameters nor type parameters, which the checker
+    now says.
+
 ## 0.4.1 (preview)
 
 A preview of Koji that fixes a bug of the compiler: a variable at the top level of a file named

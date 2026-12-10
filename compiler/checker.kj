@@ -3368,6 +3368,20 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
         }
         ExternDecl(_, _, _, _, _) => return Ok(VoidType)
         FunctionDecl(name, None, typeParams, params, returns, body) => {
+            // A function declared inside another is a closure, as an anonymous function is.
+            if (self.state.functionScopes.length() > 0) {
+                if (typeParams.length() > 0) {
+                    return Err(self.failure(`'${name}' is declared inside a function, so it cannot have type parameters: declare it at the top level`))
+                }
+
+                for param in params {
+                    if (param.isMut or param.isTake) {
+                        immut keyword = if (param.isMut) { 'mut' } else { 'take' }
+                        return Err(self.failure(`'${name}' is declared inside a function, so it cannot have '${keyword}' parameters ('${param.name}'): declare it at the top level`))
+                    }
+                }
+            }
+
             mut signature = VoidType
 
             match (self.state.scopes[self.lastScope()].vars.get(name)) {
