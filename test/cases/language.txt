@@ -1684,6 +1684,69 @@ failed: file '/nonexistent/notes.txt' not found true
 invalid JSON at line 1, column 4: unexpected end of input
 the result is not a real number (it is complex) | Complex
 Err(InvalidNumber('abc'))
+==== a_method_that_changes_a_variable_does_not_read_it
+---- source (no line break at the end)
+function names(people: string[]): int {
+    mut seen: string[] = []
+
+    for person in people {
+        seen.push(person)
+    }
+
+    return people.length()
+}
+
+print(names([]))
+---- error
+type error: test.kj:2:5: 'seen' is changed but never read: remove it (changing a variable is not reading it)
+    2 |     mut seen: string[] = []
+      |     ^^^^^^^^^^^^^^^^^^^^^^^
+==== a_method_that_changes_a_variable_does_not_read_it #2
+---- source (no line break at the end)
+type Counter = { count: int }
+
+function Counter.bump(mut self) {
+    self.count += 1
+}
+
+function f() {
+    mut counter: Counter = { count: 0 }
+    counter.bump()
+}
+
+f()
+---- error
+type error: test.kj:8:5: 'counter' is changed but never read: remove it (changing a variable is not reading it)
+    8 |     mut counter: Counter = { count: 0 }
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+==== a_method_that_changes_a_variable_does_not_read_it #3
+---- source (no line break at the end)
+mut rows = [[1], [2]]
+
+for mut row in rows {
+    row.push(0)
+}
+
+print(rows)
+---- error
+type error: test.kj:3:1: 'row' is changed but never read: 'for mut' changes a copy of each item, not the list (to change the list, go by index: 'for i in range(rows.length()) { rows[i] = ... }')
+    3 | for mut row in rows {
+      | ^^^^^^^^^^^^^^^^^^^^^
+==== a_method_that_gives_a_value_reads_the_variable
+---- source (no line break at the end)
+function last(items: int[]): Option[int] {
+    mut copy = items
+    return copy.pop()
+}
+
+function f(): boolean {
+    mut seen = Set.from([1])
+    return seen.remove(1)
+}
+
+print(last([1, 2]), f())
+---- output
+Some(2) true
 ==== types_declared_inside_functions
 ---- source
 function sum(): int {
@@ -1754,6 +1817,31 @@ function shadowed(): int {
 print(digits(255, 16), digits(1000, 10), noCaptures(), shadowed())
 ---- output
 2 4 120 2
+==== a_nested_function_uses_what_is_around_the_one_it_is_in
+---- source
+function total(): int {
+    immut step = 3
+
+    function twice(x: int): int {
+        function add(y: int): int {
+            return y + step
+        }
+
+        return add(x) * 2
+    }
+
+    function down(n: int): int {
+        if (n <= 0) { return 0 }
+        return 1 + down(n - step)
+    }
+
+    immut both = (x: int) => twice(x) + down(9)
+    return both(1)
+}
+
+print(total())
+---- output
+11
 ==== a_nested_function_cannot_have_mut_parameters
 ---- source (no line break at the end)
 function f() {

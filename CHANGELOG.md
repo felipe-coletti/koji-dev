@@ -14,6 +14,13 @@
     function, rather than stopping the compiler with "not supported". A nested function, like an
     anonymous one, cannot have `mut` or `take` parameters nor type parameters, which the checker
     now says.
+-   A nested function can use the variables around the function it is declared in, and `?` can wrap
+    an error in a type of another module, rather than stopping the compiler with "not supported".
+-   Calling a method that changes a variable (`seen.push(name)`) is not reading it, as the rule of
+    unread variables says: a list filled and never read is an error. A method that also gives a
+    value (`items.pop()`) reads it.
+-   What the checker accepts and the compiler cannot compile is reported as a bug of the compiler,
+    rather than "not supported by 'kojic build' yet (use 'kojic run')": both compile the same way.
 
 ## 0.4.1 (preview)
 

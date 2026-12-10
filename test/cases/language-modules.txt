@@ -13,6 +13,35 @@ export function half(n: int): int {
 }
 ---- error
 panic: lib/numbers.kj:2: division by zero
+==== question_mark_wraps_an_error_in_a_type_of_another_module
+---- main main.kj
+---- source
+import errors from 'errors.kj'
+
+type Mine = { Failed(error: errors.Inner) }
+
+function parse(): Result[int, errors.AppError] {
+    return Ok(int('x')?)
+}
+
+function run(): Result[int, Mine] {
+    return Ok(errors.inner()?)
+}
+
+print(parse(), run())
+---- file errors.kj
+export type AppError = {
+    Parse(error: ParseError)
+    Missing
+}
+
+export type Inner = { Bad(code: int) }
+
+export function inner(): Result[int, Inner] {
+    return Err(Bad(2))
+}
+---- output
+Err(Parse(InvalidNumber('x'))) Err(Failed(Bad(2)))
 ==== unused_imports_are_errors
 ---- main main.kj
 ---- source

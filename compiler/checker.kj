@@ -132,6 +132,12 @@ type Unread = {
     changed: boolean
 }
 
+type Receiver = {
+    object: int
+    name: string
+    unread: Option[Unread]
+}
+
 type ModuleInfo = {
     // How messages name the module (`math.kj`, `json`).
     display: string
@@ -332,6 +338,10 @@ type Checker = {
     // The node of the variable at the root of the assignment target being checked: it is not
     // read (`points` in `points[i].x = 1`), or -1.
     writeRoot: int
+    // The object of the method call being checked (`items` in `items.push(x)`), and whether the
+    // variable at its root was unread before its type was checked: a method that changes it does
+    // not read it.
+    receiver: Option[Receiver]
     tables: Tables
     state: ModuleState
     // The id of the first node of the next module parsed.
@@ -459,7 +469,7 @@ function Checker.create(): Checker {
     }
     return {
         table: table, builtins: builtins, modules: [], moduleByPath: [:], stdlib: [:], loading: [], loaded: [],
-        methods: [:], lastArgTypes: [], errors: [], recovered: Set.from([]), builtinArgs: [], typeArgs: None, writeRoot: -1, tables: emptyTables(), state: emptyState(), nextId: 0,
+        methods: [:], lastArgTypes: [], errors: [], recovered: Set.from([]), builtinArgs: [], typeArgs: None, writeRoot: -1, receiver: None, tables: emptyTables(), state: emptyState(), nextId: 0,
         moveOnly: [:], packages: noPackages()
     }
 }
@@ -3776,6 +3786,91 @@ function cannotChange(name: string, receiver: Option[string]): string {
 // What can be passed as `mut`, or a `mut self` method called on (`receiver` is the method): a
 // `mut` variable, or a field or an element of one. Returns its type.
 function Checker.checkMutPlace(mut self, place: Node, receiver: Option[string]): Result[Type, string] {
+    if (receiver is None) { return self.checkMutPlaceIn(place, receiver) }
+
+    // A method that changes the value (`items.push(x)`) changes the variable at its root, like an
+    // assignment, rather than reading it; one that also gives a value reads it (`noteResultRead`).
+    immut root = targetRoot(place)
+    immut saved = self.writeRoot
+
+    match (root) {
+        Some(node) => self.writeRoot = nodeId(node)
+        None => {}
+    }
+
+    immut checked = self.checkMutPlaceIn(place, receiver)
+    self.writeRoot = saved
+
+    match (root) {
+        Some(node) => {
+            match (unlocated(node).kind) {
+                Name(name) => {
+                    // Its type was checked before, which read it: it was not.
+                    match (self.receiver) {
+                        Some(noted) if (noted.object == nodeId(place) and noted.name == name) => {
+                            match (noted.unread) {
+                                Some(unread) => {
+                                    match (self.scopeOf(name)) {
+                                        Some(index) => self.state.scopes[index].unread[name] = unread
+                                        None => {}
+                                    }
+                                }
+                                None => {}
+                            }
+                        }
+                        _ => {}
+                    }
+
+                    self.receiver = None
+                    self.noteChange(name)
+                }
+                _ => {}
+            }
+        }
+        None => {}
+    }
+
+    return checked
+}
+
+// Whether the variable at the root of the object of a method call is unread, before checking its
+// type reads it (see `receiver`).
+function Checker.noteReceiver(mut self, object: Node) {
+    self.receiver = None
+
+    match (targetRoot(object)) {
+        Some(node) => {
+            match (unlocated(node).kind) {
+                Name(name) => {
+                    immut unread = match (self.scopeOf(name)) {
+                        Some(index) => self.state.scopes[index].unread.get(name)
+                        None => None
+                    }
+                    self.receiver = Some({ object: nodeId(object), name: name, unread: unread })
+                }
+                _ => {}
+            }
+        }
+        None => {}
+    }
+}
+
+// A method that changes the value it is called on and gives a value (`items.pop()`) reads it.
+function Checker.noteResultRead(mut self, object: Node, returned: Type) {
+    if (returned == VoidType) { return }
+
+    match (targetRoot(object)) {
+        Some(node) => {
+            match (unlocated(node).kind) {
+                Name(name) => self.noteRead(name)
+                _ => {}
+            }
+        }
+        None => {}
+    }
+}
+
+function Checker.checkMutPlaceIn(mut self, place: Node, receiver: Option[string]): Result[Type, string] {
     immut node = unlocated(place)
 
     match (node.kind) {
@@ -3791,7 +3886,7 @@ function Checker.checkMutPlace(mut self, place: Node, receiver: Option[string]):
             }
 
             // Given to a function (which may read it): read.
-            self.noteRead(name)
+            if (receiver is None) { self.noteRead(name) }
             self.ensureNotCaptured(name)?
             self.ensureNotMoved(name)?
 
@@ -5015,6 +5110,7 @@ function Checker.checkCall(mut self, node: Node, callee: Node, args: Node[], exp
                 None => {}
             }
 
+            self.noteReceiver(object)
             immut objectType = self.checkValue(object, None)?
 
             match (objectType) {
@@ -5173,7 +5269,14 @@ function Checker.checkMethod(mut self, node: Node, object: Node, id: int, receiv
     immut first = modeAt(info.modes, 0)
 
     // `mut self`: the call needs no marker, but the value must be one that can change.
-    if (first == 'mut') { self.checkMutPlace(object, Some(full))? }
+    if (first == 'mut') {
+        self.checkMutPlace(object, Some(full))?
+
+        match (info.ty) {
+            FunctionType(_, returns) => self.noteResultRead(object, returns)
+            _ => {}
+        }
+    }
 
     // `take self`: the value is moved into the method.
     if (first == 'take' and isPlace(object)) {
@@ -5404,6 +5507,8 @@ function Checker.checkListMethod(mut self, callee: Node, object: Node, item: Typ
     if (name != 'indexOf') {
         self.checkMutPlace(object, Some(name))?
         self.tables.mutatingCalls.add(nodeId(callee))
+
+        if (name == 'pop' or name == 'removeAt') { self.noteResultRead(object, IntType) }
     }
 
     immut count = match (name) {
@@ -5677,6 +5782,7 @@ function Checker.checkCollectionMethod(mut self, callee: Node, object: Node, obj
     if (mutating) {
         self.checkMutPlace(object, Some(name))?
         self.tables.mutatingCalls.add(nodeId(callee))
+        self.noteResultRead(object, returned)
     }
 
     immut argTypes = self.checkArgs(params, args)?
