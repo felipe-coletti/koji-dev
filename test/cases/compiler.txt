@@ -1680,25 +1680,28 @@ immut total = task.group((tasks) => {
 })
 print(total)
 
-// With no capacity, a send waits for its value to be received.
+// With no capacity, a send waits for its value to be received: 'received' comes after
+// 'receiving'. The value is printed after the group, since the two tasks go on at once.
 immut meeting: task.Channel[string] = task.channel(0)
-task.group((tasks) => {
+immut given = task.group((tasks) => {
     tasks.spawn(() => {
         meeting.send('hello')
         print('received')
     })
-    tasks.spawn(() => {
+    immut receiver = tasks.spawn(() => {
         print('receiving')
-        print(meeting.receive())
+        return meeting.receive()
     })
+    return receiver.wait()
 })
+print(given)
 ---- output
 100
 ['a', 'b']
 4950
 receiving
-Some('hello')
 received
+Some('hello')
 ==== calls_that_block_while_tasks_run
 ---- source
 import file
