@@ -159,6 +159,8 @@ type MethodInfo = {
     generics: int
     typeParams: TypeParam[]
     constraints: int[]
+    // Declared with `export`: seen outside its module.
+    exported: boolean
 }
 
 type ReturnContext = {
@@ -2474,20 +2476,28 @@ function Checker.declareMethod(mut self, statements: Node[], statement: Node): R
         return Err(self.failure(`'${full}' must be declared at the top level of the file that declares '${owner}'`))
     }
 
-    if (isExported(statement)) {
-        return Err(self.failure(`'${full}' does not take 'export': methods are available wherever their type is`))
+    immut exported = isExported(statement)
+
+    // The compiler calls them wherever the value is shown or dropped.
+    if (exported and (name == 'display' or name == 'drop')) {
+        return Err(self.failure(`'${full}' does not take 'export': it runs wherever a '${owner}' is ${if (name == 'drop') { 'dropped' } else { 'shown' }}`))
     }
 
     // The type parameters of the type (`A`, `B` in `type Pair[A, B]`) are visible in its methods,
     // before the method's own.
     mut ownerParams: Option[TypeParam[]] = None
 
+    mut typeExported = false
+
     for each in statements {
         match (unlocated(each).kind) {
             TypeDecl(typeName, typeParams, definition) if (typeName == owner and ownerParams is None) => {
                 match (definition) {
                     Alias(_) => {}
-                    _ => ownerParams = Some(typeParams)
+                    _ => {
+                        ownerParams = Some(typeParams)
+                        typeExported = isExported(each)
+                    }
                 }
             }
             _ => {}
@@ -2502,6 +2512,10 @@ function Checker.declareMethod(mut self, statements: Node[], statement: Node): R
     immut cannotDeclare = `cannot declare '${full}': methods belong to a type with fields or variants declared in the same file`
 
     if (not declaredHere) { return Err(self.failure(cannotDeclare)) }
+
+    if (exported and not typeExported) {
+        return Err(self.failure(`'${full}' cannot be exported: '${owner}' is not (export the type first)`))
+    }
 
     immut id = match (self.state.scopes[self.lastScope()].types.get(owner)) {
         Some(KnownType(NamedType(id, _))) => id
@@ -2600,7 +2614,7 @@ function Checker.declareMethod(mut self, statements: Node[], statement: Node): R
 
     self.methods[`${id} ${name}`] = {
         ty: ty, hasSelf: hasSelf, modes: modes, module: self.state.path, generics: names.length(), typeParams: names,
-        constraints: constraints
+        constraints: constraints, exported: exported
     }
     return Ok()
 }

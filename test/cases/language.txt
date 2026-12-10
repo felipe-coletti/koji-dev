@@ -3180,7 +3180,13 @@ type error: test.kj:2: cannot declare 'Q.hi': methods belong to a type with fiel
 type P = { name: string }
 export function P.hi(self) {}
 ---- error
-type error: test.kj:2: 'P.hi' does not take 'export': methods are available wherever their type is
+type error: test.kj:2: 'P.hi' cannot be exported: 'P' is not (export the type first)
+==== display_and_drop_take_no_export
+---- source (no line break at the end)
+export type P = { name: string }
+export function P.display(self): string { return self.name }
+---- error
+type error: test.kj:2: 'P.display' does not take 'export': it runs wherever a 'P' is shown
 ==== methods_and_associated_functions #9
 ---- source (no line break at the end)
 type P = { name: string }
