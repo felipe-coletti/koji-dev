@@ -15,9 +15,10 @@
 
 import { Ty, Operand, Place, Target, Instruction, Terminator, IrFunction, IrProgram, StdArg, isManaged, itemOf, tyText } from 'ir.kj'
 import { MValue, MAddress, MCallee, MInstruction, MTerminator, MBlock, MPanic, MFunctionCode, threadHeap } from 'mir.kj'
-import { lastUses, liveAtStart, defs, uses, terminatorUses, successors, targetReads } from 'liveness.kj'
+import { liveness, defs, uses, terminatorUses, successors, targetReads } from 'liveness.kj'
 import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
 import { borrowedLocals, changes } from 'borrow.kj'
+import { inRange } from 'bounds.kj'
 import { floatWord, decimalBits } from 'constants.kj'
 import { armFeatures, kernelCalls, targetArm, windowsCalls } from 'systems.kj'
 import { AlwaysThere, FromAuxiliaryVector, NoArmBuild } from 'platform.kj'
@@ -546,13 +547,19 @@ type Lowering = {
     // The block of the machine IR being written: that of the block of the IR (the same number), or
     // one after them that goes on with it or that an instruction branches to (`newBlock`).
     piece: int
+    // For each block and instruction, whether it reads an item at an index known to be in range
+    // (bounds.kj).
+    inRange: boolean[][]
+    // For each block, the locals live at its start (liveness.kj).
+    starts: Set[int][]
 }
 
 // The machine IR of the function `id` (which `mirLowers`); `preemptible` tells whether it checks
 // for preemption (where it starts when it calls, and at the jumps back of its loops).
 export function lowerMir(program: IrProgram, id: int, context: MirContext, preemptible: boolean): MFunctionCode {
     immut routine = program.functions[id]
-    immut borrowed = borrowedLocals(routine, context.borrowed[id], context.constants)
+    immut live = liveness(routine)
+    immut borrowed = borrowedLocals(routine, context.borrowed[id], context.constants, live.lasts)
     mut floats: boolean[] = []
     mut reads: int[] = []
     mut owned: boolean[] = []
@@ -594,7 +601,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         if (tagOnly[local] >= 0) { owned[local] = false }
     }
 
-    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: lastUses(routine), block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0 }
+    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: inRange(routine), starts: live.starts }
     // The high words of the locals of two words, each in a virtual register of its own.
     for local in range(routine.locals.length()) {
         self.highs.push(if (wideType(routine.locals[local].ty)) { self.temporary() } else { -1 })
@@ -630,7 +637,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
 
     immut heldIn = self.heldAtBlocks()
     immut calls = makesCalls(routine)
-    immut starts = liveAtStart(routine)
+    immut starts = self.starts
 
     for block in range(routine.blocks.length()) {
         self.startPiece(block)
@@ -1021,14 +1028,18 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
                     immut slow = self.coldBlock()
                     immut listCount = self.temporary()
                     self.current.push(MLoad(listCount, MBase(local, 0), 8))
-                    immut inRange = self.newBlock()
-                    self.endPiece(MBranch('a', MReg(listCount), MImm(1), slow, inRange))
-                    self.startPiece(inRange)
-                    immut length = self.temporary()
-                    self.current.push(MLoad(length, MBase(local, 32), 8))
-                    immut found = self.newBlock()
-                    self.endPiece(MBranch('ae', MReg(at), MReg(length), slow, found))
-                    self.startPiece(found)
+                    immut alive = self.newBlock()
+                    self.endPiece(MBranch('a', MReg(listCount), MImm(1), slow, alive))
+                    self.startPiece(alive)
+
+                    if (not self.knownInRange()) {
+                        immut length = self.temporary()
+                        self.current.push(MLoad(length, MBase(local, 32), 8))
+                        immut found = self.newBlock()
+                        self.endPiece(MBranch('ae', MReg(at), MReg(length), slow, found))
+                        self.startPiece(found)
+                    }
+
                     immut slots = self.temporary()
                     self.current.push(MLoad(slots, MBase(local, 24), 8))
                     immut item = self.temporary()
@@ -1054,6 +1065,11 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
 
     self.unsharedThrough(target, line, unshare, own)
     return own
+}
+
+// Whether the instruction being lowered reads an item at an index known to be in range (bounds.kj).
+function Lowering.knownInRange(self): boolean {
+    return self.inRange[self.block][self.position]
 }
 
 // Whether the local is a list of items of one word.
@@ -1352,17 +1368,24 @@ function Lowering.heldAtBlocks(mut self): int[][] {
     mut given: int[][] = []
     mut kept: int[][] = []
     mut following: int[][] = []
-    immut starts = liveAtStart(routine)
+    immut starts = self.starts
+    // Every local but the owned ones (not `mut` parameters), which the blocks keep only when read
+    // from their starts.
+    mut unowned = all
+
+    for local in range(routine.locals.length()) {
+        if (self.owned[local] and not self.writeback[local]) { removeBit(mut unowned, local) }
+    }
 
     for block in range(routine.blocks.length()) {
         mut low = none
-        mut high = all
+        mut high = unowned
 
         // An owned local that is not read from the start of the block is released there (in
         // `lowerMir`): it holds nothing after the block, so a loop does not release it again each
         // round.
-        for local in range(routine.locals.length()) {
-            if (self.owned[local] and not self.writeback[local] and not starts[block].has(local)) { removeBit(mut high, local) }
+        for local in starts[block] {
+            if (self.owned[local] and not self.writeback[local]) { addBit(mut high, local) }
         }
 
         immut instructions = routine.blocks[block].instructions
@@ -2285,9 +2308,15 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             immut done = self.newBlock()
             self.endPiece(MBranch('ne', MReg(count), MImm(1), slow, check))
             self.startPiece(check)
-            immut length = self.temporary()
-            self.current.push(MLoad(length, MBase(items, 32), 8))
-            self.endPiece(MBranch('ae', MReg(at), MReg(length), slow, fast))
+
+            if (self.knownInRange()) {
+                self.endPiece(MJump(fast))
+            } else {
+                immut length = self.temporary()
+                self.current.push(MLoad(length, MBase(items, 32), 8))
+                self.endPiece(MBranch('ae', MReg(at), MReg(length), slow, fast))
+            }
+
             self.startPiece(fast)
             immut slots = self.temporary()
             self.current.push(MLoad(slots, MBase(items, 24), 8))
@@ -2499,16 +2528,20 @@ function Lowering.instruction(mut self, instruction: Instruction) {
         ListGetIns(dest, list, index, line) => {
             immut base = self.register(self.value(list))
             immut at = self.register(self.value(index))
-            immut length = self.temporary()
-            self.current.push(MLoad(length, MBase(base, 32), 8))
-            immut next = self.newBlock()
-            immut wrong = self.coldBlock()
-            self.endPiece(MBranch('ae', MReg(at), MReg(length), wrong, next))
-            self.startPiece(wrong)
-            immut place = self.addressOf(MText(self.location(line)))
-            self.current.push(MCall(MExternal('koji_list_index_panic'), [MReg(at), MReg(length), place], []))
-            self.endPiece(MUnreachable)
-            self.startPiece(next)
+
+            if (not self.knownInRange()) {
+                immut length = self.temporary()
+                self.current.push(MLoad(length, MBase(base, 32), 8))
+                immut next = self.newBlock()
+                immut wrong = self.coldBlock()
+                self.endPiece(MBranch('ae', MReg(at), MReg(length), wrong, next))
+                self.startPiece(wrong)
+                immut place = self.addressOf(MText(self.location(line)))
+                self.current.push(MCall(MExternal('koji_list_index_panic'), [MReg(at), MReg(length), place], []))
+                self.endPiece(MUnreachable)
+                self.startPiece(next)
+            }
+
             immut slots = self.temporary()
             self.current.push(MLoad(slots, MBase(base, 24), 8))
 

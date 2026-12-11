@@ -1,0 +1,424 @@
+// Reads of items known to be in range, which check nothing: `list[i]` where `i` goes through
+// `range(start, n)` (with a step of 1), `n` is the length of `list`, and nothing between gave the
+// list another value or changed its length.
+//
+// The lengths: the locals only ever assigned `list.length()` or a copy of such a local. The
+// indexes: the items of ranges that end at a length and start at 0 or above (a constant, a
+// length, a sum of such, or another such item), and their copies. Over the blocks, as a forward
+// analysis of what must hold: a length is current where it was taken since the list last changed
+// (an assignment, a push, a removal... anything but changes inside it, sorting, a drop or a move,
+// after which the list is not read), and an index is in range where its range gave it from a
+// current length, on the way into the body of the loop, since the list last changed.
+
+import { Operand, Place, Target, Instruction, Terminator, IrFunction } from 'ir.kj'
+import { defs, successors } from 'liveness.kj'
+import { changes } from 'borrow.kj'
+import { addBit, removeBit, hasBit } from 'bits.kj'
+
+// For each block, and each instruction in it, whether it reaches an item (`ListGetIns`,
+// `ListSetIns`, or a `FieldSetIns` through `list[i]`) at an index known to be in range.
+export function inRange(routine: IrFunction): boolean[][] {
+    mut found: boolean[][] = []
+
+    for block in routine.blocks {
+        mut flags: boolean[] = []
+
+        for _ in block.instructions {
+            flags.push(false)
+        }
+
+        found.push(flags)
+    }
+
+    if (not hasRanges(routine)) { return found }
+
+    immut count = routine.locals.length()
+    mut assignments: Instruction[][] = []
+
+    for _ in range(count) {
+        assignments.push([])
+    }
+
+    for block in routine.blocks {
+        for instruction in block.instructions {
+            for local in defs(instruction) {
+                assignments[local].push(instruction)
+            }
+        }
+    }
+
+    // The tracked locals: for each, the list it is a length of or an index into (else -1), and
+    // its number among them (its bit in what holds).
+    mut listOf: int[] = []
+    mut bit: int[] = []
+
+    for _ in range(count) {
+        listOf.push(-1)
+        bit.push(-1)
+    }
+
+    mut tracked = 0
+
+    for local in range(count) {
+        immut list = lengthOf(assignments, local, [])
+
+        if (list >= 0) {
+            listOf[local] = list
+            bit[local] = tracked
+            tracked += 1
+        }
+    }
+
+    immut copies = copiesBySource(assignments)
+
+    for block in routine.blocks {
+        for instruction in block.instructions {
+            match (instruction) {
+                RangeNextIns(_, item, next, LocalOp(end), IntOp(1), _) if (listOf[end] >= 0 and startsAtZero(assignments, next, item)) => {
+                    for index in copiesOf(copies, item) {
+                        if (bit[index] >= 0) { continue }
+
+                        listOf[index] = listOf[end]
+                        bit[index] = tracked
+                        tracked += 1
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if (tracked == 0) { return found }
+
+    // For each list, its tracked locals.
+    mut ofList: int[][] = []
+
+    for _ in range(count) {
+        ofList.push([])
+    }
+
+    for local in range(count) {
+        if (listOf[local] >= 0) { ofList[listOf[local]].push(local) }
+    }
+
+    immut facts: Facts = { listOf: listOf, bit: bit, ofList: ofList }
+    immut words = (tracked + 63) / 64
+    immut blocks = routine.blocks.length()
+    mut none: int[] = []
+
+    for _ in range(words) {
+        none.push(0)
+    }
+
+    // What holds at the start of each block, by the ways into it found so far.
+    mut starts: int[][] = []
+    mut reached: boolean[] = []
+
+    for block in range(blocks) {
+        starts.push(none)
+        reached.push(block == 0)
+    }
+
+    mut changed = true
+
+    while (changed) {
+        changed = false
+
+        for block in range(blocks) {
+            if (not reached[block]) { continue }
+
+            mut held = starts[block]
+
+            for instruction in routine.blocks[block].instructions {
+                step(facts, mut held, instruction)
+            }
+
+            for next in successors(routine.blocks[block].terminator) {
+                immut out = leaving(facts, routine, block, held, next)
+
+                if (not reached[next]) {
+                    reached[next] = true
+                    starts[next] = out
+                    changed = true
+                    continue
+                }
+
+                mut meet = starts[next]
+                mut narrowed = false
+
+                for word in range(words) {
+                    immut both = meet[word] & out[word]
+
+                    if (both != meet[word]) {
+                        meet[word] = both
+                        narrowed = true
+                    }
+                }
+
+                if (narrowed) {
+                    starts[next] = meet
+                    changed = true
+                }
+            }
+        }
+    }
+
+    for block in range(blocks) {
+        if (not reached[block]) { continue }
+
+        mut held = starts[block]
+        immut instructions = routine.blocks[block].instructions
+
+        for position in range(instructions.length()) {
+            immut instruction = instructions[position]
+            found[block][position] = readsInRange(facts, held, instruction)
+            step(facts, mut held, instruction)
+        }
+    }
+
+    return found
+}
+
+type Facts = {
+    listOf: int[]
+    bit: int[]
+    ofList: int[][]
+}
+
+function hasRanges(routine: IrFunction): boolean {
+    for block in routine.blocks {
+        for instruction in block.instructions {
+            match (instruction) {
+                RangeNextIns(_, _, _, LocalOp(_), IntOp(1), _) => return true
+                _ => {}
+            }
+        }
+    }
+
+    return false
+}
+
+// What holds after an instruction, from what held before it.
+function step(facts: Facts, mut held: int[], instruction: Instruction) {
+    immut assigned = defs(instruction)
+
+    // A list that changes: its lengths and indexes no longer hold.
+    for local in changes(instruction) {
+        if (local in assigned or not keepsLength(instruction, local)) {
+            for each in facts.ofList[local] {
+                removeBit(mut held, facts.bit[each])
+            }
+        }
+    }
+
+    mut known = -1
+    mut source = -1
+
+    match (instruction) {
+        UnaryIns(dest, 'ListLength', _, _) if (facts.bit[dest] >= 0) => {
+            addBit(mut held, facts.bit[dest])
+            return
+        }
+        CopyIns(LocalPlace(dest), LocalOp(origin)) if (facts.bit[dest] >= 0) => {
+            known = dest
+            source = origin
+        }
+        RangeNextIns(_, item, _, LocalOp(end), IntOp(1), _) if (facts.bit[item] >= 0 and facts.listOf[item] == facts.listOf[end]) => {
+            known = item
+            source = end
+        }
+        _ => {}
+    }
+
+    // A copy, or an item, holds when its source does.
+    if (known >= 0) {
+        if (facts.bit[source] >= 0 and hasBit(held, facts.bit[source])) {
+            addBit(mut held, facts.bit[known])
+        } else {
+            removeBit(mut held, facts.bit[known])
+        }
+
+        return
+    }
+
+    for local in assigned {
+        if (facts.bit[local] >= 0) { removeBit(mut held, facts.bit[local]) }
+    }
+}
+
+// What holds on the way from a block to the next: out of the loop of a range (past the branch on
+// whether it gave an item), its item is past the end.
+function leaving(facts: Facts, routine: IrFunction, block: int, held: int[], next: int): int[] {
+    mut out = held
+
+    match (routine.blocks[block].terminator) {
+        BranchT(LocalOp(flag), thenBlock, _) if (next != thenBlock) => {
+            for instruction in routine.blocks[block].instructions {
+                match (instruction) {
+                    RangeNextIns(hasValue, item, _, _, _, _) if (hasValue == flag and facts.bit[item] >= 0) => removeBit(mut out, facts.bit[item])
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+
+    return out
+}
+
+// Whether an instruction reads an item of a list at an index known to be in range of it.
+function readsInRange(facts: Facts, held: int[], instruction: Instruction): boolean {
+    return match (instruction) {
+        ListGetIns(_, LocalOp(list), LocalOp(index), _) => holds(facts, held, index, list)
+        ListSetIns(target, LocalOp(index), _, _) if (target.path.length() == 0) => holds(facts, held, index, rootLocal(target))
+        FieldSetIns(target, _, _, _) if (target.path.length() == 1) => match (target.path[0]) {
+            IndexStep(LocalOp(index)) => holds(facts, held, index, rootLocal(target))
+            _ => false
+        }
+        _ => false
+    }
+}
+
+function holds(facts: Facts, held: int[], index: int, list: int): boolean {
+    return list >= 0 and facts.bit[index] >= 0 and facts.listOf[index] == list and hasBit(held, facts.bit[index])
+}
+
+function rootLocal(target: Target): int {
+    return match (target.root) {
+        LocalPlace(id) => id
+        GlobalPlace(_) => -1
+    }
+}
+
+// Whether an instruction that changes a list (not by assigning it) keeps its length.
+function keepsLength(instruction: Instruction, local: int): boolean {
+    return match (instruction) {
+        ListSetIns(_, _, _, _) => true
+        ListSortIns(_, _) => true
+        ListSortByIns(_, _, _) => true
+        FieldSetIns(_, _, _, _) => true
+        // The list is not read after.
+        DropIns(_, _) => true
+        TakeIns(_, _) => true
+        ListPushIns(list, _, _) => inside(list, local)
+        ListInsertIns(list, _, _, _) => inside(list, local)
+        ListRemoveIns(_, list, _, _) => inside(list, local)
+        MapSetIns(map, _, _, _) => inside(map, local)
+        MapRemoveIns(_, map, _, _) => inside(map, local)
+        CallIns(_, _, _, writebacks, _) => writebacks.all((writeback) => inside(writeback.target, local) or rootLocal(writeback.target) != local)
+        _ => false
+    }
+}
+
+// Whether a target is inside the local (an item of it, a field of one...), not the local itself.
+function inside(target: Target, local: int): boolean {
+    return rootLocal(target) == local and target.path.length() > 0
+}
+
+// The list whose length a local always holds, or -1.
+function lengthOf(assignments: Instruction[][], local: int, visiting: int[]): int {
+    if (local in visiting or assignments[local].length() == 0) { return -1 }
+
+    mut list = -1
+
+    for instruction in assignments[local] {
+        immut source = match (instruction) {
+            UnaryIns(_, 'ListLength', LocalOp(id), _) => id
+            CopyIns(_, LocalOp(id)) => lengthOf(assignments, id, visiting + [local])
+            _ => -1
+        }
+
+        if (source < 0 or (list >= 0 and source != list)) { return -1 }
+
+        list = source
+    }
+
+    return list
+}
+
+// Whether a range starts at 0 or above: every value of `next` but its steps.
+function startsAtZero(assignments: Instruction[][], next: int, item: int): boolean {
+    for instruction in assignments[next] {
+        match (instruction) {
+            CopyIns(_, value) => {
+                if (not notNegative(assignments, value, [next, item])) { return false }
+            }
+            _ => return false
+        }
+    }
+
+    return assignments[next].length() > 0
+}
+
+// Whether a value is never negative.
+function notNegative(assignments: Instruction[][], value: Operand, visiting: int[]): boolean {
+    return match (value) {
+        IntOp(number) => number >= 0
+        LocalOp(local) => {
+            if (local in visiting or assignments[local].length() == 0) { return false }
+
+            for instruction in assignments[local] {
+                immut known = match (instruction) {
+                    CopyIns(_, source) => notNegative(assignments, source, visiting + [local])
+                    UnaryIns(_, 'ListLength', _, _) => true
+                    // A sum that overflows panics.
+                    BinaryIns(_, 'IntAdd', left, right, _) => notNegative(assignments, left, visiting + [local]) and notNegative(assignments, right, visiting + [local])
+                    RangeNextIns(_, item, next, _, IntOp(1), _) if (item == local) => startsAtZero(assignments, next, item)
+                    _ => false
+                }
+
+                if (not known) { return false }
+            }
+
+            true
+        }
+        _ => false
+    }
+}
+
+// For each local, the locals that are only ever copies of it.
+function copiesBySource(assignments: Instruction[][]): int[][] {
+    mut copies: int[][] = []
+
+    for _ in range(assignments.length()) {
+        copies.push([])
+    }
+
+    for local in range(assignments.length()) {
+        mut source = -1
+
+        for instruction in assignments[local] {
+            immut origin = match (instruction) {
+                CopyIns(_, LocalOp(id)) => id
+                _ => -1
+            }
+
+            if (origin < 0 or (source >= 0 and origin != source)) {
+                source = -1
+                break
+            }
+
+            source = origin
+        }
+
+        if (source >= 0) { copies[source].push(local) }
+    }
+
+    return copies
+}
+
+// The local and its copies (and theirs).
+function copiesOf(copies: int[][], local: int): int[] {
+    mut found = [local]
+    mut at = 0
+
+    while (at < found.length()) {
+        for copy in copies[found[at]] {
+            if (not (copy in found)) { found.push(copy) }
+        }
+
+        at += 1
+    }
+
+    return found
+}
