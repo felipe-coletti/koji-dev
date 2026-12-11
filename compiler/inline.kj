@@ -6,15 +6,16 @@
 // in place after (`self.advance()` after `self.at(0)`) is not shared. Another parameter is a copy of
 // its argument, and the result a copy into the destination, so the references are those of any
 // copy. A `mut` parameter given a local that gets its value back (`self.advance()`, with `mut
-// self`) is that local itself: the function changes it in place, as the call would. Only a
-// function of the same file is inlined (the messages of its panics name the file of the function
-// generated).
+// self`) is that local itself: the function changes it in place, as the call would. The lines of
+// a function of another file keep their file (`IrFunction.files`), for the messages of its panics;
+// a function of the tasks, which are not preempted, is inlined only in its own file.
 
-import { Ty, Operand, Place, Step, Target, StdArg, Writeback, MapEntry, Instruction, Terminator, IrBlock, IrFunction, IrProgram, isManaged } from 'ir.kj'
+import { Ty, Operand, Place, Step, Target, StdArg, Writeback, MapEntry, Instruction, Terminator, IrBlock, IrFunction, IrProgram, isManaged, lineFile } from 'ir.kj'
 import { changes, constantGlobals } from 'borrow.kj'
 import { uses, terminatorUses, successors } from 'liveness.kj'
 import { addBit, removeBit, hasBit, liveness } from 'bits.kj'
 import { Platformed, foldFor, platformGlobals, readsSystem } from 'target.kj'
+import { knownVariants } from 'variants.kj'
 import system
 
 // The locals of the callee in the caller: from `base`, but the parameters given as operands.
@@ -23,6 +24,9 @@ type Names = {
     given: Option[Operand][]
     // For each parameter, the local of the caller it is (a `mut` one), or -1.
     aliases: int[]
+    // For each file of the callee's lines (its own first), that of the caller's (see
+    // `IrFunction.files`).
+    files: int[]
 }
 
 // The limits of a function inlined: its blocks, and its instructions with those of the functions
@@ -291,7 +295,7 @@ export function simplify(given: IrFunction): IrFunction {
         }
     }
 
-    routine = folded(routine)
+    routine = knownVariants(folded(routine))
 
     for _ in range(2) {
         routine = knownThreaded(routine)
@@ -727,7 +731,7 @@ function propagated(given: IrFunction): IrFunction {
 
     if (not any) { return given }
 
-    immut names: Names = { base: 0, given: replaced, aliases: [] }
+    immut names: Names = { base: 0, given: replaced, aliases: [], files: [] }
     mut blocks: IrBlock[] = []
 
     for each in routine.blocks {
@@ -1266,7 +1270,7 @@ function inlineCalls(routine: IrFunction, inlinable: boolean[], constants: boole
 
         while (position < result.blocks[block].instructions.length()) {
             match (result.blocks[block].instructions[position]) {
-                CallIns(dest, callee, args, writebacks, _) if (inlinable[callee] and bodies[callee].file == routine.file and aliasable(bodies[callee], args, writebacks, dest)) => {
+                CallIns(dest, callee, args, writebacks, _) if (inlinable[callee] and inlinedIn(bodies[callee], routine) and aliasable(bodies[callee], args, writebacks, dest)) => {
                     splice(mut result, block, position, dest, bodies[callee], args, constants)
                     // The rest of the block moved to a new one.
                     break
@@ -1281,6 +1285,12 @@ function inlineCalls(routine: IrFunction, inlinable: boolean[], constants: boole
     }
 
     return result
+}
+
+// Whether a function can be inlined in another: not one of the tasks (which are not preempted)
+// in another file.
+function inlinedIn(callee: IrFunction, routine: IrFunction): boolean {
+    return callee.file == routine.file or callee.file != 'task'
 }
 
 // Whether each `mut` parameter of the call is given a local that gets the value back, and nothing
@@ -1343,7 +1353,11 @@ function splice(mut routine: IrFunction, block: int, position: int, dest: Option
         }
     }
 
-    mut names: Names = { base: routine.locals.length(), given: [], aliases: [] }
+    mut names: Names = { base: routine.locals.length(), given: [], aliases: [], files: [] }
+
+    for file in [callee.file] + callee.files {
+        names.files.push(fileIndex(mut routine, file))
+    }
 
     for param in range(callee.params) {
         immut fixed = match (args[param]) {
@@ -1435,8 +1449,8 @@ function moved(target: int, block: int, shift: int): int {
 function renamed(instruction: Instruction, names: Names): Instruction {
     return match (instruction) {
         CopyIns(dest, value) => CopyIns(place(dest, names), operand(value, names))
-        UnaryIns(dest, op, value, line) => UnaryIns(mapped(names, dest), op, operand(value, names), line)
-        BinaryIns(dest, op, left, right, line) => BinaryIns(mapped(names, dest), op, operand(left, names), operand(right, names), line)
+        UnaryIns(dest, op, value, line) => UnaryIns(mapped(names, dest), op, operand(value, names), relined(line, names))
+        BinaryIns(dest, op, left, right, line) => BinaryIns(mapped(names, dest), op, operand(left, names), operand(right, names), relined(line, names))
         CallIns(dest, callee, args, writebacks, line) => {
             mut backs: Writeback[] = []
 
@@ -1444,19 +1458,19 @@ function renamed(instruction: Instruction, names: Names): Instruction {
                 backs.push({ param: writeback.param, target: target(writeback.target, names) })
             }
 
-            CallIns(local(dest, names), callee, operands(args, names), backs, line)
+            CallIns(local(dest, names), callee, operands(args, names), backs, relined(line, names))
         }
         ListNewIns(dest, items) => ListNewIns(mapped(names, dest), operands(items, names))
-        ListGetIns(dest, list, index, line) => ListGetIns(mapped(names, dest), operand(list, names), operand(index, names), line)
-        ListSetIns(list, index, value, line) => ListSetIns(target(list, names), operand(index, names), operand(value, names), line)
-        ListPushIns(list, value, line) => ListPushIns(target(list, names), operand(value, names), line)
-        ListInsertIns(list, index, value, line) => ListInsertIns(target(list, names), operand(index, names), operand(value, names), line)
-        ListSortIns(list, line) => ListSortIns(target(list, names), line)
-        ListSliceIns(dest, list, start, end, line) => ListSliceIns(mapped(names, dest), operand(list, names), optional(start, names), optional(end, names), line)
+        ListGetIns(dest, list, index, line) => ListGetIns(mapped(names, dest), operand(list, names), operand(index, names), relined(line, names))
+        ListSetIns(list, index, value, line) => ListSetIns(target(list, names), operand(index, names), operand(value, names), relined(line, names))
+        ListPushIns(list, value, line) => ListPushIns(target(list, names), operand(value, names), relined(line, names))
+        ListInsertIns(list, index, value, line) => ListInsertIns(target(list, names), operand(index, names), operand(value, names), relined(line, names))
+        ListSortIns(list, line) => ListSortIns(target(list, names), relined(line, names))
+        ListSliceIns(dest, list, start, end, line) => ListSliceIns(mapped(names, dest), operand(list, names), optional(start, names), optional(end, names), relined(line, names))
         RecordNewIns(dest, variant, fields) => RecordNewIns(mapped(names, dest), variant, operands(fields, names))
         FieldGetIns(dest, record, field) => FieldGetIns(mapped(names, dest), operand(record, names), field)
-        FieldSetIns(record, field, value, line) => FieldSetIns(target(record, names), field, operand(value, names), line)
-        ListRemoveIns(dest, list, index, line) => ListRemoveIns(mapped(names, dest), target(list, names), optional(index, names), line)
+        FieldSetIns(record, field, value, line) => FieldSetIns(target(record, names), field, operand(value, names), relined(line, names))
+        ListRemoveIns(dest, list, index, line) => ListRemoveIns(mapped(names, dest), target(list, names), optional(index, names), relined(line, names))
         StdCallIns(dest, name, args) => {
             mut given: StdArg[] = []
 
@@ -1464,6 +1478,7 @@ function renamed(instruction: Instruction, names: Names): Instruction {
                 given.push(match (arg) {
                     ValueArg(value) => ValueArg(operand(value, names))
                     PlaceArg(value) => PlaceArg(operand(value, names))
+                    LocationArg(line) => LocationArg(relined(line, names))
                     _ => arg
                 })
             }
@@ -1473,8 +1488,8 @@ function renamed(instruction: Instruction, names: Names): Instruction {
         TakeIns(dest, source) => TakeIns(mapped(names, dest), place(source, names))
         DropIns(value, dropper) => DropIns(place(value, names), dropper)
         MakeClosureIns(dest, code, environment) => MakeClosureIns(mapped(names, dest), code, optional(environment, names))
-        CallClosureIns(dest, closure, args, line) => CallClosureIns(local(dest, names), operand(closure, names), operands(args, names), line)
-        ListSortByIns(list, comparison, line) => ListSortByIns(target(list, names), operand(comparison, names), line)
+        CallClosureIns(dest, closure, args, line) => CallClosureIns(local(dest, names), operand(closure, names), operands(args, names), relined(line, names))
+        ListSortByIns(list, comparison, line) => ListSortByIns(target(list, names), operand(comparison, names), relined(line, names))
         MapNewIns(dest, entries) => {
             mut moved: MapEntry[] = []
 
@@ -1484,15 +1499,34 @@ function renamed(instruction: Instruction, names: Names): Instruction {
 
             MapNewIns(mapped(names, dest), moved)
         }
-        MapGetIns(dest, map, key, line) => MapGetIns(mapped(names, dest), operand(map, names), operand(key, names), line)
+        MapGetIns(dest, map, key, line) => MapGetIns(mapped(names, dest), operand(map, names), operand(key, names), relined(line, names))
         MapLookupIns(dest, map, key) => MapLookupIns(mapped(names, dest), operand(map, names), operand(key, names))
-        MapSetIns(map, key, value, line) => MapSetIns(target(map, names), operand(key, names), optional(value, names), line)
-        MapRemoveIns(dest, map, key, line) => MapRemoveIns(mapped(names, dest), target(map, names), operand(key, names), line)
-        FailIns(message, line) => FailIns(operand(message, names), line)
-        PrintIns(value, line) => PrintIns(operand(value, names), line)
+        MapSetIns(map, key, value, line) => MapSetIns(target(map, names), operand(key, names), optional(value, names), relined(line, names))
+        MapRemoveIns(dest, map, key, line) => MapRemoveIns(mapped(names, dest), target(map, names), operand(key, names), relined(line, names))
+        FailIns(message, line) => FailIns(operand(message, names), relined(line, names))
+        PrintIns(value, line) => PrintIns(operand(value, names), relined(line, names))
         RangeNextIns(hasValue, value, next, end, step, done) => RangeNextIns(mapped(names, hasValue), mapped(names, value), mapped(names, next), operand(end, names), operand(step, names), mapped(names, done))
-        RangeCheckIns(step, line) => RangeCheckIns(operand(step, names), line)
+        RangeCheckIns(step, line) => RangeCheckIns(operand(step, names), relined(line, names))
     }
+}
+
+// A line of the callee as a line of the caller.
+function relined(line: int, names: Names): int {
+    if (line < 0 or names.files.length() == 0) { return line }
+
+    return line % lineFile + names.files[line / lineFile] * lineFile
+}
+
+// The number of a file among those of the function's lines (0 for its own), added if new.
+function fileIndex(mut routine: IrFunction, file: string): int {
+    if (file == routine.file) { return 0 }
+
+    for index in range(routine.files.length()) {
+        if (routine.files[index] == file) { return index + 1 }
+    }
+
+    routine.files.push(file)
+    return routine.files.length()
 }
 
 function operand(value: Operand, names: Names): Operand {

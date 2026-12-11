@@ -1,0 +1,459 @@
+// Records whose variant is known where they are read: a `Result` or an `Option` made by a function
+// inlined (`return Ok(root)`) and taken apart by a `match` after the call. Where a local holds a
+// record just made (`RecordNewIns`, or a copy of it), its variant (`RecordTag`) and its fields are
+// those it was made with, and a comparison of a known variant is known. Over a block, from the end
+// of its only predecessor; and a jump to a small block that branches on what is known there goes
+// through a copy of it to where the branch goes. The records nothing reads then are not made.
+
+import { Operand, Place, Instruction, Terminator, IrFunction } from 'ir.kj'
+import { changes } from 'borrow.kj'
+import { uses, terminatorUses, successors } from 'liveness.kj'
+
+type Fact = {
+    RecordFact(variant: int, fields: Operand[])
+    IntFact(value: int)
+    BoolFact(value: boolean)
+}
+
+// The most instructions of a block copied on a jump to it.
+immut copiedBlock = 6
+
+export function knownVariants(given: IrFunction): IrFunction {
+    if (not readsMadeRecords(given)) { return given }
+
+    mut routine = given
+    mut folded = false
+
+    for _ in range(2) {
+        immut result = foldedKnown(routine)
+        folded = folded or result.changed
+        immut before = result.routine.blocks.length()
+        routine = threadedThrough(result.routine)
+
+        if (routine.blocks.length() == before) { break }
+    }
+
+    immut last = foldedKnown(routine)
+
+    if (not (folded or last.changed)) { return given }
+
+    return withoutDeadValues(last.routine)
+}
+
+// A function after `foldedKnown`, and whether it changed.
+type Folded = {
+    routine: IrFunction
+    changed: boolean
+}
+
+// Whether the function reads the variant or a field of a record it made (or a copy of one).
+function readsMadeRecords(routine: IrFunction): boolean {
+    mut made: Set[int] = Set.from([])
+
+    for block in routine.blocks {
+        for instruction in block.instructions {
+            match (instruction) {
+                RecordNewIns(dest, _, _) => made.add(dest)
+                _ => {}
+            }
+        }
+    }
+
+    if (made.length() == 0) { return false }
+
+    for _ in range(3) {
+        for block in routine.blocks {
+            for instruction in block.instructions {
+                match (instruction) {
+                    CopyIns(LocalPlace(dest), LocalOp(source)) if (made.has(source)) => made.add(dest)
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    for block in routine.blocks {
+        for instruction in block.instructions {
+            immut read = match (instruction) {
+                UnaryIns(_, 'RecordTag', LocalOp(record), _) => record
+                FieldGetIns(_, LocalOp(record), _) => record
+                _ => -1
+            }
+
+            if (read >= 0 and made.has(read)) { return true }
+        }
+    }
+
+    return false
+}
+
+// For each block, its only predecessor that the entry reaches (-1: none or several).
+function onlyPredecessors(routine: IrFunction, reached: boolean[]): int[] {
+    mut counts: int[] = []
+    mut only: int[] = []
+
+    for _ in routine.blocks {
+        counts.push(0)
+        only.push(-1)
+    }
+
+    for block in range(routine.blocks.length()) {
+        if (not reached[block]) { continue }
+
+        for next in successors(routine.blocks[block].terminator) {
+            counts[next] += 1
+            only[next] = block
+        }
+    }
+
+    for block in range(routine.blocks.length()) {
+        if (counts[block] != 1 or only[block] == block or block == 0) { only[block] = -1 }
+    }
+
+    return only
+}
+
+// For each block, whether the entry reaches it.
+function reachedBlocks(routine: IrFunction): boolean[] {
+    mut reached: boolean[] = []
+
+    for _ in routine.blocks {
+        reached.push(false)
+    }
+
+    mut pending = [0]
+    reached[0] = true
+
+    while (pending.length() > 0) {
+        immut block = pending[pending.length() - 1]
+        pending.pop()
+
+        for next in successors(routine.blocks[block].terminator) {
+            if (not reached[next]) {
+                reached[next] = true
+                pending.push(next)
+            }
+        }
+    }
+
+    return reached
+}
+
+// What is known at the end of each block the entry reaches, from the end of its only predecessor
+// (which comes first: a chain of only predecessors that the entry reaches starts at a block with
+// several or none).
+function knownAtEnds(routine: IrFunction, only: int[], reached: boolean[]): Map[int, Fact][] {
+    mut ends: Map[int, Fact][] = []
+    mut done: boolean[] = []
+
+    for _ in routine.blocks {
+        ends.push([:])
+        done.push(false)
+    }
+
+    for start in range(routine.blocks.length()) {
+        if (not reached[start] or done[start]) { continue }
+
+        // The chain up to a block done or with no only predecessor, then down it.
+        mut chain = [start]
+
+        while (true) {
+            immut above = only[chain[chain.length() - 1]]
+
+            if (above < 0 or done[above] or above in chain) { break }
+
+            chain.push(above)
+        }
+
+        mut at = chain.length() - 1
+
+        while (at >= 0) {
+            immut block = chain[at]
+            mut known: Map[int, Fact] = if (only[block] >= 0 and done[only[block]]) { ends[only[block]] } else { [:] }
+
+            for instruction in routine.blocks[block].instructions {
+                rewritten(mut known, instruction)
+            }
+
+            ends[block] = known
+            done[block] = true
+            at -= 1
+        }
+    }
+
+    return ends
+}
+
+// The instructions read with what is known, and branches on what is known taken.
+function foldedKnown(given: IrFunction): Folded {
+    mut routine = given
+    immut reached = reachedBlocks(routine)
+    immut only = onlyPredecessors(routine, reached)
+    immut ends = knownAtEnds(routine, only, reached)
+    mut changed = false
+
+    for block in range(routine.blocks.length()) {
+        if (not reached[block]) { continue }
+
+        mut known: Map[int, Fact] = if (only[block] >= 0) { ends[only[block]] } else { [:] }
+        mut instructions: Instruction[] = []
+        mut rewrote = false
+
+        for instruction in routine.blocks[block].instructions {
+            immut result = rewritten(mut known, instruction)
+            rewrote = rewrote or changedTo(instruction, result)
+            instructions.push(result)
+        }
+
+        immut terminator = match (routine.blocks[block].terminator) {
+            BranchT(LocalOp(condition), thenBlock, elseBlock) => match (known.get(condition)) {
+                Some(BoolFact(value)) => GotoT(if (value) { thenBlock } else { elseBlock })
+                _ => routine.blocks[block].terminator
+            }
+            other => other
+        }
+
+        immut taken = match (terminator) {
+            GotoT(_) => match (routine.blocks[block].terminator) {
+                BranchT(_, _, _) => true
+                _ => false
+            }
+            _ => false
+        }
+
+        if (rewrote or taken) {
+            routine.blocks[block] = { instructions: instructions, terminator: terminator }
+            changed = true
+        }
+    }
+
+    return { routine: routine, changed: changed }
+}
+
+// A jump to a small block that branches on what the jump knows: to a copy of the block, which goes
+// where its branch goes.
+function threadedThrough(given: IrFunction): IrFunction {
+    mut routine = given
+    immut reached = reachedBlocks(routine)
+    immut only = onlyPredecessors(routine, reached)
+    immut ends = knownAtEnds(routine, only, reached)
+    immut count = routine.blocks.length()
+
+    for block in range(count) {
+        if (not reached[block]) { continue }
+
+        immut next = match (routine.blocks[block].terminator) {
+            GotoT(target) if (target != block) => target
+            _ => continue
+        }
+        immut copies = routine.blocks[next].instructions
+        immut condition = match (routine.blocks[next].terminator) {
+            BranchT(LocalOp(local), _, _) => local
+            _ => continue
+        }
+
+        if (copies.length() > copiedBlock or not copies.all(simple)) { continue }
+
+        mut known = ends[block]
+
+        for instruction in copies {
+            rewritten(mut known, instruction)
+        }
+
+        match (known.get(condition)) {
+            Some(BoolFact(value)) => {
+                immut destinations = successors(routine.blocks[next].terminator)
+                routine.blocks.push({ instructions: copies, terminator: GotoT(if (value) { destinations[0] } else { destinations[1] }) })
+                routine.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: GotoT(routine.blocks.length() - 1) }
+            }
+            _ => {}
+        }
+    }
+
+    return routine
+}
+
+// The instructions a block copied on a jump may have: no effect but the locals they write.
+function simple(instruction: Instruction): boolean {
+    return match (instruction) {
+        CopyIns(LocalPlace(_), _) => true
+        UnaryIns(_, 'RecordTag', _, _) => true
+        FieldGetIns(_, _, _) => true
+        BinaryIns(_, op, _, _, _) => op.startsWith('IntCompare(')
+        _ => false
+    }
+}
+
+// The instruction with what is known (a variant, a field, a comparison), and what is known after it.
+function rewritten(mut known: Map[int, Fact], instruction: Instruction): Instruction {
+    if (known.length() == 0) {
+        learn(mut known, instruction)
+        return instruction
+    }
+
+    immut result = match (instruction) {
+        UnaryIns(dest, 'RecordTag', LocalOp(record), _) => match (known.get(record)) {
+            Some(RecordFact(variant, _)) => CopyIns(LocalPlace(dest), IntOp(variant))
+            _ => instruction
+        }
+        FieldGetIns(dest, LocalOp(record), field) => match (known.get(record)) {
+            Some(RecordFact(_, fields)) if (field < fields.length() and readable(fields[field], dest)) => CopyIns(LocalPlace(dest), fields[field])
+            _ => instruction
+        }
+        BinaryIns(dest, op, left, right, _) if (op == 'IntCompare(Equal)' or op == 'IntCompare(NotEqual)') => {
+            immut a = intOf(known, left)
+            immut b = intOf(known, right)
+
+            match (a) {
+                Some(x) => match (b) {
+                    Some(y) => CopyIns(LocalPlace(dest), BoolOp((x == y) == (op == 'IntCompare(Equal)')))
+                    None => instruction
+                }
+                None => instruction
+            }
+        }
+        _ => instruction
+    }
+
+    learn(mut known, result)
+
+    // A variant or a comparison found: its value (not those of every constant copied, which would
+    // keep what is known from ever being empty).
+    if (changedTo(instruction, result)) {
+        match (result) {
+            CopyIns(LocalPlace(dest), IntOp(number)) => known[dest] = IntFact(number)
+            CopyIns(LocalPlace(dest), BoolOp(flag)) => known[dest] = BoolFact(flag)
+            _ => {}
+        }
+    }
+
+    return result
+}
+
+// Whether `rewritten` changed an instruction: into a copy, which it never rewrites.
+function changedTo(instruction: Instruction, result: Instruction): boolean {
+    return match (instruction) {
+        CopyIns(_, _) => false
+        _ => match (result) {
+            CopyIns(_, _) => true
+            _ => false
+        }
+    }
+}
+
+// Whether a field's value can be read where the record's was: a constant or a local.
+function readable(value: Operand, dest: int): boolean {
+    return match (value) {
+        LocalOp(id) => id != dest
+        GlobalOp(_) => false
+        _ => true
+    }
+}
+
+function intOf(known: Map[int, Fact], value: Operand): Option[int] {
+    return match (value) {
+        IntOp(number) => Some(number)
+        LocalOp(id) => match (known.get(id)) {
+            Some(IntFact(number)) => Some(number)
+            _ => None
+        }
+        _ => None
+    }
+}
+
+// What is known after an instruction.
+function learn(mut known: Map[int, Fact], instruction: Instruction) {
+    // What the instruction writes is no longer what was known, nor the records made of it.
+    if (known.length() > 0) {
+        immut written = changes(instruction)
+
+        for local in written {
+            known.remove(local)
+        }
+
+        for local in known.keys() {
+            match (known.get(local)) {
+                Some(RecordFact(_, fields)) => {
+                    for field in fields {
+                        match (field) {
+                            LocalOp(id) if (id in written) => known.remove(local)
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    match (instruction) {
+        RecordNewIns(dest, variant, fields) if (not (LocalOp(dest) in fields)) => known[dest] = RecordFact(variant, fields)
+        CopyIns(LocalPlace(dest), LocalOp(source)) if (source != dest) => match (known.get(source)) {
+            Some(fact) => known[dest] = fact
+            None => {}
+        }
+        _ => {}
+    }
+}
+
+// Without the instructions of no effect whose locals nothing reads (but the parameters, which a
+// `mut` one gives back): the records, variants and fields, comparisons and copies left unread. The
+// blocks the entry does not reach emptied first.
+function withoutDeadValues(given: IrFunction): IrFunction {
+    mut routine = given
+    immut reached = reachedBlocks(routine)
+
+    // The blocks the entry does not reach read nothing.
+    for block in range(routine.blocks.length()) {
+        if (not reached[block]) { routine.blocks[block] = { instructions: [], terminator: UnreachableT } }
+    }
+
+    mut removed = true
+
+    while (removed) {
+        removed = false
+        mut reads: int[] = []
+
+        for _ in routine.locals {
+            reads.push(0)
+        }
+
+        for block in routine.blocks {
+            for instruction in block.instructions {
+                for local in uses(instruction) {
+                    reads[local] += 1
+                }
+            }
+
+            for local in terminatorUses(block.terminator) {
+                reads[local] += 1
+            }
+        }
+
+        for block in range(routine.blocks.length()) {
+            mut kept: Instruction[] = []
+
+            for instruction in routine.blocks[block].instructions {
+                immut dest = match (instruction) {
+                    CopyIns(LocalPlace(id), _) => id
+                    RecordNewIns(id, _, _) => id
+                    UnaryIns(id, 'RecordTag', _, _) => id
+                    FieldGetIns(id, _, _) => id
+                    BinaryIns(id, op, _, _, _) if (op.startsWith('IntCompare(')) => id
+                    _ => -1
+                }
+
+                if (dest >= routine.params and reads[dest] == 0) {
+                    removed = true
+                    continue
+                }
+
+                kept.push(instruction)
+            }
+
+            routine.blocks[block] = { instructions: kept, terminator: routine.blocks[block].terminator }
+        }
+    }
+
+    return routine
+}

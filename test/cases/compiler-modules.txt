@@ -457,3 +457,35 @@ Ok(4)
 error (1) 2
 
 to errors
+==== small_functions_of_other_files_keep_their_lines
+---- main main.kj
+---- source
+import { second } from 'lib/items.kj'
+import { firstOf } from 'lib/outer.kj'
+
+mut total = 0
+
+for i in range(3) {
+    total += second([i, i + 1])
+}
+
+print(total, firstOf([[5]]))
+print(firstOf([[]]))
+---- file lib/items.kj
+export function second(items: int[]): int {
+    return items[1]
+}
+
+export function first(items: int[]): int {
+    return items[0]
+}
+---- file lib/outer.kj
+import { first } from 'items.kj'
+
+export function firstOf(lists: int[][]): int {
+    return first(lists[0])
+}
+---- output
+6 5
+---- panic
+lib/items.kj:6: index 0 out of range (length 0)

@@ -159,8 +159,8 @@ function Builder.popScope(mut self) {
 
 function Builder.finish(self, name: string, file: string, params: int, writeback: boolean[]): IrFunction {
     return {
-        name: name, file: file, params: params, writeback: writeback, returns: self.returns, locals: self.locals,
-        blocks: self.blocks
+        name: name, file: file, files: [], params: params, writeback: writeback, returns: self.returns,
+        locals: self.locals, blocks: self.blocks
     }
 }
 

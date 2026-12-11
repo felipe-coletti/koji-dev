@@ -13,7 +13,7 @@
 // hold a reference at each point is known (`held`): only those are released, and a local held where
 // paths meet is set to none at the end of the paths where it is not.
 
-import { Ty, Operand, Place, Target, Instruction, Terminator, IrFunction, IrProgram, StdArg, isManaged, itemOf, tyText } from 'ir.kj'
+import { Ty, Operand, Place, Target, Instruction, Terminator, IrFunction, IrProgram, StdArg, isManaged, itemOf, tyText, lineText } from 'ir.kj'
 import { MValue, MAddress, MCallee, MInstruction, MTerminator, MBlock, MPanic, MFunctionCode, threadHeap } from 'mir.kj'
 import { liveness, defs, uses, terminatorUses, successors, targetReads } from 'liveness.kj'
 import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
@@ -1693,7 +1693,7 @@ function Lowering.floatTemporary(mut self): int {
 
 // The text of the place of an instruction (`main.kj:12`).
 function Lowering.location(self, line: int): string {
-    return if (line == 0) { self.routine.file } else { `${self.routine.file}:${line}` }
+    return lineText(self.routine, line)
 }
 
 // A panic of the function: its place (the line of the instruction) and its message.
