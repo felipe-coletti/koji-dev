@@ -13,7 +13,7 @@
 // with its own reference, and the address where the function writes its last value, after the
 // other parameters.
 
-import { reusedLoads, foldedCopies } from 'mirloads.kj'
+import { reusedLoads, foldedCopies, propagatedCopies } from 'mirloads.kj'
 import { coveredChecks } from 'mirchecks.kj'
 import { Ty, Operand, IrProgram, IrExtern, IrForC } from 'ir.kj'
 import { globalsSeen } from 'globals.kj'
@@ -1603,7 +1603,7 @@ function Native.generateMir(mut self, id: int) {
 // A function of the machine IR, its registers allocated and encoded, put in the object: its code, its
 // relocations, its calls of functions of the program and its texts. Where it starts.
 function Native.emitCode(mut self, given: MFunctionCode): int {
-    immut code = reusedLoads(foldedCopies(coveredChecks(given)))
+    immut code = propagatedCopies(reusedLoads(foldedCopies(coveredChecks(given))))
     immut emitted = if (self.arm) { emitA64(code, allocate(code, a64Registers), variadicsOnStack()) } else { emitX64(code, allocate(code, x64Registers), windowsCalls()) }
     immut start = self.code.length()
 
