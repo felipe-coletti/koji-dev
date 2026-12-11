@@ -15,7 +15,7 @@
 // (`points[i].x` in a program's code, where `points` is a global).
 
 import { Operand, Place, Target, Instruction, IrFunction, IrProgram, isManaged } from 'ir.kj'
-import { lastUses, uses, terminatorUses } from 'liveness.kj'
+import { uses, terminatorUses } from 'liveness.kj'
 
 // For each function, which of its parameters are borrowed.
 export function borrowedParams(program: IrProgram): boolean[][] {
@@ -136,8 +136,8 @@ function changedGlobals(instruction: Instruction): int[] {
 
 // For each local of the function, whether it is borrowed: the borrowed parameters `params`, and
 // the locals only given values read (a field, an item, the value) from a borrowed one or from a
-// global of `constants`.
-export function borrowedLocals(routine: IrFunction, params: boolean[], constants: boolean[]): boolean[] {
+// global of `constants`. `last` holds the last reads of each instruction (`lastUses` of liveness.kj).
+export function borrowedLocals(routine: IrFunction, params: boolean[], constants: boolean[], last: int[][][]): boolean[] {
     mut flags: boolean[] = []
 
     for local in range(routine.locals.length()) {
@@ -209,12 +209,12 @@ export function borrowedLocals(routine: IrFunction, params: boolean[], constants
         }
     }
 
-    shortBorrows(routine, writes, mut flags)
+    shortBorrows(routine, writes, last, mut flags)
     return flags
 }
 
 // The locals borrowed for a short while (see above), added to `flags`.
-function shortBorrows(routine: IrFunction, writes: int[], mut flags: boolean[]) {
+function shortBorrows(routine: IrFunction, writes: int[], last: int[][][], mut flags: boolean[]) {
     immut locals = routine.locals.length()
     // For each local, the block it is read in (-1: none, -2: several), and the first and last
     // positions there (the terminator is after the instructions).
@@ -247,7 +247,6 @@ function shortBorrows(routine: IrFunction, writes: int[], mut flags: boolean[]) 
         }
     }
 
-    immut last = lastUses(routine)
     mut candidates: boolean[] = []
     mut sources: int[] = []
 

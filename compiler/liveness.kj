@@ -15,12 +15,13 @@ export function liveAtStart(routine: IrFunction): Set[int][] {
     return liveness(routine).starts
 }
 
-type Liveness = {
+// Both, from one analysis.
+export type Liveness = {
     lasts: int[][][]
     starts: Set[int][]
 }
 
-function liveness(routine: IrFunction): Liveness {
+export function liveness(routine: IrFunction): Liveness {
     immut count = routine.blocks.length()
     immut locals = routine.locals.length()
     // For each block, the blocks before it, and the locals it reads before writing them; for

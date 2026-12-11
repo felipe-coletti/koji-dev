@@ -2112,3 +2112,164 @@ points[1].x = 0
 print(points)
 ---- panic
 index 1 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #1
+---- source
+mut items = [1, 2, 3]
+immut count = items.length()
+
+for i in range(count) {
+    print(items[i])
+    items.pop()
+}
+---- output
+1
+2
+---- panic
+index 2 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #2
+---- source
+immut items = [1, 2, 3]
+
+for i in range(-1, items.length()) {
+    print(items[i])
+}
+---- panic
+index -1 out of range (length 3)
+==== indexes_of_ranges_are_checked_when_needed #3
+---- source
+immut items = [1, 2, 3]
+immut longer = [1, 2, 3, 4]
+
+for i in range(longer.length()) {
+    print(items[i])
+}
+---- output
+1
+2
+3
+---- panic
+index 3 out of range (length 3)
+==== indexes_of_ranges_are_checked_when_needed #4
+---- source
+mut items = [1, 2, 3]
+immut count = items.length()
+
+for i in range(count) {
+    print(items[i])
+    items = [0]
+}
+---- output
+1
+---- panic
+index 1 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #5
+---- source
+mut n = 0
+
+for k in range(2) {
+    immut items = if (k == 0) { [1, 2, 3] } else { [7] }
+
+    if (k == 0) { n = items.length() }
+
+    for i in range(n) {
+        print(items[i])
+    }
+}
+---- output
+1
+2
+3
+7
+---- panic
+index 1 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #6
+---- source
+function shrink(mut items: int[]) {
+    immut count = items.length()
+
+    for i in range(count) {
+        print(items[i])
+        drop(mut items)
+    }
+}
+
+function drop(mut items: int[]) {
+    items.pop()
+}
+
+mut list = [5, 6]
+shrink(mut list)
+---- output
+5
+---- panic
+index 1 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #7
+---- source
+function total(items: int[]): int {
+    mut sum = 0
+
+    for i in range(items.length()) {
+        for j in range(i + 1, items.length()) {
+            sum += items[i] * items[j]
+        }
+    }
+
+    return sum
+}
+
+print(total([1, 2, 3, 4]))
+---- output
+35
+==== indexes_of_ranges_are_checked_when_needed #8
+---- source
+mut items = [1, 2, 3]
+
+for i in range(items.length()) {
+    if (i == 1) { items = [9] }
+
+    print(items[i])
+}
+---- output
+1
+---- panic
+index 1 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #9
+---- source
+function total(items: int[]): int {
+    mut sum = 0
+
+    for i in range(items.length()) {
+        sum += items[i]
+    }
+
+    return sum
+}
+
+mut all = 0
+
+for k in range(3) {
+    all += total(range(k + 1))
+}
+
+print(all)
+---- output
+4
+==== indexes_of_ranges_are_checked_when_needed #10
+---- source
+mut items = [1, 2, 3]
+immut copy = items
+
+for i in range(items.length()) {
+    items[i] = items[i] * 10
+}
+
+print(items, copy)
+items.pop()
+
+for i in range(3) {
+    items[i] = 0
+}
+---- output
+[10, 20, 30] [1, 2, 3]
+---- panic
+index 2 out of range (length 2)
