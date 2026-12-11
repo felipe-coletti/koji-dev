@@ -20,6 +20,7 @@
 -   The compiler finds what is live in each function once instead of three times: building the compiler takes 19% fewer instructions.
 -   Small functions of other files and of the standard library are inlined too (the messages of their panics still name their files and lines), and a `Result` or an `Option` an inlined function returns is not made when the `match` after the call takes it apart: `math.sqrt` of a float is the instruction of the processor, with no record allocated (n-body 12% fewer instructions).
 -   The register allocator sees the holes in the life of a value (where it is dead between two uses, as across the other branch of an `if`): another value can take its register meanwhile. N-body 7% fewer instructions, with 39 accesses of the stack in its main loop instead of 96.
+-   On x86-64, an operation on floats works in the registers of its values and of its result, instead of copying them through two fixed registers and back: n-body 22% and spectral norm 19% fewer instructions.
 
 ## 0.5.0 (preview)
 
