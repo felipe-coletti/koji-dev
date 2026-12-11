@@ -8,10 +8,13 @@
 import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
 import { readOf, writtenBy, successorsOf, terminatorReads } from 'mirregs.kj'
 
-// A word known at an address: `base` and `offset` (MBase), or `symbol` and `offset` (MSymbol, base
-// -1); the virtual register that holds it.
+// A word known at an address: `base` and `offset` (MBase), with `index` and `scale` (MIndexed;
+// index -1 otherwise), or `symbol` and `offset` (MSymbol, base -1); the virtual register that holds
+// it.
 type Known = {
     base: int
+    index: int
+    scale: int
     symbol: string
     offset: int
     width: int
@@ -35,6 +38,27 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
         }
     }
 
+    // The registers written once (a parameter counts) and, for those a reused load copies, the
+    // register they copy: addresses are compared by it.
+    immut registers = code.floats.length()
+    mut writes: int[] = []
+    mut same: int[] = []
+
+    for id in range(registers) {
+        writes.push(0)
+        same.push(id)
+    }
+
+    for id in code.params {
+        writes[id] += 1
+    }
+
+    for each in code.blocks {
+        for instruction in each.instructions {
+            for id in writtenBy(instruction) { writes[id] += 1 }
+        }
+    }
+
     mut ends: Known[][] = []
     mut blocks: MBlock[] = []
 
@@ -47,13 +71,18 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
 
         for instruction in code.blocks[block].instructions {
             match (instruction) {
-                MLoad(dest, at, width) => {
+                MLoad(dest, given, width) => {
+                    immut at = canonical(given, same)
                     immut found = find(known, at, width)
 
                     if (found >= 0 and code.floats[known[found].value] == code.floats[dest]) {
                         immut value = known[found].value
 
-                        if (value != dest) { instructions.push(MMove(dest, MReg(value))) }
+                        if (value != dest) {
+                            instructions.push(MMove(dest, MReg(value)))
+
+                            if (writes[dest] == 1 and writes[value] == 1) { same[dest] = same[value] }
+                        }
 
                         known = without(known, dest)
                         continue
@@ -64,7 +93,8 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
                     remember(mut known, at, width, dest)
                     continue
                 }
-                MStore(at, value, width) => {
+                MStore(given, value, width) => {
+                    immut at = canonical(given, same)
                     known = afterStore(known, at, width)
 
                     match (value) {
@@ -97,6 +127,15 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
 }
 
+// The address with the registers it reads replaced by those they copy (`same`).
+function canonical(at: MAddress, same: int[]): MAddress {
+    return match (at) {
+        MBase(base, offset) => MBase(same[base], offset)
+        MIndexed(base, index, scale, offset) => MIndexed(same[base], if (index >= 0) { same[index] } else { index }, scale, offset)
+        other => other
+    }
+}
+
 // The name of the entries of the block of the thread (`MThread`), which no symbol has.
 immut threadBlock = '(thread)'
 
@@ -109,7 +148,10 @@ function find(known: Known[], at: MAddress, width: int): int {
 
         match (at) {
             MBase(base, offset) => {
-                if (each.base == base and each.offset == offset) { return i }
+                if (each.base == base and each.index < 0 and each.offset == offset) { return i }
+            }
+            MIndexed(base, index, scale, offset) => {
+                if (each.base == base and each.index == index and each.scale == scale and each.offset == offset) { return i }
             }
             MSymbol(name, offset) => {
                 if (each.base < 0 and each.symbol == name and each.offset == offset) { return i }
@@ -126,13 +168,21 @@ function find(known: Known[], at: MAddress, width: int): int {
 
 // What is at an address (16 entries at most: the oldest go first).
 function remember(mut known: Known[], at: MAddress, width: int, value: int) {
-    mut entry: Known = { base: -1, symbol: '', offset: 0, width: width, value: value }
+    mut entry: Known = { base: -1, index: -1, scale: 0, symbol: '', offset: 0, width: width, value: value }
 
     match (at) {
         MBase(base, offset) => {
             if (base == value) { return }
 
             entry.base = base
+            entry.offset = offset
+        }
+        MIndexed(base, index, scale, offset) => {
+            if (base == value or index == value or index < 0) { return }
+
+            entry.base = base
+            entry.index = index
+            entry.scale = scale
             entry.offset = offset
         }
         MSymbol(name, offset) => {
@@ -157,7 +207,7 @@ function without(known: Known[], id: int): Known[] {
     mut changed = false
 
     for each in known {
-        if (each.base == id or each.value == id) {
+        if (each.base == id or each.index == id or each.value == id) {
             changed = true
         } else {
             kept.push(each)
@@ -169,7 +219,7 @@ function without(known: Known[], id: int): Known[] {
 
 // After a store: a word of the block of the thread (the pool's lists, which nothing else addresses
 // so) changes only those entries; one at a base and an offset, all but the other words at the same
-// base (another base may address the same memory); any other, everything.
+// base (another base may address the same memory, and so may an index); any other, everything.
 function afterStore(known: Known[], at: MAddress, width: int): Known[] {
     return match (at) {
         MThread(offset) => {
@@ -185,7 +235,7 @@ function afterStore(known: Known[], at: MAddress, width: int): Known[] {
             mut kept: Known[] = []
 
             for each in known {
-                if (each.base == base and not overlaps(each.offset, each.width, offset, width)) { kept.push(each) }
+                if (each.base == base and each.index < 0 and not overlaps(each.offset, each.width, offset, width)) { kept.push(each) }
             }
 
             kept
@@ -194,12 +244,12 @@ function afterStore(known: Known[], at: MAddress, width: int): Known[] {
     }
 }
 
-// Without the words at that offset from any base (and below it), and the globals.
+// Without the words at that offset from any base (and below it), those at an index, and the globals.
 function changedAt(known: Known[], offset: int, width: int): Known[] {
     mut kept: Known[] = []
 
     for each in known {
-        if (each.base >= 0 and each.offset >= 0 and not overlaps(each.offset, each.width, offset, width)) { kept.push(each) }
+        if (each.base >= 0 and each.index < 0 and each.offset >= 0 and not overlaps(each.offset, each.width, offset, width)) { kept.push(each) }
     }
 
     return kept
@@ -331,6 +381,21 @@ function writing(instruction: MInstruction, temporary: int, dest: int): Option[M
     }
 }
 
+// Whether `reading` rewrites the instruction.
+function readsPlainly(instruction: MInstruction): boolean {
+    return match (instruction) {
+        MMove(_, _) => true
+        MLoad(_, _, _) => true
+        MStore(_, _, _) => true
+        MAddressOf(_, _) => true
+        MBinary(_, _, _, _, _) => true
+        MUnary(_, _, _, _) => true
+        MSet(_, _, _, _) => true
+        MPanicIf(_, _, _, _) => true
+        _ => false
+    }
+}
+
 // The instruction reading `source` where it reads `temporary` (for the instructions that read
 // values and addresses plainly), or none.
 function reading(instruction: MInstruction, temporary: int, source: int): Option[MInstruction] {
@@ -352,4 +417,143 @@ function reading(instruction: MInstruction, temporary: int, source: int): Option
         MPanicIf(condition, left, right, panic) => Some(MPanicIf(condition, value(left), value(right), panic))
         _ => None
     }
+}
+
+// A copy of a value that nothing writes again, into a register written only there, is that value:
+// its reads read the value, and the copy goes (`r128 = r127` after a load read again, which the
+// allocator could not give r127's register while r127 is alive). Only where every read of the copy
+// is one `reading` rewrites, or a branch.
+export function propagatedCopies(code: MFunctionCode): MFunctionCode {
+    immut count = code.floats.length()
+    mut writes: int[] = []
+    mut plain: boolean[] = []
+
+    for _ in range(count) {
+        writes.push(0)
+        plain.push(true)
+    }
+
+    for id in code.params {
+        writes[id] += 1
+    }
+
+    for block in code.blocks {
+        for instruction in block.instructions {
+            for id in writtenBy(instruction) { writes[id] += 1 }
+
+            if (not readsPlainly(instruction)) {
+                for id in readOf(instruction) { plain[id] = false }
+            }
+        }
+
+        match (block.terminator) {
+            MBranch(_, _, _, _, _) => {}
+            other => {
+                for id in terminatorReads(other) { plain[id] = false }
+            }
+        }
+    }
+
+    // What each register is a copy of (itself when none).
+    mut source: int[] = []
+
+    for id in range(count) {
+        source.push(id)
+    }
+
+    mut any = false
+
+    for block in code.blocks {
+        for instruction in block.instructions {
+            match (instruction) {
+                MMove(dest, MReg(id)) if (dest != id and writes[dest] == 1 and writes[id] == 1 and plain[dest] and code.floats[dest] == code.floats[id]) => {
+                    source[dest] = id
+                    any = true
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if (not any) { return code }
+
+    // Chains of copies: each to the first value.
+    for id in range(count) {
+        mut first = source[id]
+
+        while (source[first] != first) {
+            first = source[first]
+        }
+
+        source[id] = first
+    }
+
+    mut blocks: MBlock[] = []
+
+    for block in code.blocks {
+        mut touched = false
+
+        for instruction in block.instructions {
+            for id in readOf(instruction) {
+                if (source[id] != id) { touched = true }
+            }
+
+            match (instruction) {
+                MMove(dest, _) if (source[dest] != dest) => touched = true
+                _ => {}
+            }
+        }
+
+        for id in terminatorReads(block.terminator) {
+            if (source[id] != id) { touched = true }
+        }
+
+        if (not touched) {
+            blocks.push(block)
+            continue
+        }
+
+        mut kept: MInstruction[] = []
+
+        for instruction in block.instructions {
+            match (instruction) {
+                MMove(dest, _) if (source[dest] != dest) => continue
+                _ => {}
+            }
+
+            mut rewritten = instruction
+
+            for id in readOf(instruction) {
+                if (source[id] != id) {
+                    match (reading(rewritten, id, source[id])) {
+                        Some(changed) => rewritten = changed
+                        None => {}
+                    }
+                }
+            }
+
+            kept.push(rewritten)
+        }
+
+        mut ending = block.terminator
+
+        match (ending) {
+            MBranch(condition, left, right, thenBlock, elseBlock) => {
+                immut first = match (left) {
+                    MReg(id) => MReg(source[id])
+                    other => other
+                }
+                immut second = match (right) {
+                    MReg(id) => MReg(source[id])
+                    other => other
+                }
+                ending = MBranch(condition, first, second, thenBlock, elseBlock)
+            }
+            _ => {}
+        }
+
+        blocks.push({ instructions: kept, terminator: ending })
+    }
+
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
 }
