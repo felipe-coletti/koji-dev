@@ -540,18 +540,20 @@ test 'full_pipe_does_not_block_tasks' {
 
 // The runtime library built natively (`kojic library`, see "The library of the runtime built by the
 // compiler" in doc/internals.md), given by its path: a program linked with it does what it does with
-// the one next to the compiler.
+// the one next to the compiler, and computes the powers of floats right.
 test 'the_native_library_runs_programs' {
     immut directory = scratch('native-library')
     immut library = path.join(directory, 'libkoji_native.a')
     immut made = kojicWith(directory, ['library', '-o', library], [:])
     assert(made.status == 0, made.stderr)
-    immut source = 'import task\nimport time\n\ntype Shape = {\n    Circle(radius: decimal)\n    Square(side: decimal)\n}\n\nfunction area(shape: Shape): decimal {\n    return match (shape) {\n        Circle(radius) => 3.14 * radius * radius\n        Square(side) => side * side\n    }\n}\n\nmut counts: Map[string, int] = [:]\n\nfor word in \'a b a c b a\'.split(\' \') {\n    counts[word] = match (counts.get(word)) {\n        Some(count) => count + 1\n        None => 1\n    }\n}\n\nprint(counts)\nprint(area(Circle(1.5)) + area(Square(2.0)))\nprint(\'Héllo\'.upper().chars())\nimmut results: task.Shared[int[]] = task.shared([])\n\ntask.group((group) => {\n    for i in range(3) {\n        group.spawn(() => {\n            time.sleep(0.01 * (3 - i))\n            results.update((list) => list + [i])\n        })\n    }\n})\n\nprint(results.get().length())\nprint(`${1 / 3} ${7 % 3} ${\'x\'.length()}`)\n'
+    immut source = 'import task\nimport time\n\ntype Shape = {\n    Circle(radius: decimal)\n    Square(side: decimal)\n}\n\nfunction area(shape: Shape): decimal {\n    return match (shape) {\n        Circle(radius) => 3.14 * radius * radius\n        Square(side) => side * side\n    }\n}\n\nmut counts: Map[string, int] = [:]\n\nfor word in \'a b a c b a\'.split(\' \') {\n    counts[word] = match (counts.get(word)) {\n        Some(count) => count + 1\n        None => 1\n    }\n}\n\nprint(counts)\nprint(area(Circle(1.5)) + area(Square(2.0)))\nprint(\'Héllo\'.upper().chars())\nimmut results: task.Shared[int[]] = task.shared([])\n\ntask.group((group) => {\n    for i in range(3) {\n        group.spawn(() => {\n            time.sleep(0.01 * (3 - i))\n            results.update((list) => list + [i])\n        })\n    }\n})\n\nprint(results.get().length())\nprint(`${1 / 3} ${7 % 3} ${\'x\'.length()}`)\nprint(float(1.5) ** float(3), float(2) ** float(0.5), float(10) ** float(-2))\n'
     immut expected = runBuilt(built('native_library', source, [:]), true)
     assert(expected.status == 0, expected.stderr)
     immut ran = runBuilt(built('native_library_given', source, ['KOJI_RUNTIME': library]), true)
     assert(ran.stdout == expected.stdout, ran.stdout)
     assert(ran.status == 0, ran.stderr)
+    // The library's floats (its powers keep bits of floats in registers of words).
+    assert(ran.stdout.endsWith('0x1.bp1 0x1.6a09e667f3bcdp0 0x1.47ae147ae147bp-7\n'), ran.stdout)
 }
 
 // A condition on `system.os` is decided when the program is compiled: the branch of another system

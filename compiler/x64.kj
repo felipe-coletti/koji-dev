@@ -1369,16 +1369,17 @@ function Emitter.floatValue(mut self, register: int, value: MValue) {
 // The register a float is made in: its own, or xmm0 when it lives in the frame.
 function Emitter.floatTarget(self, dest: int): int {
     return match (self.place(dest)) {
-        InRegister(register) => register
+        InRegister(register) => if (register >= xmm) { register } else { xmm }
         InFrame(_) => xmm
     }
 }
 
-// The register of a float value, or -1 when it is not in one.
+// The register of floats of a float value, or -1 when it is not in one (in the frame, or its bits in
+// a register of words).
 function Emitter.floatRegister(self, value: MValue): int {
     return match (value) {
         MReg(id) => match (self.place(id)) {
-            InRegister(register) => register
+            InRegister(register) => if (register >= xmm) { register } else { -1 }
             InFrame(_) => -1
         }
         MImm(_) => -1
@@ -1386,11 +1387,12 @@ function Emitter.floatRegister(self, value: MValue): int {
 }
 
 // A float as the source operand of an instruction of SSE: its register, its slot of the frame, or
-// xmm1 with its bits (from rax) for a constant.
+// xmm1 with its bits (a constant, or bits in a register of words).
 function Emitter.floatOperand(mut self, value: MValue): Operand {
     match (value) {
         MReg(id) => match (self.place(id)) {
-            InRegister(register) => return ORegister(register - xmm)
+            InRegister(register) if (register >= xmm) => return ORegister(register - xmm)
+            InRegister(_) => {}
             InFrame(offset) => return OMemory(rbp, -1, 1, offset)
         }
         MImm(_) => {}
