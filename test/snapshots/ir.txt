@@ -3678,7 +3678,7 @@ function f8 sqrtFloat(l0: Float, l1: Int): Record(2)
     l5 = record variant 1 (l4)
     return l5
   b2:
-    l6 = koji_float_sqrt([Value(Local(0))])
+    l6 = koji_unsafe_float_sqrt([Value(Local(0))])
     l7 = record variant 0 (l6)
     return l7
 
@@ -14918,7 +14918,7 @@ function f11 sqrtFloat(l0: Float, l1: Int): Record(2)
     l5 = record variant 1 (l4)
     return l5
   b2:
-    l6 = koji_float_sqrt([Value(Local(0))])
+    l6 = koji_unsafe_float_sqrt([Value(Local(0))])
     l7 = record variant 0 (l6)
     return l7
 
@@ -41738,7 +41738,7 @@ function f28 sqrtFloat(l0: Float, l1: Int): Record(6)
     l5 = record variant 1 (l4)
     return l5
   b2:
-    l6 = koji_float_sqrt([Value(Local(0))])
+    l6 = koji_unsafe_float_sqrt([Value(Local(0))])
     l7 = record variant 0 (l6)
     return l7
 
@@ -68765,7 +68765,7 @@ function f7 sqrtFloat(l0: Float, l1: Int): Record(2)
     l5 = record variant 1 (l4)
     return l5
   b2:
-    l6 = koji_float_sqrt([Value(Local(0))])
+    l6 = koji_unsafe_float_sqrt([Value(Local(0))])
     l7 = record variant 0 (l6)
     return l7
 

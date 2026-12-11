@@ -18,6 +18,7 @@
 -   A loop no longer drops again, at each round, the values that died before it.
 -   An item read or set at an index of `range(list.length())` (or of a range that starts at 0 or above and ends at the length) checks no bounds while nothing changes the length of the list: n-body 13% fewer instructions.
 -   The compiler finds what is live in each function once instead of three times: building the compiler takes 19% fewer instructions.
+-   Small functions of other files and of the standard library are inlined too (the messages of their panics still name their files and lines), and a `Result` or an `Option` an inlined function returns is not made when the `match` after the call takes it apart: `math.sqrt` of a float is the instruction of the processor, with no record allocated (n-body 12% fewer instructions).
 
 ## 0.5.0 (preview)
 

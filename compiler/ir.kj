@@ -185,6 +185,9 @@ export type IrFunction = {
     name: string
     // The file it was declared in, for the messages of panics.
     file: string
+    // The files of the functions inlined in it: the line of an instruction is `line + k * lineFile`
+    // for line `line` of `files[k - 1]` (`file` for 0, see `lineText`).
+    files: string[]
     // The first locals are the parameters, in order.
     params: int
     // For each parameter, whether it is `mut`: its final value is given back to the caller.
@@ -585,4 +588,16 @@ export function programText(program: IrProgram): string[] {
     }
 
     return lines
+}
+
+// The lines of a file other than the function's own are counted from a multiple of this (see
+// `IrFunction.files`).
+export immut lineFile = 4294967296
+
+// The place of a line of a function: `main.kj:12`, or the file alone for line 0.
+export function lineText(routine: IrFunction, line: int): string {
+    immut index = line / lineFile
+    immut file = if (index == 0) { routine.file } else { routine.files[index - 1] }
+    immut number = line % lineFile
+    return if (number == 0) { file } else { `${file}:${number}` }
 }

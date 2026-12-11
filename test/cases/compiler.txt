@@ -2273,3 +2273,47 @@ for i in range(3) {
 [10, 20, 30] [1, 2, 3]
 ---- panic
 index 2 out of range (length 2)
+==== variants_of_inlined_results_are_known
+---- source
+import math
+
+type Pair = { left: int, right: int }
+
+function half(value: int): Result[Pair, string] {
+    if (value % 2 != 0) { return Err(`${value} is odd`) }
+
+    return Ok({ left: value / 2, right: value - value / 2 })
+}
+
+function find(items: int[], wanted: int): Option[int] {
+    for i in range(items.length()) {
+        if (items[i] == wanted) { return Some(i) }
+    }
+
+    return None
+}
+
+mut total = 0
+
+for value in [2, 4, 10] {
+    match (half(value)) {
+        Ok(pair) => total += pair.left * 10 + pair.right
+        Err(message) => print(message)
+    }
+}
+
+immut roots = match (math.sqrt(float(2))) {
+    Ok(root) => root
+    Err(_) => float(0)
+}
+
+print(total, find([3, 5], 5), find([3], 4), roots > float(1.41), math.sqrt(float(-1)))
+
+match (half(7)) {
+    Ok(pair) => print(pair)
+    Err(message) => panic(message)
+}
+---- output
+88 Some(1) None true Err(Complex)
+---- panic
+7 is odd
