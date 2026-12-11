@@ -21,6 +21,7 @@
 -   Small functions of other files and of the standard library are inlined too (the messages of their panics still name their files and lines), and a `Result` or an `Option` an inlined function returns is not made when the `match` after the call takes it apart: `math.sqrt` of a float is the instruction of the processor, with no record allocated (n-body 12% fewer instructions).
 -   The register allocator sees the holes in the life of a value (where it is dead between two uses, as across the other branch of an `if`): another value can take its register meanwhile. N-body 7% fewer instructions, with 39 accesses of the stack in its main loop instead of 96.
 -   On x86-64, an operation on floats works in the registers of its values and of its result, instead of copying them through two fixed registers and back: n-body 22% and spectral norm 19% fewer instructions.
+-   Operations on floats of one line check only their last result when the others only flow into it (an infinity or a NaN goes through `+`, `-` and `*`): in `dx * dx + dy * dy + dz * dz`, one check instead of five. The panic is the same, at the same place. N-body 16% and spectral norm 9% fewer instructions.
 
 ## 0.5.0 (preview)
 

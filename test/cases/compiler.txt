@@ -754,6 +754,40 @@ integer overflow
 print(float(1e308) * float(10))
 ---- panic
 float overflow
+==== float_checks_of_one_line_are_merged #1
+---- source
+immut big = [float(1e308)]
+print('start')
+print(big[0] * float(10) * float(0) + float(1))
+print('not reached')
+---- output
+start
+---- panic
+test.kj:3: float overflow
+==== float_checks_of_one_line_are_merged #2
+---- source
+immut big = [float(1e308)]
+print('start')
+print(float(1) / (big[0] * float(10)))
+print('not reached')
+---- output
+start
+---- panic
+test.kj:3: float overflow
+==== float_checks_of_one_line_are_merged #3
+---- source
+function shout(): float {
+    print('shouted')
+    return float(1)
+}
+
+immut big = [float(1e308)]
+print('start')
+print(big[0] * float(10) + shout())
+---- output
+start
+---- panic
+test.kj:8: float overflow
 ==== panics #5
 ---- source
 print(1 << 64)
