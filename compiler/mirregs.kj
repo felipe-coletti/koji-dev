@@ -35,6 +35,9 @@ export type Allocation = {
     // `positionOf`).
     first: int[]
     last: int[]
+    // The pieces of each range where its value is alive (its register is free between them).
+    pieceStarts: int[][]
+    pieceEnds: int[][]
     blockStarts: int[]
 }
 
@@ -213,7 +216,6 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     }
 
     immut alive = liveness(reads, writes, following, words)
-    immut liveIn = alive.into
     immut liveOut = alive.out
     // The values alive across a call (read after it, not written by it): backwards over each
     // block from what is alive out of it. Not the calls of cold blocks: they save the registers
@@ -257,93 +259,88 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         }
     }
 
-    // The ranges, and the positions of the instructions that use the limited registers.
-    mut first: int[] = []
-    mut last: int[] = []
+    // The ranges: for each virtual register, the pieces of positions where it is alive (in
+    // order), from the blocks last to first and their instructions last to first: alive out of a
+    // block, over all of it; read, from the start of the block to there; written, from there
+    // (a value written and never read, there alone). Between the pieces, its register is free.
+    mut pieceStarts: int[][] = []
+    mut pieceEnds: int[][] = []
 
     for _ in range(count) {
-        first.push(-1)
-        last.push(-1)
+        pieceStarts.push([])
+        pieceEnds.push([])
     }
 
-    // Alive into or out of blocks: only the first block where each is alive into one, and the
-    // last where it is alive out of one, extend its range (one range a register).
-    mut met = empty
-
-    for block in range(blocks) {
-        mut fresh = empty
-        mut any = false
-
-        for word in range(words) {
-            fresh[word] = liveIn[block][word] & ~met[word]
-
-            if (fresh[word] != 0) {
-                met[word] = met[word] | fresh[word]
-                any = true
-            }
-        }
-
-        if (any) {
-            for id in bitMembers(fresh) {
-                extend(mut first, mut last, id, blockStarts[block] - 1)
-            }
-        }
-    }
-
-    met = empty
     mut back = blocks - 1
 
     while (back >= 0) {
-        mut fresh = empty
-        mut any = false
+        immut start = blockStarts[back] - 1
+        immut instructions = code.blocks[back].instructions
+        immut end = blockStarts[back] + 2 * instructions.length()
 
-        for word in range(words) {
-            fresh[word] = liveOut[back][word] & ~met[word]
-
-            if (fresh[word] != 0) {
-                met[word] = met[word] | fresh[word]
-                any = true
-            }
+        for id in bitMembers(liveOut[back]) {
+            addPiece(mut pieceStarts, mut pieceEnds, id, start, end)
         }
 
-        if (any) {
-            for id in bitMembers(fresh) {
-                extend(mut first, mut last, id, blockStarts[back] + 2 * code.blocks[back].instructions.length())
+        for id in terminatorReads(code.blocks[back].terminator) {
+            addPiece(mut pieceStarts, mut pieceEnds, id, start, end)
+        }
+
+        mut index = instructions.length() - 1
+
+        while (index >= 0) {
+            immut at = blockStarts[back] + 2 * index
+
+            for id in writtenBy(instructions[index]) {
+                immut pieces = pieceStarts[id].length()
+
+                if (pieces > 0 and pieceStarts[id][pieces - 1] <= at and pieceEnds[id][pieces - 1] >= at) {
+                    pieceStarts[id][pieces - 1] = at
+                } else {
+                    addPiece(mut pieceStarts, mut pieceEnds, id, at, at)
+                }
             }
+
+            for id in readOf(instructions[index]) {
+                addPiece(mut pieceStarts, mut pieceEnds, id, start, at)
+            }
+
+            index -= 1
         }
 
         back -= 1
     }
 
-    mut clobbered: int[] = []
-
-    for block in range(blocks) {
-        immut start = blockStarts[block]
-        immut end = start + 2 * code.blocks[block].instructions.length()
-        immut instructions = code.blocks[block].instructions
-
-        for index in range(instructions.length()) {
-            immut at = start + 2 * index
-
-            for id in readOf(instructions[index]) {
-                extend(mut first, mut last, id, at)
-            }
-
-            for id in writtenBy(instructions[index]) {
-                extend(mut first, mut last, id, at)
-            }
-
-            if (clobbers(instructions[index])) { clobbered.push(at) }
-        }
-
-        for id in terminatorReads(code.blocks[block].terminator) {
-            extend(mut first, mut last, id, end)
+    // The parameters are alive from the start.
+    for param in code.params {
+        if (pieceStarts[param].length() == 0) {
+            addPiece(mut pieceStarts, mut pieceEnds, param, 0, 0)
+        } else {
+            pieceStarts[param][pieceStarts[param].length() - 1] = 0
         }
     }
 
-    // The parameters are alive from the start.
-    for param in code.params {
-        extend(mut first, mut last, param, 0)
+    // In order, and the whole range of each (from its first position to its last).
+    mut first: int[] = []
+    mut last: int[] = []
+
+    for id in range(count) {
+        pieceStarts[id] = backwards(pieceStarts[id])
+        pieceEnds[id] = backwards(pieceEnds[id])
+        immut pieces = pieceStarts[id].length()
+        first.push(if (pieces == 0) { -1 } else { pieceStarts[id][0] })
+        last.push(if (pieces == 0) { -1 } else { pieceEnds[id][pieces - 1] })
+    }
+
+    // The positions of the instructions that use the limited registers.
+    mut clobbered: int[] = []
+
+    for block in range(blocks) {
+        immut instructions = code.blocks[block].instructions
+
+        for index in range(instructions.length()) {
+            if (clobbers(instructions[index])) { clobbered.push(blockStarts[block] + 2 * index) }
+        }
     }
 
     // How much each virtual register is used: its reads and writes, ten times as much in a loop
@@ -488,19 +485,46 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     }
 
     mut spillCount = 0
-    // The ranges alive, by register: their virtual registers.
+    // The ranges that hold their registers at the start of the one being allocated (`active`),
+    // and those that have started and hold theirs again later, free between (`inactive`); for
+    // each, the first of its pieces not ended before that start.
     mut active: int[] = []
+    mut inactive: int[] = []
     mut used: int[] = []
+    mut cursor: int[] = []
+
+    for _ in range(count) {
+        cursor.push(0)
+    }
 
     for id in order {
-        // Those that ended free their registers.
-        mut still: int[] = []
+        immut at = first[id]
+        mut nowActive: int[] = []
+        mut nowInactive: int[] = []
 
-        for other in active {
-            if (last[other] >= first[id]) { still.push(other) }
+        for other in active + inactive {
+            if (last[other] < at) { continue }
+
+            while (pieceEnds[other][cursor[other]] < at) {
+                cursor[other] += 1
+            }
+
+            if (pieceStarts[other][cursor[other]] <= at) {
+                nowActive.push(other)
+            } else {
+                nowInactive.push(other)
+            }
         }
 
-        active = still
+        active = nowActive
+        inactive = nowInactive
+        // The registers of the ranges free now that hold theirs again within this one.
+        mut blocked: int[] = []
+
+        for other in inactive {
+            if (registers[other] >= 0 and overlap(pieceStarts, pieceEnds, other, cursor[other], id)) { blocked.push(registers[other]) }
+        }
+
         // A call strictly inside the range (a call reads its arguments before and writes its
         // results after).
         immut crossing = hasBit(across, id)
@@ -509,7 +533,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         mut chosen = -1
         immut hint = hints[id]
 
-        if (hint >= 0 and registers[hint] >= 0 and registers[hint] in candidates and hint in active) {
+        if (hint >= 0 and registers[hint] >= 0 and registers[hint] in candidates and not (registers[hint] in blocked) and hint in active) {
             chosen = registers[hint]
             mut kept: int[] = []
 
@@ -522,7 +546,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
 
         immut wanted = preferred[id]
 
-        if (chosen < 0 and wanted >= 0 and wanted in candidates) {
+        if (chosen < 0 and wanted >= 0 and wanted in candidates and not (wanted in blocked)) {
             mut taken = false
 
             for other in active {
@@ -534,6 +558,8 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
 
         for register in candidates {
             if (chosen >= 0) { break }
+
+            if (register in blocked) { continue }
 
             mut taken = false
 
@@ -550,7 +576,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
             mut victim = -1
 
             for other in active {
-                if (registers[other] >= 0 and registers[other] in candidates and code.floats[other] == code.floats[id] and (victim < 0 or lighter(other, victim, uses, first, last))) { victim = other }
+                if (registers[other] >= 0 and registers[other] in candidates and not (registers[other] in blocked) and code.floats[other] == code.floats[id] and (victim < 0 or lighter(other, victim, uses, first, last))) { victim = other }
             }
 
             if (victim >= 0 and lighter(victim, id, uses, first, last)) {
@@ -580,7 +606,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         if (chosen in set.kept and not (chosen in used)) { used.push(chosen) }
     }
 
-    return { registers: registers, spills: spills, spillCount: spillCount, used: used, first: first, last: last, blockStarts: blockStarts }
+    return { registers: registers, spills: spills, spillCount: spillCount, used: used, first: first, last: last, pieceStarts: pieceStarts, pieceEnds: pieceEnds, blockStarts: blockStarts }
 }
 
 // For each position up to `end`, how many of the positions (in order) are before it.
@@ -620,10 +646,69 @@ function lighter(a: int, b: int, uses: int[], first: int[], last: int[]): boolea
     return uses[a] * (last[b] - first[b] + 1) < uses[b] * (last[a] - first[a] + 1)
 }
 
-function extend(mut first: int[], mut last: int[], id: int, at: int) {
-    if (first[id] < 0 or at < first[id]) { first[id] = at }
+// The items of a list in the other order.
+function backwards(items: int[]): int[] {
+    mut result: int[] = []
+    mut at = items.length() - 1
 
-    if (at > last[id]) { last[id] = at }
+    while (at >= 0) {
+        result.push(items[at])
+        at -= 1
+    }
+
+    return result
+}
+
+// A piece of a range, added before those it has (merged with the first when they touch).
+function addPiece(mut starts: int[][], mut ends: int[][], id: int, start: int, end: int) {
+    immut pieces = starts[id].length()
+
+    if (pieces > 0 and end >= starts[id][pieces - 1] - 1) {
+        if (start < starts[id][pieces - 1]) { starts[id][pieces - 1] = start }
+
+        if (end > ends[id][pieces - 1]) { ends[id][pieces - 1] = end }
+
+        return
+    }
+
+    starts[id].push(start)
+    ends[id].push(end)
+}
+
+// Whether two ranges are alive at a position in common: `a` from its piece `start` on, `b` all.
+function overlap(starts: int[][], ends: int[][], a: int, start: int, b: int): boolean {
+    mut i = start
+    mut j = 0
+
+    while (i < starts[a].length() and j < starts[b].length()) {
+        if (ends[a][i] < starts[b][j]) {
+            i += 1
+        } else {
+            if (ends[b][j] < starts[a][i]) {
+                j += 1
+            } else {
+                return true
+            }
+        }
+    }
+
+    return false
+}
+
+// Whether a range is alive at a position (with `around`, before it and after it too).
+function aliveAt(allocation: Allocation, id: int, position: int, around: boolean): boolean {
+    immut starts = allocation.pieceStarts[id]
+    immut ends = allocation.pieceEnds[id]
+
+    for piece in range(starts.length()) {
+        if (around) {
+            if (starts[piece] < position and ends[piece] > position) { return true }
+        } else {
+            if (starts[piece] <= position and ends[piece] >= position) { return true }
+        }
+    }
+
+    return false
 }
 
 // The virtual registers in registers that calls do not keep, met in the order of the positions
@@ -706,7 +791,7 @@ export function liveAt(mut sweep: LiveSweep, allocation: Allocation, position: i
 
         kept.push(id)
 
-        if (across and (allocation.first[id] >= position or allocation.last[id] <= position)) { continue }
+        if (not aliveAt(allocation, id, position, across)) { continue }
 
         immut register = allocation.registers[id]
 
