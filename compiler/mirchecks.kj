@@ -1,0 +1,123 @@
+// Checks of floats that a later one covers. A value that is not finite (an infinity or a NaN) makes
+// the result of an `fadd`, `fsub` or `fmul` of it not finite too, and so the result of an `fdiv` of it
+// by another (not of another by it: x / infinity is 0). So an operation on floats whose result only
+// such operations of its block read, later, all with its panic (the same place and message), need
+// not check its result: the last of them panics the same, when nothing between has an effect or
+// panics otherwise. In `a * b + c * d` on one line, only the sum is checked.
+
+import { MValue, MInstruction, MBlock, MFunctionCode } from 'mir.kj'
+import { readOf, writtenBy, terminatorReads } from 'mirregs.kj'
+
+export function coveredChecks(code: MFunctionCode): MFunctionCode {
+    immut count = code.floats.length()
+    mut writes: int[] = []
+    mut reads: int[] = []
+
+    for _ in range(count) {
+        writes.push(0)
+        reads.push(0)
+    }
+
+    for block in code.blocks {
+        for instruction in block.instructions {
+            for id in writtenBy(instruction) { writes[id] += 1 }
+
+            for id in readOf(instruction) { reads[id] += 1 }
+        }
+
+        for id in terminatorReads(block.terminator) { reads[id] += 1 }
+    }
+
+    mut blocks: MBlock[] = []
+    mut changed = false
+
+    for block in code.blocks {
+        mut instructions = block.instructions
+
+        // Forwards: the operations that cover one still have their checks when it is looked at (each
+        // one dropped is covered by one after it, which is checked or covered in turn).
+        for i in range(instructions.length()) {
+            match (instructions[i]) {
+                MBinary(dest, op, left, right, check) if (check >= 0 and isFloatOperation(op)) => {
+                    if (writes[dest] == 1 and covered(instructions, i, dest, check, reads[dest])) {
+                        instructions[i] = MBinary(dest, op, left, right, -1)
+                        changed = true
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        blocks.push({ instructions: instructions, terminator: block.terminator })
+    }
+
+    if (not changed) { return code }
+
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
+}
+
+function isFloatOperation(op: string): boolean {
+    return op == 'fadd' or op == 'fsub' or op == 'fmul' or op == 'fdiv'
+}
+
+// Whether the `reads` reads of `dest` are all operations after `at` that carry a value not finite to
+// a result checked by `check`, with only quiet instructions between.
+function covered(instructions: MInstruction[], at: int, dest: int, check: int, reads: int): boolean {
+    mut seen = 0
+    mut position = at + 1
+
+    while (position < instructions.length() and seen < reads) {
+        immut instruction = instructions[position]
+        mut uses = 0
+
+        for id in readOf(instruction) {
+            if (id == dest) { uses += 1 }
+        }
+
+        if (uses > 0) {
+            if (not carries(instruction, dest, check)) { return false }
+
+            seen += uses
+        } else {
+            if (not quiet(instruction, check)) { return false }
+        }
+
+        position += 1
+    }
+
+    return seen == reads
+}
+
+// Whether a value not finite in `dest` makes the result of the instruction not finite, a result it
+// checks with `check`.
+function carries(instruction: MInstruction, dest: int, check: int): boolean {
+    return match (instruction) {
+        MBinary(_, op, left, right, own) if (own == check) => op == 'fadd' or op == 'fsub' or op == 'fmul' or (op == 'fdiv' and isRegister(left, dest) and not isRegister(right, dest))
+        MUnary(_, op, _, own) => op == 'fcheck' and own == check
+        _ => false
+    }
+}
+
+function isRegister(value: MValue, id: int): boolean {
+    return match (value) {
+        MReg(own) => own == id
+        MImm(_) => false
+    }
+}
+
+// Whether the instruction has no effect a panic before it would have prevented, and panics only with
+// `check` if at all.
+function quiet(instruction: MInstruction, check: int): boolean {
+    return match (instruction) {
+        MMove(_, _) => true
+        MLoad(_, _, _) => true
+        MAddressOf(_, _) => true
+        MSet(_, _, _, _) => true
+        MRetain(_) => true
+        MWide(_, _, _, _) => true
+        MBinary(_, _, _, _, own) => own < 0 or own == check
+        MUnary(_, _, _, own) => own < 0 or own == check
+        MPanicIf(_, _, _, panic) => panic == check
+        _ => false
+    }
+}
