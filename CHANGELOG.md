@@ -26,6 +26,7 @@
 -   A word loaded again at the same index of a list (as `bodies[i]` in each statement) is reused, and a copy of a value that nothing changes is that value, with no register of its own: n-body 7% and fannkuch 3% fewer instructions.
 -   `float` of a constant `int` is the float, made when compiling, instead of a conversion at run time: spectral norm 2% fewer instructions.
 -   A field of an item set again (`bodies[i].vy -= ...` after `bodies[i].vx -= ...`) no longer checks that the list and the item have one owner each when nothing between could have given them another: n-body 19% fewer instructions.
+-   The checks of floats of several operations of a block, with nothing to see between them, are one: the exponent of their sum, with the checks of each, in their order, only when it is all ones. The panic is the same, at the same place. N-body 14% fewer instructions.
 
 ## 0.5.0 (preview)
 
