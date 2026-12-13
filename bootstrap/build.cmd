@@ -28,6 +28,18 @@ echo building kojic again, with its runtime
 set KOJI_RUNTIME=%CD%\build\libkoji_runtime.a
 build\kojic.exe build compiler/main.kj -o build\kojic3.exe || exit /b 1
 set KOJI_RUNTIME=
-move /y build\kojic3.exe build\kojic.exe > nul || exit /b 1
+rem Windows can hold the executable that just ran, or the one just written (while it is scanned),
+rem for a moment: the move is tried again for up to 10 seconds.
+set tries=0
+:move
+move /y build\kojic3.exe build\kojic.exe > nul 2> nul && goto moved
+set /a tries+=1
+if %tries% geq 10 (
+    move /y build\kojic3.exe build\kojic.exe > nul
+    exit /b 1
+)
+ping -n 2 127.0.0.1 > nul
+goto move
+:moved
 
 echo done: build\kojic.exe, with build\libkoji_runtime.a next to it
