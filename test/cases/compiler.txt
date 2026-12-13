@@ -938,6 +938,26 @@ print(parts(values[0], values[1]))
 start
 ---- panic
 test.kj:7: float overflow
+==== checks_of_floats_together_keep_their_order #5
+---- source
+function total(values: float[], big: float): float {
+    mut sum = float(0)
+
+    for i in range(values.length()) {
+        sum = sum + values[i]
+        sum = sum * big
+    }
+
+    return sum
+}
+
+immut values = [float(1e300)]
+print('start')
+print(total(values, float(1e10)))
+---- output
+start
+---- panic
+test.kj:6: float overflow
 ==== float_results_never_read_still_check
 ---- source
 function parts(x: float, y: float, z: float): float {
