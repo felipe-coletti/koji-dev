@@ -31,7 +31,11 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
         single.push(-1)
     }
 
+    // A block of checks of floats only (mirchecks.kj) changes no memory: what is known after it
+    // is what was known before it, so the block it goes back to does not count it.
     for block in range(count) {
+        if (onlyChecks(code.blocks[block])) { continue }
+
         for next in successorsOf(code.blocks[block].terminator) {
             predecessors[next] += 1
             single[next] = block
@@ -134,6 +138,19 @@ function canonical(at: MAddress, same: int[]): MAddress {
         MIndexed(base, index, scale, offset) => MIndexed(same[base], if (index >= 0) { same[index] } else { index }, scale, offset)
         other => other
     }
+}
+
+function onlyChecks(block: MBlock): boolean {
+    if (block.instructions.length() == 0) { return false }
+
+    for instruction in block.instructions {
+        match (instruction) {
+            MUnary(_, 'fcheck', _, _) => {}
+            _ => return false
+        }
+    }
+
+    return true
 }
 
 // The name of the entries of the block of the thread (`MThread`), which no symbol has.

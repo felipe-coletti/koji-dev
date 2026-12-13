@@ -872,6 +872,72 @@ scaled(mut points)
 print(shared.x, shared.y, before[1].x, points[0].x, points[0].y, points[1].x, points[1].y, points[2].y)
 ---- output
 1 2 1 2 6 2 6 18
+==== checks_of_floats_together_keep_their_order #1
+---- source
+function parts(x: float, y: float, z: float): float {
+    immut a = x * y
+    immut b = x * z
+    immut c = y + z
+    return a + b + c
+}
+
+immut values = [float(1e308), float(10), float(100)]
+print('start')
+print(parts(values[0], values[1], values[2]))
+---- output
+start
+---- panic
+test.kj:2: float overflow
+==== checks_of_floats_together_keep_their_order #2
+---- source
+function parts(x: float, y: float, z: float): float {
+    immut a = y * z
+    immut b = x * z
+    immut c = y + z
+    return a + b + c
+}
+
+immut values = [float(1e308), float(10), float(100)]
+print('start')
+print(parts(values[0], values[1], values[2]))
+---- output
+start
+---- panic
+test.kj:3: float overflow
+==== checks_of_floats_together_keep_their_order #3
+---- source
+function parts(x: float, y: float, z: float): float {
+    immut a = x * y
+    immut b = x + z
+    immut c = y - z
+    return a - b + c
+}
+
+immut values = [float(1e308), float(1), float(0)]
+print(parts(values[0], values[1], values[2]))
+---- output
+0x1p0
+==== checks_of_floats_together_keep_their_order #4
+---- source
+function shout(): float {
+    print('shouted')
+    return float(1)
+}
+
+function parts(x: float, y: float): float {
+    immut a = x * y
+    immut b = shout()
+    immut c = y + b
+    return a + c
+}
+
+immut values = [float(1e308), float(10)]
+print('start')
+print(parts(values[0], values[1]))
+---- output
+start
+---- panic
+test.kj:7: float overflow
 ==== panics #5
 ---- source
 print(1 << 64)
