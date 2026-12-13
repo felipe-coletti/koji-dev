@@ -24,6 +24,7 @@
 -   Operations on floats of one line check only their last result when the others only flow into it (an infinity or a NaN goes through `+`, `-` and `*`): in `dx * dx + dy * dy + dz * dz`, one check instead of five. The panic is the same, at the same place. N-body 16% and spectral norm 9% fewer instructions.
 -   A word loaded again at the same index of a list (as `bodies[i]` in each statement) is reused, and a copy of a value that nothing changes is that value, with no register of its own: n-body 7% and fannkuch 3% fewer instructions.
 -   `float` of a constant `int` is the float, made when compiling, instead of a conversion at run time: spectral norm 2% fewer instructions.
+-   A field of an item set again (`bodies[i].vy -= ...` after `bodies[i].vx -= ...`) no longer checks that the list and the item have one owner each when nothing between could have given them another: n-body 19% fewer instructions.
 
 ## 0.5.0 (preview)
 

@@ -1,0 +1,263 @@
+// Sets of fields of items known to have one owner, which check nothing: after `list[i].f = v`, the
+// list and its item at `i` have one reference each (the set copied them when they had more), until
+// something could give either another one. So a second `list[i].g = w`, with nothing such between,
+// changes the item in place without looking at the counts of references.
+//
+// Over the blocks, as a forward analysis of what must hold: the facts are "the list is alone" and
+// "the list and its item at the index in that local are alone". A set of a field of an item through
+// a local index, of a value with no references, makes both; within a block, a copy of the index
+// stands for it. A read of an item into a local that owns it (a reference more to the item) ends
+// the facts of the items of that list; any other read or change of the list (a copy, a call, a
+// push...) or a new value of it ends all of its facts, and a new value of an index those of it.
+
+import { Operand, Instruction, IrFunction, isManaged } from 'ir.kj'
+import { defs, uses, successors } from 'liveness.kj'
+
+// For each block, and each instruction in it: 2 when it is a set of a field of an item whose list
+// and item are known to be alone, 1 when only the list is, else 0.
+export function aloneItems(routine: IrFunction, owned: boolean[]): int[][] {
+    mut found: int[][] = []
+
+    for block in routine.blocks {
+        mut flags: int[] = []
+
+        for _ in block.instructions {
+            flags.push(0)
+        }
+
+        found.push(flags)
+    }
+
+    if (not setsItemFields(routine)) { return found }
+
+    immut count = routine.locals.length()
+    immut blocks = routine.blocks.length()
+    mut starts: int[][] = []
+    mut reached: boolean[] = []
+
+    for block in range(blocks) {
+        starts.push([])
+        reached.push(block == 0)
+    }
+
+    mut changed = true
+
+    while (changed) {
+        changed = false
+
+        for block in range(blocks) {
+            if (not reached[block]) { continue }
+
+            mut held = starts[block]
+            mut copies: int[][] = []
+
+            for instruction in routine.blocks[block].instructions {
+                step(routine, owned, count, mut held, mut copies, instruction)
+            }
+
+            for next in successors(routine.blocks[block].terminator) {
+                if (not reached[next]) {
+                    reached[next] = true
+                    starts[next] = held
+                    changed = true
+                    continue
+                }
+
+                mut meet: int[] = []
+
+                for fact in starts[next] {
+                    if (fact in held) { meet.push(fact) }
+                }
+
+                if (meet.length() != starts[next].length()) {
+                    starts[next] = meet
+                    changed = true
+                }
+            }
+        }
+    }
+
+    for block in range(blocks) {
+        if (not reached[block]) { continue }
+
+        mut held = starts[block]
+        mut copies: int[][] = []
+        immut instructions = routine.blocks[block].instructions
+
+        for position in range(instructions.length()) {
+            immut instruction = instructions[position]
+
+            match (itemSet(instruction)) {
+                Some(set) => {
+                    if (set.list in held) {
+                        found[block][position] = if (itemFact(count, set.list, canonical(copies, set.index)) in held) { 2 } else { 1 }
+                    }
+                }
+                None => {}
+            }
+
+            step(routine, owned, count, mut held, mut copies, instruction)
+        }
+    }
+
+    return found
+}
+
+// A set of a field of an item of a local list at a local index: the list, the index and the value.
+type ItemSet = {
+    list: int
+    index: int
+    value: Operand
+}
+
+function itemSet(instruction: Instruction): Option[ItemSet] {
+    match (instruction) {
+        FieldSetIns(record, _, value, _) if (record.path.length() == 1) => {
+            match (record.root) {
+                LocalPlace(list) => match (record.path[0]) {
+                    IndexStep(LocalOp(index)) => return Some({ list: list, index: index, value: value })
+                    _ => {}
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+
+    return None
+}
+
+function setsItemFields(routine: IrFunction): boolean {
+    for block in routine.blocks {
+        for instruction in block.instructions {
+            match (itemSet(instruction)) {
+                Some(_) => return true
+                None => {}
+            }
+        }
+    }
+
+    return false
+}
+
+// The fact of a list is its local; that of an item is above all locals.
+function itemFact(count: int, list: int, index: int): int {
+    return (list + 1) * count + index
+}
+
+// The local a copy in the block stands for (`copies`: pairs of a copy and its source).
+function canonical(copies: int[][], local: int): int {
+    for pair in copies {
+        if (pair[0] == local) { return pair[1] }
+    }
+
+    return local
+}
+
+function step(routine: IrFunction, owned: boolean[], count: int, mut held: int[], mut copies: int[][], instruction: Instruction) {
+    // What the instruction reads: a list read only as these allow keeps its facts.
+    mut kept = -1
+
+    match (instruction) {
+        UnaryIns(_, 'ListLength', LocalOp(list), _) => kept = list
+        ListGetIns(dest, LocalOp(list), _, _) => {
+            kept = list
+
+            if (owned[dest]) { held = withoutItems(held, count, list) }
+        }
+        _ => {}
+    }
+
+    match (itemSet(instruction)) {
+        Some(set) => {
+            kept = set.list
+
+            if (operandManaged(routine, set.value)) { held = withoutList(held, count, set.list) }
+        }
+        None => {}
+    }
+
+    for local in uses(instruction) {
+        if (local != kept and isList(routine, local)) { held = withoutList(held, count, local) }
+    }
+
+    for local in defs(instruction) {
+        held = withoutLocal(held, count, local)
+        mut left: int[][] = []
+
+        for pair in copies {
+            if (pair[0] != local and pair[1] != local) { left.push(pair) }
+        }
+
+        copies = left
+    }
+
+    match (instruction) {
+        CopyIns(LocalPlace(dest), LocalOp(source)) if (dest != source) => copies.push([dest, canonical(copies, source)])
+        _ => {}
+    }
+
+    match (itemSet(instruction)) {
+        Some(set) if (not operandManaged(routine, set.value)) => {
+            if (not (set.list in held)) { held.push(set.list) }
+
+            immut fact = itemFact(count, set.list, canonical(copies, set.index))
+
+            if (not (fact in held)) { held.push(fact) }
+        }
+        _ => {}
+    }
+}
+
+function isList(routine: IrFunction, local: int): boolean {
+    return match (routine.locals[local].ty) {
+        ListTy(_) => true
+        _ => false
+    }
+}
+
+function operandManaged(routine: IrFunction, value: Operand): boolean {
+    return match (value) {
+        LocalOp(local) => isManaged(routine.locals[local].ty)
+        StrOp(_) => true
+        GlobalOp(_) => true
+        _ => false
+    }
+}
+
+// Without the facts of the list and of its items.
+function withoutList(held: int[], count: int, list: int): int[] {
+    mut kept: int[] = []
+
+    for fact in held {
+        if (fact != list and (fact < count or fact / count - 1 != list)) { kept.push(fact) }
+    }
+
+    return kept
+}
+
+// Without the facts of the items of the list.
+function withoutItems(held: int[], count: int, list: int): int[] {
+    mut kept: int[] = []
+
+    for fact in held {
+        if (fact < count or fact / count - 1 != list) { kept.push(fact) }
+    }
+
+    return kept
+}
+
+// Without the facts of a local given a new value: as a list, or as an index.
+function withoutLocal(held: int[], count: int, local: int): int[] {
+    mut kept: int[] = []
+
+    for fact in held {
+        if (fact < count) {
+            if (fact != local) { kept.push(fact) }
+        } else {
+            if (fact / count - 1 != local and fact % count != local) { kept.push(fact) }
+        }
+    }
+
+    return kept
+}

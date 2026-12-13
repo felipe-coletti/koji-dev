@@ -793,6 +793,85 @@ test.kj:8: float overflow
 print(float(0), float(-7), float(9007199254740992), float(9007199254740993), float(-9223372036854775807))
 ---- output
 0x0p0 -0x1.cp2 0x1p53 0x1p53 -0x1p63
+==== items_are_changed_in_place_only_when_alone #1
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function moved(mut points: Point[], i: int): Point {
+    points[i].x = 10
+    immut kept = points[i]
+    points[i].y = 20
+    return kept
+}
+
+mut points: Point[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
+immut kept = moved(mut points, 0)
+print(kept.x, kept.y, points[0].x, points[0].y)
+---- output
+10 2 10 20
+==== items_are_changed_in_place_only_when_alone #2
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function copied(mut points: Point[], i: int): Point[] {
+    points[i].x = 10
+    immut copy = points
+    points[i].y = 20
+    return copy
+}
+
+mut points: Point[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
+immut copy = copied(mut points, 1)
+print(copy[1].x, copy[1].y, points[1].x, points[1].y)
+---- output
+10 4 10 20
+==== items_are_changed_in_place_only_when_alone #3
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function shifted(mut points: Point[], start: int) {
+    mut i = start - 1
+    points[i].x = 10
+    i += 1
+    points[i].y = 20
+}
+
+mut points: Point[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
+immut before = points
+shifted(mut points, 1)
+print(before[0].x, before[1].y, points[0].x, points[1].y)
+---- output
+1 4 10 20
+==== items_are_changed_in_place_only_when_alone #4
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function scaled(mut points: Point[]) {
+    for i in range(points.length()) {
+        points[i].x = points[i].x * 2
+        points[i].y = points[i].y * 3
+    }
+}
+
+immut shared: Point = { x: 1, y: 2 }
+mut points: Point[] = [shared, shared, { x: 5, y: 6 }]
+immut before = points
+scaled(mut points)
+print(shared.x, shared.y, before[1].x, points[0].x, points[0].y, points[1].x, points[1].y, points[2].y)
+---- output
+1 2 1 2 6 2 6 18
 ==== panics #5
 ---- source
 print(1 << 64)

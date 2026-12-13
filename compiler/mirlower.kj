@@ -19,6 +19,7 @@ import { liveness, defs, uses, terminatorUses, successors, targetReads } from 'l
 import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
 import { borrowedLocals, changes } from 'borrow.kj'
 import { inRange } from 'bounds.kj'
+import { aloneItems } from 'unique.kj'
 import { floatWord, decimalBits } from 'constants.kj'
 import { armFeatures, kernelCalls, targetArm, windowsCalls } from 'systems.kj'
 import { AlwaysThere, FromAuxiliaryVector, NoArmBuild } from 'platform.kj'
@@ -550,6 +551,9 @@ type Lowering = {
     // For each block and instruction, whether it reads an item at an index known to be in range
     // (bounds.kj).
     inRange: boolean[][]
+    // For each instruction, whether a set of a field of an item finds the list and the item alone
+    // (2), the list only (1) or neither known (unique.kj).
+    alone: int[][]
     // For each block, the locals live at its start (liveness.kj).
     starts: Set[int][]
 }
@@ -601,7 +605,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         if (tagOnly[local] >= 0) { owned[local] = false }
     }
 
-    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: inRange(routine), starts: live.starts }
+    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: inRange(routine), alone: aloneItems(routine, owned), starts: live.starts }
     // The high words of the locals of two words, each in a virtual register of its own.
     for local in range(routine.locals.length()) {
         self.highs.push(if (wideType(routine.locals[local].ty)) { self.temporary() } else { -1 })
@@ -1024,13 +1028,26 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
             match (target.path[0]) {
                 IndexStep(index) => {
                     immut at = self.register(self.value(index))
+                    immut known = self.alone[self.block][self.position]
+
+                    // Both alone since a set before (which also found the index in range).
+                    if (known == 2) {
+                        immut slots = self.temporary()
+                        self.current.push(MLoad(slots, MBase(local, 24), 8))
+                        self.current.push(MLoad(own, MIndexed(slots, at, 8, 0), 8))
+                        return own
+                    }
+
                     immut join = self.newBlock()
                     immut slow = self.coldBlock()
-                    immut listCount = self.temporary()
-                    self.current.push(MLoad(listCount, MBase(local, 0), 8))
-                    immut alive = self.newBlock()
-                    self.endPiece(MBranch('a', MReg(listCount), MImm(1), slow, alive))
-                    self.startPiece(alive)
+
+                    if (known == 0) {
+                        immut listCount = self.temporary()
+                        self.current.push(MLoad(listCount, MBase(local, 0), 8))
+                        immut alive = self.newBlock()
+                        self.endPiece(MBranch('a', MReg(listCount), MImm(1), slow, alive))
+                        self.startPiece(alive)
+                    }
 
                     if (not self.knownInRange()) {
                         immut length = self.temporary()
