@@ -1,0 +1,119 @@
+// Values of the machine IR (mir.kj) computed again in a block: an operation (MBinary, MUnary, MSet)
+// of the same operands as one before it, none of them written between, is a copy of its result,
+// which the allocator then often coalesces. In `(i + j) * (i + j + 1)`, `i + j` is added once.
+// A check goes with it: an operation that is checked reuses one that was checked too (the same
+// operation of the same values overflows the same), and one that is not reuses either.
+
+import { MValue, MInstruction, MBlock, MFunctionCode } from 'mir.kj'
+import { writtenBy } from 'mirregs.kj'
+
+// An operation seen in the block: the register of its result, its version then, and whether it
+// was checked.
+type Seen = {
+    dest: int
+    version: int
+    checked: boolean
+}
+
+export function sharedValues(code: MFunctionCode): MFunctionCode {
+    // The version of each register: a new one at each write, so that an operand written since does
+    // not match.
+    mut versions: int[] = []
+
+    for _ in range(code.floats.length()) {
+        versions.push(0)
+    }
+
+    mut stamp = 0
+    mut blocks: MBlock[] = []
+    mut changed = false
+
+    for block in code.blocks {
+        mut seen: Map[string, Seen] = [:]
+        mut instructions: MInstruction[] = []
+
+        for instruction in block.instructions {
+            immut key = keyOf(instruction, versions)
+            mut kept = instruction
+
+            if (key != '') {
+                immut checked = checkOf(instruction) >= 0
+
+                match (seen.get(key)) {
+                    Some(before) if (versions[before.dest] == before.version and (before.checked or not checked)) => {
+                        kept = MMove(destOf(instruction), MReg(before.dest))
+                        changed = true
+                    }
+                    _ => {}
+                }
+            }
+
+            for id in writtenBy(kept) {
+                stamp += 1
+                versions[id] = stamp
+            }
+
+            // The versions of the operands in the key are older than any after: a result that is
+            // its own operand (`x = x + 1`) is never found again.
+            match (kept) {
+                MMove(_, _) => {}
+                _ if (key != '') => {
+                    immut dest = destOf(kept)
+                    seen[key] = { dest: dest, version: versions[dest], checked: checkOf(kept) >= 0 }
+                }
+                _ => {}
+            }
+
+            instructions.push(kept)
+        }
+
+        blocks.push({ instructions: instructions, terminator: block.terminator })
+    }
+
+    if (not changed) { return code }
+
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
+}
+
+// The operation and its operands with their versions, '' for an instruction that is not a value.
+function keyOf(instruction: MInstruction, versions: int[]): string {
+    return match (instruction) {
+        MBinary(_, op, left, right, _) => {
+            immut a = valueKey(left, versions)
+            immut b = valueKey(right, versions)
+
+            if (commutative(op) and b < a) { `${op} ${b} ${a}` } else { `${op} ${a} ${b}` }
+        }
+        MUnary(_, op, value, _) => `${op} ${valueKey(value, versions)}`
+        MSet(_, condition, left, right) => `set ${condition} ${valueKey(left, versions)} ${valueKey(right, versions)}`
+        _ => ''
+    }
+}
+
+function valueKey(value: MValue, versions: int[]): string {
+    return match (value) {
+        MReg(id) => `r${id}.${versions[id]}`
+        MImm(number) => `#${number}`
+    }
+}
+
+function commutative(op: string): boolean {
+    return op == 'add' or op == 'mul' or op == 'and' or op == 'or' or op == 'xor' or op == 'fadd' or op == 'fmul'
+}
+
+function destOf(instruction: MInstruction): int {
+    return match (instruction) {
+        MBinary(dest, _, _, _, _) => dest
+        MUnary(dest, _, _, _) => dest
+        MSet(dest, _, _, _) => dest
+        _ => -1
+    }
+}
+
+function checkOf(instruction: MInstruction): int {
+    return match (instruction) {
+        MBinary(_, _, _, _, check) => check
+        MUnary(_, _, _, check) => check
+        _ => -1
+    }
+}
