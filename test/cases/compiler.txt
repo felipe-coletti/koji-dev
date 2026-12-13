@@ -975,6 +975,22 @@ print(parts(values[0], values[1], values[2]))
 start
 ---- panic
 test.kj:2: float overflow
+==== values_computed_again_are_shared
+---- source
+function again(x: int, y: int): int {
+    mut i = x
+    immut a = i + y
+    i = i * 2
+    immut b = i + y
+    mut n = b
+    n = n + 1
+    n = n + 1
+    return (a + b) * (a + b + 1) * 1000 + n
+}
+
+print(again(3, 4))
+---- output
+306012
 ==== panics #5
 ---- source
 print(1 << 64)
