@@ -11,7 +11,7 @@
 // with two results or through an address). The frame: rbp, the registers kept that the function uses, its
 // slots, then the slots of the spilled values, its size a multiple of 16.
 
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted, threadPreempt } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, EmittedWord, Emitted, threadPreempt } from 'mir.kj'
 import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt } from 'mirregs.kj'
 
 immut rax = 0
@@ -42,6 +42,7 @@ type Emitter = {
     relocations: EmittedRelocation[]
     calls: EmittedUse[]
     texts: EmittedText[]
+    words: EmittedWord[]
     // The offset from rbp of each slot of the function, of each spill, and where the kept
     // registers are saved.
     slots: int[]
@@ -65,7 +66,7 @@ type Emitter = {
 }
 
 export function emitX64(code: MFunctionCode, allocation: Allocation, windows: boolean): Emitted {
-    mut self: Emitter = { windows: windows, code: code, allocation: allocation, out: [], relocations: [], calls: [], texts: [], slots: [], spills: [], frame: 0, blockAt: [], jumps: [], panicJumps: [], position: 0, pairs: [], tables: [], cold: false, sweep: sweepOf(allocation, x64Registers.free + x64Registers.limited, xmm) }
+    mut self: Emitter = { windows: windows, code: code, allocation: allocation, out: [], relocations: [], calls: [], texts: [], words: [], slots: [], spills: [], frame: 0, blockAt: [], jumps: [], panicJumps: [], position: 0, pairs: [], tables: [], cold: false, sweep: sweepOf(allocation, x64Registers.free + x64Registers.limited, xmm) }
     // The frame: the kept registers used, the slots, the spills.
     mut size = 8 * allocation.used.length()
 
@@ -194,7 +195,7 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         self.callExternal('koji_panic')
     }
 
-    return { code: self.out, relocations: self.relocations, calls: self.calls, texts: self.texts }
+    return { code: self.out, relocations: self.relocations, calls: self.calls, texts: self.texts, words: self.words }
 }
 
 function Emitter.place(self, id: int): Place {
@@ -315,14 +316,15 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
                     self.bytes([0x66, 0x48, 0x0F, 0x7E, 0xC0, 0x48, 0x0F, 0xBA, 0xF8, 0x3F, 0x66, 0x48, 0x0F, 0x6E, 0xC0])
                     self.storeFloat(dest, xmm)
                 }
-                // xorps target, target; cvtsi2sd target, rax. cvtsi2sd writes only the low half of
-                // its register: emptied first, it does not wait for the last value of the register
-                // (which made a loop of float operations one chain).
+                // xorps target, target; cvtsi2sd target, value (its register or its word of the
+                // frame). cvtsi2sd writes only the low half of its register: emptied first, it does
+                // not wait for the last value of the register (which made a loop of float operations
+                // one chain).
                 'itof' => {
                     immut target = self.floatTarget(dest)
-                    self.loadValue(rax, value)
+                    immut operand = self.operand(value, rax)
                     self.modrm([0x0F, 0x57], target - xmm, ORegister(target - xmm), false, 0)
-                    self.modrm([0xF2, 0x0F, 0x2A], target - xmm, ORegister(rax), true, 0)
+                    self.modrm([0xF2, 0x0F, 0x2A], target - xmm, operand, true, 0)
                     self.storeFloat(dest, target)
                 }
                 // cvttsd2si rax, value
@@ -1351,14 +1353,13 @@ function Emitter.loadValue(mut self, register: int, value: MValue) {
     }
 }
 
-// A value of a float into an xmm register (a constant: its bits through rax).
+// A value of a float into an xmm register (a constant: from its word of the constants, but 0).
 function Emitter.floatValue(mut self, register: int, value: MValue) {
     match (value) {
-        MImm(number) => {
-            self.moveConstant(rax, number)
-            // movq xmmN, rax
-            self.modrm([0x66, 0x0F, 0x6E], register - xmm, ORegister(rax), true, 0)
-        }
+        // xorps xmmN, xmmN for 0
+        MImm(0) => self.modrm([0x0F, 0x57], register - xmm, ORegister(register - xmm), false, 0)
+        // movq xmmN, [rip + its word]
+        MImm(number) => self.modrm([0xF3, 0x0F, 0x7E], register - xmm, OWord(number), false, 0)
         MReg(id) => match (self.place(id)) {
             InRegister(source) => self.moveFloatRegister(register, source)
             InFrame(offset) => self.modrm([0xF3, 0x0F, 0x7E], register - xmm, OMemory(rbp, -1, 1, offset), false, 0)
@@ -1395,7 +1396,8 @@ function Emitter.floatOperand(mut self, value: MValue): Operand {
             InRegister(_) => {}
             InFrame(offset) => return OMemory(rbp, -1, 1, offset)
         }
-        MImm(_) => {}
+        MImm(0) => {}
+        MImm(number) => return OWord(number)
     }
 
     self.floatValue(xmm + 1, value)
@@ -1529,6 +1531,8 @@ type Operand = {
     // The word of the GOT of a symbol, [rip + displacement] (R_X86_64_GOTPCREL).
     OGot(symbol: string)
     OText(text: string)
+    // A word of the constants, [rip + displacement].
+    OWord(value: int)
 }
 
 // An instruction: its prefixes (66, F2, F3) and opcode `opcode`, the register `reg` in ModRM, the
@@ -1580,6 +1584,11 @@ function Emitter.modrm(mut self, opcode: int[], reg: int, rm: Operand, wide: boo
         OText(text) => {
             self.out.push(byte(0x05 | (reg & 7) << 3))
             self.textUse(text)
+        }
+        OWord(value) => {
+            self.out.push(byte(0x05 | (reg & 7) << 3))
+            self.words.push({ at: self.out.length(), value: value, kind: 0 })
+            self.int32(0)
         }
         OMemory(found, indexed, scale, displacement) => {
             immut small = displacement >= -128 and displacement <= 127

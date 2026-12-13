@@ -83,6 +83,8 @@ type Native = {
     uses: FunctionUse[]
     starts: int[]
     texts: Map[string, int]
+    // The words of the constants in .rodata (each once, aligned): their offsets.
+    words: Map[int, int]
     strings: int[]
     globals: int[]
     records: int[]
@@ -107,7 +109,7 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
     immut program = inlineSmall(given)
 
     mut native: Native = {
-        program: program, code: [], rodata: [], data: [], bss: 0, relocations: [], dataRelocations: [], uses: [], starts: [], texts: [:], strings: [], globals: [], records: [],
+        program: program, code: [], rodata: [], data: [], bss: 0, relocations: [], dataRelocations: [], uses: [], starts: [], texts: [:], words: [:], strings: [], globals: [], records: [],
         trampolines: [:], trampolineUses: [], seen: globalsSeen(program), borrowed: borrowedParams(program), constants: constantGlobals(program), trampolineStart: 0, arm: targetArm()
     }
 
@@ -1625,6 +1627,11 @@ function Native.emitCode(mut self, given: MFunctionCode): int {
         self.uses.push({ at: start + call.at, target: call.target, inData: false, kind: call.kind })
     }
 
+    for use in emitted.words {
+        immut offset = self.word(use.value)
+        self.relocations.push({ at: start + use.at, symbol: '.rodata', kind: pc32, addend: offset - 4 })
+    }
+
     for use in emitted.texts {
         immut offset = self.text(use.text)
 
@@ -1654,6 +1661,27 @@ function Native.bytes(mut self, values: int[]) {
     for each in values {
         self.code.push(byte(each))
     }
+}
+
+// A word of the constants in .rodata (each once, on a multiple of 8): its offset.
+function Native.word(mut self, value: int): int {
+    match (self.words.get(value)) {
+        Some(offset) => return offset
+        None => {}
+    }
+
+    while (self.rodata.length() % 8 != 0) {
+        self.rodata.push(0)
+    }
+
+    immut offset = self.rodata.length()
+
+    for i in range(8) {
+        self.rodata.push(byte(value >> (8 * i) & 0xFF))
+    }
+
+    self.words[value] = offset
+    return offset
 }
 
 // A string of C in .rodata (each once): its offset.

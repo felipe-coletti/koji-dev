@@ -167,7 +167,7 @@ export function emitA64(code: MFunctionCode, allocation: Allocation, apple: bool
         self.callExternal('koji_panic')
     }
 
-    return { code: self.out, relocations: self.relocations, calls: self.calls, texts: self.texts }
+    return { code: self.out, relocations: self.relocations, calls: self.calls, texts: self.texts, words: [] }
 }
 
 // Where each argument (or parameter) goes by AAPCS64: a register (x0 to x7 as 0 to 7, d0 to d7 as

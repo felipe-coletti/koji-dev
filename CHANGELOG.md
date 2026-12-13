@@ -33,6 +33,7 @@
 -   The checks of floats of several operations of a block, with nothing to see between them, are one: the exponent of their sum, with the checks of each, in their order, only when it is all ones. The panic is the same, at the same place. N-body 14% fewer instructions.
 -   An operation computed again in a block, of the same values (as `i + j` twice in `(i + j) * (i + j + 1)`), is the copy of the first result: spectral norm 4% fewer instructions.
 -   The checks of floats grouped in one also take operations whose result is written again later (as the sum of a loop): spectral norm 4% fewer instructions.
+-   On x86-64, a constant float is read from a word of the constants (or is an operand of its operation), 0 is made by `xorps`, and `float` of an `int` converts it from its own register: spectral norm 7% fewer instructions.
 
 ## 0.5.0 (preview)
 
