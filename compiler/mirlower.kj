@@ -2748,7 +2748,11 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                 // The low 32 bits.
                 'CodeToChar' => self.current.push(MBinary(dest, 'and', source, MImm(0xFFFFFFFF), -1))
                 'FloatNeg' => self.current.push(MUnary(dest, 'fneg', source, -1))
-                'IntToFloat' => self.current.push(MUnary(dest, 'itof', source, -1))
+                // A constant exactly a float (2^53 at most) is the float, made when compiling.
+                'IntToFloat' => match (source) {
+                    MImm(number) if (number >= -9007199254740992 and number <= 9007199254740992) => self.current.push(MMove(dest, MImm(floatWord(float(number)))))
+                    _ => self.current.push(MUnary(dest, 'itof', source, -1))
+                }
                 'FloatTruncate' => self.current.push(MUnary(dest, 'ftoi', source, -1))
                 // Below 0 is above 255 as unsigned.
                 _ => {

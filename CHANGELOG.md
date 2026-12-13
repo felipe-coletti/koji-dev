@@ -23,6 +23,7 @@
 -   On x86-64, an operation on floats works in the registers of its values and of its result, instead of copying them through two fixed registers and back: n-body 22% and spectral norm 19% fewer instructions.
 -   Operations on floats of one line check only their last result when the others only flow into it (an infinity or a NaN goes through `+`, `-` and `*`): in `dx * dx + dy * dy + dz * dz`, one check instead of five. The panic is the same, at the same place. N-body 16% and spectral norm 9% fewer instructions.
 -   A word loaded again at the same index of a list (as `bodies[i]` in each statement) is reused, and a copy of a value that nothing changes is that value, with no register of its own: n-body 7% and fannkuch 3% fewer instructions.
+-   `float` of a constant `int` is the float, made when compiling, instead of a conversion at run time: spectral norm 2% fewer instructions.
 
 ## 0.5.0 (preview)
 

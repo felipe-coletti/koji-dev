@@ -788,6 +788,11 @@ print(big[0] * float(10) + shout())
 start
 ---- panic
 test.kj:8: float overflow
+==== constant_ints_become_floats_when_compiled
+---- source
+print(float(0), float(-7), float(9007199254740992), float(9007199254740993), float(-9223372036854775807))
+---- output
+0x0p0 -0x1.cp2 0x1p53 0x1p53 -0x1p63
 ==== panics #5
 ---- source
 print(1 << 64)
