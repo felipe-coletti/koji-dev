@@ -991,6 +991,19 @@ function again(x: int, y: int): int {
 print(again(3, 4))
 ---- output
 306012
+==== float_constants_are_read_from_memory
+---- source
+function scale(x: float): float {
+    print('odd')
+    return x * float(1.5) + float(0.25) - x / float(4) + x * float(1.5)
+}
+
+immut values = [float(2), float(-0.5)]
+print(scale(values[0]), scale(values[1]))
+---- output
+odd
+odd
+0x1.7p2 -0x1.2p0
 ==== panics #5
 ---- source
 print(1 << 64)

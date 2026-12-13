@@ -327,9 +327,18 @@ export type EmittedText = {
     kind: int
 }
 
+// A word of the constants (a float the code reads from memory): where, and the kind of the
+// relocation, as for a text.
+export type EmittedWord = {
+    at: int
+    value: int
+    kind: int
+}
+
 export type Emitted = {
     code: byte[]
     relocations: EmittedRelocation[]
     calls: EmittedUse[]
     texts: EmittedText[]
+    words: EmittedWord[]
 }
