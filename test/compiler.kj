@@ -285,10 +285,11 @@ test 'assert_shows_both_sides' {
 }
 
 // `kojic test`: the tests of each file in a process of their own, the output of a failing one,
-// files without tests left out, and the exit code 1 when a test fails.
+// files without tests left out, the status of one that ends with nothing to say, and the exit
+// code 1 when a test fails.
 test 'kojic_test_runs_each_test_alone' {
     immut directory = scratch('kojic-test')
-    writeFile(path.join(directory, 'math.kj'), 'mut calls = 0\n\nfunction gcd(a: int, b: int): int {\n    return if (b == 0) { a } else { gcd(b, a % b) }\n}\n\ntest \'gcd\' {\n    calls += 1\n    assert(gcd(12, 18) == 6)\n}\n\ntest \'each test starts again\' {\n    assert(calls == 0)\n}\n\ntest \'a wrong result\' {\n    print(\'computing\')\n    assert(gcd(4, 6) == 3, \'on purpose\')\n}\n\ntest \'a panic\' {\n    immut items = [1]\n    print(items[2])\n}\n')
+    writeFile(path.join(directory, 'math.kj'), 'import system\n\nmut calls = 0\n\nfunction gcd(a: int, b: int): int {\n    return if (b == 0) { a } else { gcd(b, a % b) }\n}\n\ntest \'gcd\' {\n    calls += 1\n    assert(gcd(12, 18) == 6)\n}\n\ntest \'each test starts again\' {\n    assert(calls == 0)\n}\n\ntest \'a wrong result\' {\n    print(\'computing\')\n    assert(gcd(4, 6) == 3, \'on purpose\')\n}\n\ntest \'a panic\' {\n    immut items = [1]\n    print(items[2])\n}\n\ntest \'a silent end\' {\n    system.exit(29)\n}\n')
     writeFile(path.join(directory, 'sub/plain.kj'), 'print(\'no tests\')\n')
     writeFile(path.join(directory, 'sub/top.kj'), 'print(\'top level\')\n\ntest \'it\\\'s fine\' {\n    assert(true)\n}\n')
     immut finished = kojicWith(directory, ['test'], [:])
@@ -296,7 +297,7 @@ test 'kojic_test_runs_each_test_alone' {
     immut report = trimEnd(finished.stdout)
     immut at = report.length() - (report.split(' (')[report.split(' (').length() - 1]).length() - 2
     assert(report.endsWith(' s)'), finished.stdout)
-    assert(report[0..at] == 'ok    ./math.kj: gcd\nok    ./math.kj: each test starts again\nFAIL  ./math.kj: a wrong result\n    panic: ./math.kj:18: assertion failed: gcd(4, 6) == 3 (on purpose)\n      left:  2\n      right: 3\n    output:\n        computing\nFAIL  ./math.kj: a panic\n    panic: ./math.kj:23: index 2 out of range (length 1)\nok    ./sub/top.kj: it\'s fine\n\n3 passed, 2 failed', report)
+    assert(report[0..at] == 'ok    ./math.kj: gcd\nok    ./math.kj: each test starts again\nFAIL  ./math.kj: a wrong result\n    panic: ./math.kj:20: assertion failed: gcd(4, 6) == 3 (on purpose)\n      left:  2\n      right: 3\n    output:\n        computing\nFAIL  ./math.kj: a panic\n    panic: ./math.kj:25: index 2 out of range (length 1)\nFAIL  ./math.kj: a silent end\n    exit status 29 (0x1D)\nok    ./sub/top.kj: it\'s fine\n\n3 passed, 3 failed', report)
     // A file without tests, and a program run by `kojic run`, which leaves its tests out.
     immut none = kojicWith(directory, ['test', 'sub/plain.kj'], [:])
     assert(none.status == 0 and none.stdout.startsWith('\nno tests found'), none.stdout)

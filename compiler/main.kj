@@ -821,6 +821,20 @@ function testDisplay(name: string): string {
 }
 
 // A text indented by four spaces, line by line (the line breaks at its end left out).
+// `n` in hexadecimal, as 0xC0000005.
+function hexadecimal(n: int): string {
+    immut digits = '0123456789ABCDEF'
+    mut text = ''
+    mut rest = n
+
+    while (rest > 0 or text == '') {
+        text = digits[rest & 15..(rest & 15) + 1] + text
+        rest = rest >> 4
+    }
+
+    return `0x${text}`
+}
+
 function indented(text: string): string {
     mut lines: string[] = []
 
@@ -912,6 +926,10 @@ function testCommand(args: string[]) {
                         if (run.stdout.trim() != '') { print(`    output:\n${indented(indented(run.stdout))}`) }
 
                         if (run.status < 0) { print('    stopped by a signal') }
+
+                        // A program that ends with nothing to say (on Windows, an exception of the
+                        // processor, such as 0xC0000005) is known by its status alone.
+                        if (run.status > 0 and run.stderr.trim() == '') { print(`    exit status ${run.status} (${hexadecimal(run.status)})`) }
 
                         failed += 1
                     }
