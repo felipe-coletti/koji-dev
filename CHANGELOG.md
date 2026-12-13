@@ -11,6 +11,10 @@
 -   `kojic test` shows the exit status of a test that ends with nothing on its standard error output (as one stopped by an exception of the processor on Windows), in decimal and in hexadecimal.
 -   A `while (true)` with no `break` of its own never ends, as `panic` does: a function can end with one whose body returns, with no `return` after it.
 
+### Fixed
+
+-   An operation on floats whose result is never read checks it again: `mut s = x * y` overflowing, then `s = z`, panics, as an `int` does (the checks of one line made one counted a result read nowhere as covered).
+
 ### Faster
 
 -   A conversion to `float` no longer waits for the one before it (`cvtsi2sd` kept the register of its last result): loops of floats about twice as fast (spectral norm from 1.45 s to 0.69 s).

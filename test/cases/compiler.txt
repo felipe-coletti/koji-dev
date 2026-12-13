@@ -938,6 +938,23 @@ print(parts(values[0], values[1]))
 start
 ---- panic
 test.kj:7: float overflow
+==== float_results_never_read_still_check
+---- source
+function parts(x: float, y: float, z: float): float {
+    mut s = x * y
+    print('between')
+    s = z
+    immut t = z * s
+    return t + s
+}
+
+immut values = [float(1e308), float(10), float(2)]
+print('start')
+print(parts(values[0], values[1], values[2]))
+---- output
+start
+---- panic
+test.kj:2: float overflow
 ==== panics #5
 ---- source
 print(1 << 64)

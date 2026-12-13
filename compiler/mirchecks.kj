@@ -39,7 +39,7 @@ export function coveredChecks(code: MFunctionCode): MFunctionCode {
         for i in range(instructions.length()) {
             match (instructions[i]) {
                 MBinary(dest, op, left, right, check) if (check >= 0 and isFloatOperation(op)) => {
-                    if (writes[dest] == 1 and covered(instructions, i, dest, check, reads[dest])) {
+                    if (writes[dest] == 1 and reads[dest] > 0 and covered(instructions, i, dest, check, reads[dest])) {
                         instructions[i] = MBinary(dest, op, left, right, -1)
                         changed = true
                     }
@@ -60,8 +60,9 @@ function isFloatOperation(op: string): boolean {
     return op == 'fadd' or op == 'fsub' or op == 'fmul' or op == 'fdiv'
 }
 
-// Whether the `reads` reads of `dest` are all operations after `at` that carry a value not finite to
-// a result checked by `check`, with only quiet instructions between.
+// Whether the `reads` reads of `dest` (one at least: a result never read is covered by nothing) are
+// all operations after `at` that carry a value not finite to a result checked by `check`, with only
+// quiet instructions between.
 function covered(instructions: MInstruction[], at: int, dest: int, check: int, reads: int): boolean {
     mut seen = 0
     mut position = at + 1
