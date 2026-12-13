@@ -1,12 +1,13 @@
 #!/bin/sh
-# The benchmarks of the generated code: each program of bench/programs/ in Koji and in C, built
-# (kojic build; cc -O2), checked to print the same, and timed (the best of five runs). Prints each
-# time and the ratio of Koji's to C's; the goal is 1.2 at most (doc/roadmap.md).
+# The benchmarks of the generated code: each program of bench/programs/ in Koji and in Rust, built
+# (kojic build; rustc -O), checked to print the same, and timed (the best of five runs). Prints each
+# time and the ratio of Koji's to Rust's; the goal is 1.2 at most (doc/roadmap.md).
 #
 #     bench/run.sh [kojic] [program...]      (default: build/kojic, every program)
 #
-# The C programs use the C compiler of the system (CC, else cc), with -ffp-contract=off so that
-# their floats are computed as Koji computes them (no fused multiply-add).
+# The Rust programs are safe Rust with its standard library only, built by RUSTC (else rustc) as a
+# release build is (-O: bounds checked, overflows of integers not). Rust fuses no multiply-add
+# unless asked, so their floats are computed as Koji computes them.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -17,7 +18,7 @@ if [ $# -gt 0 ] && [ -x "$1" ] && [ ! -d "$1" ]; then
     shift
 fi
 
-cc=${CC:-cc}
+rustc=${RUSTC:-rustc}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -40,25 +41,25 @@ best() {
     echo "$fastest"
 }
 
-printf '%-14s %9s %9s %7s\n' program koji c ratio
+printf '%-14s %9s %9s %7s\n' program koji rust ratio
 status=0
 
 for name in $programs; do
     "$kojic" build "bench/programs/$name.kj" -o "$work/$name"
-    "$cc" -O2 -ffp-contract=off -o "$work/$name-c" "bench/programs/$name.c" -lm -lpthread
+    "$rustc" -O --edition 2021 -o "$work/$name-rust" "bench/programs/$name.rs"
     "$work/$name" > "$work/$name.koji"
-    "$work/$name-c" > "$work/$name.c.out"
+    "$work/$name-rust" > "$work/$name.rust"
 
-    if ! cmp -s "$work/$name.koji" "$work/$name.c.out"; then
-        echo "$name: Koji and C print different things" >&2
-        diff "$work/$name.koji" "$work/$name.c.out" >&2 || true
+    if ! cmp -s "$work/$name.koji" "$work/$name.rust"; then
+        echo "$name: Koji and Rust print different things" >&2
+        diff "$work/$name.koji" "$work/$name.rust" >&2 || true
         status=1
         continue
     fi
 
     koji=$(best "$work/$name")
-    c=$(best "$work/$name-c")
-    printf '%-14s %8.3fs %8.3fs %6.2fx\n' "$name" "$koji" "$c" "$(echo "$koji / $c" | bc -l)"
+    rust=$(best "$work/$name-rust")
+    printf '%-14s %8.3fs %8.3fs %6.2fx\n' "$name" "$koji" "$rust" "$(echo "$koji / $rust" | bc -l)"
 done
 
 exit $status
