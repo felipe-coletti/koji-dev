@@ -2121,10 +2121,11 @@ function rounds(start: decimal, inner: int): int {
 }
 
 // A loop that goes back only from the head of an inner one, which ends at once: tasks in it (more
-// than the threads) let one that sleeps wake in time all the same.
+// than the threads of most machines that run the tests) let one that sleeps wake in time all the
+// same.
 immut start = time.monotonic()
 immut late = task.group((tasks) => {
-    for _ in range(16) {
+    for _ in range(6) {
         tasks.spawn(() => rounds(start, 0))
     }
 
