@@ -4,8 +4,8 @@
 // the UTF-8 bytes. A function gives a new reference to the string it returns; it reads the strings
 // it is given, but those it takes (`take`: the caller gives its reference).
 
-import { Address, CInt, CSize, Location, U128, allocate, blankString, charOfCode, distance, fence, isNull, leadingZeros, lowWord, newString, nullAddress, offset, panicAt, read, reverseBytes, setStringSize, stringBytes, stringCapacity, stringReferences, stringSize, wide, wordProduct, write } from 'koji:unsafe'
-import { isContinuation, isSpace, isUtf8, textOf } from 'koji:core'
+import { Address, CInt, CSize, Location, U128, allocate, blankString, charOfCode, distance, fence, isNull, lowWord, newString, nullAddress, offset, panicAt, read, reverseBytes, setStringSize, stringBytes, stringCapacity, stringReferences, stringSize, wide, wordProduct, write } from 'koji:unsafe'
+import { firstMarked, isContinuation, isSpace, isUtf8, textOf, zeros } from 'koji:core'
 import { alphabetic, cased, ignorable, lowerMultiple, lowerSingle, lowercase, numeric, upperMultiple, upperSingle, uppercase } from 'koji:unicode'
 
 extern function koji_memory_give(block: Address, words: int)
@@ -17,30 +17,11 @@ extern function koji_task_unlock(place: Address)
 // The functions of bytes of the runtime, for every module (with `from 'koji_bytes_copy'` and the
 // like in the modules compiled with programs), rather than those of the C library (memcpy,
 // memmove, memset, memcmp, memchr, memmem, strlen): words of 8 bytes where they can, then bytes.
-// The bytes of 0 of a word are found by the bits of its bytes (see `zeros`), as glibc's portable
-// versions do.
+// The bytes of 0 of a word are found by the bits of its bytes (see `zeros` in koji:core), as
+// glibc's portable versions do.
 
-// 0x8080808080808080.
-immut highs = -0x7F7F7F7F7F7F7F80
 // The sign bit of a word, which an unsigned comparison of words flips.
 immut signBit = -0x7FFFFFFFFFFFFFFF - 1
-
-// 0x7F7F7F7F7F7F7F7F.
-immut lows = 0x7F7F7F7F7F7F7F7F
-
-// The high bit of each byte of 0 of a word, exactly: the low 7 bits of each byte plus 0x7F carry
-// into its high bit unless they are 0, and none carries into the next byte. The sum is that of
-// addresses, which does not check for overflow (the high byte's may set the sign).
-function zeros(word: int): int {
-    immut sum = distance(nullAddress(), offset(offset(nullAddress(), word & lows), lows))
-    return ~(sum | word) & highs
-}
-
-// The place in a word (0 to 7, its bytes in the order of memory) of the first byte that `marks`
-// marks (not 0): the bytes reversed, the leading zeros counted.
-function firstMarked(marks: int): int {
-    return (leadingZeros(wide(reverseBytes(marks), 0)) - 64) >> 3
-}
 
 // The order of two words of 8 bytes as their bytes in memory are, unsigned: -1, 0 or 1.
 function wordOrder(a: int, b: int): int {

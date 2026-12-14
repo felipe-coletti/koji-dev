@@ -5176,6 +5176,31 @@ print('w1 w22  w333'.split(' '), 'a::b:c'.split(':'), 'x'.split('y'))
 ---- output
 4 7 8 17 None None
 ['w1', 'w22', '', 'w333'] ['a', '', 'b', 'c'] ['x']
+==== texts_split_by_a_byte_break_where_the_byte_is
+---- source
+// A text split by a byte at the ends, twice in a row, across words, and among characters of more
+// bytes, against the same text split by a text of two bytes.
+mut long = ''
+
+for i in range(40) {
+    long += if (i % 7 == 0) { ',,' } else { `é${i},` }
+}
+
+print(''.split(','), ','.split(','), ',a,,b,'.split(','), 'abcdefgh,'.split(','), 'abcdefg,h'.split(','))
+print(long.split(",").length())
+mut joined = ''
+
+for part in long.split(',') {
+    joined += `[${part}]`
+}
+
+print(joined)
+print('ação é boa'.split(' '), 'x\ty\tz'.split('\t'), 'Ω'.split('Ω'))
+---- output
+[''] ['', ''] ['', 'a', '', 'b', ''] ['abcdefgh', ''] ['abcdefg', 'h']
+47
+[][][é1][é2][é3][é4][é5][é6][][][é8][é9][é10][é11][é12][é13][][][é15][é16][é17][é18][é19][é20][][][é22][é23][é24][é25][é26][é27][][][é29][é30][é31][é32][é33][é34][][][é36][é37][é38][é39][]
+['ação', 'é', 'boa'] ['x', 'y', 'z'] ['', '']
 ==== maps_changed_after_a_lookup_change_the_right_entry
 ---- source
 // The entry a map found last, then changed through the same key, another key, a removal and a
