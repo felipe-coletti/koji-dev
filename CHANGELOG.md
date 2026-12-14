@@ -13,6 +13,7 @@
 
 ### Fixed
 
+-   A task is no longer preempted while it holds a lock of the runtime: one preempted in the lock of an `exclusive` block left the tasks that wanted it spinning on every thread, and the program never ended (on one thread, most of the time).
 -   An operation on floats whose result is never read checks it again: `mut s = x * y` overflowing, then `s = z`, panics, as an `int` does (the checks of one line made one counted a result read nowhere as covered).
 
 ### Faster

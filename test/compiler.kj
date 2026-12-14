@@ -181,14 +181,15 @@ test 'tasks_run_on_several_threads' {
     assert(first.endsWith('3200 19900 24\n'), first)
 }
 
-// Tasks on 4 threads that call the functions of an `exclusive` block take turns, and none is left
-// waiting for its turn (test/programs/blocking_tasks.kj).
+// Tasks on 1, 2 and 4 threads that call the functions of an `exclusive` block take turns, and none
+// is left waiting for its turn (test/programs/blocking_tasks.kj). A task preempted while it held the
+// lock of the block left the others spinning on it: on one thread, most runs never ended.
 test 'blocking_functions_take_turns_across_threads' {
     immut executable = builtFile('blocking_tasks')
 
-    for _ in range(5) {
+    for round in range(9) {
         mut command = system.command(executable, [])
-        command.environment['KOJI_THREADS'] = '4'
+        command.environment['KOJI_THREADS'] = `${[1, 2, 4][round % 3]}`
         immut output = finish(command)
         assert(output.status == 0 and output.stdout == '2400\ntrue\n', output.stdout + output.stderr)
     }
