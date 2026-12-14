@@ -683,6 +683,14 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
 
         for position in range(instructions.length()) {
             self.position = position
+
+            for made in self.alone.prepared[block] {
+                if (made.at == position) {
+                    self.slotsUsed = 0
+                    self.prepare(made)
+                }
+            }
+
             self.slotsUsed = 0
             self.instruction(instructions[position])
             self.step(mut self.held, instructions[position], block, position, true)
@@ -691,8 +699,10 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         self.position = instructions.length()
 
         for made in self.alone.prepared[block] {
-            self.slotsUsed = 0
-            self.prepare(made)
+            if (made.at == instructions.length()) {
+                self.slotsUsed = 0
+                self.prepare(made)
+            }
         }
 
         immut terminator = routine.blocks[block].terminator
