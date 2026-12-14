@@ -35,9 +35,7 @@ extern function koji_string_from_bool(value: boolean): string
 extern function koji_string_from_char(c: char): string
 extern function koji_char_repr(c: char): string
 extern function koji_string_repr(text: Address): string
-extern function koji_string_equal(a: Address, b: Address): boolean
 extern function koji_string_compare(a: Address, b: Address): CInt
-extern function koji_string_hash(text: Address): int
 extern function koji_string_free(text: Address)
 extern function koji_list_repr(list: Address): string
 extern function koji_list_equal(a: Address, b: Address): boolean
@@ -706,16 +704,8 @@ extern function koji_repr_string(slot: Address): string {
     return koji_string_repr(at(slot))
 }
 
-extern function koji_equal_string(a: Address, b: Address): boolean {
-    return koji_string_equal(at(a), at(b))
-}
-
 extern function koji_compare_string(a: Address, b: Address): CInt {
     return koji_string_compare(at(a), at(b))
-}
-
-extern function koji_hash_string(slot: Address): int {
-    return koji_string_hash(at(slot))
 }
 
 // The string itself, with a reference more.
