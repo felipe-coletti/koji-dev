@@ -97,9 +97,11 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
                     remember(mut known, at, width, dest)
                     continue
                 }
+                // A copy of a value that nothing writes again addresses what it does.
+                MMove(dest, MReg(source)) if (writes[dest] == 1 and writes[source] == 1) => same[dest] = same[source]
                 MStore(given, value, width) => {
                     immut at = canonical(given, same)
-                    known = afterStore(known, at, width)
+                    known = afterStore(known, at, width, floatStored(value, code.floats), code.floats)
 
                     match (value) {
                         MReg(id) if (width == 8) => remember(mut known, at, width, id)
@@ -236,8 +238,9 @@ function without(known: Known[], id: int): Known[] {
 
 // After a store: a word of the block of the thread (the pool's lists, which nothing else addresses
 // so) changes only those entries; one at a base and an offset, all but the other words at the same
-// base (another base may address the same memory, and so may an index); any other, everything.
-function afterStore(known: Known[], at: MAddress, width: int): Known[] {
+// base (another base may address the same memory, and so may an index); any other, everything. A
+// float stored at a base or an index changes no word known that is not a float (`floatStored`).
+function afterStore(known: Known[], at: MAddress, width: int, float: boolean, floats: boolean[]): Known[] {
     return match (at) {
         MThread(offset) => {
             mut kept: Known[] = []
@@ -252,12 +255,32 @@ function afterStore(known: Known[], at: MAddress, width: int): Known[] {
             mut kept: Known[] = []
 
             for each in known {
-                if (each.base == base and each.index < 0 and not overlaps(each.offset, each.width, offset, width)) { kept.push(each) }
+                if ((each.base == base and each.index < 0 and not overlaps(each.offset, each.width, offset, width)) or (float and not floats[each.value])) { kept.push(each) }
+            }
+
+            kept
+        }
+        MIndexed(_, _, _, _) if (float) => {
+            mut kept: Known[] = []
+
+            for each in known {
+                if (not floats[each.value]) { kept.push(each) }
             }
 
             kept
         }
         _ => []
+    }
+}
+
+// Whether a store writes a float (from a register of floats) to memory of the program: a field of a
+// record or an item of a list of floats, which the program reads only as a float (a word loaded
+// otherwise, as an address or a length, is not there). A slot is not: the code of the standard library
+// reads the bytes of a value put in one by its address.
+function floatStored(value: MValue, floats: boolean[]): boolean {
+    return match (value) {
+        MReg(id) => floats[id]
+        MImm(_) => false
     }
 }
 
