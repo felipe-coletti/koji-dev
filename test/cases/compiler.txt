@@ -1004,6 +1004,42 @@ moved(mut points, 9, 1)
 16
 ---- panic
 test.kj:9: index 9 out of range (length 3)
+==== values_never_read_still_panic #1
+---- source
+function sum(a: int, b: int): int {
+    immut _ = a + b
+    return 1
+}
+
+function item(items: int[], at: int): int {
+    immut _ = items[at]
+    return 2
+}
+
+function product(a: float, b: float): int {
+    immut _ = a * b
+    return 3
+}
+
+print(sum(1, 2) + item([5], 0) + product(float(2), float(3)))
+print(product(float(1e300), float(1e300)))
+---- output
+6
+---- panic
+test.kj:12: float overflow
+==== values_never_read_still_panic #2
+---- source
+function item(items: int[], at: int): int {
+    immut _ = items[at]
+    return 2
+}
+
+print(item([5], 0))
+print(item([5], 1))
+---- output
+2
+---- panic
+test.kj:2: index 1 out of range (length 1)
 ==== values_computed_again_are_shared
 ---- source
 function again(x: int, y: int): int {

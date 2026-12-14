@@ -4,8 +4,8 @@
 // A check goes with it: an operation that is checked reuses one that was checked too (the same
 // operation of the same values overflows the same), and one that is not reuses either.
 
-import { MValue, MInstruction, MBlock, MFunctionCode } from 'mir.kj'
-import { writtenBy } from 'mirregs.kj'
+import { MValue, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
+import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
 
 // An operation seen in the block: the register of its result, its version then, and whether it
 // was checked.
@@ -115,5 +115,148 @@ function checkOf(instruction: MInstruction): int {
         MBinary(_, _, _, _, check) => check
         MUnary(_, _, _, check) => check
         _ => -1
+    }
+}
+
+// Without the values never read: an operation that cannot panic, a copy, a load or an address
+// whose register nothing reads (as the 0 a comparison dropped by `signedComparisons` was made for),
+// and then those that only these read.
+export function unreadValues(code: MFunctionCode): MFunctionCode {
+    mut blocks = code.blocks
+    mut reads = readCounts(code)
+
+    if (not hasUnread(blocks, reads)) { return code }
+
+    while (hasUnread(blocks, reads)) {
+        for b in range(blocks.length()) {
+            mut kept: MInstruction[] = []
+
+            for instruction in blocks[b].instructions {
+                immut dest = pureDest(instruction)
+
+                if (dest >= 0 and reads[dest] == 0) {
+                    for id in readOf(instruction) { reads[id] -= 1 }
+
+                    continue
+                }
+
+                kept.push(instruction)
+            }
+
+            if (kept.length() != blocks[b].instructions.length()) { blocks[b] = { instructions: kept, terminator: blocks[b].terminator } }
+        }
+    }
+
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
+}
+
+function readCounts(code: MFunctionCode): int[] {
+    mut reads: int[] = []
+
+    for _ in code.floats {
+        reads.push(0)
+    }
+
+    for block in code.blocks {
+        for instruction in block.instructions {
+            for id in readOf(instruction) { reads[id] += 1 }
+        }
+
+        for id in terminatorReads(block.terminator) { reads[id] += 1 }
+    }
+
+    return reads
+}
+
+function hasUnread(blocks: MBlock[], reads: int[]): boolean {
+    for block in blocks {
+        for instruction in block.instructions {
+            immut dest = pureDest(instruction)
+
+            if (dest >= 0 and reads[dest] == 0) { return true }
+        }
+    }
+
+    return false
+}
+
+// The register an instruction with no other effect writes, or -1.
+function pureDest(instruction: MInstruction): int {
+    return match (instruction) {
+        MMove(dest, _) => dest
+        MLoad(dest, _, _) => dest
+        MAddressOf(dest, _) => dest
+        MSet(dest, _, _, _) => dest
+        MBinary(dest, _, _, _, check) if (check < 0) => dest
+        MUnary(dest, op, _, check) if (check < 0 and op != 'fcheck') => dest
+        _ => -1
+    }
+}
+
+// Without the blocks no path reaches (as the panic of a comparison `signedComparisons` made a
+// jump): the code goes on without a jump over them.
+export function reachedBlocks(code: MFunctionCode): MFunctionCode {
+    immut count = code.blocks.length()
+    mut reached: boolean[] = []
+
+    for block in range(count) {
+        reached.push(block == 0)
+    }
+
+    mut pending = [0]
+
+    while (pending.length() > 0) {
+        match (pending.pop()) {
+            Some(block) => {
+                for next in successorsOf(code.blocks[block].terminator) {
+                    if (not reached[next]) {
+                        reached[next] = true
+                        pending.push(next)
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+
+    mut place: int[] = []
+    mut kept = 0
+
+    for block in range(count) {
+        place.push(kept)
+
+        if (reached[block]) { kept += 1 }
+    }
+
+    if (kept == count) { return code }
+
+    mut blocks: MBlock[] = []
+    mut cold: boolean[] = []
+
+    for block in range(count) {
+        if (not reached[block]) { continue }
+
+        blocks.push({ instructions: code.blocks[block].instructions, terminator: movedTo(code.blocks[block].terminator, place) })
+
+        if (block < code.cold.length()) { cold.push(code.cold[block]) }
+    }
+
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold }
+}
+
+function movedTo(terminator: MTerminator, place: int[]): MTerminator {
+    return match (terminator) {
+        MJump(target) => MJump(place[target])
+        MBranch(condition, left, right, thenBlock, elseBlock) => MBranch(condition, left, right, place[thenBlock], place[elseBlock])
+        MSwitch(value, targets, otherwise) => {
+            mut moved: int[] = []
+
+            for target in targets {
+                moved.push(place[target])
+            }
+
+            MSwitch(value, moved, place[otherwise])
+        }
+        _ => terminator
     }
 }
