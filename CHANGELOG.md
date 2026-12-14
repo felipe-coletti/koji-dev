@@ -42,6 +42,7 @@
 -   The code no longer computes values that nothing reads (as the 0 a comparison dropped for a float that cannot be negative was made for), nor keeps blocks no path reaches, which the code jumped over. N-body 2% fewer instructions.
 -   A float is checked finite by subtracting it from itself (not a number when it is not finite) and comparing the difference with itself, and a group of checks adds up only the values that no other operation of the group goes on with (an operation of a value that is not finite is not finite, unless it divides by it): n-body 8% and spectral norm 7% fewer instructions.
 -   In a loop, a set of a field of an item that still checks whether the item has one owner checks it at the start of the round (or of its block), so that the operations before it are not cut in two (their floats checked in one group): n-body 2% fewer instructions.
+-   The slow paths and panics go after the next block that does not go on into the one after it, rather than right after the block they come from, which then jumped over them.
 
 ## 0.5.0 (preview)
 
