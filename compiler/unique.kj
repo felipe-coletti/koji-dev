@@ -15,9 +15,13 @@ import { defs, uses, successors } from 'liveness.kj'
 
 // Before a loop whose sets of fields of items would check the list (and the item at an index the
 // loop keeps), the entries into it make them alone once (`prepared`, at the end of each block that
-// only goes into the loop): the facts then hold at its head, through each round. A copy made there
-// rather than at the set is the same value, so only kept when it lets a set check less.
+// only goes into the loop): the facts then hold at its head, through each round. In a loop, a set
+// that still checks makes them alone at the start of its block instead, so that the operations
+// before it go on in one piece (the checks of their floats together). A copy made earlier than at
+// the set is the same value, so only kept where it lets a set check less.
 export type Prepared = {
+    // The instruction of the block it goes before (their number: at the end).
+    at: int
     list: int
     // The local of the index of the item made alone too (when in range), or -1.
     index: int
@@ -29,7 +33,7 @@ export type Alone = {
     // For each block, and each instruction in it: 2 when it is a set of a field of an item whose
     // list and item are known to be alone, 1 when only the list is, else 0.
     flags: int[][]
-    // For each block, what its end makes alone.
+    // For each block, what it makes alone, in the order of their places.
     prepared: Prepared[][]
 }
 
@@ -61,15 +65,29 @@ export function aloneItems(routine: IrFunction, owned: boolean[]): Alone {
 
                     immut index = if (definedIn(routine, loops[loop].body, found.indexes[block][position])) { -1 } else { found.indexes[block][position] }
 
-                    if (flag == 1 and index < 0) { continue }
+                    if (flag == 0 or index >= 0) {
+                        match (withEntries(routine, loops[loop], found.alone.prepared, set.list, index)) {
+                            Some(trial) => {
+                                immut tried = analysed(routine, owned, trial)
 
-                    match (withEntries(routine, loops[loop], found.alone.prepared, set.list, index)) {
-                        Some(trial) => {
-                            immut tried = analysed(routine, owned, trial)
-
-                            if (tried.alone.flags[block][position] > flag) { found = tried }
+                                if (tried.alone.flags[block][position] > flag) { found = tried }
+                            }
+                            None => {}
                         }
-                        None => {}
+                    }
+
+                    // At the start of the round (the block the head goes on to), else of the block.
+                    for start in [bodyStart(routine, loops[loop]), block] {
+                        immut still = found.alone.flags[block][position]
+
+                        if (still == 2 or start < 0 or (start == block and position == 0) or prepares(found.alone.prepared[start], 0, set.list)) { continue }
+
+                        mut trial = found.alone.prepared
+                        immut first: Prepared = { at: 0, list: set.list, index: found.indexes[block][position], listKnown: false }
+                        trial[start] = [first] + trial[start]
+                        immut tried = analysed(routine, owned, trial)
+
+                        if (tried.alone.flags[block][position] > still) { found = tried }
                     }
                 }
                 None => {}
@@ -152,6 +170,23 @@ function loopsOf(routine: IrFunction): Loop[] {
     return loops
 }
 
+// The block of the loop its head goes on to, when only the head goes to it, or -1.
+function bodyStart(routine: IrFunction, loop: Loop): int {
+    for next in successors(routine.blocks[loop.head].terminator) {
+        if (next == loop.head or not (next in loop.body)) { continue }
+
+        mut sources = 0
+
+        for block in range(routine.blocks.length()) {
+            if (next in successors(routine.blocks[block].terminator)) { sources += 1 }
+        }
+
+        return if (sources == 1) { next } else { -1 }
+    }
+
+    return -1
+}
+
 // The smallest loop with the block, or -1.
 function innermost(loops: Loop[], block: int): int {
     mut best = -1
@@ -195,7 +230,7 @@ function withEntries(routine: IrFunction, loop: Loop, prepared: Prepared[][], li
             if (already.list == list and already.index == index) { return None }
         }
 
-        trial[block].push({ list: list, index: index, listKnown: false })
+        trial[block].push({ at: routine.blocks[block].instructions.length(), list: list, index: index, listKnown: false })
         entries += 1
     }
 
@@ -243,13 +278,18 @@ function analysed(routine: IrFunction, owned: boolean[], given: Prepared[][]): A
 
             mut held = starts[block]
             mut copies: int[][] = []
+            immut instructions = routine.blocks[block].instructions
 
-            for instruction in routine.blocks[block].instructions {
-                step(routine, owned, count, mut held, mut copies, instruction)
+            for position in range(instructions.length()) {
+                for made in prepared[block] {
+                    if (made.at == position) { held = withPrepared(held, count, made) }
+                }
+
+                step(routine, owned, count, mut held, mut copies, instructions[position])
             }
 
             for made in prepared[block] {
-                held = withPrepared(held, count, made)
+                if (made.at == instructions.length()) { held = withPrepared(held, count, made) }
             }
 
             for next in successors(routine.blocks[block].terminator) {
@@ -284,6 +324,13 @@ function analysed(routine: IrFunction, owned: boolean[], given: Prepared[][]): A
         for position in range(instructions.length()) {
             immut instruction = instructions[position]
 
+            for k in range(prepared[block].length()) {
+                if (prepared[block][k].at == position) {
+                    prepared[block][k].listKnown = prepared[block][k].list in held
+                    held = withPrepared(held, count, prepared[block][k])
+                }
+            }
+
             match (itemSet(instruction)) {
                 Some(set) => {
                     immut index = canonical(copies, set.index)
@@ -300,12 +347,23 @@ function analysed(routine: IrFunction, owned: boolean[], given: Prepared[][]): A
         }
 
         for k in range(prepared[block].length()) {
-            prepared[block][k].listKnown = prepared[block][k].list in held
-            held = withPrepared(held, count, prepared[block][k])
+            if (prepared[block][k].at == instructions.length()) {
+                prepared[block][k].listKnown = prepared[block][k].list in held
+                held = withPrepared(held, count, prepared[block][k])
+            }
         }
     }
 
     return { alone: { flags: found, prepared: prepared }, indexes: indexes }
+}
+
+// Whether the block makes the list alone at the instruction already.
+function prepares(prepared: Prepared[], at: int, list: int): boolean {
+    for made in prepared {
+        if (made.at == at and made.list == list) { return true }
+    }
+
+    return false
 }
 
 // The facts after a preparation.
