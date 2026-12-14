@@ -281,6 +281,10 @@ function findBytes(haystack: Address, haystackSize: int, needle: Address, needle
     if (needleSize == 0) { return haystack }
 
     immut first: byte = read(needle, 0)
+
+    // One byte: where it first is, with nothing more to compare.
+    if (needleSize == 1) { return koji_bytes_find(haystack, int(first), haystackSize) }
+
     mut at = 0
 
     while (at + needleSize <= haystackSize) {
@@ -383,6 +387,18 @@ extern function koji_string_equal(a: string, b: string): boolean {
     if (size != stringSize(b)) { return false }
 
     return sameBytes(stringBytes(a), stringBytes(b), size)
+}
+
+// Of the strings at two slots (items of lists, keys of maps: the descriptions of native.kj).
+extern function koji_equal_string(a: Address, b: Address): boolean {
+    immut textA: Address = read(a, 0)
+    immut textB: Address = read(b, 0)
+    immut size: int = read(textA, 8)
+    immut sizeB: int = read(textB, 8)
+
+    if (size != sizeB) { return false }
+
+    return sameBytes(offset(textA, 24), offset(textB, 24), size)
 }
 
 // Whether the `size` bytes at `a` and `b` are the same: the first byte at once (where most texts
@@ -575,12 +591,14 @@ function containsText(haystack: string, needle: string): boolean {
     return distance(stringBytes(haystack), found) >= 0
 }
 
-// The hash of the bytes and of their length (`ab` + `c` and `a` + `bc` differ in lists of
+// The hash of the string at `slot` (an item of a list, a key of a map: the descriptions of
+// native.kj), of its bytes and of their length (`ab` + `c` and `a` + `bc` differ in lists of
 // strings): a multiply and a rotation for each 8 bytes. Its low bits are not mixed: a map takes
 // the high bits of the hash times a large odd number, which depend on all of them.
-extern function koji_string_hash(text: string): int {
-    immut bytes = stringBytes(text)
-    immut size = stringSize(text)
+extern function koji_hash_string(slot: Address): int {
+    immut text: Address = read(slot, 0)
+    immut bytes = offset(text, 24)
+    immut size: int = read(text, 8)
     mut hash = 0
     mut at = 0
 
@@ -591,17 +609,11 @@ extern function koji_string_hash(text: string): int {
     }
 
     if (at < size) {
-        // The last bytes, little-endian, with zeros after them.
-        mut chunk = 0
-        mut i = size - 1
-
-        while (i >= at) {
-            immut b: byte = read(bytes, i)
-            chunk = chunk << 8 | int(b)
-            i -= 1
-        }
-
-        hash = mixedWord(hash, chunk)
+        // The last bytes, little-endian, with zeros after them: their whole word, read at once (a
+        // block of a string holds a multiple of 8 bytes, and a literal is aligned on 8 in its
+        // section), the bytes after the string masked out.
+        immut word: int = read(bytes, at)
+        hash = mixedWord(hash, word & ((1 << (8 * (size - at))) - 1))
     }
 
     return mixedWord(hash, size)

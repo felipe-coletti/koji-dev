@@ -5153,3 +5153,26 @@ function find(items: int[]): int {
 print(find([1, 3]))
 ---- output
 0
+==== string_keys_match_whatever_follows_their_bytes
+---- source
+// Keys built in blocks freed with other bytes in them, and the same keys written in the code.
+mut junk: string[] = []
+
+for i in range(50) {
+    junk.push('z' * (i % 24))
+}
+
+junk = []
+mut counts: Map[string, int] = [:]
+mut built = ''
+
+for i in range(18) {
+    built += `${'abcdefghijklmnopqr'[i]}`
+    counts[built] = i
+}
+
+print(counts['abcde'], counts['abcdefgh'], counts['abcdefghi'], counts['abcdefghijklmnopqr'], counts.get('abcdeg'), counts.get('abcdefgz'))
+print('w1 w22  w333'.split(' '), 'a::b:c'.split(':'), 'x'.split('y'))
+---- output
+4 7 8 17 None None
+['w1', 'w22', '', 'w333'] ['a', '', 'b', 'c'] ['x']
