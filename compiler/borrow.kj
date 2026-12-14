@@ -417,6 +417,7 @@ export function changes(instruction: Instruction): int[] {
         MapNewIns(dest, _) => [dest]
         MapGetIns(dest, _, _, _) => [dest]
         MapLookupIns(dest, _, _) => [dest]
+        MapFindIns(tag, value, _, _, _, _) => [tag, value]
         MapSetIns(map, _, _, _) => targetLocal(map)
         MapRemoveIns(dest, map, _, _) => [dest] + targetLocal(map)
         FailIns(_, _) => []

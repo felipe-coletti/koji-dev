@@ -203,6 +203,10 @@ function globalsOf(instruction: Instruction): int[] {
             operand(map, mut found)
             operand(key, mut found)
         }
+        MapFindIns(_, _, map, key, _, _) => {
+            operand(map, mut found)
+            operand(key, mut found)
+        }
         MapSetIns(map, key, value, _) => {
             target(map, mut found)
             operand(key, mut found)

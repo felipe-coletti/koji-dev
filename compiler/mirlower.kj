@@ -170,6 +170,7 @@ function operandsOf(instruction: Instruction): Operand[] {
         }
         MapGetIns(_, map, key, _) => found = [map, key]
         MapLookupIns(_, map, key) => found = [map, key]
+        MapFindIns(_, _, map, key, _, _) => found = [map, key]
         MapSetIns(map, key, value, _) => {
             found = stepOperands(map) + [key]
 
@@ -223,6 +224,7 @@ function wideLowered(program: IrProgram, routine: IrFunction, instruction: Instr
         MapNewIns(_, _) => true
         MapGetIns(_, _, _, _) => true
         MapLookupIns(_, _, _) => true
+        MapFindIns(_, _, _, _, _, _) => true
         MapSetIns(_, _, _, _) => true
         MapRemoveIns(_, _, _, _) => true
         _ => false
@@ -388,6 +390,7 @@ function lowered(program: IrProgram, instruction: Instruction): boolean {
         }
         MapGetIns(_, map, key, _) => simpleOperand(program, map) and simpleOperand(program, key)
         MapLookupIns(_, map, key) => simpleOperand(program, map) and simpleOperand(program, key)
+        MapFindIns(_, _, map, key, _, _) => simpleOperand(program, map) and simpleOperand(program, key)
         MapSetIns(map, key, value, _) => simpleTarget(program, map) and simpleOperand(program, key) and match (value) {
             Some(given) => simpleOperand(program, given)
             None => true
@@ -2575,6 +2578,26 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.current.push(MCall(MExternal('koji_map_find'), [found, place], [slot]))
             self.optionFrom(dest, MReg(slot), MReg(slot), -1)
         }
+        // The slot of the value of the key (0 for none): the tag of the variant, and the value read.
+        MapFindIns(tag, value, map, key, present, absent) => {
+            immut found = self.value(map)
+            immut place = self.operandInSlot(key)
+            immut slot = self.temporary()
+            self.current.push(MCall(MExternal('koji_map_find'), [found, place], [slot]))
+            immut there = self.newBlock()
+            immut missing = self.newBlock()
+            immut done = self.newBlock()
+            self.endPiece(MBranch('eq', MReg(slot), MImm(0), missing, there))
+            self.startPiece(there)
+            self.current.push(MMove(tag, MImm(present)))
+            self.loadItem(value, MBase(slot, 0))
+            self.endPiece(MJump(done))
+            self.startPiece(missing)
+            self.current.push(MMove(tag, MImm(absent)))
+            self.current.push(MMove(value, MImm(0)))
+            self.endPiece(MJump(done))
+            self.startPiece(done)
+        }
         MapSetIns(map, key, value, line) => {
             immut place = self.operandInSlot(key)
             immut stored = match (value) {
@@ -3869,6 +3892,7 @@ function kindText(instruction: Instruction): string {
         MapNewIns(_, _) => 'MapNewIns'
         MapGetIns(_, _, _, _) => 'MapGetIns'
         MapLookupIns(_, _, _) => 'MapLookupIns'
+        MapFindIns(_, _, _, _, _, _) => 'MapFindIns'
         MapSetIns(_, _, _, _) => 'MapSetIns'
         MapRemoveIns(_, _, _, _) => 'MapRemoveIns'
         FailIns(_, _) => 'FailIns'

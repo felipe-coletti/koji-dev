@@ -20,6 +20,7 @@ import { Ty, Operand, IrProgram, IrExtern, IrForC } from 'ir.kj'
 import { globalsSeen } from 'globals.kj'
 import { borrowedParams, constantGlobals } from 'borrow.kj'
 import { inlineSmall, targetPlatform } from 'inline.kj'
+import { scalarRecords } from 'scalars.kj'
 import { reachableFunctions } from 'target.kj'
 import { mirRefusal, lowerMir, MirContext } from 'mirlower.kj'
 import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, mirText, threadBytes, threadErrno, threadHeap, threadPreempt, threadsMost } from 'mir.kj'
@@ -105,8 +106,9 @@ type Native = {
 
 // The object file of a program, or why the native backend cannot make it yet.
 export function generateNative(given: IrProgram): Result[byte[], string] {
-    // The small functions inlined where they are called (inline.kj).
-    immut program = inlineSmall(given)
+    // The small functions inlined where they are called (inline.kj), then the records that stay in
+    // a function kept in locals (scalars.kj).
+    immut program = scalarRecords(inlineSmall(given))
 
     mut native: Native = {
         program: program, code: [], rodata: [], data: [], bss: 0, relocations: [], dataRelocations: [], uses: [], starts: [], texts: [:], words: [:], strings: [], globals: [], records: [],
