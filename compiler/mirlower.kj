@@ -2415,13 +2415,20 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                 self.current.push(MLoad(items, MBase(variable.address, 0), 8))
             }
 
-            immut count = self.temporary()
-            self.current.push(MLoad(count, MBase(items, 0), 8))
             immut check = self.newBlock()
             immut fast = self.newBlock()
             immut slow = self.coldBlock()
             immut done = self.newBlock()
-            self.endPiece(MBranch('ne', MReg(count), MImm(1), slow, check))
+
+            // The list alone since a set before, or made alone before the loop (unique.kj).
+            if (direct >= 0 and self.alone.flags[self.block][self.position] >= 1) {
+                self.endPiece(MJump(check))
+            } else {
+                immut count = self.temporary()
+                self.current.push(MLoad(count, MBase(items, 0), 8))
+                self.endPiece(MBranch('ne', MReg(count), MImm(1), slow, check))
+            }
+
             self.startPiece(check)
 
             if (self.knownInRange()) {
