@@ -1061,13 +1061,15 @@ function Emitter.callNow(mut self, callee: MCallee, args: MValue[], results: int
     }
 }
 
-// The float in xmm0 panics when it is not finite (its exponent all ones): movq rax, xmm0;
-// shr rax, 52; and eax, 0x7FF; cmp eax, 0x7FF; je panic
+// The float in the register panics when it is not finite: less itself, it is then not a number
+// (else 0). In xmm1 (xmm0 for xmm1): movaps scratch, register; subsd scratch, scratch; ucomisd
+// scratch, scratch; jp panic
 function Emitter.finite(mut self, register: int, check: int) {
-    // movq rax, register
-    self.modrm([0x66, 0x0F, 0x7E], register - xmm, ORegister(rax), true, 0)
-    self.bytes([0x48, 0xC1, 0xE8, 0x34, 0x25, 0xFF, 0x07, 0x00, 0x00, 0x3D, 0xFF, 0x07, 0x00, 0x00])
-    self.panicIf(0x4, check)
+    immut scratch = if (register == xmm + 1) { xmm } else { xmm + 1 }
+    self.modrm([0x0F, 0x28], scratch - xmm, ORegister(register - xmm), false, 0)
+    self.modrm([0xF2, 0x0F, 0x5C], scratch - xmm, ORegister(scratch - xmm), false, 0)
+    self.modrm([0x66, 0x0F, 0x2E], scratch - xmm, ORegister(scratch - xmm), false, 0)
+    self.panicIf(0xA, check)
 }
 
 // The check of preemption: cmp dword [r15 + threadPreempt], 0 (the flag of the thread, in its
@@ -1699,6 +1701,8 @@ function conditionCode(condition: string): int {
         'ae' => 0x3
         'be' => 0x6
         'a' => 0x7
+        // Of floats: unordered (one is not a number), the parity flag of ucomisd.
+        'uo' => 0xA
         _ => 0x4
     }
 }
