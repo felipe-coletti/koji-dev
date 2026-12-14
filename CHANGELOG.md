@@ -34,6 +34,7 @@
 -   An operation computed again in a block, of the same values (as `i + j` twice in `(i + j) * (i + j + 1)`), is the copy of the first result: spectral norm 4% fewer instructions.
 -   The checks of floats grouped in one also take operations whose result is written again later (as the sum of a loop): spectral norm 4% fewer instructions.
 -   On x86-64, a constant float is read from a word of the constants (or is an operand of its operation), 0 is made by `xorps`, and `float` of an `int` converts it from its own register: spectral norm 7% fewer instructions.
+-   A float stored in a field or an item no longer makes the code load again the words it knew that are not floats (as the items of the list and the record of an item), and a copy of a value addresses what the value does: n-body 7% fewer instructions.
 
 ## 0.5.0 (preview)
 

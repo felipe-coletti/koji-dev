@@ -1004,6 +1004,25 @@ print(scale(values[0]), scale(values[1]))
 odd
 odd
 0x1.7p2 -0x1.2p0
+==== a_float_set_through_one_item_is_read_through_another
+---- source
+type Point = {
+    x: float
+    y: float
+}
+
+function moved(mut points: Point[], i: int, j: int): float {
+    points[i].y = float(1)
+    immut a = points[j].x
+    points[i].x = a + float(1)
+    return points[j].x
+}
+
+mut same: Point[] = [{ x: float(2), y: float(0) }]
+mut other: Point[] = [{ x: float(2), y: float(0) }, { x: float(3), y: float(0) }]
+print(moved(mut same, 0, 0), moved(mut other, 0, 1))
+---- output
+0x1.8p1 0x1.8p1
 ==== panics #5
 ---- source
 print(1 << 64)
