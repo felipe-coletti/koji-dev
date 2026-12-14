@@ -642,6 +642,10 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
     immut heldIn = self.heldAtBlocks()
     immut calls = makesCalls(routine)
     immut starts = self.starts
+    // The check of a task that ran long: where a loop jumps back, or, for a branch that may go back,
+    // at the head it goes back to (the head of an inner loop goes back to the outer one when it
+    // ends: checked before its branch, it would be checked at each of its rounds).
+    immut heads = branchedHeads(routine)
 
     for block in range(routine.blocks.length()) {
         self.startPiece(block)
@@ -659,8 +663,10 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
                 if (owned[local] and emptied[local]) { self.current.push(MMove(local, MImm(0))) }
             }
 
-            if (preemptible and calls) { self.current.push(MPreempt) }
+            if (preemptible and calls and not heads[0]) { self.current.push(MPreempt) }
         }
+
+        if (preemptible and heads[block]) { self.current.push(MPreempt) }
 
         // A reference held on the way in by a local that is no longer read: released here, rather
         // than when the local is next written (the list a `for` went through, after the loop,
@@ -686,7 +692,6 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         immut terminator = routine.blocks[block].terminator
         immut back = match (terminator) {
             GotoT(target) => target <= block
-            BranchT(_, thenBlock, elseBlock) => thenBlock <= block or elseBlock <= block
             _ => false
         }
 
@@ -1683,6 +1688,29 @@ function Lowering.movable(self, local: int, block: int, position: int): int {
 // Windows (see `callForeign`).
 function cCallee(name: string, count: int): MCallee {
     return if (windowsCalls()) { MVariadic(name, count) } else { MExternal(name) }
+}
+
+// For each block, whether a branch of a block after it (or of itself) may go to it: the head of a
+// loop that a branch goes back to.
+function branchedHeads(routine: IrFunction): boolean[] {
+    mut heads: boolean[] = []
+
+    for _ in routine.blocks {
+        heads.push(false)
+    }
+
+    for block in range(routine.blocks.length()) {
+        match (routine.blocks[block].terminator) {
+            GotoT(_) => continue
+            _ => {}
+        }
+
+        for target in successors(routine.blocks[block].terminator) {
+            if (target <= block) { heads[target] = true }
+        }
+    }
+
+    return heads
 }
 
 function makesCalls(routine: IrFunction): boolean {

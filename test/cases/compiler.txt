@@ -2101,6 +2101,49 @@ print(late < 0.25)
 ---- output
 true
 ---- without valgrind
+==== loops_that_go_back_from_an_inner_head_let_others_run
+---- source
+import task
+import time
+
+function rounds(start: decimal, inner: int): int {
+    mut total = 0
+
+    for _ in range(1000000000000) {
+        if (time.monotonic() - start > 0.5) { return total }
+
+        for _ in range(inner) {
+            total += 1
+        }
+    }
+
+    return total
+}
+
+// A loop that goes back only from the head of an inner one, which ends at once: tasks in it (more
+// than the threads) let one that sleeps wake in time all the same.
+immut start = time.monotonic()
+immut late = task.group((tasks) => {
+    for _ in range(16) {
+        tasks.spawn(() => rounds(start, 0))
+    }
+
+    immut sleeper = tasks.spawn(() => {
+        mut worst: decimal = 0
+        for _ in range(5) {
+            immut before = time.monotonic()
+            time.sleep(0.02)
+            immut delay = time.monotonic() - before - 0.02
+            if (delay > worst) { worst = delay }
+        }
+        return worst
+    })
+    return sleeper.wait()
+})
+print(late < 0.25)
+---- output
+true
+---- without valgrind
 ==== calls_that_block_let_the_other_tasks_run
 ---- source
 import file

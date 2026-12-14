@@ -35,6 +35,7 @@
 -   The checks of floats grouped in one also take operations whose result is written again later (as the sum of a loop): spectral norm 4% fewer instructions.
 -   On x86-64, a constant float is read from a word of the constants (or is an operand of its operation), 0 is made by `xorps`, and `float` of an `int` converts it from its own register: spectral norm 7% fewer instructions.
 -   A float stored in a field or an item no longer makes the code load again the words it knew that are not floats (as the items of the list and the record of an item), and a copy of a value addresses what the value does: n-body 7% fewer instructions.
+-   A loop checks whether its task ran long once a round: an inner loop checked at its head too, before its branch that goes back to the outer loop, and so twice at each of its rounds, with the condition of its branch made a value to keep across the check. N-body 4% fewer instructions.
 
 ## 0.5.0 (preview)
 
