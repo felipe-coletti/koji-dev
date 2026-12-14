@@ -260,3 +260,65 @@ function movedTo(terminator: MTerminator, place: int[]): MTerminator {
         _ => terminator
     }
 }
+
+// The cold blocks (slow paths, panics) moved after the next block that does not go on into the one
+// after it (a jump elsewhere, a return), so that the code they followed goes on without a jump over
+// them, and they stay near it (the values they read alive across little).
+export function placedColdBlocks(code: MFunctionCode): MFunctionCode {
+    immut count = code.blocks.length()
+
+    if (code.cold.length() < count) { return code }
+
+    mut order: int[] = []
+    mut pending: int[] = []
+    mut moved = false
+
+    for block in range(count) {
+        if (code.cold[block]) {
+            pending.push(block)
+            continue
+        }
+
+        if (pending.length() > 0 and order.length() > 0 and goesOnInto(code.blocks[order[order.length() - 1]].terminator, block)) { moved = true }
+
+        if (pending.length() > 0 and not (order.length() > 0 and goesOnInto(code.blocks[order[order.length() - 1]].terminator, block))) {
+            order = order + pending
+            pending = []
+        }
+
+        order.push(block)
+    }
+
+    order = order + pending
+
+    if (not moved) { return code }
+
+    mut place: int[] = []
+
+    for _ in range(count) {
+        place.push(0)
+    }
+
+    for at in range(count) {
+        place[order[at]] = at
+    }
+
+    mut blocks: MBlock[] = []
+    mut cold: boolean[] = []
+
+    for block in order {
+        blocks.push({ instructions: code.blocks[block].instructions, terminator: movedTo(code.blocks[block].terminator, place) })
+        cold.push(code.cold[block])
+    }
+
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold }
+}
+
+// Whether the end of a block goes to the block, as the one after it would without a jump.
+function goesOnInto(terminator: MTerminator, block: int): boolean {
+    return match (terminator) {
+        MJump(target) => target == block
+        MBranch(_, _, _, thenBlock, elseBlock) => thenBlock == block or elseBlock == block
+        _ => false
+    }
+}
