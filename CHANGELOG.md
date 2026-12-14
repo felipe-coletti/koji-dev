@@ -43,6 +43,7 @@
 -   A float is checked finite by subtracting it from itself (not a number when it is not finite) and comparing the difference with itself, and a group of checks adds up only the values that no other operation of the group goes on with (an operation of a value that is not finite is not finite, unless it divides by it): n-body 8% and spectral norm 7% fewer instructions.
 -   In a loop, a set of a field of an item that still checks whether the item has one owner checks it at the start of the round (or of its block), so that the operations before it are not cut in two (their floats checked in one group): n-body 2% fewer instructions.
 -   The slow paths and panics go after the next block that does not go on into the one after it, rather than right after the block they come from, which then jumped over them.
+-   The values an `int` local can hold are known as an interval (the items of a `range` inside it, lengths at most 2^57, sums and products of such): a sum, a difference or a product that cannot overflow checks nothing, `x / 2` of an `x` not below 0 is one shift, and a division by `float(n)` of an `n` that is never 0 checks no zero. Spectral norm 27% fewer instructions.
 
 ## 0.5.0 (preview)
 
