@@ -2871,3 +2871,30 @@ for round in range(2) {
 print(a, snapshots)
 ---- output
 [3, 3] [[1, 1], [3, 3]]
+==== indexes_reached_stay_in_range_until_changed #1
+---- source
+// An index read in range, then the list shorter: the set at it checks again.
+mut a = [1, 2, 3]
+mut i = 2
+immut t = a[i]
+mut j = i
+a.pop()
+print(t, j)
+a[j] = t
+---- output
+3 2
+---- panic
+test.kj:8: index 2 out of range (length 2)
+==== indexes_reached_stay_in_range_until_changed #2
+---- source
+// An index in range, then given the item it reached: the next read checks again.
+mut a = [5, 7, 0]
+mut i = 0
+i = a[i]
+print(i)
+i = a[i]
+print(i)
+---- output
+5
+---- panic
+test.kj:6: index 5 out of range (length 3)

@@ -9,6 +9,10 @@
 // (an assignment, a push, a removal... anything but changes inside it, sorting, a drop or a move,
 // after which the list is not read), and an index is in range where its range gave it from a
 // current length, on the way into the body of the loop, since the list last changed.
+//
+// In a block, an index is in range too after an item of the list was reached at it (`list[i]`
+// panics when it is not), until the index or the length of the list changes: `perm[i] = perm[j]`
+// after `immut t = perm[i]` checks nothing more.
 
 import { Operand, Place, Target, Instruction, Terminator, IrFunction } from 'ir.kj'
 import { defs, successors } from 'liveness.kj'
@@ -18,6 +22,74 @@ import { addBit, removeBit, hasBit } from 'bits.kj'
 // For each block, and each instruction in it, whether it reaches an item (`ListGetIns`,
 // `ListSetIns`, or a `FieldSetIns` through `list[i]`) at an index known to be in range.
 export function inRange(routine: IrFunction): boolean[][] {
+    mut found = inRanges(routine)
+
+    for block in range(routine.blocks.length()) {
+        // The pairs of a list and an index that reached an item in the block, still in range.
+        mut pairs: int[][] = []
+        immut instructions = routine.blocks[block].instructions
+
+        for position in range(instructions.length()) {
+            immut instruction = instructions[position]
+            immut pair = reached(instruction)
+
+            if (pair.length() == 2 and pair in pairs) { found[block][position] = true }
+
+            stepPairs(mut pairs, pair, instruction)
+        }
+    }
+
+    return found
+}
+
+// The pairs in range after an instruction: the one it reached, and the copies of their indexes,
+// without those whose index or list changed (its length).
+function stepPairs(mut pairs: int[][], pair: int[], instruction: Instruction) {
+    if (pair.length() == 2 and not (pair in pairs)) { pairs.push(pair) }
+
+    if (pairs.length() == 0) { return }
+
+    immut assigned = defs(instruction)
+    immut changed = changes(instruction)
+    mut kept: int[][] = []
+
+    for each in pairs {
+        immut list = each[0]
+
+        if (each[1] in assigned or list in assigned or (list in changed and not keepsLength(instruction, list))) { continue }
+
+        kept.push(each)
+    }
+
+    // A copy of an index in range of a list is in range of it too (`l[i] = v` copies `i` first).
+    match (instruction) {
+        CopyIns(LocalPlace(dest), LocalOp(origin)) if (dest != origin) => {
+            for each in pairs {
+                if (each[1] == origin and not (each[0] in assigned)) { kept.push([each[0], dest]) }
+            }
+        }
+        _ => {}
+    }
+
+    pairs = kept
+}
+
+// The list and the index of an item an instruction reaches (`ListGetIns`, `ListSetIns`, or a
+// `FieldSetIns` through `list[i]`), both locals, else none.
+function reached(instruction: Instruction): int[] {
+    return match (instruction) {
+        ListGetIns(_, LocalOp(list), LocalOp(index), _) => [list, index]
+        ListSetIns(target, LocalOp(index), _, _) if (target.path.length() == 0 and rootLocal(target) >= 0) => [rootLocal(target), index]
+        FieldSetIns(target, _, _, _) if (target.path.length() == 1 and rootLocal(target) >= 0) => match (target.path[0]) {
+            IndexStep(LocalOp(index)) => [rootLocal(target), index]
+            _ => []
+        }
+        _ => []
+    }
+}
+
+// The indexes in range of ranges.
+function inRanges(routine: IrFunction): boolean[][] {
     mut found: boolean[][] = []
 
     for block in routine.blocks {
