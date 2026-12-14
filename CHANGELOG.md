@@ -38,6 +38,7 @@
 -   A float stored in a field or an item no longer makes the code load again the words it knew that are not floats (as the items of the list and the record of an item), and a copy of a value addresses what the value does: n-body 7% fewer instructions.
 -   A loop checks whether its task ran long once a round: an inner loop checked at its head too, before its branch that goes back to the outer loop, and so twice at each of its rounds, with the condition of its branch made a value to keep across the check. N-body 4% fewer instructions.
 -   A float that cannot be negative (a square, a sum, a product or a quotient of such floats, a square root) is not compared with 0 to be: `math.sqrt(dx * dx + dy * dy)` checks no sign. N-body 1% fewer instructions.
+-   A loop that sets fields of items of a list makes the list, and the item at an index the loop keeps, of one owner once before it: its sets no longer check them at each round, and the path of a set where the item has one owner goes on without a jump. N-body 7% fewer instructions.
 
 ## 0.5.0 (preview)
 
