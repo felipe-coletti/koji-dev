@@ -19,7 +19,7 @@ import { liveness, defs, uses, terminatorUses, successors, targetReads } from 'l
 import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
 import { borrowedLocals, changes } from 'borrow.kj'
 import { inRange } from 'bounds.kj'
-import { aloneItems } from 'unique.kj'
+import { Alone, Prepared, aloneItems } from 'unique.kj'
 import { floatWord, decimalBits } from 'constants.kj'
 import { armFeatures, kernelCalls, targetArm, windowsCalls } from 'systems.kj'
 import { AlwaysThere, FromAuxiliaryVector, NoArmBuild } from 'platform.kj'
@@ -552,8 +552,8 @@ type Lowering = {
     // (bounds.kj).
     inRange: boolean[][]
     // For each instruction, whether a set of a field of an item finds the list and the item alone
-    // (2), the list only (1) or neither known (unique.kj).
-    alone: int[][]
+    // (2), the list only (1) or neither known; what the ends of blocks make alone (unique.kj).
+    alone: Alone
     // For each block, the locals live at its start (liveness.kj).
     starts: Set[int][]
 }
@@ -689,6 +689,12 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         }
 
         self.position = instructions.length()
+
+        for made in self.alone.prepared[block] {
+            self.slotsUsed = 0
+            self.prepare(made)
+        }
+
         immut terminator = routine.blocks[block].terminator
         immut back = match (terminator) {
             GotoT(target) => target <= block
@@ -1033,7 +1039,7 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
             match (target.path[0]) {
                 IndexStep(index) => {
                     immut at = self.register(self.value(index))
-                    immut known = self.alone[self.block][self.position]
+                    immut known = self.alone.flags[self.block][self.position]
 
                     // Both alone since a set before (which also found the index in range).
                     if (known == 2) {
@@ -1043,7 +1049,6 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
                         return own
                     }
 
-                    immut join = self.newBlock()
                     immut slow = self.coldBlock()
 
                     if (known == 0) {
@@ -1072,6 +1077,8 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
                     self.endPiece(MBranch('a', MReg(itemCount), MImm(1), slow, alone))
                     self.startPiece(alone)
                     self.current.push(MMove(own, MReg(item)))
+                    // Made after the others: laid out after them, reached without a jump.
+                    immut join = self.newBlock()
                     self.endPiece(MJump(join))
                     self.startPiece(slow)
                     self.unsharedThrough(target, line, unshare, own)
@@ -1087,6 +1094,56 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
 
     self.unsharedThrough(target, line, unshare, own)
     return own
+}
+
+// Before a loop: the list, and its item at the index when in range, made alone (unique.kj): the
+// library when either is shared.
+function Lowering.prepare(mut self, made: Prepared) {
+    if (not self.oneWordItems(made.list) or (made.listKnown and made.index < 0)) { return }
+
+    immut slow = self.coldBlock()
+
+    if (not made.listKnown) {
+        immut listCount = self.temporary()
+        self.current.push(MLoad(listCount, MBase(made.list, 0), 8))
+        immut alive = self.newBlock()
+        self.endPiece(MBranch('a', MReg(listCount), MImm(1), slow, alive))
+        self.startPiece(alive)
+    }
+
+    mut index = MImm(-1)
+    // Made after the others, as in `unshared`.
+    mut done = -1
+
+    if (made.index >= 0) {
+        immut at = self.register(self.value(LocalOp(made.index)))
+        index = MReg(at)
+        immut length = self.temporary()
+        self.current.push(MLoad(length, MBase(made.list, 32), 8))
+        immut found = self.newBlock()
+        done = self.newBlock()
+        self.endPiece(MBranch('ae', MReg(at), MReg(length), done, found))
+        self.startPiece(found)
+        immut slots = self.temporary()
+        self.current.push(MLoad(slots, MBase(made.list, 24), 8))
+        immut item = self.temporary()
+        self.current.push(MLoad(item, MIndexed(slots, at, 8, 0), 8))
+        immut itemCount = self.temporary()
+        self.current.push(MLoad(itemCount, MBase(item, 0), 8))
+        self.endPiece(MBranch('a', MReg(itemCount), MImm(1), slow, done))
+    } else {
+        done = self.newBlock()
+        self.endPiece(MJump(done))
+    }
+
+    self.startPiece(slow)
+    immut slot = self.slot()
+    self.current.push(MStore(MSlot(slot, 0), MReg(made.list), 8))
+    immut address = self.addressOf(MSlot(slot, 0))
+    self.current.push(MCall(MExternal('koji_list_prepare'), [address, index], []))
+    self.current.push(MLoad(made.list, MSlot(slot, 0), 8))
+    self.endPiece(MJump(done))
+    self.startPiece(done)
 }
 
 // Whether the instruction being lowered reads an item at an index known to be in range (bounds.kj).

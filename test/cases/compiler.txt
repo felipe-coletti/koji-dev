@@ -975,6 +975,35 @@ print(parts(values[0], values[1], values[2]))
 start
 ---- panic
 test.kj:2: float overflow
+==== items_made_alone_before_loops_keep_copies_apart
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function moved(mut points: Point[], at: int, rounds: int) {
+    for k in range(rounds) {
+        for j in range(points.length()) {
+            points[at].x += 1
+            points[j].y += k
+        }
+    }
+}
+
+mut points: Point[] = [{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 20, y: 20 }]
+immut before = points
+immut second = points[1]
+moved(mut points, 1, 2)
+print(`${before[1].x} ${before[2].y} ${second.x} ${points[1].x} ${points[2].y}`)
+moved(mut points, 9, 0)
+print(points[1].x)
+moved(mut points, 9, 1)
+---- output
+10 20 10 16 21
+16
+---- panic
+test.kj:9: index 9 out of range (length 3)
 ==== values_computed_again_are_shared
 ---- source
 function again(x: int, y: int): int {

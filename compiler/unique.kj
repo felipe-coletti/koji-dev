@@ -13,22 +13,215 @@
 import { Operand, Instruction, IrFunction, isManaged } from 'ir.kj'
 import { defs, uses, successors } from 'liveness.kj'
 
-// For each block, and each instruction in it: 2 when it is a set of a field of an item whose list
-// and item are known to be alone, 1 when only the list is, else 0.
-export function aloneItems(routine: IrFunction, owned: boolean[]): int[][] {
-    mut found: int[][] = []
+// Before a loop whose sets of fields of items would check the list (and the item at an index the
+// loop keeps), the entries into it make them alone once (`prepared`, at the end of each block that
+// only goes into the loop): the facts then hold at its head, through each round. A copy made there
+// rather than at the set is the same value, so only kept when it lets a set check less.
+export type Prepared = {
+    list: int
+    // The local of the index of the item made alone too (when in range), or -1.
+    index: int
+    // Whether the list is known alone there already.
+    listKnown: boolean
+}
 
-    for block in routine.blocks {
-        mut flags: int[] = []
+export type Alone = {
+    // For each block, and each instruction in it: 2 when it is a set of a field of an item whose
+    // list and item are known to be alone, 1 when only the list is, else 0.
+    flags: int[][]
+    // For each block, what its end makes alone.
+    prepared: Prepared[][]
+}
 
-        for _ in block.instructions {
-            flags.push(0)
-        }
+export function aloneItems(routine: IrFunction, owned: boolean[]): Alone {
+    mut prepared: Prepared[][] = []
 
-        found.push(flags)
+    for _ in routine.blocks {
+        prepared.push([])
     }
 
-    if (not setsItemFields(routine)) { return found }
+    if (not setsItemFields(routine)) { return { flags: noFlags(routine), prepared: prepared } }
+
+    mut found = analysed(routine, owned, prepared)
+    immut loops = loopsOf(routine)
+
+    for block in range(routine.blocks.length()) {
+        immut instructions = routine.blocks[block].instructions
+
+        for position in range(instructions.length()) {
+            immut flag = found.alone.flags[block][position]
+
+            if (flag == 2) { continue }
+
+            match (itemSet(instructions[position])) {
+                Some(set) => {
+                    immut loop = innermost(loops, block)
+
+                    if (loop < 0) { continue }
+
+                    immut index = if (definedIn(routine, loops[loop].body, found.indexes[block][position])) { -1 } else { found.indexes[block][position] }
+
+                    if (flag == 1 and index < 0) { continue }
+
+                    match (withEntries(routine, loops[loop], found.alone.prepared, set.list, index)) {
+                        Some(trial) => {
+                            immut tried = analysed(routine, owned, trial)
+
+                            if (tried.alone.flags[block][position] > flag) { found = tried }
+                        }
+                        None => {}
+                    }
+                }
+                None => {}
+            }
+        }
+    }
+
+    return found.alone
+}
+
+function noFlags(routine: IrFunction): int[][] {
+    mut flags: int[][] = []
+
+    for block in routine.blocks {
+        mut row: int[] = []
+
+        for _ in block.instructions {
+            row.push(0)
+        }
+
+        flags.push(row)
+    }
+
+    return flags
+}
+
+// A loop: its head, and its blocks (the head among them).
+type Loop = {
+    head: int
+    body: int[]
+}
+
+// The loops, by the jumps back (to a block not after the one that jumps, as the IR is laid out).
+function loopsOf(routine: IrFunction): Loop[] {
+    immut blocks = routine.blocks.length()
+    mut predecessors: int[][] = []
+
+    for _ in range(blocks) {
+        predecessors.push([])
+    }
+
+    for block in range(blocks) {
+        for next in successors(routine.blocks[block].terminator) {
+            predecessors[next].push(block)
+        }
+    }
+
+    mut loops: Loop[] = []
+
+    for head in range(blocks) {
+        mut body = [head]
+        mut pending: int[] = []
+
+        for source in predecessors[head] {
+            if (source >= head and not (source in body)) {
+                body.push(source)
+                pending.push(source)
+            }
+        }
+
+        if (pending.length() == 0) { continue }
+
+        while (pending.length() > 0) {
+            match (pending.pop()) {
+                Some(block) => {
+                    for source in predecessors[block] {
+                        if (not (source in body)) {
+                            body.push(source)
+                            pending.push(source)
+                        }
+                    }
+                }
+                None => {}
+            }
+        }
+
+        loops.push({ head: head, body: body })
+    }
+
+    return loops
+}
+
+// The smallest loop with the block, or -1.
+function innermost(loops: Loop[], block: int): int {
+    mut best = -1
+
+    for k in range(loops.length()) {
+        if (block in loops[k].body and (best < 0 or loops[k].body.length() < loops[best].body.length())) { best = k }
+    }
+
+    return best
+}
+
+// Whether a block of the loop gives the local a new value (any local, for -1).
+function definedIn(routine: IrFunction, body: int[], local: int): boolean {
+    if (local < 0) { return true }
+
+    for block in body {
+        for instruction in routine.blocks[block].instructions {
+            if (local in defs(instruction)) { return true }
+        }
+    }
+
+    return false
+}
+
+// The preparations with the list (and index) made alone on each way into the loop: None when a
+// way in comes from a block that also goes elsewhere, or it is already there.
+function withEntries(routine: IrFunction, loop: Loop, prepared: Prepared[][], list: int, index: int): Option[Prepared[][]] {
+    mut trial = prepared
+    mut entries = 0
+
+    for block in range(routine.blocks.length()) {
+        if (block in loop.body) { continue }
+
+        immut next = successors(routine.blocks[block].terminator)
+
+        if (not (loop.head in next)) { continue }
+
+        if (next.length() != 1) { return None }
+
+        for already in prepared[block] {
+            if (already.list == list and already.index == index) { return None }
+        }
+
+        trial[block].push({ list: list, index: index, listKnown: false })
+        entries += 1
+    }
+
+    return if (entries > 0) { Some(trial) } else { None }
+}
+
+// The facts, and for each set of a field of an item the local its index stands for (else -1).
+type Analysis = {
+    alone: Alone
+    indexes: int[][]
+}
+
+function analysed(routine: IrFunction, owned: boolean[], given: Prepared[][]): Analysis {
+    mut found = noFlags(routine)
+    mut indexes: int[][] = []
+    mut prepared = given
+
+    for row in found {
+        mut minus: int[] = []
+
+        for _ in row {
+            minus.push(-1)
+        }
+
+        indexes.push(minus)
+    }
 
     immut count = routine.locals.length()
     immut blocks = routine.blocks.length()
@@ -53,6 +246,10 @@ export function aloneItems(routine: IrFunction, owned: boolean[]): int[][] {
 
             for instruction in routine.blocks[block].instructions {
                 step(routine, owned, count, mut held, mut copies, instruction)
+            }
+
+            for made in prepared[block] {
+                held = withPrepared(held, count, made)
             }
 
             for next in successors(routine.blocks[block].terminator) {
@@ -89,8 +286,11 @@ export function aloneItems(routine: IrFunction, owned: boolean[]): int[][] {
 
             match (itemSet(instruction)) {
                 Some(set) => {
+                    immut index = canonical(copies, set.index)
+                    indexes[block][position] = index
+
                     if (set.list in held) {
-                        found[block][position] = if (itemFact(count, set.list, canonical(copies, set.index)) in held) { 2 } else { 1 }
+                        found[block][position] = if (itemFact(count, set.list, index) in held) { 2 } else { 1 }
                     }
                 }
                 None => {}
@@ -98,9 +298,25 @@ export function aloneItems(routine: IrFunction, owned: boolean[]): int[][] {
 
             step(routine, owned, count, mut held, mut copies, instruction)
         }
+
+        for k in range(prepared[block].length()) {
+            prepared[block][k].listKnown = prepared[block][k].list in held
+            held = withPrepared(held, count, prepared[block][k])
+        }
     }
 
-    return found
+    return { alone: { flags: found, prepared: prepared }, indexes: indexes }
+}
+
+// The facts after a preparation.
+function withPrepared(held: int[], count: int, made: Prepared): int[] {
+    mut facts = held
+
+    if (not (made.list in facts)) { facts.push(made.list) }
+
+    if (made.index >= 0 and not (itemFact(count, made.list, made.index) in facts)) { facts.push(itemFact(count, made.list, made.index)) }
+
+    return facts
 }
 
 // A set of a field of an item of a local list at a local index: the list, the index and the value.
