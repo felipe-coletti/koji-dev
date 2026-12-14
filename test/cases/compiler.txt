@@ -1070,6 +1070,90 @@ print(part(float(1e300), float(1e300), float(1)))
 0x1.5p5
 ---- panic
 test.kj:2: float overflow
+==== ranges_drop_only_checks_that_cannot_fail #1
+---- source
+function parts(items: int[], shift: int): string {
+    mut text = ''
+
+    for i in range(items.length()) {
+        for j in range(i, items.length()) {
+            immut pair = (i + j) * (i + j + 1) / 2 + i + 1
+            immut low = (items[j] + shift) / 4
+            immut rest = (items[j] + shift) % 4
+            text = `${text}${pair}:${low}:${rest}:${float(1) / float(pair)} `
+        }
+    }
+
+    return text
+}
+
+function grow(start: int, rounds: int): int {
+    mut count = start
+
+    for _ in range(rounds) {
+        count += 1
+    }
+
+    return count
+}
+
+print(parts([5, -7, 9], 2))
+print(parts([0, 1], -3))
+print(grow(9223372036854775800, 7))
+print(grow(9223372036854775800, 8))
+---- output
+1:1:3:0x1p0 2:-1:-1:0x1p-1 4:2:3:0x1p-2 5:-1:-1:0x1.999999999999ap-3 8:2:3:0x1p-3 13:2:3:0x1.3b13b13b13b14p-4 
+1:0:-3:0x1p0 2:0:-2:0x1p-1 5:0:-2:0x1.999999999999ap-3 
+9223372036854775807
+---- panic
+test.kj:20: integer overflow
+==== ranges_drop_only_checks_that_cannot_fail #2
+---- source
+function scaled(count: int, by: int): int {
+    mut total = 0
+
+    for i in range(count) {
+        total = i * by
+    }
+
+    return total
+}
+
+function inverse(count: int): float {
+    mut total = float(0)
+
+    for i in range(count) {
+        total += float(1) / float(i)
+    }
+
+    return total
+}
+
+print(scaled(2, 4611686018427387904))
+print(inverse(1))
+print(inverse(2))
+---- output
+4611686018427387904
+---- panic
+test.kj:15: division by zero
+==== ranges_drop_only_checks_that_cannot_fail #3
+---- source
+function scaled(count: int, by: int): int {
+    mut total = 0
+
+    for i in range(count) {
+        total = i * by
+    }
+
+    return total
+}
+
+print(scaled(2, 4611686018427387904))
+print(scaled(3, 4611686018427387904))
+---- output
+4611686018427387904
+---- panic
+test.kj:5: integer overflow
 ==== values_computed_again_are_shared
 ---- source
 function again(x: int, y: int): int {

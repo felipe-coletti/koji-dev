@@ -1,0 +1,348 @@
+// The values an `int` local can hold, as an interval: what each of its assignments can give it,
+// whatever the order they run in (so a loop's counter that only grows has no upper bound, while
+// the item of a `range` stays inside its range). From them: a sum, a difference or a product that
+// cannot overflow checks nothing, `x / 8` of an `x` not below 0 is a shift, and a float made of an
+// int that is not 0 is no division by zero.
+//
+// A length is at most 2^57 (no list, string or map holds more items than the bytes of an address
+// space). The bounds are ints themselves: an interval of a sum that could overflow is not
+// computed but taken as any int (of its sign, when both operands are not below 0, as a check that
+// passed leaves it).
+
+import { Ty, Operand, Place, Instruction, IrFunction } from 'ir.kj'
+import { changes } from 'borrow.kj'
+
+immut lowest = -9223372036854775807 - 1
+immut highest = 9223372036854775807
+immut longest = 144115188075855872
+
+export type Ranges = {
+    lows: int[]
+    highs: int[]
+    // Whether each int local is given values at all, and each float local only floats of ints
+    // that are not 0.
+    known: boolean[]
+    nonzero: boolean[]
+}
+
+type Interval = {
+    low: int
+    high: int
+}
+
+export function intRanges(routine: IrFunction): Ranges {
+    immut count = routine.locals.length()
+    mut lows: int[] = []
+    mut highs: int[] = []
+    mut known: boolean[] = []
+    mut updates: int[] = []
+    mut ints: boolean[] = []
+    mut floats: boolean[] = []
+    mut changed: boolean[] = []
+    mut nonzero: boolean[] = []
+
+    for local in range(count) {
+        ints.push(match (routine.locals[local].ty) {
+            IntTy => true
+            _ => false
+        })
+        floats.push(match (routine.locals[local].ty) {
+            FloatTy => true
+            _ => false
+        })
+        // Parameters can be any int; others hold nothing until an assignment gives them a value.
+        immut any = local < routine.params
+        lows.push(if (any) { lowest } else { 0 })
+        highs.push(if (any) { highest } else { 0 })
+        known.push(any)
+        updates.push(0)
+        changed.push(false)
+        nonzero.push(false)
+    }
+
+    // The instructions that give int locals a value, and those that give float locals one.
+    mut giving: Instruction[] = []
+    mut makingFloats: Instruction[] = []
+    mut used = false
+
+    for block in routine.blocks {
+        for instruction in block.instructions {
+            match (instruction) {
+                BinaryIns(_, op, _, _, _) if (op == 'IntAdd' or op == 'IntSub' or op == 'IntMul' or op == 'IntDiv' or op == 'IntRem' or op == 'FloatDiv') => used = true
+                _ => {}
+            }
+
+            mut int = false
+            mut float = false
+
+            for local in changes(instruction) {
+                changed[local] = true
+
+                if (ints[local]) { int = true }
+
+                if (floats[local]) { float = true }
+            }
+
+            if (int) { giving.push(instruction) }
+
+            if (float) { makingFloats.push(instruction) }
+        }
+    }
+
+    // A local nothing assigns (as one emptied on the way in) is any int; all are, when nothing
+    // would use what they hold.
+    for local in range(count) {
+        if (ints[local] and (not used or not changed[local])) {
+            lows[local] = lowest
+            highs[local] = highest
+            known[local] = true
+        }
+    }
+
+    mut self: Ranges = { lows: lows, highs: highs, known: known, nonzero: nonzero }
+
+    if (not used) { return self }
+
+    mut again = true
+
+    while (again) {
+        again = false
+
+        for instruction in giving {
+            for given in givenBy(self, routine, instruction) {
+                if (not ints[given.local] or given.interval.low > given.interval.high) { continue }
+
+                if (widen(mut self, mut updates, given.local, given.interval)) { again = true }
+            }
+        }
+    }
+
+    // A local only given values from locals that never had one: any int, to be safe.
+    for local in range(count) {
+        if (ints[local] and not self.known[local]) {
+            self.lows[local] = lowest
+            self.highs[local] = highest
+            self.known[local] = true
+        }
+    }
+
+    for local in range(count) {
+        nonzero[local] = floats[local] and changed[local] and local >= routine.params
+    }
+
+    for instruction in makingFloats {
+        immut made = match (instruction) {
+            UnaryIns(dest, 'IntToFloat', value, _) => {
+                immut interval = intervalOf(self, value)
+
+                if (interval.low > 0 or interval.high < 0) { dest } else { -1 }
+            }
+            _ => -1
+        }
+
+        for local in changes(instruction) {
+            if (local != made) { nonzero[local] = false }
+        }
+    }
+
+    self.nonzero = nonzero
+    return self
+}
+
+// An assignment to an int local: the local, and the interval of what it gives.
+type Given = {
+    local: int
+    interval: Interval
+}
+
+function givenBy(self: Ranges, routine: IrFunction, instruction: Instruction): Given[] {
+    immut any: Interval = between(lowest, highest)
+
+    match (instruction) {
+        CopyIns(LocalPlace(dest), value) => return [{ local: dest, interval: intervalOf(self, value) }]
+        UnaryIns(dest, op, value, _) => {
+            immut interval = intervalOf(self, value)
+            immut result: Interval = match (op) {
+                'ListLength' => between(0, longest)
+                'StrLength' => between(0, longest)
+                'MapLength' => between(0, longest)
+                'ByteToInt' => between(0, 255)
+                'CharCode' => between(0, 0x10FFFF)
+                'IntNeg' => if (interval.low > lowest) { between(-interval.high, -interval.low) } else { any }
+                _ => any
+            }
+            return [{ local: dest, interval: result }]
+        }
+        BinaryIns(dest, op, left, right, _) => return [{ local: dest, interval: binary(self, op, left, right) }]
+        RangeNextIns(_, item, next, end, IntOp(1), _) => {
+            immut start = intervalOf(self, LocalOp(next))
+            immut until = intervalOf(self, end)
+            mut given: Given[] = []
+
+            if (start.low > start.high or until.low > until.high) { return given }
+
+            // The item: from the start, below the end; the next one at most the end.
+            if (until.high > lowest) { given.push({ local: item, interval: between(start.low, until.high - 1) }) }
+
+            given.push({ local: next, interval: between(start.low, maximum(start.high, until.high)) })
+            return given
+        }
+        RangeNextIns(_, item, next, end, IntOp(-1), _) => {
+            immut start = intervalOf(self, LocalOp(next))
+            immut until = intervalOf(self, end)
+            mut given: Given[] = []
+
+            if (start.low > start.high or until.low > until.high) { return given }
+
+            if (until.low < highest) { given.push({ local: item, interval: between(until.low + 1, start.high) }) }
+
+            given.push({ local: next, interval: between(minimum(start.low, until.low), start.high) })
+            return given
+        }
+        _ => {}
+    }
+
+    // Any other change: any int.
+    mut given: Given[] = []
+
+    for local in changes(instruction) {
+        given.push({ local: local, interval: any })
+    }
+
+    return given
+}
+
+// Whether the interval of the local grew to hold the one given (after a few times, to any int,
+// so that the loops end).
+function widen(mut self: Ranges, mut updates: int[], local: int, interval: Interval): boolean {
+    if (not self.known[local]) {
+        self.lows[local] = interval.low
+        self.highs[local] = interval.high
+        self.known[local] = true
+        return true
+    }
+
+    if (interval.low >= self.lows[local] and interval.high <= self.highs[local]) { return false }
+
+    updates[local] += 1
+
+    if (updates[local] > 8) {
+        self.lows[local] = lowest
+        self.highs[local] = highest
+        return true
+    }
+
+    self.lows[local] = minimum(self.lows[local], interval.low)
+    self.highs[local] = maximum(self.highs[local], interval.high)
+    return true
+}
+
+function intervalOf(self: Ranges, value: Operand): Interval {
+    return match (value) {
+        IntOp(number) => between(number, number)
+        LocalOp(local) if (self.known[local]) => between(self.lows[local], self.highs[local])
+        // Not given a value yet: nothing (while the intervals grow), else any int.
+        LocalOp(_) => between(1, 0)
+        _ => between(lowest, highest)
+    }
+}
+
+// Whether the operation on the operands cannot overflow (`IntAdd`, `IntSub`, `IntMul`).
+export function cannotOverflow(self: Ranges, op: string, left: Operand, right: Operand): boolean {
+    immut a = intervalOf(self, left)
+    immut b = intervalOf(self, right)
+
+    if (a.low > a.high or b.low > b.high) { return false }
+
+    return match (op) {
+        'IntAdd' => not addOverflows(a.low, b.low) and not addOverflows(a.high, b.high)
+        'IntSub' => not subOverflows(a.low, b.high) and not subOverflows(a.high, b.low)
+        'IntMul' => not mulOverflows(a.low, b.low) and not mulOverflows(a.low, b.high) and not mulOverflows(a.high, b.low) and not mulOverflows(a.high, b.high)
+        _ => false
+    }
+}
+
+// Whether the operand is never below 0.
+export function notNegative(self: Ranges, value: Operand): boolean {
+    immut interval = intervalOf(self, value)
+    return interval.low <= interval.high and interval.low >= 0
+}
+
+// Whether the operand is a float local only ever made of ints that are not 0.
+export function nonzeroFloat(self: Ranges, value: Operand): boolean {
+    return match (value) {
+        LocalOp(local) => self.nonzero[local]
+        _ => false
+    }
+}
+
+function binary(self: Ranges, op: string, left: Operand, right: Operand): Interval {
+    immut a = intervalOf(self, left)
+    immut b = intervalOf(self, right)
+
+    if (a.low > a.high or b.low > b.high) { return between(1, 0) }
+
+    immut any: Interval = between(lowest, highest)
+    // A checked sum or product of operands not below 0 that did not overflow is not below 0.
+    immut signed: Interval = if (a.low >= 0 and b.low >= 0) { between(0, highest) } else { any }
+
+    return match (op) {
+        'IntAdd' => if (cannotOverflow(self, op, left, right)) { between(a.low + b.low, a.high + b.high) } else { signed }
+        'IntSub' => if (cannotOverflow(self, op, left, right)) { between(a.low - b.high, a.high - b.low) } else { any }
+        'IntMul' => {
+            if (not cannotOverflow(self, op, left, right)) { return signed }
+
+            immut corners = [a.low * b.low, a.low * b.high, a.high * b.low, a.high * b.high]
+            mut low = corners[0]
+            mut high = corners[0]
+
+            for corner in corners {
+                low = minimum(low, corner)
+                high = maximum(high, corner)
+            }
+
+            between(low, high)
+        }
+        // By a constant above 0: the division rounds toward 0, in the same order.
+        'IntDiv' => if (b.low == b.high and b.low > 0) { between(a.low / b.low, a.high / b.low) } else { any }
+        'IntRem' => {
+            if (b.low == b.high and b.low > 0) {
+                return if (a.low >= 0) { between(0, minimum(a.high, b.low - 1)) } else { between(-(b.low - 1), b.low - 1) }
+            }
+
+            any
+        }
+        _ => any
+    }
+}
+
+function between(low: int, high: int): Interval {
+    immut interval: Interval = { low: low, high: high }
+    return interval
+}
+
+function addOverflows(a: int, b: int): boolean {
+    return (b > 0 and a > highest - b) or (b < 0 and a < lowest - b)
+}
+
+function subOverflows(a: int, b: int): boolean {
+    return (b < 0 and a > highest + b) or (b > 0 and a < lowest + b)
+}
+
+function mulOverflows(a: int, b: int): boolean {
+    if (a == 0 or b == 0) { return false }
+
+    if (a > 0) {
+        return if (b > 0) { a > highest / b } else { b < lowest / a }
+    }
+
+    return if (b > 0) { a < lowest / b } else { b < highest / a }
+}
+
+function minimum(a: int, b: int): int {
+    return if (a < b) { a } else { b }
+}
+
+function maximum(a: int, b: int): int {
+    return if (a > b) { a } else { b }
+}

@@ -20,6 +20,7 @@ import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
 import { borrowedLocals, changes } from 'borrow.kj'
 import { inRange } from 'bounds.kj'
 import { Alone, Prepared, aloneItems } from 'unique.kj'
+import { Ranges, intRanges, cannotOverflow, notNegative, nonzeroFloat } from 'ranges.kj'
 import { floatWord, decimalBits } from 'constants.kj'
 import { armFeatures, kernelCalls, targetArm, windowsCalls } from 'systems.kj'
 import { AlwaysThere, FromAuxiliaryVector, NoArmBuild } from 'platform.kj'
@@ -556,6 +557,8 @@ type Lowering = {
     alone: Alone
     // For each block, the locals live at its start (liveness.kj).
     starts: Set[int][]
+    // The values the int locals can hold (ranges.kj).
+    ranges: Ranges
 }
 
 // The machine IR of the function `id` (which `mirLowers`); `preemptible` tells whether it checks
@@ -605,7 +608,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         if (tagOnly[local] >= 0) { owned[local] = false }
     }
 
-    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: inRange(routine), alone: aloneItems(routine, owned), starts: live.starts }
+    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: inRange(routine), alone: aloneItems(routine, owned), starts: live.starts, ranges: intRanges(routine) }
     // The high words of the locals of two words, each in a virtual register of its own.
     for local in range(routine.locals.length()) {
         self.highs.push(if (wideType(routine.locals[local].ty)) { self.temporary() } else { -1 })
@@ -2885,17 +2888,10 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             }
 
             match (op) {
-                'IntAdd' => {
-                    immut overflow = self.panic(line, 'integer overflow')
-                    self.current.push(MBinary(dest, 'add', first, second, overflow))
-                }
-                'IntSub' => {
-                    immut overflow = self.panic(line, 'integer overflow')
-                    self.current.push(MBinary(dest, 'sub', first, second, overflow))
-                }
-                'IntMul' => {
-                    immut overflow = self.panic(line, 'integer overflow')
-                    self.current.push(MBinary(dest, 'mul', first, second, overflow))
+                // Checked unless the values they can hold cannot overflow.
+                other if (other == 'IntAdd' or other == 'IntSub' or other == 'IntMul') => {
+                    immut overflow = if (cannotOverflow(self.ranges, other, left, right)) { -1 } else { self.panic(line, 'integer overflow') }
+                    self.current.push(MBinary(dest, if (other == 'IntAdd') { 'add' } else { if (other == 'IntSub') { 'sub' } else { 'mul' } }, first, second, overflow))
                 }
                 'IntMulWrapping' => self.current.push(MBinary(dest, 'mul', first, second, -1))
                 // Floats: a result that is not finite panics (a float has no infinity).
@@ -2904,9 +2900,13 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                     self.current.push(MBinary(dest, if (other == 'FloatAdd') { 'fadd' } else { if (other == 'FloatSub') { 'fsub' } else { 'fmul' } }, first, second, overflow))
                 }
                 other if (other == 'FloatDiv' or other == 'FloatRem') => {
-                    immut zero = self.panic(line, 'division by zero')
                     immut overflow = self.panic(line, 'float overflow')
-                    self.current.push(MPanicIf('eq', second, MImm(0), zero))
+
+                    // Not by a float made of an int that is not 0.
+                    if (not nonzeroFloat(self.ranges, right)) {
+                        immut zero = self.panic(line, 'division by zero')
+                        self.current.push(MPanicIf('eq', second, MImm(0), zero))
+                    }
 
                     if (other == 'FloatDiv') {
                         self.current.push(MBinary(dest, 'fdiv', first, second, overflow))
@@ -2927,6 +2927,14 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                     immut operation = if (other == 'IntDiv') { 'div' } else { 'rem' }
 
                     match (second) {
+                        // Of a value not below 0, by a power of 2: a shift, or its low bits.
+                        MImm(number) if (powerOfTwo(number) >= 1 and notNegative(self.ranges, left)) => {
+                            if (other == 'IntDiv') {
+                                self.current.push(MBinary(dest, 'sar', first, MImm(powerOfTwo(number)), -1))
+                            } else {
+                                self.current.push(MBinary(dest, 'and', first, MImm(number - 1), -1))
+                            }
+                        }
                         // By a power of 2: shifts, which round toward zero as the division does.
                         MImm(number) if (powerOfTwo(number) >= 1 and isRegister(first)) => {
                             immut shift = powerOfTwo(number)
