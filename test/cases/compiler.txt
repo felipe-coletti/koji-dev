@@ -1023,6 +1023,28 @@ mut other: Point[] = [{ x: float(2), y: float(0) }, { x: float(3), y: float(0) }
 print(moved(mut same, 0, 0), moved(mut other, 0, 1))
 ---- output
 0x1.8p1 0x1.8p1
+==== square_roots_of_squares_check_no_sign
+---- source
+import math
+
+function root(x: float, y: float): float {
+    return match (math.sqrt(x * x + y * y)) {
+        Ok(value) => value
+        Err(_) => float(-1)
+    }
+}
+
+function product(x: float, y: float): float {
+    return match (math.sqrt(x * y)) {
+        Ok(value) => value
+        Err(_) => float(-1)
+    }
+}
+
+immut values = [float(3), float(4), float(-4)]
+print(root(values[0], values[1]), root(values[2], values[0]), product(values[1], values[0]), product(values[2], values[0]))
+---- output
+0x1.4p2 0x1.4p2 0x1.bb67ae8584caap1 -0x1p0
 ==== panics #5
 ---- source
 print(1 << 64)

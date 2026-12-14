@@ -342,3 +342,101 @@ function movedTerminator(terminator: MTerminator, first: int[]): MTerminator {
         other => other
     }
 }
+
+// Comparisons of a float below 0 that cannot hold: a float that is a square (`x * x`), a sum, a
+// product or a quotient of such floats, a square root or a constant without its sign is 0 or more,
+// or not a number, which is below nothing. In `math.sqrt(dx * dx + dy * dy)`, the branch to the
+// panic of a negative number goes.
+export function signedComparisons(code: MFunctionCode): MFunctionCode {
+    if (not checksFloats(code)) { return code }
+
+    immut count = code.floats.length()
+    mut writes: int[] = []
+    mut zero: boolean[] = []
+    mut positive: boolean[] = []
+
+    for _ in range(count) {
+        writes.push(0)
+        zero.push(false)
+        positive.push(false)
+    }
+
+    for id in code.params {
+        writes[id] += 1
+    }
+
+    for block in code.blocks {
+        for instruction in block.instructions {
+            for id in writtenBy(instruction) { writes[id] += 1 }
+        }
+    }
+
+    // To a fixed point: a register is defined once, but its definition may come after a use of it
+    // in the order of the blocks.
+    mut changed = true
+
+    while (changed) {
+        changed = false
+
+        for block in code.blocks {
+            for instruction in block.instructions {
+                immut found = match (instruction) {
+                    MMove(dest, MImm(bits)) if (writes[dest] == 1 and code.floats[dest]) => {
+                        if (bits == 0 and not zero[dest]) {
+                            zero[dest] = true
+                            changed = true
+                        }
+
+                        if (bits >= 0) { dest } else { -1 }
+                    }
+                    MMove(dest, MReg(source)) if (writes[dest] == 1 and code.floats[dest] and positive[source]) => dest
+                    MBinary(dest, 'fmul', MReg(a), MReg(b), _) if (writes[dest] == 1 and (a == b or (positive[a] and positive[b]))) => dest
+                    MBinary(dest, op, MReg(a), MReg(b), _) if (writes[dest] == 1 and (op == 'fadd' or op == 'fdiv') and positive[a] and positive[b]) => dest
+                    MUnary(dest, 'fsqrt', _, _) if (writes[dest] == 1) => dest
+                    _ => -1
+                }
+
+                if (found >= 0 and not positive[found]) {
+                    positive[found] = true
+                    changed = true
+                }
+            }
+        }
+    }
+
+    mut blocks: MBlock[] = []
+    mut folded = false
+
+    for block in code.blocks {
+        mut instructions: MInstruction[] = []
+
+        for instruction in block.instructions {
+            match (instruction) {
+                MPanicIf('lt', MReg(value), right, _) if (code.floats[value] and positive[value] and isZero(right, zero)) => folded = true
+                _ => instructions.push(instruction)
+            }
+        }
+
+        immut terminator = match (block.terminator) {
+            MBranch('lt', MReg(value), right, _, elseBlock) if (code.floats[value] and positive[value] and isZero(right, zero)) => {
+                folded = true
+                MJump(elseBlock)
+            }
+            other => other
+        }
+
+        blocks.push({ instructions: instructions, terminator: terminator })
+    }
+
+    if (not folded) { return code }
+
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
+}
+
+// Whether a value of floats is 0: the constant, or a register that holds only it.
+function isZero(value: MValue, zero: boolean[]): boolean {
+    return match (value) {
+        MImm(bits) => bits == 0
+        MReg(id) => zero[id]
+    }
+}
