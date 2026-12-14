@@ -1,0 +1,258 @@
+// Records kept in locals instead of blocks of memory: a record whose fields are all numbers,
+// booleans or characters (as `Option[int]`), made in a function (`RecordNewIns`, a `map.get` of an
+// `Option`) and only copied, matched (its tag) and read (its fields) there, is a local for its tag
+// and one for each field. Nothing allocates it, counts its references or frees it.
+//
+// The fields of the variants share their places (the field `k` of each variant is the word `k`
+// after the tag), so a field `k` has one type in every variant; a variant with fewer fields leaves
+// the others 0 (a number or a boolean: never read, as a match reads the fields of the variant its
+// tag says).
+
+import { Ty, Operand, Place, Instruction, IrFunction, IrLocal, IrProgram, IrRecord } from 'ir.kj'
+import { defs, uses, terminatorUses } from 'liveness.kj'
+
+export function scalarRecords(program: IrProgram): IrProgram {
+    mut slots: Ty[][] = []
+    mut flat: boolean[] = []
+
+    for record in program.records {
+        match (slotTypes(record)) {
+            Some(fields) => {
+                flat.push(kept(record, fields))
+                slots.push(fields)
+            }
+            None => {
+                flat.push(false)
+                slots.push([])
+            }
+        }
+    }
+
+    mut functions: IrFunction[] = []
+
+    for routine in program.functions {
+        functions.push(scalarsIn(program, flat, slots, routine))
+    }
+
+    mut result = program
+    result.functions = functions
+    return result
+}
+
+// The types of the places of the fields of a record (the field `k` of each variant), or none when
+// a field is not of one word without references, or two at a place differ.
+function slotTypes(record: IrRecord): Option[Ty[]] {
+    mut found: Ty[] = []
+
+    for variant in record.variants {
+        for k in range(variant.fields.length()) {
+            immut ty = variant.fields[k].ty
+
+            if (not scalar(ty)) { return None }
+
+            if (k < found.length()) {
+                if (found[k] != ty) { return None }
+            } else {
+                found.push(ty)
+            }
+        }
+    }
+
+    return Some(found)
+}
+
+// Whether a record can be kept in locals: the places a variant leaves empty can be 0.
+function kept(record: IrRecord, slots: Ty[]): boolean {
+    if (record.variants.length() == 0) { return false }
+
+    for variant in record.variants {
+        for k in range(variant.fields.length(), slots.length()) {
+            match (zero(slots[k])) {
+                Some(_) => {}
+                None => return false
+            }
+        }
+    }
+
+    return true
+}
+
+function scalar(ty: Ty): boolean {
+    return match (ty) {
+        IntTy => true
+        FloatTy => true
+        BoolTy => true
+        CharTy => true
+        ByteTy => true
+        _ => false
+    }
+}
+
+function zero(ty: Ty): Option[Operand] {
+    return match (ty) {
+        IntTy => Some(IntOp(0))
+        FloatTy => Some(FloatOp(float(0)))
+        BoolTy => Some(BoolOp(false))
+        _ => None
+    }
+}
+
+// The record a local holds, if it can be kept in locals, or -1.
+function recordOf(flat: boolean[], local: IrLocal): int {
+    return match (local.ty) {
+        RecordTy(id) if (flat[id]) => id
+        _ => -1
+    }
+}
+
+function scalarsIn(program: IrProgram, flat: boolean[], slots: Ty[][], routine: IrFunction): IrFunction {
+    immut count = routine.locals.length()
+    mut record: int[] = []
+    mut bad: boolean[] = []
+    mut group: int[] = []
+    mut any = false
+
+    for local in range(count) {
+        immut id = if (local < routine.params) { -1 } else { recordOf(flat, routine.locals[local]) }
+        record.push(id)
+        bad.push(false)
+        group.push(local)
+
+        if (id >= 0) { any = true }
+    }
+
+    if (not any) { return routine }
+
+    // What reads or writes them: a record made, looked up, copied (which ties two locals: both
+    // kept, or neither), matched or read. Any other place of a local (as an operand of these too)
+    // keeps it a record.
+    for block in routine.blocks {
+        for instruction in block.instructions {
+            // The local made, or read, where it may be one kept.
+            mut allowed = -1
+
+            match (instruction) {
+                RecordNewIns(dest, _, _) => allowed = dest
+                MapLookupIns(dest, _, _) => {
+                    if (record[dest] >= 0 and optionOf(program.records[record[dest]])) { allowed = dest }
+                }
+                CopyIns(LocalPlace(dest), LocalOp(source)) if (record[dest] >= 0 and record[source] >= 0) => {
+                    joined(mut group, dest, source)
+                    continue
+                }
+                UnaryIns(_, 'RecordTag', LocalOp(source), _) => allowed = source
+                FieldGetIns(_, LocalOp(source), _) => allowed = source
+                _ => {}
+            }
+
+            for local in uses(instruction) + defs(instruction) {
+                if (local != allowed) { bad[local] = true }
+            }
+        }
+
+        for local in terminatorUses(block.terminator) {
+            bad[local] = true
+        }
+    }
+
+    for local in range(count) {
+        if (bad[local]) { bad[rootOf(group, local)] = true }
+    }
+
+    mut locals = routine.locals
+    mut tags: int[] = []
+    mut fields: int[][] = []
+    any = false
+
+    for local in range(count) {
+        tags.push(-1)
+        fields.push([])
+
+        if (record[local] < 0 or bad[rootOf(group, local)]) { continue }
+
+        any = true
+        tags[local] = locals.length()
+        locals.push({ ty: IntTy, name: None })
+
+        for ty in slots[record[local]] {
+            fields[local].push(locals.length())
+            locals.push({ ty: ty, name: None })
+        }
+    }
+
+    if (not any) { return routine }
+
+    mut result = routine
+    result.locals = locals
+
+    for block in range(routine.blocks.length()) {
+        mut instructions: Instruction[] = []
+
+        for instruction in routine.blocks[block].instructions {
+            match (instruction) {
+                RecordNewIns(dest, variant, given) if (tags[dest] >= 0) => {
+                    instructions.push(CopyIns(LocalPlace(tags[dest]), IntOp(variant)))
+                    immut types = slots[record[dest]]
+
+                    for k in range(types.length()) {
+                        immut value = if (k < given.length()) { given[k] } else { zeroOf(types[k]) }
+                        instructions.push(CopyIns(LocalPlace(fields[dest][k]), value))
+                    }
+                }
+                MapLookupIns(dest, map, key) if (tags[dest] >= 0) => {
+                    immut variants = program.records[record[dest]].variants
+                    immut present = if (variants[0].fields.length() == 1) { 0 } else { 1 }
+                    instructions.push(MapFindIns(tags[dest], fields[dest][0], map, key, present, 1 - present))
+                }
+                CopyIns(LocalPlace(dest), LocalOp(source)) if (tags[dest] >= 0) => {
+                    instructions.push(CopyIns(LocalPlace(tags[dest]), LocalOp(tags[source])))
+
+                    for k in range(fields[dest].length()) {
+                        instructions.push(CopyIns(LocalPlace(fields[dest][k]), LocalOp(fields[source][k])))
+                    }
+                }
+                UnaryIns(dest, 'RecordTag', LocalOp(source), _) if (tags[source] >= 0) => instructions.push(CopyIns(LocalPlace(dest), LocalOp(tags[source])))
+                FieldGetIns(dest, LocalOp(source), field) if (tags[source] >= 0) => instructions.push(CopyIns(LocalPlace(dest), LocalOp(fields[source][field])))
+                other => instructions.push(other)
+            }
+        }
+
+        result.blocks[block] = { instructions: instructions, terminator: routine.blocks[block].terminator }
+    }
+
+    return result
+}
+
+// Whether a record is an `Option` of one value: a variant with it and one with nothing.
+function optionOf(record: IrRecord): boolean {
+    if (record.variants.length() != 2) { return false }
+
+    immut first = record.variants[0].fields.length()
+    immut second = record.variants[1].fields.length()
+    return (first == 1 and second == 0) or (first == 0 and second == 1)
+}
+
+function zeroOf(ty: Ty): Operand {
+    return match (zero(ty)) {
+        Some(value) => value
+        None => IntOp(0)
+    }
+}
+
+// The locals of a copy in one group (each local's group is its root).
+function joined(mut group: int[], a: int, b: int) {
+    immut first = rootOf(group, a)
+    immut second = rootOf(group, b)
+
+    if (first != second) { group[first] = second }
+}
+
+function rootOf(group: int[], local: int): int {
+    mut at = local
+
+    while (group[at] != at) {
+        at = group[at]
+    }
+
+    return at
+}

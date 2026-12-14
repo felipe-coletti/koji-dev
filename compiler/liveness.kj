@@ -238,6 +238,7 @@ export function defs(instruction: Instruction): int[] {
         MapNewIns(dest, _) => [dest]
         MapGetIns(dest, _, _, _) => [dest]
         MapLookupIns(dest, _, _) => [dest]
+        MapFindIns(tag, value, _, _, _, _) => [tag, value]
         MapRemoveIns(dest, _, _, _) => [dest]
         RangeNextIns(hasValue, value, _, _, _, _) => [hasValue, value]
         _ => []
@@ -341,6 +342,10 @@ export function uses(instruction: Instruction): int[] {
             operandLocal(key, mut found)
         }
         MapLookupIns(_, map, key) => {
+            operandLocal(map, mut found)
+            operandLocal(key, mut found)
+        }
+        MapFindIns(_, _, map, key, _, _) => {
             operandLocal(map, mut found)
             operandLocal(key, mut found)
         }

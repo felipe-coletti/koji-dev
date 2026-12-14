@@ -2898,3 +2898,89 @@ print(i)
 5
 ---- panic
 test.kj:6: index 5 out of range (length 3)
+==== records_kept_in_locals_behave_as_records #1
+---- source
+function count(counts: Map[string, int], word: string): int {
+    match (counts.get(word)) {
+        Some(n) => return n + 1
+        None => return 1
+    }
+}
+
+function half(x: int): Option[int] {
+    if (x % 2 == 0) { return Some(x / 2) }
+    return None
+}
+
+function twice(x: int): int {
+    match (half(x)) {
+        Some(h) => return h * 4
+        None => return 0
+    }
+}
+
+immut m: Map[string, int] = ['a': 1]
+print(count(m, 'a'), count(m, 'b'), twice(6), twice(7))
+---- output
+2 1 12 0
+==== records_kept_in_locals_behave_as_records #2
+---- source
+// Records kept in locals where they stay in the function, and records that leave it.
+type Shape = {
+    Circle(r: float)
+    Square(side: float)
+    Empty
+}
+
+type Point = {
+    x: int
+    y: int
+}
+
+function area(kind: int, size: float): float {
+    immut shape: Shape = if (kind == 0) { Circle(size) } else { if (kind == 1) { Square(size) } else { Empty } }
+    immut same = shape
+
+    return match (same) {
+        Circle(r) => r * r * float(3)
+        Square(side) => side * side
+        Empty => float(0)
+    }
+}
+
+function moved(dx: int): int {
+    mut p: Point = { x: 1, y: 2 }
+    immut q = p
+    p.x = dx
+    return p.x * 10 + q.x + q.y
+}
+
+function kept(): Point[] {
+    immut p: Point = { x: 3, y: 4 }
+    return [p, p]
+}
+
+immut floats: Map[string, float] = ['a': float(1.5)]
+immut flags: Map[string, boolean] = ['yes': true]
+mut found: Option[float][] = []
+
+for key in ['a', 'b'] {
+    match (floats.get(key)) {
+        Some(value) => print(value * float(2))
+        None => print('none')
+    }
+
+    found.push(floats.get(key))
+}
+
+match (flags.get('yes')) {
+    Some(flag) => print(not flag)
+    None => print('none')
+}
+
+print(area(0, float(2)), area(1, float(2)), area(2, float(2)), moved(7), kept(), found)
+---- output
+0x1.8p1
+none
+false
+0x1.8p3 0x1p2 0x0p0 73 [{ x: 3, y: 4 }, { x: 3, y: 4 }] [Some(0x1.8p0), None]

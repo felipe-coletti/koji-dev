@@ -1501,6 +1501,7 @@ function renamed(instruction: Instruction, names: Names): Instruction {
         }
         MapGetIns(dest, map, key, line) => MapGetIns(mapped(names, dest), operand(map, names), operand(key, names), relined(line, names))
         MapLookupIns(dest, map, key) => MapLookupIns(mapped(names, dest), operand(map, names), operand(key, names))
+        MapFindIns(tag, value, map, key, present, absent) => MapFindIns(mapped(names, tag), mapped(names, value), operand(map, names), operand(key, names), present, absent)
         MapSetIns(map, key, value, line) => MapSetIns(target(map, names), operand(key, names), optional(value, names), relined(line, names))
         MapRemoveIns(dest, map, key, line) => MapRemoveIns(mapped(names, dest), target(map, names), operand(key, names), relined(line, names))
         FailIns(message, line) => FailIns(operand(message, names), relined(line, names))

@@ -48,6 +48,7 @@
 -   A loop that sets items of a list (`perm[i] = perm[j]`), and otherwise only reads it, makes the list of one owner once before it, in the largest loop around that does so: its sets no longer check the count of references of the list. Fannkuch 16% fewer instructions.
 -   In a block, an index at which an item of a list was reached is known in range of the list until the index or the length of the list changes (a copy of it too): `perm[i] = perm[j]` after `immut t = perm[i]` checks no bounds. Fannkuch 9% fewer instructions.
 -   The check of preemption at the end of a loop branches back to its head itself when the task goes on, instead of to a jump there: each round one jump less. Fannkuch 4% and spectral norm 3% fewer instructions.
+-   A record whose fields are numbers, booleans or characters (as `Option[int]`, or a `Point` of two `int`), made in a function and only copied, matched and read there, is kept in locals: nothing allocates, counts or frees it. A `map.get(key)` matched at once reads the value where the map holds it. The count of words 4% fewer instructions.
 
 ## 0.5.0 (preview)
 

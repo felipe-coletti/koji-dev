@@ -154,6 +154,9 @@ export type Instruction = {
     MapNewIns(dest: int, entries: MapEntry[])
     MapGetIns(dest: int, map: Operand, key: Operand, line: int)
     MapLookupIns(dest: int, map: Operand, key: Operand)
+    // `map.get(key)` of an `Option` kept in locals (scalars.kj): its tag, the variant `present` or
+    // `absent`, and the value when present (else 0).
+    MapFindIns(tag: int, value: int, map: Operand, key: Operand, present: int, absent: int)
     MapSetIns(map: Target, key: Operand, value: Option[Operand], line: int)
     MapRemoveIns(dest: int, map: Target, key: Operand, line: int)
     FailIns(message: Operand, line: int)
@@ -504,6 +507,7 @@ export function instructionText(instruction: Instruction): string {
         }
         MapGetIns(dest, map, key, _) => return `l${dest} = ${operandText(map)}{${operandText(key)}}`
         MapLookupIns(dest, map, key) => return `l${dest} = lookup ${operandText(map)}, ${operandText(key)}`
+        MapFindIns(tag, value, map, key, present, absent) => return `l${tag}, l${value} = find ${operandText(map)}, ${operandText(key)} (${present} or ${absent})`
         MapSetIns(map, key, Some(value), _) => return `${targetText(map)}{${operandText(key)}} = ${operandText(value)}`
         MapSetIns(map, key, None, _) => return `add ${targetText(map)}, ${operandText(key)}`
         MapRemoveIns(dest, map, key, _) => return `l${dest} = remove ${targetText(map)}, ${operandText(key)}`
