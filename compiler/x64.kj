@@ -165,7 +165,22 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
 
         for index in range(each.instructions.length()) {
             self.position = positionOf(allocation, block, index)
-            self.instruction(each.instructions[index])
+            immut instruction = each.instructions[index]
+
+            // The check of preemption that ends a block jumping elsewhere (the end of a loop)
+            // branches there itself when the task goes on.
+            match (instruction) {
+                MPreempt if (index == each.instructions.length() - 1) => match (each.terminator) {
+                    MJump(target) if (target != block + 1) => {
+                        self.preempt(target)
+                        continue
+                    }
+                    _ => {}
+                }
+                _ => {}
+            }
+
+            self.instruction(instruction)
         }
 
         self.position = positionOf(allocation, block, each.instructions.length())
@@ -379,7 +394,7 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
             immut code = self.compare(left, right, condition)
             self.panicIf(code, panic)
         }
-        MPreempt => self.preempt()
+        MPreempt => self.preempt(-1)
         MPairs(starts, _) => self.pairs = starts
         MMachine(dests, op, args) => self.machine(dests, op, args)
         MWide(dests, op, left, right) => self.wide(dests, op, left, right)
@@ -1073,18 +1088,22 @@ function Emitter.finite(mut self, register: int, check: int) {
 }
 
 // The check of preemption: cmp dword [r15 + threadPreempt], 0 (the flag of the thread, in its
-// block); je on; the registers that calls do not keep and that hold a value alive, saved around
-// call koji_task_preempt.
-function Emitter.preempt(mut self) {
+// block); je on (or to the block `onward`, where the code goes after); the registers that calls do
+// not keep and that hold a value alive, saved around call koji_task_preempt.
+function Emitter.preempt(mut self, onward: int) {
     self.bytes([0x41, 0x83, 0xBF])
     self.int32(threadPreempt)
     self.out.push(0)
-    immut calm = self.jumpForward(0x4)
+
+    if (onward >= 0) { self.jumpTo(0x84, onward) }
+
+    immut calm = if (onward >= 0) { -1 } else { self.jumpForward(0x4) }
     immut saved = self.liveCallerSaved()
     immut size = self.saveRegisters(saved)
     self.callExternal('koji_task_preempt')
     self.restoreRegisters(saved, size)
-    self.patchHere(calm)
+
+    if (calm >= 0) { self.patchHere(calm) }
 }
 
 // mov [rsp + offset], register (movq for xmm)
