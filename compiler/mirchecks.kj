@@ -123,8 +123,10 @@ function quiet(instruction: MInstruction, check: int): boolean {
     }
 }
 
-// Checks of floats of a block made one. Their values are added up after the last of them: the sum
-// is not finite when one of them is not (or when it overflows alone), and only then a cold block
+// Checks of floats of a block made one. Their values are added up after the last of them (those
+// another member goes on with left out: it is not finite when they are not), the sum less itself
+// compared with itself: not a number when one of them is not finite (or when the sum overflows
+// alone), and only then a cold block
 // checks each in its order, with its own panic, and goes back when none panics. Between the first
 // and the last, only instructions with no effect a panic before them would have prevented: no
 // call, no other panic, no conversion to an int (whose register could be an address), no store but
@@ -202,27 +204,35 @@ export function groupedChecks(code: MFunctionCode): MFunctionCode {
                     }
                 }
 
-                mut sum = values[0]
+                // Only those no other member reads in a way that keeps a value that is not finite
+                // (one that is not finite makes that one not finite too).
+                mut sinks: MValue[] = []
 
-                for value in values[1..] {
+                for at in group {
+                    match (block.instructions[at]) {
+                        MBinary(dest, _, _, _, _) => {
+                            if (not carriedIn(block.instructions, group, at, dest)) { sinks.push(MReg(dest)) }
+                        }
+                        _ => {}
+                    }
+                }
+
+                mut sum = sinks[0]
+
+                for value in sinks[1..] {
                     immut added = floats.length()
                     floats.push(true)
                     instructions.push(MBinary(added, 'fadd', sum, value, -1))
                     sum = MReg(added)
                 }
 
-                immut bits = floats.length()
-                floats.push(false)
-                immut exponent = floats.length()
-                floats.push(false)
-                immut masked = floats.length()
-                floats.push(false)
-                instructions.push(MMove(bits, sum))
-                instructions.push(MBinary(exponent, 'shr', MReg(bits), MImm(52), -1))
-                instructions.push(MBinary(masked, 'and', MReg(exponent), MImm(0x7FF), -1))
+                // The sum less itself: 0, or not a number when the sum is not finite.
+                immut difference = floats.length()
+                floats.push(true)
+                instructions.push(MBinary(difference, 'fsub', sum, sum, -1))
                 immut after = first[index] + next + 1
                 immut checks = total + coldBlocks.length()
-                blocks.push({ instructions: instructions, terminator: MBranch('eq', MReg(masked), MImm(0x7FF), checks, after) })
+                blocks.push({ instructions: instructions, terminator: MBranch('uo', MReg(difference), MReg(difference), checks, after) })
                 cold.push(code.cold[index])
                 mut each: MInstruction[] = []
 
@@ -248,6 +258,52 @@ export function groupedChecks(code: MFunctionCode): MFunctionCode {
     }
 
     return { name: code.name, params: code.params, floats: floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold }
+}
+
+// Whether a member of the group after `after` reads the register (or a value made of it, by the
+// instructions between) so that its result is not finite when the value is not: added,
+// subtracted, multiplied (infinity by 0 is not a number), or divided (not dividing: a number
+// divided by infinity is 0).
+function carriedIn(instructions: MInstruction[], group: int[], after: int, id: int): boolean {
+    mut carrier = [id]
+
+    for at in range(after + 1, group[group.length() - 1] + 1) {
+        immut instruction = instructions[at]
+        mut carried = false
+
+        match (instruction) {
+            MBinary(_, op, left, right, _) if (isFloatOperation(op)) => {
+                carried = carrying(left, carrier) or (op != 'fdiv' and carrying(right, carrier))
+            }
+            MMove(_, value) => carried = carrying(value, carrier)
+            _ => {}
+        }
+
+        if (carried and at in group) { return true }
+
+        for written in writtenBy(instruction) {
+            if (carried) {
+                if (not (written in carrier)) { carrier.push(written) }
+            } else {
+                mut left: int[] = []
+
+                for kept in carrier {
+                    if (kept != written) { left.push(kept) }
+                }
+
+                carrier = left
+            }
+        }
+    }
+
+    return false
+}
+
+function carrying(value: MValue, carried: int[]): boolean {
+    return match (value) {
+        MReg(id) => id in carried
+        _ => false
+    }
 }
 
 function checksFloats(code: MFunctionCode): boolean {

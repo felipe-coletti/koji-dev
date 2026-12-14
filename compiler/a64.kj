@@ -689,6 +689,8 @@ function Emitter.compare(mut self, left: MValue, right: MValue, condition: strin
             'lt' => 4
             'le' => 9
             'gt' => 12
+            // Unordered (one is not a number): vs.
+            'uo' => 6
             _ => 10
         }
     }
@@ -833,13 +835,13 @@ function Emitter.binary(mut self, dest: int, op: string, left: MValue, right: MV
     self.finish(dest, target)
 }
 
-// fmov x9, d0; ubfx x9, x9, 52, 11; cmp x9, 0x7FF; b.eq panic
+// The float in d0 panics when it is not finite: less itself, it is then not a number (else 0).
+// fsub d1, d0, d0; fcmp d1, d1; b.vs panic
 function Emitter.finite(mut self, check: int) {
-    self.word32(0x9E660000 | sa)
-    self.word32(0xD340F800 | 52 << 16 | sa << 5 | sa)
-    self.word32(0xF11FFC1F | sa << 5)
+    self.word32(0x1E603800 | 1)
+    self.word32(0x1E602000 | 1 << 16 | 1 << 5)
     self.panicJumps.push([self.out.length(), check])
-    self.word32(0x54000000)
+    self.word32(0x54000006)
 }
 
 function Emitter.unary(mut self, dest: int, op: string, value: MValue, check: int) {
