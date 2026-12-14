@@ -5176,3 +5176,48 @@ print('w1 w22  w333'.split(' '), 'a::b:c'.split(':'), 'x'.split('y'))
 ---- output
 4 7 8 17 None None
 ['w1', 'w22', '', 'w333'] ['a', '', 'b', 'c'] ['x']
+==== maps_changed_after_a_lookup_change_the_right_entry
+---- source
+// The entry a map found last, then changed through the same key, another key, a removal and a
+// copy that shares the map.
+mut counts: Map[string, int] = [:]
+
+for word in 'a b a c b a d'.split(' ') {
+    match (counts.get(word)) {
+        Some(n) => counts[word] = n + 1
+        None => counts[word] = 1
+    }
+}
+
+print(counts)
+immut found = counts.get('b')
+counts['c'] = 10
+print(found, counts)
+print(counts.get('a'))
+counts.remove('a')
+counts['d'] = 5
+print(counts, counts['b'])
+immut seen = counts.get('c')
+mut copy = counts
+copy['c'] = 99
+print(seen, counts, copy)
+
+if ('b' in counts) { counts['b'] += 1 }
+
+print(counts)
+mut lists: Map[int, int[]] = [:]
+lists[1] = []
+lists[2] = []
+print(lists.get(2))
+lists[1].push(7)
+lists[2].push(8)
+print(lists)
+---- output
+['a': 3, 'b': 2, 'c': 1, 'd': 1]
+Some(2) ['a': 3, 'b': 2, 'c': 10, 'd': 1]
+Some(3)
+['b': 2, 'c': 10, 'd': 5] 2
+Some(10) ['b': 2, 'c': 10, 'd': 5] ['b': 2, 'c': 99, 'd': 5]
+['b': 3, 'c': 10, 'd': 5]
+Some([])
+[1: [7], 2: [8]]
