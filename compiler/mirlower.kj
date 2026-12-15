@@ -520,6 +520,9 @@ type Lowering = {
     blocks: MBlock[]
     current: MInstruction[]
     panics: MPanic[]
+    // The registers that hold lists and those that hold the items of lists (`MFunctionCode`).
+    lists: int[]
+    buffers: int[]
     // The panic of each place and message, by `place|message`.
     panicIndex: Map[string, int]
     reads: int[]
@@ -611,7 +614,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         if (tagOnly[local] >= 0) { owned[local] = false }
     }
 
-    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: inRange(routine), alone: aloneItems(routine, owned), starts: live.starts, ranges: intRanges(routine) }
+    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: inRange(routine), alone: aloneItems(routine, owned), starts: live.starts, ranges: intRanges(routine), lists: [], buffers: [] }
     // The high words of the locals of two words, each in a virtual register of its own.
     for local in range(routine.locals.length()) {
         self.highs.push(if (wideType(routine.locals[local].ty)) { self.temporary() } else { -1 })
@@ -743,7 +746,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
     }
 
     immut order = self.layout()
-    return { name: routine.name, params: params, floats: self.floats, blocks: self.ordered(order), cold: self.coldOrdered(order), slots: self.slots, panics: self.panics, results: if (routine.returns == VoidTy) { [] } else { if (wideType(routine.returns)) { [false, false] } else { [routine.returns == FloatTy] } }, pairs: pairs, aligned: aligned }
+    return { name: routine.name, params: params, floats: self.floats, blocks: self.ordered(order), cold: self.coldOrdered(order), lists: self.lists, buffers: self.buffers, slots: self.slots, panics: self.panics, results: if (routine.returns == VoidTy) { [] } else { if (wideType(routine.returns)) { [false, false] } else { [routine.returns == FloatTy] } }, pairs: pairs, aligned: aligned }
 }
 
 function Lowering.tagOf(self, operand: Operand): int {
@@ -1060,7 +1063,7 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
                     // Both alone since a set before (which also found the index in range).
                     if (known == 2) {
                         immut slots = self.temporary()
-                        self.current.push(MLoad(slots, MBase(local, 24), 8))
+                        self.itemsOf(slots, local)
                         self.current.push(MLoad(own, MIndexed(slots, at, 8, 0), 8))
                         return own
                     }
@@ -1084,7 +1087,7 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
                     }
 
                     immut slots = self.temporary()
-                    self.current.push(MLoad(slots, MBase(local, 24), 8))
+                    self.itemsOf(slots, local)
                     immut item = self.temporary()
                     self.current.push(MLoad(item, MIndexed(slots, at, 8, 0), 8))
                     immut itemCount = self.temporary()
@@ -1141,7 +1144,7 @@ function Lowering.prepare(mut self, made: Prepared) {
         self.endPiece(MBranch('ae', MReg(at), MReg(length), done, found))
         self.startPiece(found)
         immut slots = self.temporary()
-        self.current.push(MLoad(slots, MBase(made.list, 24), 8))
+        self.itemsOf(slots, made.list)
         immut item = self.temporary()
         self.current.push(MLoad(item, MIndexed(slots, at, 8, 0), 8))
         immut itemCount = self.temporary()
@@ -2370,7 +2373,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.endPiece(MBranch('ge', MReg(length), MReg(room), slow, fast))
             self.startPiece(fast)
             immut slots = self.temporary()
-            self.current.push(MLoad(slots, MBase(items, 24), 8))
+            self.itemsOf(slots, items)
             self.current.push(MStore(MIndexed(slots, length, 8, 0), fresh, 8))
             immut grown = self.temporary()
             self.current.push(MBinary(grown, 'add', MReg(length), MImm(1), -1))
@@ -2444,7 +2447,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
 
             self.startPiece(fast)
             immut slots = self.temporary()
-            self.current.push(MLoad(slots, MBase(items, 24), 8))
+            self.itemsOf(slots, items)
 
             if (isManaged(ty)) {
                 immut old = self.temporary()
@@ -2657,7 +2660,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
 
             if (items.length() > 0) {
                 immut slots = self.temporary()
-                self.current.push(MLoad(slots, MBase(target, 24), 8))
+                self.itemsOf(slots, target)
 
                 for index in range(values.length()) {
                     self.current.push(MStore(MBase(slots, 8 * index), values[index], 8))
@@ -2688,7 +2691,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             }
 
             immut slots = self.temporary()
-            self.current.push(MLoad(slots, MBase(base, 24), 8))
+            self.itemsOf(slots, base)
 
             // An item of two words: at twice the index.
             if (self.highs[dest] >= 0) {
@@ -3922,4 +3925,11 @@ function isRegister(value: MValue): boolean {
         MReg(_) => true
         _ => false
     }
+}
+
+// Loads the address of the items of the list in `list` into `slots`, both noted (`MFunctionCode`).
+function Lowering.itemsOf(mut self, slots: int, list: int) {
+    self.current.push(MLoad(slots, MBase(list, 24), 8))
+    self.lists.push(list)
+    self.buffers.push(slots)
 }

@@ -72,7 +72,7 @@ export function sharedValues(code: MFunctionCode): MFunctionCode {
 
     if (not changed) { return code }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers }
 }
 
 // The operation and its operands with their versions, '' for an instruction that is not a value.
@@ -147,7 +147,7 @@ export function unreadValues(code: MFunctionCode): MFunctionCode {
         }
     }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers }
 }
 
 function readCounts(code: MFunctionCode): int[] {
@@ -241,7 +241,7 @@ export function reachedBlocks(code: MFunctionCode): MFunctionCode {
         if (block < code.cold.length()) { cold.push(code.cold[block]) }
     }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold, lists: code.lists, buffers: code.buffers }
 }
 
 function movedTo(terminator: MTerminator, place: int[]): MTerminator {
@@ -311,7 +311,7 @@ export function placedColdBlocks(code: MFunctionCode): MFunctionCode {
         cold.push(code.cold[block])
     }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold, lists: code.lists, buffers: code.buffers }
 }
 
 // Whether the end of a block goes to the block, as the one after it would without a jump.

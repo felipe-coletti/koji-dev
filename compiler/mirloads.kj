@@ -47,10 +47,15 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
     immut registers = code.floats.length()
     mut writes: int[] = []
     mut same: int[] = []
+    // Registers that hold lists, and those that hold their items (see `MFunctionCode`).
+    mut lists: boolean[] = []
+    mut buffers: boolean[] = []
 
     for id in range(registers) {
         writes.push(0)
         same.push(id)
+        lists.push(false)
+        buffers.push(false)
     }
 
     for id in code.params {
@@ -62,6 +67,10 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
             for id in writtenBy(instruction) { writes[id] += 1 }
         }
     }
+
+    for id in code.lists { lists[id] = true }
+
+    for id in code.buffers { buffers[id] = true }
 
     mut ends: Known[][] = []
     mut blocks: MBlock[] = []
@@ -101,7 +110,20 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
                 MMove(dest, MReg(source)) if (writes[dest] == 1 and writes[source] == 1) => same[dest] = same[source]
                 MStore(given, value, width) => {
                     immut at = canonical(given, same)
-                    known = afterStore(known, at, width, floatStored(value, code.floats), code.floats)
+
+                    // A store to the items of a list changes no word of a list.
+                    if (intoItems(given, buffers) and anyListWord(known, lists)) {
+                        mut words: Known[] = []
+                        mut others: Known[] = []
+
+                        for each in known {
+                            if (each.base >= 0 and each.index < 0 and lists[each.base]) { words.push(each) } else { others.push(each) }
+                        }
+
+                        known = words + afterStore(others, at, width, floatStored(value, code.floats), code.floats)
+                    } else {
+                        known = afterStore(known, at, width, floatStored(value, code.floats), code.floats)
+                    }
 
                     match (value) {
                         MReg(id) if (width == 8) => remember(mut known, at, width, id)
@@ -130,7 +152,25 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
         blocks.push({ instructions: instructions, terminator: code.blocks[block].terminator })
     }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers }
+}
+
+// Whether a word known is one of a list.
+function anyListWord(known: Known[], lists: boolean[]): boolean {
+    for each in known {
+        if (each.base >= 0 and each.index < 0 and lists[each.base]) { return true }
+    }
+
+    return false
+}
+
+// Whether an address is based on a register that holds the items of a list.
+function intoItems(at: MAddress, buffers: boolean[]): boolean {
+    return match (at) {
+        MBase(base, _) => buffers[base]
+        MIndexed(base, _, _, _) => buffers[base]
+        _ => false
+    }
 }
 
 // The address with the registers it reads replaced by those they copy (`same`).
@@ -405,7 +445,7 @@ export function foldedCopies(code: MFunctionCode): MFunctionCode {
 
     if (not changed) { return code }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers }
 }
 
 // The instruction writing `dest` instead of `temporary`, when it writes only that.
@@ -651,7 +691,7 @@ export function propagatedCopies(code: MFunctionCode): MFunctionCode {
         blocks.push({ instructions: kept, terminator: ending })
     }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers }
 }
 
 // The number of predecessors of each block.

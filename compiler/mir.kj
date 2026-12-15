@@ -148,6 +148,11 @@ export type MFunctionCode = {
     // The blocks rarely run (panics, slow paths): their calls save the registers alive across them
     // themselves, so that the allocator does not count them (see `allocate`).
     cold: boolean[]
+    // Registers that hold lists (the addresses of their blocks), and registers that hold the
+    // addresses of the items of lists: a list's block is never among the items of one, so a store
+    // to items changes no word of a list (`reusedLoads`).
+    lists: int[]
+    buffers: int[]
 }
 
 // The text of a function of the machine IR (`kojic dump mir`).
