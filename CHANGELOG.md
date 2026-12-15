@@ -51,6 +51,7 @@
 -   A record whose fields are numbers, booleans or characters (as `Option[int]`, or a `Point` of two `int`), made in a function and only copied, matched and read there, is kept in locals: nothing allocates, counts or frees it. A `map.get(key)` matched at once reads the value where the map holds it. The count of words 4% fewer instructions.
 -   A map keeps where it last found a key: `m[key] = n + 1` after `m.get(key)` (or `key in m`, `m[key]`) compares the key with that entry once rather than hashing it and finding it again. The count of words 10% fewer instructions.
 -   `text.split(separator)` with a separator of one byte reads the text once, a word of 8 bytes at a time, rather than searching again from each part. The count of words 8% fewer instructions.
+-   A copy of a variable whose reads all come before the variable changes again is the variable itself (`perm[i] = perm[j]` no longer copies `i` first), and a copy read by a call is propagated as other copies are: fannkuch 9% fewer instructions.
 
 ## 0.5.0 (preview)
 
