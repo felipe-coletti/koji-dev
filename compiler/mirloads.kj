@@ -5,7 +5,7 @@
 // (two bases may address the same memory), a call or a release everything. Over extended blocks:
 // a block with one predecessor laid out before it starts with what is known at the end of it.
 
-import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
+import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode, MCallee } from 'mir.kj'
 import { readOf, writtenBy, successorsOf, terminatorReads } from 'mirregs.kj'
 
 // A word known at an address: `base` and `offset` (MBase), with `index` and `scale` (MIndexed;
@@ -432,6 +432,10 @@ function readsPlainly(instruction: MInstruction): boolean {
         MUnary(_, _, _, _) => true
         MSet(_, _, _, _) => true
         MPanicIf(_, _, _, _) => true
+        MCall(_, _, _) => true
+        MMachine(_, _, _) => true
+        MRetain(_) => true
+        MRelease(_, _) => true
         _ => false
     }
 }
@@ -455,6 +459,16 @@ function reading(instruction: MInstruction, temporary: int, source: int): Option
         MUnary(dest, op, given, check) => Some(MUnary(dest, op, value(given), check))
         MSet(dest, condition, left, right) => Some(MSet(dest, condition, value(left), value(right)))
         MPanicIf(condition, left, right, panic) => Some(MPanicIf(condition, value(left), value(right), panic))
+        MCall(callee, args, results) => {
+            immut target = match (callee) {
+                MIndirect(given) => MIndirect(value(given))
+                other => other
+            }
+            Some(MCall(target, args.map((arg) => value(arg)), results))
+        }
+        MMachine(dests, op, args) => Some(MMachine(dests, op, args.map((arg) => value(arg))))
+        MRetain(given) => Some(MRetain(value(given)))
+        MRelease(given, kind) => Some(MRelease(value(given), kind))
         _ => None
     }
 }
@@ -462,15 +476,21 @@ function reading(instruction: MInstruction, temporary: int, source: int): Option
 // A copy of a value that nothing writes again, into a register written only there, is that value:
 // its reads read the value, and the copy goes (`r128 = r127` after a load read again, which the
 // allocator could not give r127's register while r127 is alive). Only where every read of the copy
-// is one `reading` rewrites, or a branch.
+// is one `reading` rewrites, or a branch. A copy of a variable written elsewhere too is the variable
+// where every read of the copy comes after it with no write of the variable between (`forwards`).
 export function propagatedCopies(code: MFunctionCode): MFunctionCode {
     immut count = code.floats.length()
     mut writes: int[] = []
+    mut reads: int[] = []
     mut plain: boolean[] = []
+    // Registers that a copy of a value written once reads.
+    mut copied: boolean[] = []
 
     for _ in range(count) {
         writes.push(0)
+        reads.push(0)
         plain.push(true)
+        copied.push(false)
     }
 
     for id in code.params {
@@ -481,15 +501,23 @@ export function propagatedCopies(code: MFunctionCode): MFunctionCode {
         for instruction in block.instructions {
             for id in writtenBy(instruction) { writes[id] += 1 }
 
+            immut read = readOf(instruction)
+
+            for id in read { reads[id] += 1 }
+
             if (not readsPlainly(instruction)) {
-                for id in readOf(instruction) { plain[id] = false }
+                for id in read { plain[id] = false }
             }
         }
 
+        immut ending = terminatorReads(block.terminator)
+
+        for id in ending { reads[id] += 1 }
+
         match (block.terminator) {
             MBranch(_, _, _, _, _) => {}
-            other => {
-                for id in terminatorReads(other) { plain[id] = false }
+            _ => {
+                for id in ending { plain[id] = false }
             }
         }
     }
@@ -502,20 +530,33 @@ export function propagatedCopies(code: MFunctionCode): MFunctionCode {
     }
 
     mut any = false
+    // The copies of variables: their blocks, places, copies and variables.
+    mut copyBlocks: int[] = []
+    mut copyPlaces: int[] = []
+    mut copies: int[] = []
+    mut variables: int[] = []
 
-    for block in code.blocks {
-        for instruction in block.instructions {
-            match (instruction) {
-                MMove(dest, MReg(id)) if (dest != id and writes[dest] == 1 and writes[id] == 1 and plain[dest] and code.floats[dest] == code.floats[id]) => {
-                    source[dest] = id
-                    any = true
+    for index in range(code.blocks.length()) {
+        immut instructions = code.blocks[index].instructions
+
+        for place in range(instructions.length()) {
+            match (instructions[place]) {
+                MMove(dest, MReg(id)) if (dest != id and writes[dest] == 1 and plain[dest] and code.floats[dest] == code.floats[id]) => {
+                    if (writes[id] == 1) {
+                        source[dest] = id
+                        copied[id] = true
+                        any = true
+                    } else {
+                        copyBlocks.push(index)
+                        copyPlaces.push(place)
+                        copies.push(dest)
+                        variables.push(id)
+                    }
                 }
                 _ => {}
             }
         }
     }
-
-    if (not any) { return code }
 
     // Chains of copies: each to the first value.
     for id in range(count) {
@@ -527,6 +568,21 @@ export function propagatedCopies(code: MFunctionCode): MFunctionCode {
 
         source[id] = first
     }
+
+    if (copies.length() > 0) {
+        immut predecessors = predecessorsOf(code)
+
+        for index in range(copies.length()) {
+            immut copy = copies[index]
+
+            if (not copied[copy] and forwards(code, predecessors, copyBlocks[index], copyPlaces[index], copy, variables[index], reads[copy])) {
+                source[copy] = variables[index]
+                any = true
+            }
+        }
+    }
+
+    if (not any) { return code }
 
     mut blocks: MBlock[] = []
 
@@ -596,4 +652,70 @@ export function propagatedCopies(code: MFunctionCode): MFunctionCode {
     }
 
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
+}
+
+// The number of predecessors of each block.
+function predecessorsOf(code: MFunctionCode): int[] {
+    mut predecessors: int[] = []
+
+    for _ in code.blocks {
+        predecessors.push(0)
+    }
+
+    for block in code.blocks {
+        for target in successorsOf(block.terminator) {
+            predecessors[target] += 1
+        }
+    }
+
+    return predecessors
+}
+
+// Whether the `wanted` reads of `copy`, made at `place` of block `start`, all come after it with no
+// write of `variable` between: in the rest of the block, or in the blocks reached from it through
+// blocks of one predecessor each (every path to those runs from the copy), at most 32 of them.
+function forwards(code: MFunctionCode, predecessors: int[], start: int, place: int, copy: int, variable: int, wanted: int): boolean {
+    mut found = 0
+    mut pending = [start]
+    mut firsts = [place + 1]
+    mut next = 0
+
+    while (next < pending.length() and next < 32) {
+        immut block = code.blocks[pending[next]]
+        immut first = firsts[next]
+        next += 1
+        mut written = false
+
+        for index in range(first, block.instructions.length()) {
+            immut instruction = block.instructions[index]
+
+            for id in readOf(instruction) {
+                if (id == copy) { found += 1 }
+            }
+
+            if (variable in writtenBy(instruction)) {
+                written = true
+                break
+            }
+        }
+
+        if (found == wanted) { return true }
+
+        if (written) { continue }
+
+        for id in terminatorReads(block.terminator) {
+            if (id == copy) { found += 1 }
+        }
+
+        if (found == wanted) { return true }
+
+        for target in successorsOf(block.terminator) {
+            if (target != start and predecessors[target] == 1) {
+                pending.push(target)
+                firsts.push(0)
+            }
+        }
+    }
+
+    return false
 }

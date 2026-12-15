@@ -5246,3 +5246,60 @@ Some(10) ['b': 2, 'c': 10, 'd': 5] ['b': 2, 'c': 99, 'd': 5]
 ['b': 3, 'c': 10, 'd': 5]
 Some([])
 [1: [7], 2: [8]]
+==== copies_of_variables_keep_the_value_they_copied
+---- source
+// Copies of variables read before and after the variables change: in the same block, after a
+// branch, in a loop, and in the check of an index.
+function reversed(items: int[], count: int): int[] {
+    mut list = items
+    mut i = 0
+    mut j = count - 1
+
+    while (i < j) {
+        immut t = list[i]
+        list[i] = list[j]
+        list[j] = t
+        i += 1
+        j -= 1
+    }
+
+    return list
+}
+
+function swapped(rounds: int): int[] {
+    mut a = 1
+    mut b = 2
+
+    for _ in range(rounds) {
+        immut t = a
+        a = b
+        b = t + a
+    }
+
+    return [a, b]
+}
+
+function joined(flag: boolean): int[] {
+    mut k = 5
+    immut saved = k
+
+    if (flag) { k = 1 }
+
+    immut after = k
+    k += 10
+    return [saved, after, k]
+}
+
+mut i = 0
+mut total = 0
+immut values = [10, 20, 30, 40]
+
+while (i < 3) {
+    immut j = i
+    i += 1
+    total += values[j] * 10 + i
+}
+
+print(total, reversed([1, 2, 3, 4, 5, 6], 6), reversed([1, 2, 3], 2), swapped(6), joined(true), joined(false))
+---- output
+606 [6, 5, 4, 3, 2, 1] [2, 1, 3] [21, 34] [5, 1, 11] [5, 5, 15]
