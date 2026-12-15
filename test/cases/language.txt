@@ -5303,3 +5303,62 @@ while (i < 3) {
 print(total, reversed([1, 2, 3, 4, 5, 6], 6), reversed([1, 2, 3], 2), swapped(6), joined(true), joined(false))
 ---- output
 606 [6, 5, 4, 3, 2, 1] [2, 1, 3] [21, 34] [5, 1, 11] [5, 5, 15]
+==== steps_of_one_under_a_comparison_reach_the_ends_of_int
+---- source
+// Steps of one under a comparison: they reach the largest and the smallest int without a panic.
+function up(start: int, end: int): int {
+    mut i = start
+    mut steps = 0
+
+    while (i < end) {
+        i += 1
+        steps += 1
+    }
+
+    return steps
+}
+
+function down(start: int, end: int): int {
+    mut j = start
+    mut steps = 0
+
+    while (j > end) {
+        j -= 1
+        steps += 1
+    }
+
+    return steps
+}
+
+function meet(count: int): int[] {
+    mut i = 0
+    mut j = count
+    mut rounds = 0
+
+    while (i < j) {
+        i += 1
+        j -= 1
+        rounds += 1
+    }
+
+    return [i, j, rounds]
+}
+
+immut largest = 9223372036854775807
+immut smallest = -9223372036854775807 - 1
+print(up(largest - 3, largest), down(smallest + 3, smallest), meet(7), meet(0), up(5, 2))
+---- output
+3 3 [4, 3, 4] [0, 0, 0] 0
+==== steps_of_one_after_a_step_are_checked
+---- source (no line break at the end)
+mut i = 9223372036854775806
+immut j = 9223372036854775807
+
+while (i < j) {
+    i += 1
+    i += 1
+}
+
+print(i)
+---- error
+panic: test.kj:6: integer overflow

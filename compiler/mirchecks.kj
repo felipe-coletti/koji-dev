@@ -6,7 +6,7 @@
 // panics otherwise. In `a * b + c * d` on one line, only the sum is checked.
 
 import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
-import { readOf, writtenBy, terminatorReads } from 'mirregs.kj'
+import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
 
 export function coveredChecks(code: MFunctionCode): MFunctionCode {
     immut count = code.floats.length()
@@ -494,5 +494,155 @@ function isZero(value: MValue, zero: boolean[]): boolean {
     return match (value) {
         MImm(bits) => bits == 0
         MReg(id) => zero[id]
+    }
+}
+
+// Steps of one that cannot overflow: after a branch on `a < b` (or `b > a`), while neither changes,
+// `a` is below the largest int and `b` above the smallest, so `a + 1` and `b - 1` check nothing (`i
+// += 1` and `j -= 1` in `while (i < j)`). What a branch tells holds in the blocks it leads to that
+// have no other predecessor, and in those after them that have none either.
+export function boundedSteps(code: MFunctionCode): MFunctionCode {
+    if (not code.blocks.any((block) => block.instructions.any((instruction) => isStep(instruction)))) { return code }
+
+    immut count = code.blocks.length()
+    mut predecessors: int[] = []
+
+    for _ in range(count) {
+        predecessors.push(0)
+    }
+
+    for block in code.blocks {
+        for target in successorsOf(block.terminator) {
+            predecessors[target] += 1
+        }
+    }
+
+    mut blocks = code.blocks
+    mut changed = false
+    // Blocks to visit, with the registers below the largest int and above the smallest at their
+    // start.
+    mut pending: int[] = []
+    mut belows: int[][] = []
+    mut aboves: int[][] = []
+
+    for block in range(count) {
+        if (predecessors[block] != 1) {
+            pending.push(block)
+            belows.push([])
+            aboves.push([])
+        }
+    }
+
+    mut next = 0
+
+    while (next < pending.length()) {
+        immut index = pending[next]
+        mut below = belows[next]
+        mut above = aboves[next]
+        next += 1
+        immut block = blocks[index]
+        mut kept = block.instructions
+        mut touched = false
+
+        for place in range(kept.length()) {
+            if (below.length() == 0 and above.length() == 0) { break }
+
+            immut instruction = kept[place]
+
+            match (instruction) {
+                MBinary(dest, op, MReg(id), MImm(step), check) if (check >= 0 and (step == 1 or step == -1)) => {
+                    // A step up (`add 1`, `sub -1`) of a register below the largest int, or down of
+                    // one above the smallest.
+                    immut up = (op == 'add') == (step == 1)
+
+                    if ((op == 'add' or op == 'sub') and ((up and id in below) or (not up and id in above))) {
+                        kept[place] = MBinary(dest, op, MReg(id), MImm(step), -1)
+                        touched = true
+                    }
+                }
+                _ => {}
+            }
+
+            for id in writtenBy(instruction) {
+                below = without(below, id)
+                above = without(above, id)
+            }
+        }
+
+        if (touched) {
+            blocks[index] = { instructions: kept, terminator: block.terminator }
+            changed = true
+        }
+
+        match (block.terminator) {
+            MBranch(condition, left, right, thenBlock, elseBlock) => {
+                // What holds in each of the two ways (`lt`: left below right).
+                immut taken = match (condition) {
+                    'lt' => 'lt'
+                    'gt' => 'gt'
+                    _ => ''
+                }
+                immut other = match (condition) {
+                    'ge' => 'lt'
+                    'le' => 'gt'
+                    _ => ''
+                }
+                immut targets = [thenBlock, elseBlock]
+                immut holds = [taken, other]
+
+                for way in range(2) {
+                    immut target = targets[way]
+
+                    if (predecessors[target] != 1 or target == index or thenBlock == elseBlock) { continue }
+
+                    mut belowThere = below
+                    mut aboveThere = above
+                    immut lesser = if (holds[way] == 'lt') { left } else { right }
+                    immut greater = if (holds[way] == 'lt') { right } else { left }
+
+                    if (holds[way] != '') {
+                        match (lesser) {
+                            MReg(id) if (not code.floats[id]) => belowThere.push(id)
+                            _ => {}
+                        }
+                        match (greater) {
+                            MReg(id) if (not code.floats[id]) => aboveThere.push(id)
+                            _ => {}
+                        }
+                    }
+
+                    pending.push(target)
+                    belows.push(belowThere)
+                    aboves.push(aboveThere)
+                }
+            }
+            other => {
+                for target in successorsOf(other) {
+                    if (predecessors[target] == 1 and target != index) {
+                        pending.push(target)
+                        belows.push(below)
+                        aboves.push(above)
+                    }
+                }
+            }
+        }
+    }
+
+    if (not changed) { return code }
+
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
+}
+
+function without(ids: int[], id: int): int[] {
+    if (not (id in ids)) { return ids }
+
+    return ids.filter((other) => other != id)
+}
+
+// An `add` or `sub` of 1 or -1 that checks for an overflow.
+function isStep(instruction: MInstruction): boolean {
+    return match (instruction) {
+        MBinary(_, op, MReg(_), MImm(step), check) => check >= 0 and (op == 'add' or op == 'sub') and (step == 1 or step == -1)
+        _ => false
     }
 }
