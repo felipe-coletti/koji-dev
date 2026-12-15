@@ -5362,3 +5362,38 @@ while (i < j) {
 print(i)
 ---- error
 panic: test.kj:6: integer overflow
+==== items_set_between_reads_of_the_same_lists
+---- source
+// Items set between reads of the same lists: swapped, set while the list grows, in lists of lists
+// and of floats, and in a list that another variable shares.
+function swapEnds(items: int[]): int[] {
+    mut list = items
+    mut i = 0
+    mut j = list.length() - 1
+
+    while (i < j) {
+        immut t = list[i]
+        list[i] = list[j]
+        list[j] = t
+        list.push(t * 10)
+        i += 1
+        j -= 1
+    }
+
+    return list
+}
+
+mut grid = [[1, 2], [3, 4], [5]]
+
+for row in range(grid.length()) {
+    grid[row][0] = grid[row].length() * 100
+    grid[row].push(grid[(row + 1) % grid.length()][0])
+}
+
+mut floats = [float(1.5), float(2.5)]
+immut shared = floats
+floats[0] = floats[1] * float(2)
+floats[1] = floats[0] + float(1)
+print(swapEnds([1, 2, 3, 4, 5]), grid, floats, shared)
+---- output
+[5, 4, 3, 2, 1, 10, 20] [[200, 2, 3], [200, 4, 5], [100, 200]] [0x1.4p2, 0x1.8p2] [0x1.8p0, 0x1.4p1]

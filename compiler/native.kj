@@ -1608,7 +1608,7 @@ function Native.generateMir(mut self, id: int) {
 // A function of the machine IR, its registers allocated and encoded, put in the object: its code, its
 // relocations, its calls of functions of the program and its texts. Where it starts.
 function Native.emitCode(mut self, given: MFunctionCode): int {
-    immut code = placedColdBlocks(unreadValues(boundedSteps(propagatedCopies(reachedBlocks(reusedLoads(foldedCopies(groupedChecks(coveredChecks(signedComparisons(sharedValues(given)))))))))))
+    immut code = placedColdBlocks(unreadValues(boundedSteps(propagatedCopies(reusedLoads(reachedBlocks(foldedCopies(groupedChecks(coveredChecks(signedComparisons(sharedValues(given)))))))))))
     immut emitted = if (self.arm) { emitA64(code, allocate(code, a64Registers), variadicsOnStack()) } else { emitX64(code, allocate(code, x64Registers), windowsCalls()) }
     immut start = self.code.length()
 
