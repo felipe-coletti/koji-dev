@@ -110,6 +110,7 @@ error: syntax error: line 1: unexpected character '#'
 (at 1 (for mut x (list (int 1)) (block (at 2 (assign += (name x) (int 1))) (at 3 (call (name print) (name x))))))
 ==== parser cases #14
 (at 1 (immut x _ (decimal 9223372036854775808)))
+(at 2 (call (name print) (name x)))
 ==== parser cases #15
 (at 1 (immut x _ (match (name y) (arm (literal (decimal -9223372036854775808)) _ (int 1)))))
 ==== parser cases #16

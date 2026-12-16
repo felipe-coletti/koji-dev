@@ -46,6 +46,15 @@ export function resolvedModule(path: string): string {
 // The modules of `koji:host`, of each system, and what they share.
 export immut hostModules = ['koji:linuxhost', 'koji:macoshost', 'koji:windowshost', 'koji:posixhost']
 
+// The functions of modules of the library that no module calls, the code the compiler makes does:
+// by the path of the module and the name (and all of koji:core, the methods of strings and lists,
+// the conversions...).
+immut calledByTheCompiler = [
+    'std:system leave',
+    // `math.abs`... for the type of the arguments (`Lowerer.mathCall`).
+    'std:math absInt', 'std:math absFloat', 'std:math absDecimal', 'std:math sqrtFloat', 'std:math sqrtDecimal', 'std:math powFloat', 'std:math powDecimal', 'std:math floorFloat', 'std:math floorDecimal', 'std:math ceilFloat', 'std:math ceilDecimal', 'std:math roundFloat', 'std:math roundDecimal'
+]
+
 // Whether a module is in the library of the runtime.
 export function inLibrary(path: string): boolean {
     return path in libraryModules or path == systemModule()
@@ -222,12 +231,17 @@ type ModuleState = {
     borrowingMatch: boolean
     // Its `unsafe mut` variables, which its functions may use.
     unsafeVariables: Set[string]
+    // The names of its top level read (each a function, a variable or an `extern` function), and
+    // the function of the top level being checked (its own calls are not uses).
+    readAtTop: Set[string]
+    inside: string
 }
 
 function emptyState(): ModuleState {
     return {
         isEntry: false, scopes: [], functionScopes: [], returns: [], file: '', path: '', dir: '', line: 0,
-        span: noSpan(), lines: [], moved: [:], loopScopes: [], loopBreaks: [], borrowingMatch: false, unsafeVariables: Set.from([])
+        span: noSpan(), lines: [], moved: [:], loopScopes: [], loopBreaks: [], borrowingMatch: false, unsafeVariables: Set.from([]),
+        readAtTop: Set.from([]), inside: ''
     }
 }
 
@@ -671,13 +685,6 @@ function isStatement(node: Node): boolean {
     }
 }
 
-function isName(node: Node): boolean {
-    return match (unlocated(node).kind) {
-        Name(_) => true
-        _ => false
-    }
-}
-
 function modeOf(param: Param): string {
     if (param.isMut) { return 'mut' }
 
@@ -1054,7 +1061,11 @@ function Checker.noteLocal(mut self, name: string, kind: string, ty: Type) {
 // The variable `name` is read.
 function Checker.noteRead(mut self, name: string) {
     match (self.scopeOf(name)) {
-        Some(index) => self.state.scopes[index].unread.remove(name)
+        Some(index) => {
+            self.state.scopes[index].unread.remove(name)
+
+            if (index == 1 and name != self.state.inside) { self.state.readAtTop.add(name) }
+        }
         None => {}
     }
 }
@@ -1378,7 +1389,10 @@ function Checker.moduleBody(mut self, statements: Node[], display: string): Resu
     // those of foreign blocks have the same imports each (compiler/foreign.kj).
     immut written = self.state.path == 'std:library' or self.state.path.startsWith(foreignPath(''))
 
-    if (self.errors.length() == before and not written) { self.ensureImportsUsed(statements)? }
+    if (self.errors.length() == before and not written) {
+        self.ensureImportsUsed(statements)?
+        self.ensureDeclarationsUsed(statements)?
+    }
 
     immut moduleScope = self.state.scopes[1]
     return self.moduleExports(statements, moduleScope, display)
@@ -1771,6 +1785,54 @@ function Checker.importNames(mut self, moduleId: int, wanted: string[]): Result[
 
 // Every import must be used: its name (or, for a sum type, one of its constructors) is written
 // somewhere else in the module. A name after a `.` is a member, not the import.
+// Every function and variable of the top level that the module does not export must be used by it
+// (a function by another one, or by the code of the top level): one that is not is left over, as a
+// local variable never read is. Not a test, nor a name that starts with `_`, nor a function the
+// code the compiler makes calls.
+function Checker.ensureDeclarationsUsed(mut self, statements: Node[]): Result[void, string] {
+    if (self.state.path == 'std:core') { return Ok() }
+
+    mut messages: string[] = []
+
+    for statement in statements {
+        if (isExported(statement)) { continue }
+
+        immut name = match (unlocated(statement).kind) {
+            FunctionDecl(name, None, _, _, _, _) => name
+            ExternDecl(name, _, _, _, _) => name
+            VarDecl(name, _, _, _) => name
+            _ => continue
+        }
+
+        if (self.state.readAtTop.has(name) or name.startsWith('_') or isTestName(name)) { continue }
+
+        // A move-only value is held until the end of the program, where it is dropped: a use (a
+        // connection kept open), as for a local variable.
+        match (self.state.scopes[1].vars.get(name)) {
+            Some(symbol) if (self.isMoveOnly(symbol.ty)) => continue
+            _ => {}
+        }
+
+        // The functions of the runtime, which the code the compiler makes calls by their names.
+        if (`${self.state.path} ${name}` in calledByTheCompiler or (name.startsWith('koji_') and self.state.path.startsWith('std:'))) { continue }
+
+        immut message = match (unlocated(statement).kind) {
+            VarDecl(_, _, _, _) => `'${name}' is declared but never read: remove it (or name it '_' to discard the value)`
+            _ => `'${name}' is declared but never used: remove it`
+        }
+        messages.push(self.failureAt(statement, message))
+    }
+
+    if (messages.length() == 0) { return Ok() }
+
+    // In their order: the last is the one returned, which comes after the others.
+    for i in range(messages.length() - 1) {
+        self.errors.push(messages[i])
+    }
+
+    return Err(messages[messages.length() - 1])
+}
+
 function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, string] {
     mut imports: Node[] = []
 
@@ -3490,7 +3552,12 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
 
             immut opaque = self.opaqueParams(typeParams)?
             immut pushed = self.enterTypeParams(typeParams, opaque)
+            immut outside = self.state.inside
+
+            if (self.state.functionScopes.length() == 0) { self.state.inside = name }
+
             self.checkFunction(name, params, substitute(signature, opaque), body)?
+            self.state.inside = outside
             self.exitTypeParams(pushed)
             return Ok(VoidType)
         }

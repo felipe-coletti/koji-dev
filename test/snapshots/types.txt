@@ -203,6 +203,7 @@ module case13.kj
 ==== parser cases #14
 module case14.kj
 (at 1 (immut x _ (decimal 9223372036854775808):decimal)!variable=decimal)
+(at 2 (call (name print) (name x):decimal):void)
 ==== parser cases #15
 error: type error: case15.kj:1:18: undefined variable 'y'
 ==== parser cases #16
@@ -290,6 +291,7 @@ error: type error: case37.kj:2:26: argument 2 of 'file.open' must be Mode, found
 ==== test/checker/cases.txt #38
 module case38.kj
 (at 1 (immut x _ (decimal 1e400):decimal)!variable=decimal)
+(at 2 (call (name print) (name x):decimal):void)
 ==== test/checker/cases.txt #39
 error: type error: case39.kj:2:22: argument 1 of 'json.stringify' must be Json, found int
 ==== test/checker/cases.txt #40
@@ -412,6 +414,7 @@ module case97.kj
 (at 2 (function Conn.drop () ((param mut self _)) _ (block (at 3 (call (name print) (string 'closed'):string):void)))!function=(Conn) => void)
 (at 5 (immut c Conn (object (field 'id' (int 1):int)):Conn!drop=Conn.drop!fields=(id))!declares!variable=Conn)
 (at 6 (immut f _ (lambda () _ (member (name c):Conn id):int):() => int)!variable=() => int)
+(at 7 (call (name print) (call (name f):() => int):int):void)
 ==== test/checker/cases.txt #98
 error: type error: case98.kj:6:12: a slice copies the items, and Conn is move-only
 ==== test/checker/cases.txt #99

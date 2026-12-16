@@ -126,6 +126,92 @@ match (answer) {
 }
 ---- error
 type error: test.kj:4: 'value' is bound but never read: write '_' in its place
+==== unused_declarations_are_errors #1
+---- source
+function double(n: int): int {
+    return n * 2
+}
+
+function triple(n: int): int {
+    return n * 3
+}
+
+print(double(2))
+---- error
+type error: test.kj:5:1: 'triple' is declared but never used: remove it
+    5 | function triple(n: int): int {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+==== unused_declarations_are_errors #2
+---- source
+function countdown(n: int) {
+    if (n > 0) { countdown(n - 1) }
+}
+
+print('done')
+---- error
+type error: test.kj:1:1: 'countdown' is declared but never used: remove it
+    1 | function countdown(n: int) {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+==== unused_declarations_are_errors #3
+---- source
+function inner(): int {
+    return 1
+}
+
+function outer(): int {
+    return inner()
+}
+
+immut limit = 10
+print('done')
+---- error
+type error: test.kj:5:1: 'outer' is declared but never used: remove it
+    5 | function outer(): int {
+      | ^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:9:1: 'limit' is declared but never read: remove it (or name it '_' to discard the value)
+    9 | immut limit = 10
+      | ^^^^^^^^^^^^^^^^
+
+2 errors
+==== declarations_used_or_exported
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {
+    print(`closing ${self.name}`)
+}
+
+export function shared(): int {
+    return 1
+}
+
+function _unused(): int {
+    return 2
+}
+
+function even(n: int): boolean {
+    return if (n == 0) { true } else { odd(n - 1) }
+}
+
+function odd(n: int): boolean {
+    return if (n == 0) { false } else { even(n - 1) }
+}
+
+function apply(f: (int) => int, x: int): int {
+    return f(x)
+}
+
+function twice(n: int): int {
+    return n * 2
+}
+
+immut _ignored = 3
+immut kept: Conn = { name: 'kept' }
+print(even(4), apply(twice, 5))
+---- output
+true 10
+closing kept
 ==== variables_read_or_held
 ---- source
 import json
@@ -2042,7 +2128,7 @@ type error: test.kj:1:26: '?' needs the function to declare its return type
 ==== question_mark_rules #4
 ---- source (no line break at the end)
 print(int('1')?)
-immut n = int('oops')?
+print(int('oops')?)
 print('never')
 ---- output
 1
@@ -2586,27 +2672,27 @@ print(float(-9.2e18), float(-0.5), float(-0.0))
 -0x1.feb3dd06766p62 -0x1p-1 0x0p0
 ==== floats_have_no_nan_or_infinity #1
 ---- source (no line break at the end)
-immut x = float(1e308) * float(10)
+print(float(1e308) * float(10))
 ---- error
 panic: test.kj:1: float overflow
 ==== floats_have_no_nan_or_infinity #2
 ---- source (no line break at the end)
-immut x = float(1.5) / float(0)
+print(float(1.5) / float(0))
 ---- error
 panic: test.kj:1: division by zero
 ==== floats_have_no_nan_or_infinity #3
 ---- source (no line break at the end)
-immut x = float(-8) ** float(0.5)
+print(float(-8) ** float(0.5))
 ---- error
 panic: test.kj:1: -0x1p3 ** 0x1p-1 is not a real number (use math.pow to handle it)
 ==== floats_have_no_nan_or_infinity #4
 ---- source (no line break at the end)
-immut x = (-8.0) ** 0.5
+print((-8.0) ** 0.5)
 ---- error
 panic: test.kj:1: -8 ** 0.5 is not a real number (use math.pow to handle it)
 ==== floats_have_no_nan_or_infinity #5
 ---- source (no line break at the end)
-immut x = 0.0 ** -1.0
+print(0.0 ** -1.0)
 ---- error
 panic: test.kj:1: division by zero
 ==== floats_have_no_nan_or_infinity #6
@@ -3745,10 +3831,6 @@ function Conn.open(name: string): Conn {
     return { name: name }
 }
 
-function use(conn: Conn) {
-    print(`using ${conn.name}`)
-}
-
     type Pool = {
         first: Conn
         second: Conn
@@ -4082,10 +4164,6 @@ function Conn.open(name: string): Conn {
     return { name: name }
 }
 
-function use(conn: Conn) {
-    print(`using ${conn.name}`)
-}
-
     mut c = Conn.open('a')
     immut d = c
 
@@ -4166,10 +4244,6 @@ function Conn.open(name: string): Conn {
     print(`opening ${name}`)
 
     return { name: name }
-}
-
-function use(conn: Conn) {
-    print(`using ${conn.name}`)
 }
 
     type Pool = {
@@ -4847,8 +4921,10 @@ function same[T: equatable](a: T, b: T): boolean { return a == b }
 type Set[T: equatable] = { items: T[] }
 immut a: Person = { name: 'a' }
 print(same(a, a))
+print(max([3, 1]))
 ---- output
 true
+3
 ==== building_text #1
 ---- source
 mut text = ''
@@ -5551,5 +5627,7 @@ immut kept = points
 for i in range(3) {
     points[i].x += 1
 }
+
+print(kept)
 ---- error
 panic: test.kj:10: index 2 out of range (length 2)

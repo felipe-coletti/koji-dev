@@ -143,4 +143,4 @@ function total(prices: int[]): int {
 
 The same holds for the variable of a `for` loop and for the variables bound by a `match` pattern: write `_` in their place when the value is not needed (`for _ in range(3)`, `Some(_) => ...`). A name that starts with `_` is never an error.
 
-Variables of the module (outside functions) and function parameters can go unread. So can a [move-only](memory.md) value: holding it until the end of its scope, where it is dropped, is its use (a connection kept open while the function runs).
+A variable of the module (outside functions) that is not exported must be read too, and a function of the module that is not exported must be called (or used as a value) by another one or by the code of the top level. Function parameters can go unread. So can a [move-only](memory.md) value: holding it until the end of its scope, where it is dropped, is its use (a connection kept open while the function runs).

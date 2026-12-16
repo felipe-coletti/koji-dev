@@ -113,6 +113,7 @@ import file
 immut f = file.open('x', 'r')
 ----
 immut x = 1e400
+print(x)
 ----
 import json
 print(json.stringify(1))
@@ -371,6 +372,7 @@ function Conn.drop(mut self) {
 }
 immut c: Conn = { id: 1 }
 immut f = () => c.id
+print(f())
 ----
 type Conn = { id: int }
 function Conn.drop(mut self) {
