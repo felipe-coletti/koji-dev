@@ -231,19 +231,17 @@ type ModuleState = {
     borrowingMatch: boolean
     // Its `unsafe mut` variables, which its functions may use.
     unsafeVariables: Set[string]
-    // The names of its top level read (each a function, a variable or an `extern` function), and
-    // the function of the top level being checked (its own calls are not uses).
-    readAtTop: Set[string]
+    // The declaration of its top level being checked (a function, `Point.move`; '' for the code of
+    // the top level), and what each one uses of the others (by their names).
     inside: string
-    // Its methods called (`Point.move`), but by themselves.
-    calledMethods: Set[string]
+    uses: Map[string, Set[string]]
 }
 
 function emptyState(): ModuleState {
     return {
         isEntry: false, scopes: [], functionScopes: [], returns: [], file: '', path: '', dir: '', line: 0,
         span: noSpan(), lines: [], moved: [:], loopScopes: [], loopBreaks: [], borrowingMatch: false, unsafeVariables: Set.from([]),
-        readAtTop: Set.from([]), inside: '', calledMethods: Set.from([])
+        inside: '', uses: [:]
     }
 }
 
@@ -1066,7 +1064,7 @@ function Checker.noteRead(mut self, name: string) {
         Some(index) => {
             self.state.scopes[index].unread.remove(name)
 
-            if (index == 1 and name != self.state.inside) { self.state.readAtTop.add(name) }
+            if (index == 1) { self.noteUse(name) }
         }
         None => {}
     }
@@ -1788,38 +1786,89 @@ function Checker.importNames(mut self, moduleId: int, wanted: string[]): Result[
 }
 
 // Every function, method, type and variable of the top level that the module does not export must
-// be used by it (a function by another one, or by the code of the top level): one that is not is
-// left over, as a local variable never read is. Not a test, nor a name that starts with `_`, nor a
-// function the code the compiler makes calls, nor the methods it calls itself (`drop`, `display`).
+// be used by it: reached from the code of the top level, or from what it exports, through what
+// each one uses (functions that only use each other are not). One that is not is left over, as a
+// local variable never read is. Not a test, nor a name that starts with `_`, nor a function the
+// code the compiler makes calls, nor the methods it calls itself (`drop`, `display`).
 function Checker.ensureDeclarationsUsed(mut self, statements: Node[], written: Map[string, int[]]): Result[void, string] {
     if (self.state.path == 'std:core') { return Ok() }
 
-    mut messages: string[] = []
+    // What the code of the top level and what is kept anyway reach.
+    mut reached: Set[string] = Set.from([''])
+    mut pending = ['']
     // Where the methods of each type begin.
     mut headers: Map[string, int[]] = [:]
 
     for statement in statements {
-        match (unlocated(statement).kind) {
-            FunctionDecl(_, Some(owner), _, _, _, _) => noteLine(mut headers, owner, statement.span.line)
-            _ => {}
+        immut key = match (unlocated(statement).kind) {
+            FunctionDecl(name, Some(owner), _, _, _, _) => {
+                noteLine(mut headers, owner, statement.span.line)
+                `${owner}.${name}`
+            }
+            FunctionDecl(name, None, _, _, _, _) => name
+            ExternDecl(name, _, _, _, _) => name
+            VarDecl(name, _, _, _) => name
+            _ => continue
+        }
+
+        if (self.keptAnyway(statement, key) and not reached.has(key)) {
+            reached.add(key)
+            pending.push(key)
         }
     }
 
+    while (pending.length() > 0) {
+        immut key = pending.pop()
+
+        match (key) {
+            Some(each) => {
+                match (self.state.uses.get(each)) {
+                    Some(used) => {
+                        for name in used.values() {
+                            if (not reached.has(name)) {
+                                reached.add(name)
+                                pending.push(name)
+                            }
+                        }
+                    }
+                    None => {}
+                }
+            }
+            None => {}
+        }
+    }
+
+    // The lines of the declarations not reached: a type written only there is not used.
+    mut skipped: int[] = []
+
     for statement in statements {
-        if (isExported(statement)) { continue }
+        immut key = declarationKey(statement)
 
+        if (key == '' or reached.has(key)) { continue }
+
+        for line in range(statement.span.line, statement.span.endLine + 1) {
+            skipped.push(line)
+        }
+    }
+
+    mut messages: string[] = []
+
+    for statement in statements {
         match (unlocated(statement).kind) {
-            FunctionDecl(name, Some(owner), _, _, _, _) => {
-                immut full = `${owner}.${name}`
+            TypeDecl(name, _, definition) => {
+                if (isExported(statement) or name.startsWith('_')) { continue }
 
-                if (not (name == 'drop' or name == 'display' or name.startsWith('_') or self.state.calledMethods.has(full))) {
-                    messages.push(self.failureAt(statement, `'${full}' is declared but never used: remove it`))
+                mut outside = skipped
+
+                for line in linesOf(headers, name) {
+                    outside.push(line)
                 }
 
-                continue
-            }
-            TypeDecl(name, _, definition) => {
-                if (not (name.startsWith('_') or typeWritten(name, definition, statement.span, linesOf(headers, name), written))) {
+                for line in range(statement.span.line, statement.span.endLine + 1) {
+                    outside.push(line)
+                }
+
+                if (not typeWritten(name, definition, outside, written)) {
                     messages.push(self.failureAt(statement, `'${name}' is declared but never used: remove it`))
                 }
 
@@ -1828,29 +1877,27 @@ function Checker.ensureDeclarationsUsed(mut self, statements: Node[], written: M
             _ => {}
         }
 
-        immut name = match (unlocated(statement).kind) {
-            FunctionDecl(name, None, _, _, _, _) => name
-            ExternDecl(name, _, _, _, _) => name
-            VarDecl(name, _, _, _) => name
-            _ => continue
+        immut key = declarationKey(statement)
+
+        if (key == '' or reached.has(key)) { continue }
+
+        immut users = self.usersOf(key, reached)
+        immut isVariable = match (unlocated(statement).kind) {
+            VarDecl(_, _, _, _) => true
+            _ => false
+        }
+        mut message = if (isVariable) {
+            `'${key}' is declared but never read: remove it (or name it '_' to discard the value)`
+        } else {
+            `'${key}' is declared but never used: remove it`
         }
 
-        if (self.state.readAtTop.has(name) or name.startsWith('_') or isTestName(name)) { continue }
-
-        // A move-only value is held until the end of the program, where it is dropped: a use (a
-        // connection kept open), as for a local variable.
-        match (self.state.scopes[1].vars.get(name)) {
-            Some(symbol) if (self.isMoveOnly(symbol.ty)) => continue
-            _ => {}
+        if (users.length() > 0) {
+            immut verb = if (isVariable) { 'read' } else { 'used' }
+            immut which = if (users.length() == 1) { 'which is never used itself' } else { 'which are never used themselves' }
+            message = `'${key}' is only ${verb} by ${inWords(users)}, ${which}: remove it`
         }
 
-        // The functions of the runtime, which the code the compiler makes calls by their names.
-        if (`${self.state.path} ${name}` in calledByTheCompiler or (name.startsWith('koji_') and self.state.path.startsWith('std:'))) { continue }
-
-        immut message = match (unlocated(statement).kind) {
-            VarDecl(_, _, _, _) => `'${name}' is declared but never read: remove it (or name it '_' to discard the value)`
-            _ => `'${name}' is declared but never used: remove it`
-        }
         messages.push(self.failureAt(statement, message))
     }
 
@@ -1864,9 +1911,65 @@ function Checker.ensureDeclarationsUsed(mut self, statements: Node[], written: M
     return Err(messages[messages.length() - 1])
 }
 
-// Whether a type is written outside its declaration and the first lines of its methods: its name,
-// or the name of one of its variants.
-function typeWritten(name: string, definition: TypeDef, span: Span, headers: int[], written: Map[string, int[]]): boolean {
+// The name of a function, a method (`Point.move`) or a variable of the top level ('' for anything
+// else).
+function declarationKey(statement: Node): string {
+    return match (unlocated(statement).kind) {
+        FunctionDecl(name, Some(owner), _, _, _, _) => `${owner}.${name}`
+        FunctionDecl(name, None, _, _, _, _) => name
+        ExternDecl(name, _, _, _, _) => name
+        VarDecl(name, _, _, _) => name
+        _ => ''
+    }
+}
+
+// Whether a declaration of the top level is kept when nothing uses it: exported, a test, named
+// `_...`, a move-only value (held until the end of the program, where it is dropped, as a local
+// variable is), what the compiler calls itself (`drop`, `display`, the functions of the runtime).
+function Checker.keptAnyway(mut self, statement: Node, key: string): boolean {
+    if (isExported(statement) or key.startsWith('_') or isTestName(key)) { return true }
+
+    match (unlocated(statement).kind) {
+        FunctionDecl(name, Some(_), _, _, _, _) => return name == 'drop' or name == 'display' or name.startsWith('_')
+        VarDecl(name, _, _, _) => {
+            match (self.state.scopes[1].vars.get(name)) {
+                Some(symbol) => return self.isMoveOnly(symbol.ty)
+                None => return false
+            }
+        }
+        _ => {}
+    }
+
+    return `${self.state.path} ${key}` in calledByTheCompiler or (key.startsWith('koji_') and self.state.path.startsWith('std:'))
+}
+
+// The declarations not reached that use `key`, in order.
+function Checker.usersOf(self, key: string, reached: Set[string]): string[] {
+    mut users: string[] = []
+
+    for user in self.state.uses.keys() {
+        if (reached.has(user)) { continue }
+
+        match (self.state.uses.get(user)) {
+            Some(used) if (used.has(key)) => users.push(`'${user}'`)
+            _ => {}
+        }
+    }
+
+    users.sort()
+    return users
+}
+
+// `'a'`, `'a' and 'b'`, `'a', 'b' and 'c'`.
+function inWords(names: string[]): string {
+    if (names.length() <= 1) { return names.join('') }
+
+    return `${names[..names.length() - 1].join(', ')} and ${names[names.length() - 1]}`
+}
+
+// Whether a type is written outside the lines `skipped` (its declaration, the first lines of its
+// methods, the declarations not used): its name, or the name of one of its variants.
+function typeWritten(name: string, definition: TypeDef, skipped: int[], written: Map[string, int[]]): boolean {
     mut names = [name]
 
     match (definition) {
@@ -1880,7 +1983,7 @@ function typeWritten(name: string, definition: TypeDef, span: Span, headers: int
 
     for each in names {
         for line in linesOf(written, each) {
-            if ((line < span.line or line > span.endLine) and not (line in headers)) { return true }
+            if (not (line in skipped)) { return true }
         }
     }
 
@@ -5492,7 +5595,21 @@ function Checker.displayMethod(self, ty: Type): Option[MethodRef] {
 
 // A method of this module is called, by another function than itself.
 function Checker.noteMethodCalled(mut self, info: MethodInfo, full: string) {
-    if (info.module == self.state.path and full != self.state.inside) { self.state.calledMethods.add(full) }
+    if (info.module == self.state.path) { self.noteUse(full) }
+}
+
+// The declaration being checked uses the one of the top level named `name`.
+function Checker.noteUse(mut self, name: string) {
+    immut inside = self.state.inside
+
+    if (name == inside) { return }
+
+    if (self.state.uses.has(inside)) {
+        self.state.uses[inside].add(name)
+        return
+    }
+
+    self.state.uses[inside] = Set.from([name])
 }
 
 function Checker.methodName(self, id: int, name: string): string {

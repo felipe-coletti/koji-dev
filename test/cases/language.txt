@@ -165,6 +165,10 @@ function outer(): int {
 immut limit = 10
 print('done')
 ---- error
+type error: test.kj:1:1: 'inner' is only used by 'outer', which is never used itself: remove it
+    1 | function inner(): int {
+      | ^^^^^^^^^^^^^^^^^^^^^^^
+
 type error: test.kj:5:1: 'outer' is declared but never used: remove it
     5 | function outer(): int {
       | ^^^^^^^^^^^^^^^^^^^^^^^
@@ -173,7 +177,7 @@ type error: test.kj:9:1: 'limit' is declared but never read: remove it (or name 
     9 | immut limit = 10
       | ^^^^^^^^^^^^^^^^
 
-2 errors
+3 errors
 ==== declarations_used_or_exported
 ---- source
 type Conn = { name: string }
@@ -212,6 +216,98 @@ print(even(4), apply(twice, 5))
 ---- output
 true 10
 closing kept
+==== declarations_used_only_by_unused_ones_are_errors #1
+---- source
+type Tree = {
+    Leaf
+    Node(left: Tree, right: Tree)
+}
+
+function even(n: int): boolean {
+    return if (n == 0) { true } else { odd(n - 1) }
+}
+
+function odd(n: int): boolean {
+    return if (n == 0) { false } else { even(n - 1) }
+}
+
+function depth(tree: Tree): int {
+    return match (tree) {
+        Leaf => 0
+        Node(left, right) => 1 + helper(depth(left), depth(right))
+    }
+}
+
+function helper(a: int, b: int): int {
+    return if (a > b) { a } else { b }
+}
+
+immut limit = 3
+
+function checked(n: int): boolean {
+    return n < limit
+}
+
+print('done')
+---- error
+type error: test.kj:1:1: 'Tree' is declared but never used: remove it
+    1 | type Tree = {
+      | ^^^^^^^^^^^^^
+
+type error: test.kj:6:1: 'even' is only used by 'odd', which is never used itself: remove it
+    6 | function even(n: int): boolean {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:10:1: 'odd' is only used by 'even', which is never used itself: remove it
+    10 | function odd(n: int): boolean {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:14:1: 'depth' is declared but never used: remove it
+    14 | function depth(tree: Tree): int {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:21:1: 'helper' is only used by 'depth', which is never used itself: remove it
+    21 | function helper(a: int, b: int): int {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:25:1: 'limit' is only read by 'checked', which is never used itself: remove it
+    25 | immut limit = 3
+       | ^^^^^^^^^^^^^^^
+
+type error: test.kj:27:1: 'checked' is declared but never used: remove it
+    27 | function checked(n: int): boolean {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+7 errors
+==== declarations_used_only_by_unused_ones_are_errors #2
+---- source
+type Ball = { hits: int }
+
+function Ball.ping(self, n: int): int {
+    return if (n == 0) { self.hits } else { self.pong(n - 1) }
+}
+
+function Ball.pong(self, n: int): int {
+    return if (n == 0) { self.hits } else { self.ping(n - 1) }
+}
+
+function Ball.hit(mut self) {
+    self.hits += 1
+}
+
+mut ball: Ball = { hits: 0 }
+ball.hit()
+print(ball.hits)
+---- error
+type error: test.kj:3:1: 'Ball.ping' is only used by 'Ball.pong', which is never used itself: remove it
+    3 | function Ball.ping(self, n: int): int {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:7:1: 'Ball.pong' is only used by 'Ball.ping', which is never used itself: remove it
+    7 | function Ball.pong(self, n: int): int {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+2 errors
 ==== unused_methods_and_types_are_errors
 ---- source
 type Point = {
