@@ -405,7 +405,17 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
                 _ => []
             }
 
-            if (pair.length() == 2 and first[pair[0]] == at and last[pair[1]] == at and code.floats[pair[0]] == code.floats[pair[1]]) { hints[pair[0]] = pair[1] }
+            if (pair.length() == 2 and first[pair[0]] == at and last[pair[1]] == at and code.floats[pair[0]] == code.floats[pair[1]]) {
+                hints[pair[0]] = pair[1]
+                continue
+            }
+
+            // A sum or a product of floats takes the register of its right value as well (the two
+            // swap places when the code is made).
+            match (instructions[index]) {
+                MBinary(dest, op, _, MReg(source), _) if ((op == 'fadd' or op == 'fmul') and first[dest] == at and last[source] == at and code.floats[source]) => hints[dest] = source
+                _ => {}
+            }
         }
     }
 
