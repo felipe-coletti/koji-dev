@@ -1047,6 +1047,23 @@ immut values = [float(-1e308), float(0.9), float(0.8)]
 print(least(values[0], values[1], values[2]))
 ---- output
 -0x1.005419221015dp1023
+==== floats_summed_with_a_value_that_ends_there
+---- source
+function mix(x: float, y: float, z: float): float[] {
+    immut a = y * z
+    immut b = x + a
+    immut c = x * y
+    immut d = z + c
+    immut e = x - d
+    return [b, d, e, x * (z + c * c * c)]
+}
+
+print(mix(float(2), float(3), float(4.5))[0..3])
+print(mix(float(1e200), float(1e100), float(1)))
+---- output
+[0x1.fp3, 0x1.5p3, -0x1.1p3]
+---- panic
+test.kj:7: float overflow
 ==== float_results_never_read_still_check
 ---- source
 function parts(x: float, y: float, z: float): float {
