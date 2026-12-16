@@ -153,6 +153,16 @@ export type MFunctionCode = {
     // to items changes no word of a list (`reusedLoads`).
     lists: int[]
     buffers: int[]
+    // The loops over `range(...)` by steps of one: where their heads take the item (see `MStep`).
+    steps: MStep[]
+}
+
+// A loop over `range(...)` by steps of one (+1 or -1, `unit`): its head copies the next number to
+// the item, steps the next number, then branches by the item (`steppedLoops`).
+export type MStep = {
+    item: int
+    next: int
+    unit: int
 }
 
 // The text of a function of the machine IR (`kojic dump mir`).

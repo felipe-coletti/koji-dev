@@ -1,0 +1,268 @@
+// Loops of the machine IR (mir.kj) over `range(...)` by steps of one, stepped where their rounds end
+// instead of where they take the item. The head of such a loop copies the next number to the item,
+// steps the next number and branches by the item: both are alive across the loop, and each round
+// copies one to the other. Stepped at the ends of the rounds (from the item, which the loop does not
+// change), the item is the next number too: one register, set where the next number was before the
+// loop, and no copy. Last of the passes: those before it find the item written once.
+
+import { MValue, MInstruction, MBlock, MFunctionCode, MStep } from 'mir.kj'
+import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
+
+export function steppedLoops(code: MFunctionCode): MFunctionCode {
+    if (code.steps.length() == 0) { return code }
+
+    // For each register, the loop whose item or next number it is, or -1.
+    mut loopOf: int[] = []
+
+    for _ in range(code.floats.length()) {
+        loopOf.push(-1)
+    }
+
+    mut found: Found[] = []
+
+    for index in range(code.steps.length()) {
+        immut loop = code.steps[index]
+        loopOf[loop.item] = index
+        loopOf[loop.next] = index
+        found.push({ head: -1, wrong: false, reads: [], sets: [] })
+    }
+
+    // One pass over the code: where each loop takes its item, the blocks that read its item and
+    // those that set its next number by a copy; anything else that reads the next number or writes
+    // either is wrong for it.
+    for block in range(code.blocks.length()) {
+        immut instructions = code.blocks[block].instructions
+        mut i = 0
+
+        while (i < instructions.length()) {
+            immut instruction = instructions[i]
+            immut taken = takes(instructions, i, code.steps, loopOf)
+
+            if (taken >= 0) {
+                if (found[taken].head >= 0) { found[taken].wrong = true }
+
+                found[taken].head = block
+                i += 2
+                continue
+            }
+
+            for id in readOf(instruction) {
+                immut index = loopOf[id]
+
+                if (index < 0) { continue }
+
+                if (id == code.steps[index].next) {
+                    found[index].wrong = true
+                } else {
+                    found[index].reads.push(block)
+                }
+            }
+
+            for id in writtenBy(instruction) {
+                immut index = loopOf[id]
+
+                if (index < 0) { continue }
+
+                match (instruction) {
+                    MMove(_, _) if (id == code.steps[index].next) => found[index].sets.push(block)
+                    _ => found[index].wrong = true
+                }
+            }
+
+            i += 1
+        }
+
+        for id in terminatorReads(code.blocks[block].terminator) {
+            immut index = loopOf[id]
+
+            if (index < 0) { continue }
+
+            if (id == code.steps[index].next) {
+                found[index].wrong = true
+            } else {
+                found[index].reads.push(block)
+            }
+        }
+    }
+
+    mut blocks = code.blocks
+    mut changed = false
+
+    for index in range(code.steps.length()) {
+        immut loop = code.steps[index]
+        immut seen = found[index]
+
+        if (seen.wrong or seen.head < 0) { continue }
+
+        // The body: what the head branches to, up to the head again or the block after the loop.
+        immut targets = match (blocks[seen.head].terminator) {
+            MBranch(_, _, _, thenBlock, elseBlock) => [thenBlock, elseBlock]
+            _ => []
+        }
+
+        if (targets.length() == 0 or targets[0] == targets[1] or targets[0] == seen.head) { continue }
+
+        immut body = loopBlocks(blocks, seen.head, targets[0], targets[1])
+        immut latches = latchesOf(blocks, body, seen.head)
+
+        if (not steppable(seen, body, latches)) { continue }
+
+        stepped(mut blocks, loop, seen, latches)
+        changed = true
+    }
+
+    if (not changed) { return code }
+
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
+}
+
+// What the pass found of a loop: the block where it takes its item, whether anything else reads
+// its next number or writes either, the blocks that read its item and those that copy to its next
+// number.
+type Found = {
+    head: int
+    wrong: boolean
+    reads: int[]
+    sets: int[]
+}
+
+// The blocks of a loop (`inLoop`, and the same in a list).
+type Body = {
+    inLoop: boolean[]
+    blocks: int[]
+}
+
+// The loop whose next number the instruction at `i` copies to the item, with the step after it, or
+// -1.
+function takes(instructions: MInstruction[], i: int, steps: MStep[], loopOf: int[]): int {
+    if (i + 1 >= instructions.length()) { return -1 }
+
+    match (instructions[i]) {
+        MMove(item, MReg(next)) if (loopOf[item] >= 0 and steps[loopOf[item]].item == item and steps[loopOf[item]].next == next) => {
+            immut loop = steps[loopOf[item]]
+
+            match (instructions[i + 1]) {
+                MBinary(dest, 'add', MReg(source), MImm(unit), -1) if (dest == next and source == next and unit == loop.unit) => return loopOf[item]
+                _ => return -1
+            }
+        }
+        _ => return -1
+    }
+}
+
+// The blocks of a loop: from `body` on, up to its head or the block after it (`exit`).
+function loopBlocks(blocks: MBlock[], head: int, body: int, exit: int): Body {
+    mut inLoop: boolean[] = []
+
+    for _ in blocks {
+        inLoop.push(false)
+    }
+
+    inLoop[body] = true
+    mut list = [body]
+    mut at = 0
+
+    while (at < list.length()) {
+        for next in successorsOf(blocks[list[at]].terminator) {
+            if (next == head or next == exit or inLoop[next]) { continue }
+
+            inLoop[next] = true
+            list.push(next)
+        }
+
+        at += 1
+    }
+
+    return { inLoop: inLoop, blocks: list }
+}
+
+// The blocks of the loop that go back to its head, or none when one branches there (it would step
+// the item on its other way too).
+function latchesOf(blocks: MBlock[], body: Body, head: int): int[] {
+    mut latches: int[] = []
+
+    for block in body.blocks {
+        immut terminator = blocks[block].terminator
+
+        if (not (head in successorsOf(terminator))) { continue }
+
+        match (terminator) {
+            MJump(_) => latches.push(block)
+            _ => return []
+        }
+    }
+
+    return latches
+}
+
+// Whether the item of a loop is read in the loop alone (and by its head), and its next number set
+// out of it alone, and the loop goes back to its head.
+function steppable(seen: Found, body: Body, latches: int[]): boolean {
+    if (latches.length() == 0) { return false }
+
+    for block in seen.reads {
+        if (block != seen.head and not body.inLoop[block]) { return false }
+    }
+
+    for block in seen.sets {
+        if (block == seen.head or body.inLoop[block]) { return false }
+    }
+
+    return true
+}
+
+// The item of `loop` for its next number too: set where that was, stepped at the ends of the rounds
+// (before their checks of preemption, which then still branch back themselves), and neither copied
+// nor stepped at the head.
+function stepped(mut blocks: MBlock[], loop: MStep, seen: Found, latches: int[]) {
+    immut head = blocks[seen.head]
+    mut taken: MInstruction[] = []
+    mut i = 0
+
+    while (i < head.instructions.length()) {
+        immut next = i + 1
+
+        if (next < head.instructions.length()) {
+            match (head.instructions[i]) {
+                MMove(item, MReg(source)) if (item == loop.item and source == loop.next) => {
+                    i += 2
+                    continue
+                }
+                _ => {}
+            }
+        }
+
+        taken.push(head.instructions[i])
+        i += 1
+    }
+
+    blocks[seen.head] = { instructions: taken, terminator: head.terminator }
+
+    for block in seen.sets {
+        mut instructions: MInstruction[] = []
+
+        for instruction in blocks[block].instructions {
+            match (instruction) {
+                MMove(dest, value) if (dest == loop.next) => instructions.push(MMove(loop.item, value))
+                other => instructions.push(other)
+            }
+        }
+
+        blocks[block] = { instructions: instructions, terminator: blocks[block].terminator }
+    }
+
+    immut step = MBinary(loop.item, 'add', MReg(loop.item), MImm(loop.unit), -1)
+
+    for block in latches {
+        mut instructions = blocks[block].instructions
+        immut last = instructions.length() - 1
+
+        if (last >= 0 and instructions[last] == MPreempt) {
+            instructions = instructions[0..last] + [step, MPreempt]
+        } else {
+            instructions.push(step)
+        }
+
+        blocks[block] = { instructions: instructions, terminator: blocks[block].terminator }
+    }
+}

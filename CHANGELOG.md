@@ -54,6 +54,7 @@
 -   A copy of a variable whose reads all come before the variable changes again is the variable itself (`perm[i] = perm[j]` no longer copies `i` first), and a copy read by a call is propagated as other copies are: fannkuch 9% fewer instructions.
 -   A step of one under a comparison checks no overflow: in `while (i < j)`, `i += 1` and `j -= 1` cannot overflow while neither changed since the comparison. Fannkuch 4% fewer instructions.
 -   A store to an item of a list no longer forgets the words of lists loaded before it (a list's block is never among the items of one): `perm[i] = perm[j]; perm[j] = t` loads the address of the items once. Fannkuch 2% fewer instructions.
+-   A loop over `range(...)` steps its number where each round ends instead of where it takes it: the number and the next one are one register, with no copy each round. Spectral norm 4%, fannkuch 3% and n-body 2% fewer instructions.
 
 ## 0.5.0 (preview)
 

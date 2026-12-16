@@ -14,7 +14,7 @@
 // paths meet is set to none at the end of the paths where it is not.
 
 import { Ty, Operand, Place, Target, Instruction, Terminator, IrFunction, IrProgram, StdArg, isManaged, itemOf, tyText, lineText } from 'ir.kj'
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MBlock, MPanic, MFunctionCode, threadHeap } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MBlock, MPanic, MFunctionCode, MStep, threadHeap } from 'mir.kj'
 import { liveness, defs, uses, terminatorUses, successors, targetReads } from 'liveness.kj'
 import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
 import { borrowedLocals, changes } from 'borrow.kj'
@@ -523,6 +523,8 @@ type Lowering = {
     // The registers that hold lists and those that hold the items of lists (`MFunctionCode`).
     lists: int[]
     buffers: int[]
+    // The loops over `range(...)` by steps of one (`MFunctionCode`).
+    steps: MStep[]
     // The panic of each place and message, by `place|message`.
     panicIndex: Map[string, int]
     reads: int[]
@@ -614,7 +616,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         if (tagOnly[local] >= 0) { owned[local] = false }
     }
 
-    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: inRange(routine), alone: aloneItems(routine, owned), starts: live.starts, ranges: intRanges(routine), lists: [], buffers: [] }
+    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: inRange(routine), alone: aloneItems(routine, owned), starts: live.starts, ranges: intRanges(routine), lists: [], buffers: [], steps: [] }
     // The high words of the locals of two words, each in a virtual register of its own.
     for local in range(routine.locals.length()) {
         self.highs.push(if (wideType(routine.locals[local].ty)) { self.temporary() } else { -1 })
@@ -746,7 +748,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
     }
 
     immut order = self.layout()
-    return { name: routine.name, params: params, floats: self.floats, blocks: self.ordered(order), cold: self.coldOrdered(order), lists: self.lists, buffers: self.buffers, slots: self.slots, panics: self.panics, results: if (routine.returns == VoidTy) { [] } else { if (wideType(routine.returns)) { [false, false] } else { [routine.returns == FloatTy] } }, pairs: pairs, aligned: aligned }
+    return { name: routine.name, params: params, floats: self.floats, blocks: self.ordered(order), cold: self.coldOrdered(order), lists: self.lists, buffers: self.buffers, steps: self.steps, slots: self.slots, panics: self.panics, results: if (routine.returns == VoidTy) { [] } else { if (wideType(routine.returns)) { [false, false] } else { [routine.returns == FloatTy] } }, pairs: pairs, aligned: aligned }
 }
 
 function Lowering.tagOf(self, operand: Operand): int {
@@ -3272,6 +3274,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.current.push(MMove(item, MReg(next)))
             self.current.push(MBinary(next, 'add', MReg(next), MImm(unit), -1))
             self.current.push(MSet(hasValue, if (unit == 1) { 'lt' } else { 'gt' }, MReg(item), limit))
+            self.steps.push({ item: item, next: next, unit: unit })
         }
         _ => {}
     }
