@@ -152,7 +152,7 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
         blocks.push({ instructions: instructions, terminator: code.blocks[block].terminator })
     }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
 // Whether a word known is one of a list.
@@ -445,7 +445,7 @@ export function foldedCopies(code: MFunctionCode): MFunctionCode {
 
     if (not changed) { return code }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
 // The instruction writing `dest` instead of `temporary`, when it writes only that.
@@ -691,7 +691,7 @@ export function propagatedCopies(code: MFunctionCode): MFunctionCode {
         blocks.push({ instructions: kept, terminator: ending })
     }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
 // The number of predecessors of each block.

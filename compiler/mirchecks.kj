@@ -53,7 +53,7 @@ export function coveredChecks(code: MFunctionCode): MFunctionCode {
 
     if (not changed) { return code }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
 function isFloatOperation(op: string): boolean {
@@ -257,7 +257,7 @@ export function groupedChecks(code: MFunctionCode): MFunctionCode {
         cold.push(true)
     }
 
-    return { name: code.name, params: code.params, floats: floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold, lists: code.lists, buffers: code.buffers }
+    return { name: code.name, params: code.params, floats: floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
 // Whether a member of the group after `after` reads the register (or a value made of it, by the
@@ -486,7 +486,7 @@ export function signedComparisons(code: MFunctionCode): MFunctionCode {
 
     if (not folded) { return code }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
 // Whether a value of floats is 0: the constant, or a register that holds only it.
@@ -630,7 +630,7 @@ export function boundedSteps(code: MFunctionCode): MFunctionCode {
 
     if (not changed) { return code }
 
-    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers }
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
 function without(ids: int[], id: int): int[] {
