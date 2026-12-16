@@ -1418,8 +1418,8 @@ module koji:core
 ==== test/checker/cases.txt #235
 module case235.kj
 (at 1 (import file 'file'))
-(at 2 (type Log () (shape (field file file.File))))
-(at 3 (function Log.write () ((param mut self _) (param text string)) _ (block (at 4 (call (member (member (name self):Log file):File write) (name text):string):Result[void, FileError]!method=File.write)))!function=(Log, string) => void)
+(at 2 (export (type Log () (shape (field file file.File)))))
+(at 3 (export (function Log.write () ((param mut self _) (param text string)) _ (block (at 4 (call (member (member (name self):Log file):File write) (name text):string):Result[void, FileError]!method=File.write)))!function=(Log, string) => void))
 (at 6 (function pair (T) ((param x T)) T[] (block (at 7 (return (list (name x):T):T[]))))!function=(T0) => T0[])
 (at 9 (call (name print) (call (name pair) (int 1):int):int[]!type-args=(int)):void)
 module file

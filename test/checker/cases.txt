@@ -909,8 +909,8 @@ function read(path: string): Result[string, file.FileError] {
 print(read('x'))
 ----
 import file
-type Log = { file: file.File }
-function Log.write(mut self, text: string) {
+export type Log = { file: file.File }
+export function Log.write(mut self, text: string) {
     self.file.write(text)
 }
 function pair[T](x: T): T[] {

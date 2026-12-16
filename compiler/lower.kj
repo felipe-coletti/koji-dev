@@ -4357,14 +4357,6 @@ function Lowerer.call(mut self, mut builder: Builder, call: Node, name: string, 
     }
 }
 
-// The record of the type of `node` (an `Option` or a `Result` the runtime builds).
-function Lowerer.recordOf(mut self, builder: Builder, node: Node): Result[int, string] {
-    return match (self.typeIn(builder, node)?) {
-        RecordTy(record) => Ok(record)
-        _ => Err(self.internalError('this value'))
-    }
-}
-
 // `then` if `condition`, else `otherwise`.
 function Lowerer.choose(mut self, mut builder: Builder, condition: Operand, then: Operand, otherwise: Operand, ty: Ty): Operand {
     immut dest = builder.local(ty, None)

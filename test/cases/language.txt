@@ -212,6 +212,88 @@ print(even(4), apply(twice, 5))
 ---- output
 true 10
 closing kept
+==== unused_methods_and_types_are_errors
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function Point.sum(self): int {
+    return self.x + self.y
+}
+
+function Point.scaled(self, by: int): Point {
+    return { x: self.x * by, y: self.y * by }
+}
+
+function Point.walk(self, steps: int): int {
+    if (steps == 0) { return 0 }
+
+    return self.walk(steps - 1)
+}
+
+type Unused = {
+    One
+    Two(n: int)
+}
+
+function Unused.describe(self): string {
+    return 'unused'
+}
+
+type Size = { width: int }
+
+function Size.display(self): string {
+    return `${self.width}`
+}
+
+immut p: Point = { x: 1, y: 2 }
+print(p.sum())
+---- error
+type error: test.kj:10:1: 'Point.scaled' is declared but never used: remove it
+    10 | function Point.scaled(self, by: int): Point {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:14:1: 'Point.walk' is declared but never used: remove it
+    14 | function Point.walk(self, steps: int): int {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:20:1: 'Unused' is declared but never used: remove it
+    20 | type Unused = {
+       | ^^^^^^^^^^^^^^^
+
+type error: test.kj:25:1: 'Unused.describe' is declared but never used: remove it
+    25 | function Unused.describe(self): string {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:29:1: 'Size' is declared but never used: remove it
+    29 | type Size = { width: int }
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+5 errors
+==== methods_and_types_used
+---- source
+type Shape = {
+    Circle(radius: int)
+    Square(side: int)
+}
+
+type Counter = { count: int }
+
+function Counter.create(): Counter {
+    return { count: 0 }
+}
+
+function Counter.bump(mut self) {
+    self.count += 1
+}
+
+mut c = Counter.create()
+c.bump()
+print(c.count, Square(2))
+---- output
+1 Square(2)
 ==== variables_read_or_held
 ---- source
 import json
@@ -2251,7 +2333,8 @@ type error: test.kj:2: 'make' is exported, but its type uses the private type 'H
 type Counts = Map[string, int]
 export type Stats = { counts: Map[string, int] }
 immut stats: Stats = { counts: ['a': 1] }
-print(stats.counts)
+immut counts: Counts = stats.counts
+print(counts)
 ---- output
 ['a': 1]
 ==== export_rules #5
@@ -4920,11 +5003,12 @@ function max[T: orderable](items: T[]): T { return items[0] }
 function same[T: equatable](a: T, b: T): boolean { return a == b }
 type Set[T: equatable] = { items: T[] }
 immut a: Person = { name: 'a' }
+immut people: Set[Person] = { items: [a] }
 print(same(a, a))
-print(max([3, 1]))
+print(max([3, 1]), people.items.length())
 ---- output
 true
-3
+3 1
 ==== building_text #1
 ---- source
 mut text = ''
