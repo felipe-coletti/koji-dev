@@ -10,7 +10,7 @@
 
 -   `kojic test` shows the exit status of a test that ends with nothing on its standard error output (as one stopped by an exception of the processor on Windows), in decimal and in hexadecimal.
 -   A `while (true)` with no `break` of its own never ends, as `panic` does: a function can end with one whose body returns, with no `return` after it.
--   A function, a method, a type or a variable of the top level that its module neither uses nor exports is an error, as an unread local variable and an unused import are: code that compiles has nothing left over. A function that only calls itself is not used; a move-only value held until the end is, and so are `drop` and `display`, which the compiler calls. The compiler and the library lost the 15 such declarations they had.
+-   A function, a method, a type or a variable of the top level that its module neither uses nor exports is an error, as an unread local variable and an unused import are: code that compiles has nothing left over. A function used only by itself, or by declarations that are not used either (as two functions that only call each other), is not used; a move-only value held until the end is, and so are `drop` and `display`, which the compiler calls. The compiler and the library lost the 15 such declarations they had.
 
 ### Fixed
 

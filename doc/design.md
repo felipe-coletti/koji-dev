@@ -20,7 +20,7 @@ Why Koji is the way it is. Each decision says what Koji does, why, and what was 
 
 ### Unread variables, unused declarations and unused imports are errors
 
-**Decision**: a local variable that is never read is a compile error, and so is an import that is never used, and a function, a method, a type or a variable of the top level that its module neither uses nor exports (a function that only calls itself is not used; `drop` and `display` are called by the compiler). Only reading counts: changing a variable (`count += 1`, `point.x = 0`) is not reading it. `_` (or a name that starts with `_`) discards a value. Function parameters and move-only values are left out: the first are part of a signature, and holding a move-only value until it is dropped is its use.
+**Decision**: a local variable that is never read is a compile error, and so is an import that is never used, and a function, a method, a type or a variable of the top level that its module neither uses nor exports (one used only by itself, or by others that are not used, is not used; `drop` and `display` are called by the compiler). Only reading counts: changing a variable (`count += 1`, `point.x = 0`) is not reading it. `_` (or a name that starts with `_`) discards a value. Function parameters and move-only values are left out: the first are part of a signature, and holding a move-only value until it is dropped is its use.
 
 **Why**: code that compiles has nothing left over, and a variable that is never read is often a mistake rather than a leftover: a `for mut` variable changed and never read is a change to a copy that is lost, when the list was meant. The message says how to fix it.
 
