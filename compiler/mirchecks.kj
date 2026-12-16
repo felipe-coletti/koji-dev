@@ -319,7 +319,7 @@ function checksFloats(code: MFunctionCode): boolean {
     return false
 }
 
-// The groups of checks of a block (each of 2 to 6 operations). A member keeps its value until the
+// The groups of checks of a block (each of 2 to 10 operations). A member keeps its value until the
 // group is checked: an instruction that writes the register of one ends the group before it.
 function groupsOf(instructions: MInstruction[], floats: boolean[]): int[][] {
     mut groups: int[][] = []
@@ -341,7 +341,7 @@ function groupsOf(instructions: MInstruction[], floats: boolean[]): int[][] {
             if (id in dests) { overwrites = true }
         }
 
-        if (overwrites or not (member or unseen(instruction))) {
+        if (overwrites or not (member or unseen(instruction) or zeroOfLone(instruction, dests, floats))) {
             if (current.length() >= 2) { groups.push(current) }
 
             current = []
@@ -352,7 +352,7 @@ function groupsOf(instructions: MInstruction[], floats: boolean[]): int[][] {
             current.push(position)
             dests.push(writtenBy(instruction)[0])
 
-            if (current.length() == 6) {
+            if (current.length() == 10) {
                 groups.push(current)
                 current = []
                 dests = []
@@ -363,6 +363,15 @@ function groupsOf(instructions: MInstruction[], floats: boolean[]): int[][] {
     if (current.length() >= 2) { groups.push(current) }
 
     return groups
+}
+
+// Whether the instruction checks that the float of the only member so far is not 0: a value that
+// is not finite is not 0, and one that is 0 was made without a panic, so its check may come first.
+function zeroOfLone(instruction: MInstruction, dests: int[], floats: boolean[]): boolean {
+    return match (instruction) {
+        MPanicIf(condition, MReg(value), MImm(0), _) if (condition == 'eq' and dests.length() == 1 and dests[0] == value) => floats[value]
+        _ => false
+    }
 }
 
 // Whether a panic after the instruction instead of before it would show no difference.
