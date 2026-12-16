@@ -5462,3 +5462,56 @@ for i in range(smallest + 2, smallest, -1) {
 print(`${skipped(7)} ${pairs(5)} ${down(3, -2)} ${kept(4)} ${last}`)
 ---- output
 [0, 22, 33, 55, 66] ['01', '02', '12', '34'] [3, 2, 1, 0, -1] [0, 1, 4, 9] [2, 1, 2, 1]
+==== loops_load_once_what_their_rounds_do_not_change
+---- source
+// What loops load once before them: the items of a list they read, set or grow, and constants.
+function scaled(v: float[]): float {
+    mut sum = float(0)
+
+    for j in range(v.length()) {
+        sum += float(2) * v[j]
+    }
+
+    return sum
+}
+
+function doubled(v: int[]): int[] {
+    mut out = v
+    immut kept = out
+
+    for i in range(out.length()) {
+        out[i] = out[i] * 2
+    }
+
+    return out + kept
+}
+
+function grown(count: int): int[] {
+    mut v = [1]
+
+    for i in range(count) {
+        v.push(v[i] + v.length())
+    }
+
+    return v
+}
+
+function rows(grid: int[][]): int[] {
+    mut sums: int[] = []
+
+    for row in range(grid.length()) {
+        mut sum = 0
+
+        for column in range(grid[row].length()) {
+            sum += grid[row][column]
+        }
+
+        sums.push(sum)
+    }
+
+    return sums
+}
+
+print(`${scaled([float(1), float(2.5)])} ${scaled([])} ${doubled([1, 2, 3])} ${grown(4)} ${rows([[1, 2], [], [3, 4, 5]])}`)
+---- output
+0x1.cp2 0x0p0 [2, 4, 6, 1, 2, 3] [1, 2, 4, 7, 11] [3, 0, 12]
