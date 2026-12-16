@@ -61,6 +61,10 @@ export function Counter.add(mut self) {
     self.count += 1
 }
 
+export function Counter.report(self): string {
+    return `${self.count}, doubled ${self.doubled()}`
+}
+
 function Counter.doubled(self): int {
     return self.count * 2
 }

@@ -56,7 +56,7 @@ immut result: int = add(5, 10)
 print(result) // 15
 ```
 
-An import that is never used is an error: remove it, or the name that is not used. So is a function or a variable of the top level that its module neither exports nor uses (as `clamp` would be in `math.kj` if no function there called it).
+An import that is never used is an error: remove it, or the name that is not used. So is a function, a method, a type or a variable of the top level that its module neither exports nor uses (as `clamp` would be in `math.kj` if no function there called it); a type is used where its name or one of its variants is written, outside its declaration and the first lines of its methods.
 
 Paths are relative to the importing file. Standard library modules are imported by name, without a path: `import math` (see [Standard Library](stdlib.md)).
 

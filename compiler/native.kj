@@ -17,7 +17,7 @@ import { reusedLoads, foldedCopies, propagatedCopies } from 'mirloads.kj'
 import { placedColdBlocks, reachedBlocks, sharedValues, unreadValues } from 'mirvalues.kj'
 import { steppedLoops } from 'mirsteps.kj'
 import { coveredChecks, groupedChecks, signedComparisons, boundedSteps } from 'mirchecks.kj'
-import { Ty, Operand, IrProgram, IrExtern, IrForC } from 'ir.kj'
+import { Ty, IrProgram, IrExtern, IrForC } from 'ir.kj'
 import { globalsSeen } from 'globals.kj'
 import { borrowedParams, constantGlobals } from 'borrow.kj'
 import { inlineSmall, targetPlatform } from 'inline.kj'
@@ -55,20 +55,6 @@ type FunctionUse = {
     inData: boolean
     // The kind of the relocation of the code (see `EmittedUse`): 0 on x86-64, patched.
     kind: int
-}
-
-// An argument of a call.
-type Argument = {
-    // `value` (`operand` of type `ty`), `int` (`number`), `local` (the address of the local
-    // `number`), `slot` (the address of the word of the frame at `number`), `word` (the word of the
-    // frame at `number`), `symbol` (the address of `name`, of the library), `rodata` and `data`
-    // (the address of `number` in them), `record` (the description of the record `number`),
-    // `function` (the address of the function `number` of the program).
-    kind: string
-    operand: Operand
-    ty: Ty
-    number: int
-    name: string
 }
 
 type Native = {

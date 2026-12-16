@@ -235,13 +235,15 @@ type ModuleState = {
     // the function of the top level being checked (its own calls are not uses).
     readAtTop: Set[string]
     inside: string
+    // Its methods called (`Point.move`), but by themselves.
+    calledMethods: Set[string]
 }
 
 function emptyState(): ModuleState {
     return {
         isEntry: false, scopes: [], functionScopes: [], returns: [], file: '', path: '', dir: '', line: 0,
         span: noSpan(), lines: [], moved: [:], loopScopes: [], loopBreaks: [], borrowingMatch: false, unsafeVariables: Set.from([]),
-        readAtTop: Set.from([]), inside: ''
+        readAtTop: Set.from([]), inside: '', calledMethods: Set.from([])
     }
 }
 
@@ -1390,8 +1392,10 @@ function Checker.moduleBody(mut self, statements: Node[], display: string): Resu
     immut written = self.state.path == 'std:library' or self.state.path.startsWith(foreignPath(''))
 
     if (self.errors.length() == before and not written) {
-        self.ensureImportsUsed(statements)?
-        self.ensureDeclarationsUsed(statements)?
+        mut lines: Map[string, int[]] = [:]
+        writtenLines(self.state.lines.join('\n'), -1, mut lines)
+        self.ensureImportsUsed(statements, lines)?
+        self.ensureDeclarationsUsed(statements, lines)?
     }
 
     immut moduleScope = self.state.scopes[1]
@@ -1783,19 +1787,46 @@ function Checker.importNames(mut self, moduleId: int, wanted: string[]): Result[
     return Ok()
 }
 
-// Every import must be used: its name (or, for a sum type, one of its constructors) is written
-// somewhere else in the module. A name after a `.` is a member, not the import.
-// Every function and variable of the top level that the module does not export must be used by it
-// (a function by another one, or by the code of the top level): one that is not is left over, as a
-// local variable never read is. Not a test, nor a name that starts with `_`, nor a function the
-// code the compiler makes calls.
-function Checker.ensureDeclarationsUsed(mut self, statements: Node[]): Result[void, string] {
+// Every function, method, type and variable of the top level that the module does not export must
+// be used by it (a function by another one, or by the code of the top level): one that is not is
+// left over, as a local variable never read is. Not a test, nor a name that starts with `_`, nor a
+// function the code the compiler makes calls, nor the methods it calls itself (`drop`, `display`).
+function Checker.ensureDeclarationsUsed(mut self, statements: Node[], written: Map[string, int[]]): Result[void, string] {
     if (self.state.path == 'std:core') { return Ok() }
 
     mut messages: string[] = []
+    // Where the methods of each type begin.
+    mut headers: Map[string, int[]] = [:]
+
+    for statement in statements {
+        match (unlocated(statement).kind) {
+            FunctionDecl(_, Some(owner), _, _, _, _) => noteLine(mut headers, owner, statement.span.line)
+            _ => {}
+        }
+    }
 
     for statement in statements {
         if (isExported(statement)) { continue }
+
+        match (unlocated(statement).kind) {
+            FunctionDecl(name, Some(owner), _, _, _, _) => {
+                immut full = `${owner}.${name}`
+
+                if (not (name == 'drop' or name == 'display' or name.startsWith('_') or self.state.calledMethods.has(full))) {
+                    messages.push(self.failureAt(statement, `'${full}' is declared but never used: remove it`))
+                }
+
+                continue
+            }
+            TypeDecl(name, _, definition) => {
+                if (not (name.startsWith('_') or typeWritten(name, definition, statement.span, linesOf(headers, name), written))) {
+                    messages.push(self.failureAt(statement, `'${name}' is declared but never used: remove it`))
+                }
+
+                continue
+            }
+            _ => {}
+        }
 
         immut name = match (unlocated(statement).kind) {
             FunctionDecl(name, None, _, _, _, _) => name
@@ -1833,7 +1864,81 @@ function Checker.ensureDeclarationsUsed(mut self, statements: Node[]): Result[vo
     return Err(messages[messages.length() - 1])
 }
 
-function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, string] {
+// Whether a type is written outside its declaration and the first lines of its methods: its name,
+// or the name of one of its variants.
+function typeWritten(name: string, definition: TypeDef, span: Span, headers: int[], written: Map[string, int[]]): boolean {
+    mut names = [name]
+
+    match (definition) {
+        Sum(variants) => {
+            for variant in variants {
+                names.push(variant.name)
+            }
+        }
+        _ => {}
+    }
+
+    for each in names {
+        for line in linesOf(written, each) {
+            if ((line < span.line or line > span.endLine) and not (line in headers)) { return true }
+        }
+    }
+
+    return false
+}
+
+function linesOf(lines: Map[string, int[]], name: string): int[] {
+    return match (lines.get(name)) {
+        Some(found) => found
+        None => []
+    }
+}
+
+// The lines where each name is written in `source` (not after a `.`), with those of the `${...}` of
+// its template strings (at the line of the string: `at`, when it is not -1).
+function writtenLines(source: string, at: int, mut written: Map[string, int[]]) {
+    mut afterDot = false
+
+    for spanned in tokenize(source) {
+        immut line = if (at == -1) { spanned.line } else { at }
+
+        match (spanned.token) {
+            Identifier(name) => {
+                if (not afterDot) { noteLine(mut written, name, line) }
+            }
+            TemplateString(raw) => {
+                for part in interpolated(raw) {
+                    writtenLines(part, line, mut written)
+                }
+            }
+            _ => {}
+        }
+
+        afterDot = isDot(spanned.token)
+    }
+}
+
+function noteLine(mut written: Map[string, int[]], name: string, line: int) {
+    if (written.has(name)) {
+        written[name].push(line)
+        return
+    }
+
+    written[name] = [line]
+}
+
+// Whether `name` is written on a line that is not one of `skipped`.
+function writtenOutside(written: Map[string, int[]], name: string, skipped: int[]): boolean {
+    for line in linesOf(written, name) {
+        if (not (line in skipped)) { return true }
+    }
+
+    return false
+}
+
+// Every import must be used: its name (or, for a sum type, one of its constructors) is written
+// somewhere else in the module. A name after a `.` is a member, not the import.
+function Checker.ensureImportsUsed(mut self, statements: Node[], written: Map[string, int[]]): Result[void, string] {
     mut imports: Node[] = []
 
     for statement in statements {
@@ -1855,9 +1960,6 @@ function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, s
         }
     }
 
-    mut written: Set[string] = Set.from([])
-    writtenNames(self.state.lines.join('\n'), Set.from(skipped), mut written)
-
     mut messages: string[] = []
 
     for statement in imports {
@@ -1868,7 +1970,7 @@ function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, s
         }
 
         for name in names {
-            if (written.has(name)) { continue }
+            if (writtenOutside(written, name, skipped)) { continue }
 
             mut used = false
 
@@ -1877,7 +1979,7 @@ function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, s
                     match (variantsOf(self.table, id)) {
                         Some(variants) => {
                             for variant in variants {
-                                if (written.has(variant.name)) { used = true }
+                                if (writtenOutside(written, variant.name, skipped)) { used = true }
                             }
                         }
                         None => {}
@@ -1897,28 +1999,6 @@ function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, s
     }
 
     return Err(messages[0])
-}
-
-// The names written in `source` (not after a `.`, nor on the lines `skipped`), with those of the
-// `${...}` of its template strings.
-function writtenNames(source: string, skipped: Set[int], mut written: Set[string]) {
-    mut afterDot = false
-
-    for spanned in tokenize(source) {
-        match (spanned.token) {
-            Identifier(name) => {
-                if (not afterDot and not skipped.has(spanned.line)) { written.add(name) }
-            }
-            TemplateString(raw) => {
-                for part in interpolated(raw) {
-                    writtenNames(part, Set.from([]), mut written)
-                }
-            }
-            _ => {}
-        }
-
-        afterDot = isDot(spanned.token)
-    }
 }
 
 // The code of the `${...}` of the text of a template string.
@@ -3519,7 +3599,10 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
             immut opaque = self.opaqueParams(method.typeParams)?
             immut signature = substitute(method.ty, opaque)
             immut pushed = self.enterTypeParams(method.typeParams, opaque)
+            immut outside = self.state.inside
+            self.state.inside = full
             self.checkFunction(full, params, signature, body)?
+            self.state.inside = outside
             self.exitTypeParams(pushed)
             return Ok(VoidType)
         }
@@ -5407,6 +5490,11 @@ function Checker.displayMethod(self, ty: Type): Option[MethodRef] {
     }
 }
 
+// A method of this module is called, by another function than itself.
+function Checker.noteMethodCalled(mut self, info: MethodInfo, full: string) {
+    if (info.module == self.state.path and full != self.state.inside) { self.state.calledMethods.add(full) }
+}
+
 function Checker.methodName(self, id: int, name: string): string {
     return `${self.table[id].name}.${name}`
 }
@@ -5438,6 +5526,7 @@ function Checker.checkAssociatedCall(mut self, node: Node, id: int, name: string
     if (info.hasSelf) { return Err(self.failure(`'${full}' takes 'self': call it on a value ('value.${name}(...)')`)) }
 
     self.tables.methods[node.id] = { module: info.module, key: full, hasSelf: false }
+    self.noteMethodCalled(info, full)
 
     // `Pair.create(1, 'a')`: the type arguments are inferred, like a generic function.
     if (info.generics > 0) {
@@ -5474,6 +5563,7 @@ function Checker.checkMethod(mut self, node: Node, object: Node, id: int, receiv
     }
 
     self.tables.methods[node.id] = { module: info.module, key: full, hasSelf: true }
+    self.noteMethodCalled(info, full)
     immut ty = match (info.ty) {
         FunctionType(params, returns) => FunctionType(params[1..], returns)
         other => other
