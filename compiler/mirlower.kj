@@ -560,6 +560,9 @@ type Lowering = {
     // For each block and instruction, whether it reads an item at an index known to be in range
     // (bounds.kj).
     inRange: boolean[][]
+    // For each block and each item it makes alone (`alone.prepared`), whether its index is known to
+    // be in range of its list there.
+    preparedInRange: boolean[][]
     // For each instruction, whether a set of a field of an item finds the list and the item alone
     // (2), the list only (1) or neither known; what the ends of blocks make alone (unique.kj).
     alone: Alone
@@ -616,7 +619,9 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         if (tagOnly[local] >= 0) { owned[local] = false }
     }
 
-    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: inRange(routine), alone: aloneItems(routine, owned), starts: live.starts, ranges: intRanges(routine), lists: [], buffers: [], steps: [] }
+    immut alone = aloneItems(routine, owned)
+    immut known = inRange(routine, alone.prepared)
+    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: known.reads, preparedInRange: known.prepared, alone: alone, starts: live.starts, ranges: intRanges(routine), lists: [], buffers: [], steps: [] }
     // The high words of the locals of two words, each in a virtual register of its own.
     for local in range(routine.locals.length()) {
         self.highs.push(if (wideType(routine.locals[local].ty)) { self.temporary() } else { -1 })
@@ -695,10 +700,10 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         for position in range(instructions.length()) {
             self.position = position
 
-            for made in self.alone.prepared[block] {
-                if (made.at == position) {
+            for k in range(self.alone.prepared[block].length()) {
+                if (self.alone.prepared[block][k].at == position) {
                     self.slotsUsed = 0
-                    self.prepare(made)
+                    self.prepare(self.alone.prepared[block][k], self.preparedInRange[block][k])
                 }
             }
 
@@ -709,10 +714,10 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
 
         self.position = instructions.length()
 
-        for made in self.alone.prepared[block] {
-            if (made.at == instructions.length()) {
+        for k in range(self.alone.prepared[block].length()) {
+            if (self.alone.prepared[block][k].at == instructions.length()) {
                 self.slotsUsed = 0
-                self.prepare(made)
+                self.prepare(self.alone.prepared[block][k], self.preparedInRange[block][k])
             }
         }
 
@@ -1119,7 +1124,9 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
 
 // Before a loop: the list, and its item at the index when in range, made alone (unique.kj): the
 // library when either is shared.
-function Lowering.prepare(mut self, made: Prepared) {
+// `inRange`: whether the index is known to be in range of the list there (bounds.kj), so that it is
+// not compared with the length first.
+function Lowering.prepare(mut self, made: Prepared, inRange: boolean) {
     if (not self.oneWordItems(made.list) or (made.listKnown and made.index < 0)) { return }
 
     immut slow = self.coldBlock()
@@ -1139,12 +1146,16 @@ function Lowering.prepare(mut self, made: Prepared) {
     if (made.index >= 0) {
         immut at = self.register(self.value(LocalOp(made.index)))
         index = MReg(at)
-        immut length = self.temporary()
-        self.current.push(MLoad(length, MBase(made.list, 32), 8))
-        immut found = self.newBlock()
         done = self.newBlock()
-        self.endPiece(MBranch('ae', MReg(at), MReg(length), done, found))
-        self.startPiece(found)
+
+        if (not inRange) {
+            immut length = self.temporary()
+            self.current.push(MLoad(length, MBase(made.list, 32), 8))
+            immut found = self.newBlock()
+            self.endPiece(MBranch('ae', MReg(at), MReg(length), done, found))
+            self.startPiece(found)
+        }
+
         immut slots = self.temporary()
         self.itemsOf(slots, made.list)
         immut item = self.temporary()
