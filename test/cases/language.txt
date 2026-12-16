@@ -5515,3 +5515,41 @@ function rows(grid: int[][]): int[] {
 print(`${scaled([float(1), float(2.5)])} ${scaled([])} ${doubled([1, 2, 3])} ${grown(4)} ${rows([[1, 2], [], [3, 4, 5]])}`)
 ---- output
 0x1.cp2 0x0p0 [2, 4, 6, 1, 2, 3] [1, 2, 4, 7, 11] [3, 0, 12]
+==== fields_of_items_set_in_loops_after_their_items_are_made_alone
+---- source
+// Items made alone before a loop sets their fields, at indexes in range of their lists.
+type Point = {
+    x: int
+    y: int
+}
+
+function moved(mut points: Point[]) {
+    for i in range(points.length()) {
+        for j in range(i + 1, points.length()) {
+            points[j].x += points[i].y
+            points[i].y += 1
+        }
+    }
+}
+
+mut points: Point[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 6 }]
+immut before = points
+moved(mut points)
+print(`${points} ${before}`)
+---- output
+[{ x: 1, y: 4 }, { x: 5, y: 5 }, { x: 12, y: 6 }] [{ x: 1, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 6 }]
+==== fields_of_items_past_the_end_set_in_a_loop_panic
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+mut points: Point[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
+immut kept = points
+
+for i in range(3) {
+    points[i].x += 1
+}
+---- error
+panic: test.kj:10: index 2 out of range (length 2)

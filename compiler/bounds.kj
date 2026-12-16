@@ -18,11 +18,22 @@ import { Operand, Place, Target, Instruction, Terminator, IrFunction } from 'ir.
 import { defs, successors } from 'liveness.kj'
 import { changes } from 'borrow.kj'
 import { addBit, removeBit, hasBit } from 'bits.kj'
+import { Prepared } from 'unique.kj'
+
+// What is known in range: for each block and each instruction in it, whether it reaches an item at
+// an index in range (`inRange`); for each block and each item it makes alone before an instruction
+// (`Prepared`), whether its index is in range of its list there.
+export type InRange = {
+    reads: boolean[][]
+    prepared: boolean[][]
+}
 
 // For each block, and each instruction in it, whether it reaches an item (`ListGetIns`,
-// `ListSetIns`, or a `FieldSetIns` through `list[i]`) at an index known to be in range.
-export function inRange(routine: IrFunction): boolean[][] {
-    mut found = inRanges(routine)
+// `ListSetIns`, or a `FieldSetIns` through `list[i]`) at an index known to be in range; and for each
+// item made alone (`prepared`, unique.kj), whether its index is in range where it is made.
+export function inRange(routine: IrFunction, prepared: Prepared[][]): InRange {
+    mut known = inRanges(routine, prepared)
+    mut found = known.reads
 
     for block in range(routine.blocks.length()) {
         // The pairs of a list and an index that reached an item in the block, still in range.
@@ -39,7 +50,7 @@ export function inRange(routine: IrFunction): boolean[][] {
         }
     }
 
-    return found
+    return { reads: found, prepared: known.prepared }
 }
 
 // The pairs in range after an instruction: the one it reached, and the copies of their indexes,
@@ -89,20 +100,28 @@ function reached(instruction: Instruction): int[] {
 }
 
 // The indexes in range of ranges.
-function inRanges(routine: IrFunction): boolean[][] {
+function inRanges(routine: IrFunction, prepared: Prepared[][]): InRange {
     mut found: boolean[][] = []
+    mut made: boolean[][] = []
 
-    for block in routine.blocks {
+    for block in range(routine.blocks.length()) {
         mut flags: boolean[] = []
 
-        for _ in block.instructions {
+        for _ in routine.blocks[block].instructions {
             flags.push(false)
         }
 
         found.push(flags)
+        mut each: boolean[] = []
+
+        for _ in prepared[block] {
+            each.push(false)
+        }
+
+        made.push(each)
     }
 
-    if (not hasRanges(routine)) { return found }
+    if (not hasRanges(routine)) { return { reads: found, prepared: made } }
 
     immut count = routine.locals.length()
     mut assignments: Instruction[][] = []
@@ -160,7 +179,7 @@ function inRanges(routine: IrFunction): boolean[][] {
         }
     }
 
-    if (tracked == 0) { return found }
+    if (tracked == 0) { return { reads: found, prepared: made } }
 
     // For each list, its tracked locals.
     mut ofList: int[][] = []
@@ -241,14 +260,22 @@ function inRanges(routine: IrFunction): boolean[][] {
         mut held = starts[block]
         immut instructions = routine.blocks[block].instructions
 
-        for position in range(instructions.length()) {
+        for position in range(instructions.length() + 1) {
+            for k in range(prepared[block].length()) {
+                immut each = prepared[block][k]
+
+                if (each.at == position and each.index >= 0) { made[block][k] = holds(facts, held, each.index, each.list) }
+            }
+
+            if (position == instructions.length()) { break }
+
             immut instruction = instructions[position]
             found[block][position] = readsInRange(facts, held, instruction)
             step(facts, mut held, instruction)
         }
     }
 
-    return found
+    return { reads: found, prepared: made }
 }
 
 type Facts = {
