@@ -611,6 +611,7 @@ print(words, before, flags, amounts, grid, row, names)
 ---- source
 mut words = ['a']
 words[5] = 'z'
+print(words)
 ---- panic
 index 5 out of range (length 1)
 ==== values_moved_at_their_last_use
@@ -699,6 +700,7 @@ print(x, items, total)
 ---- source
 mut x = 1
 x <<= 64
+print(x)
 ---- panic
 invalid shift amount 64
 ==== nested_functions_ranges_sets_and_module_variants #1
@@ -1442,6 +1444,7 @@ index 2 out of range (length 2)
 ---- source
 mut items = [1]
 items[-1] = 0
+print(items)
 ---- panic
 index -1 out of range (length 1)
 ==== list_panics #3

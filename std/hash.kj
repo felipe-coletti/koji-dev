@@ -95,14 +95,6 @@ function loadLane(bytes: byte[], at: int): int {
     return value
 }
 
-function storeLane(value: int): byte[] {
-    mut bytes: byte[] = []
-    for i in range(8) {
-        bytes.push(byte(shr64(value, i * 8) & 255))
-    }
-    return bytes
-}
-
 function keccak(mut state: int[]) {
     mut round = 0
     while (round < 24) {

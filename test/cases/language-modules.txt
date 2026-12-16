@@ -68,6 +68,24 @@ function Counter.doubled(self): int {
 type error: main.kj:5:7: 'Counter.doubled' is not exported by 'counter.kj': a method is seen outside its module when it is declared with 'export'
     5 | print(c.doubled())
       |       ^^^^^^^^^^^
+==== what_a_module_does_not_export_must_be_used_by_it
+---- main main.kj
+---- source
+import { area } from 'shapes.kj'
+
+print(area(2))
+---- file shapes.kj
+export function area(side: int): int {
+    return side * side
+}
+
+function perimeter(side: int): int {
+    return side * 4
+}
+---- error
+type error: shapes.kj:5:1: 'perimeter' is declared but never used: remove it
+    5 | function perimeter(side: int): int {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ==== unused_imports_are_errors
 ---- main main.kj
 ---- source
@@ -293,7 +311,7 @@ print(origin, math.origin)
 // file: math.kj
 
 export function add(a: int, b: int): int {
-    return a + b
+    return clamp(a) + b
 }
 
 export function subtract(a: int, b: int): int {
@@ -321,7 +339,7 @@ Circle(1) Square(2)
 import { nope } from 'math.kj'
 ---- file math.kj
 export function add(a: int, b: int): int {
-    return a + b
+    return clamp(a) + b
 }
 
 function clamp(x: int): int {
@@ -339,7 +357,7 @@ has no member 'nope'
 import { clamp } from 'math.kj'
 ---- file math.kj
 export function add(a: int, b: int): int {
-    return a + b
+    return clamp(a) + b
 }
 
 function clamp(x: int): int {
@@ -358,7 +376,7 @@ import math from 'math.kj'
 print(math.clamp(1))
 ---- file math.kj
 export function add(a: int, b: int): int {
-    return a + b
+    return clamp(a) + b
 }
 
 function clamp(x: int): int {

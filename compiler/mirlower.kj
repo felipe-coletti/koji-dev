@@ -1773,12 +1773,6 @@ function Lowering.movable(self, local: int, block: int, position: int): int {
     return if (self.owned[local] and not self.writeback[local] and local in self.live[block][position]) { local } else { -1 }
 }
 
-// A function of the C library called by the lowering itself: on Windows, by the convention of
-// Windows (see `callForeign`).
-function cCallee(name: string, count: int): MCallee {
-    return if (windowsCalls()) { MVariadic(name, count) } else { MExternal(name) }
-}
-
 // For each block, whether a branch of a block after it (or of itself) may go to it: the head of a
 // loop that a branch goes back to.
 function branchedHeads(routine: IrFunction): boolean[] {

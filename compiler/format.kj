@@ -41,9 +41,6 @@ immut binary = [
     '+', '-', '*', '/', '%', '**', '<<', '>>', '&', '|', '^', '=>', '->'
 ]
 
-// The words of a declaration at the top level, which a blank line separates when it takes several lines.
-immut wordsOfDeclarations = ['function', 'type', 'export', 'opaque', 'foreign', 'extern', 'test', 'import']
-
 // The source in the style of Koji, or why it cannot be: its syntax is wrong, or (a bug of the
 // formatter) what it would write is not the same program.
 export function format(source: string): Result[string, string] {

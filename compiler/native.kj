@@ -34,9 +34,6 @@ import { environmentAccess, errnoFunction, kernelCalls, objectOf, ownCalls, ownE
 import { ThroughTable, FromFunction, FromCFunction, FromEntry } from 'platform.kj'
 import system
 
-immut rsi = 6
-immut rdi = 7
-immut equal = 4
 // Relocations of x86-64.
 immut absolute64 = 1
 immut pc32 = 2
@@ -1327,14 +1324,6 @@ function elementName(ty: Ty): string {
         FunctionTy(_, _) => 'koji_element_closure'
         VoidTy => 'koji_element_void'
     }
-}
-
-function value(operand: Operand, ty: Ty): Argument {
-    return { kind: 'value', operand: operand, ty: ty, number: 0, name: '' }
-}
-
-function argument(kind: string, number: int): Argument {
-    return { kind: kind, operand: IntOp(0), ty: IntTy, number: number, name: '' }
 }
 
 // The descriptions of the records (KojiRecordType of the prelude), in .data: for each variant, its

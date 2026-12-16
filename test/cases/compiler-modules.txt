@@ -99,7 +99,7 @@ print(label)
 }
 
 print(Range(3), Parse('bad') == Parse('bad'), twice(1), twice(-1), triple(1), triple(-1))
-immut value = check(-5)?
+print(check(-5)?)
 print('unreachable')
 ---- output
 [{ name: 'Ana', age: 31, tags: [] }, { name: 'Bea', age: 25, tags: ['x', 'y'] }] Bia true true
