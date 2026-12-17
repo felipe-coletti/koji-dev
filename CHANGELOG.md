@@ -62,6 +62,7 @@
 -   A group of checks of floats takes up to 10 operations instead of 6, and goes on past the check that a divisor its only operation made is not 0 (a divisor that is not finite is not 0): n-body 6% fewer instructions.
 -   On x86-64, a sum or a product of floats is made in the register of its right value when that value is not read after it, as it was of its left one: spectral norm 4% and n-body 2% fewer instructions.
 -   After the library made a list or its item alone for a loop, the checks of their owners run again (and pass) instead of the code going on: what the checks loaded, the address of the items and the item, is not loaded again. N-body 3% fewer instructions.
+-   On x86-64, an operation on floats reads from memory a value it alone reads, loaded just before it (`subsd xmm3, [item + 24]`): n-body 3% fewer instructions.
 
 ## 0.5.0 (preview)
 
