@@ -168,6 +168,7 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         self.blockAt.push(self.out.length())
         immut each = code.blocks[block]
         self.cold = block < code.cold.length() and code.cold[block]
+        mut branched = false
 
         for index in range(each.instructions.length()) {
             self.position = positionOf(allocation, block, index)
@@ -185,6 +186,22 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
                 continue
             }
 
+            // The flags of floats read by the branch that ends the block only: the branch reads
+            // those of the `and` that masks them (jne).
+            match (instruction) {
+                MUnary(dest, 'fflags', MImm(slot), _) if (index == each.instructions.length() - 1 and reads[dest] == 1) => match (each.terminator) {
+                    MBranch('ne', MReg(flags), MImm(0), thenBlock, elseBlock) if (flags == dest) => {
+                        self.floatFlags(slot)
+                        self.position = positionOf(allocation, block, each.instructions.length())
+                        self.branchOn(block, 0x5, thenBlock, elseBlock)
+                        branched = true
+                        continue
+                    }
+                    _ => {}
+                }
+                _ => {}
+            }
+
             // The check of preemption that ends a block jumping elsewhere (the end of a loop)
             // branches there itself when the task goes on.
             match (instruction) {
@@ -200,6 +217,8 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
 
             self.instruction(instruction)
         }
+
+        if (branched) { continue }
 
         self.position = positionOf(allocation, block, each.instructions.length())
         self.terminator(block, each.terminator)
@@ -376,15 +395,9 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
             self.finish(dest, target)
         }
         MBinary(dest, op, left, right, check) => self.binary(dest, op, left, right, check)
-        // stmxcsr [slot]; mov eax, [slot]; or eax, [koji_float_flags_unkept]; and eax, 0x0D (the
-        // flags invalid, divided by 0, overflow)
+        // The flags of floats (`floatFlags`), into the register of the value.
         MUnary(dest, 'fflags', MImm(slot), _) => {
-            immut memory = OMemory(rbp, -1, 1, self.slots[slot])
-            self.modrm([0x0F, 0xAE], 3, memory, false, 0)
-            self.modrm([0x8B], rax, memory, false, 0)
-            immut unkept = self.memory(MSymbol('koji_float_flags_unkept', 0))
-            self.modrm([0x0B], rax, unkept, false, 0)
-            self.bytes([0x83, 0xE0, 0x0D])
+            self.floatFlags(slot)
             self.finish(dest, rax)
         }
         // stmxcsr [slot]; and dword [slot], -64; ldmxcsr [slot]
@@ -1223,6 +1236,31 @@ function Emitter.restoreAt(mut self, register: int, offset: int) {
     self.modrm([0x8B], register, OMemory(4, -1, 1, offset), true, 0)
 }
 
+// The jumps of a branch on the flags (`code`, a condition of jcc), to either block (none to the one
+// after this one).
+function Emitter.branchOn(mut self, block: int, code: int, thenBlock: int, elseBlock: int) {
+    if (thenBlock == block + 1) {
+        self.jumpTo(0x80 + (code ^ 1), elseBlock)
+        return
+    }
+
+    self.jumpTo(0x80 + code, thenBlock)
+
+    if (elseBlock != block + 1) { self.jumpTo(0, elseBlock) }
+}
+
+// The flags of floats into eax: stmxcsr [slot]; mov eax, [slot]; or eax, [koji_float_flags_unkept];
+// and eax, 0xD (those of an operation not valid, a division by 0, an overflow; the zero flag set
+// when none is).
+function Emitter.floatFlags(mut self, slot: int) {
+    immut memory = OMemory(rbp, -1, 1, self.slots[slot])
+    self.modrm([0x0F, 0xAE], 3, memory, false, 0)
+    self.modrm([0x8B], rax, memory, false, 0)
+    immut unkept = self.memory(MSymbol('koji_float_flags_unkept', 0))
+    self.modrm([0x0B], rax, unkept, false, 0)
+    self.bytes([0x83, 0xE0, 0x0D])
+}
+
 function Emitter.terminator(mut self, block: int, terminator: MTerminator) {
     match (terminator) {
         MJump(target) => {
@@ -1230,15 +1268,7 @@ function Emitter.terminator(mut self, block: int, terminator: MTerminator) {
         }
         MBranch(condition, left, right, thenBlock, elseBlock) => {
             immut code = self.compare(left, right, condition)
-
-            if (thenBlock == block + 1) {
-                self.jumpTo(0x80 + (code ^ 1), elseBlock)
-                return
-            }
-
-            self.jumpTo(0x80 + code, thenBlock)
-
-            if (elseBlock != block + 1) { self.jumpTo(0, elseBlock) }
+            self.branchOn(block, code, thenBlock, elseBlock)
         }
         MReturn(values) => {
             mut words = 0

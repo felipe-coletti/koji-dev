@@ -1287,6 +1287,131 @@ print(spread(float(1), float(1e200), float(1e200)))
 [0x1.8p2, 0x1.8p3, 0x1p3, 0x1.8p2]
 ---- panic
 test.kj:3: float overflow
+==== a_division_by_0_is_found_by_the_checks_of_the_floats_around_it #1
+---- source
+function spread(x: float, y: float, z: float): float[] {
+    immut a = x * y
+    immut b = y * z
+    immut c = x / (z - y)
+    immut d = x + z
+    return [a, b, c, d]
+}
+
+print(spread(float(2), float(3), float(4)))
+print(spread(float(2), float(3), float(3)))
+---- output
+[0x1.8p2, 0x1.8p3, 0x1p1, 0x1.8p2]
+---- panic
+test.kj:4: division by zero
+---- without valgrind
+==== a_division_by_0_is_found_by_the_checks_of_the_floats_around_it #2
+---- source
+function spread(x: float, y: float, z: float): float[] {
+    immut a = x * y
+    immut b = y * z
+    immut c = x / (z - y)
+    immut d = x + z
+    return [a, b, c, d]
+}
+
+print(spread(float(0), float(3), float(3)))
+---- output
+---- panic
+test.kj:4: division by zero
+---- without valgrind
+==== a_division_by_0_is_found_by_the_checks_of_the_floats_around_it #3
+---- source
+function spread(x: float, y: float, z: float): float[] {
+    immut a = x * y
+    immut b = y * z
+    immut c = x / (z - y)
+    immut d = x + z
+    return [a, b, c, d]
+}
+
+print(spread(float(1e200), float(1e200), float(1e200)))
+---- output
+---- panic
+test.kj:2: float overflow
+---- without valgrind
+==== a_division_by_0_is_found_by_the_checks_of_the_floats_around_it #4
+---- source
+function ratio(x: float, y: float, z: float): float {
+    immut difference = z - y
+    immut part = x / difference
+    return part + x
+}
+
+immut values = [float(1), float(3), float(4), float(1e308), float(-1e308)]
+print(ratio(values[0], values[1], values[2]))
+print(ratio(values[0], values[1], values[1]))
+---- output
+0x1p1
+---- panic
+test.kj:3: division by zero
+==== a_division_by_0_is_found_by_the_checks_of_the_floats_around_it #5
+---- source
+function ratio(x: float, y: float, z: float): float {
+    immut difference = z - y
+    immut part = x / difference
+    return part + x
+}
+
+immut values = [float(1), float(3), float(4), float(1e308), float(-1e308)]
+print(ratio(values[0], values[4], values[3]))
+---- output
+---- panic
+test.kj:2: float overflow
+==== a_square_root_is_checked_with_the_floats_before_it
+---- source
+import math
+
+function scaled(x: float, y: float, scale: float): float {
+    immut squared = x * x + y * y
+    immut root = match (math.sqrt(squared)) {
+        Ok(value) => value
+        Err(_) => float(-1)
+    }
+    return root * scale
+}
+
+immut values = [float(3), float(4), float(2), float(1e200), float(1e300)]
+print(scaled(values[0], values[1], values[2]))
+print(scaled(values[0], values[1], values[4]))
+print(scaled(values[3], values[1], values[2]))
+---- output
+0x1.4p3
+0x1.ddd4baa009303p998
+---- panic
+test.kj:4: float overflow
+==== values_loaded_before_the_flags_of_floats_are_read_are_used_after
+---- source
+type Body = {
+    x: float
+    v: float
+}
+
+function step(mut bodies: Body[], dt: float) {
+    for i in range(bodies.length()) {
+        for j in range(i + 1, bodies.length()) {
+            immut d = bodies[i].x - bodies[j].x
+            immut f = dt / (d * d)
+            bodies[i].v -= d * f
+            bodies[j].v += d * f
+            bodies[i].x += bodies[i].v * dt
+            bodies[j].x += bodies[j].v * dt
+        }
+    }
+}
+
+mut bodies: Body[] = [{ x: float(0), v: float(0) }, { x: float(1), v: float(0) }, { x: float(3), v: float(0) }]
+mut copy = bodies
+step(mut bodies, float(0.5))
+print(bodies)
+print(copy)
+---- output
+[{ x: 0x1.2e8ba2e8ba2e9p-1, v: 0x1.5d1745d1745d2p-1 }, { x: 0x1.3b48c20563b49p-1, v: -0x1.12dcf7ea712ddp-2 }, { x: 0x1.59e7fe0a49fbap1, v: -0x1.a75193b8778c6p-2 }]
+[{ x: 0x0p0, v: 0x0p0 }, { x: 0x1p0, v: 0x0p0 }, { x: 0x1.8p1, v: 0x0p0 }]
 ==== ranges_drop_only_checks_that_cannot_fail #1
 ---- source
 function parts(items: int[], shift: int): string {
