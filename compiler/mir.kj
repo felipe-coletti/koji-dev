@@ -74,7 +74,10 @@ export type MInstruction = {
     // `neg` (checked like an operation), `not` (of the bits), `sext32` (the low 32 bits
     // sign-extended: an `int` of C); `fneg`, `fsqrt`, `itof` (an int to the nearest
     // float), `ftoi` (a float truncated to an int), `fcheck` (a copy of a float that panics with
-    // `check` when it is not finite).
+    // `check` when it is not finite). On x86-64, `fflags`: not 0 when an operation on floats made a
+    // value that is not finite since the flags were cleared (the sticky flags of MXCSR: invalid,
+    // divided by 0, overflow), or where they are not kept (valgrind); `fclear` clears them. Both go
+    // through the slot `value` (MImm) of the frame.
     MUnary(dest: int, op: string, value: MValue, check: int)
     // 1 when the condition holds between the values, else 0.
     MSet(dest: int, condition: string, left: MValue, right: MValue)

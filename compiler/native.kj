@@ -472,6 +472,11 @@ function Native.runtimeCode(mut self): Export[] {
     immut off = self.data.length()
     self.dataWord(0)
     exported.push({ name: 'koji_pool_off', at: off, size: 8, section: 3 })
+    // Not 0 where the flags of the floats are not kept (under valgrind): the checks of floats that
+    // read them then test each value (see `groupedChecks`).
+    immut unkept = self.data.length()
+    self.dataWord(0)
+    exported.push({ name: 'koji_float_flags_unkept', at: unkept, size: 8, section: 3 })
     // The lock of the tables of the library made the first time they are needed (koji:text...),
     // there before any module starts.
     immut tables = self.data.length()
@@ -502,6 +507,10 @@ function Native.runtimeCode(mut self): Export[] {
     switchOff.add(MStore(MSymbol('koji_pool_off', 0), MImm(1), 1))
     switchOff.end(MReturn([]), -1)
     exported.push(self.exportCode(switchOff))
+    mut flagsOff = builder('koji_float_flags_switch_off', [], [])
+    flagsOff.add(MStore(MSymbol('koji_float_flags_unkept', 0), MImm(1), 8))
+    flagsOff.end(MReturn([]), -1)
+    exported.push(self.exportCode(flagsOff))
     // The variable of C `environ`, through the table of the linker (on macOS, its address from
     // _NSGetEnviron). Where the program starts itself (Linux), the object of the program has it.
     mut environment = builder('koji_system_environment', [], [false])
@@ -1584,7 +1593,7 @@ function Native.generateMir(mut self, id: int) {
 // A function of the machine IR, its registers allocated and encoded, put in the object: its code, its
 // relocations, its calls of functions of the program and its texts. Where it starts.
 function Native.emitCode(mut self, given: MFunctionCode): int {
-    immut code = placedColdBlocks(steppedLoops(unreadValues(boundedSteps(propagatedCopies(reusedLoads(reachedBlocks(foldedCopies(groupedChecks(coveredChecks(signedComparisons(sharedValues(given))))))))))))
+    immut code = placedColdBlocks(steppedLoops(unreadValues(boundedSteps(propagatedCopies(reusedLoads(reachedBlocks(foldedCopies(groupedChecks(coveredChecks(signedComparisons(sharedValues(given))), not self.arm)))))))))
     immut emitted = if (self.arm) { emitA64(code, allocate(code, a64Registers), variadicsOnStack()) } else { emitX64(code, allocate(code, x64Registers), windowsCalls()) }
     immut start = self.code.length()
 

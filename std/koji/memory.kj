@@ -62,6 +62,7 @@ extern function koji_pool_heads(): Address
 extern function koji_pool_exchange(): Address
 extern function koji_pool_is_off(): boolean
 extern function koji_pool_switch_off()
+extern function koji_float_flags_switch_off()
 // The state of the allocator (koji:prelude), in words: see below.
 extern function koji_heap_state(): Address
 // The block of the thread in its register, the one it held returned (native.kj), and the code of
@@ -123,6 +124,7 @@ immut mallocLike = 0x1301
 immut freeLike = 0x1302
 immut noAccess = 0x4D430000
 immut defined = 0x4D430002
+immut runningOnValgrind = 0x1001
 
 // The class of a block of `size` bytes (1 to `largest`, without the header: sizes that are powers
 // of two, as lists grow, then fit their class exactly).
@@ -589,8 +591,11 @@ function unreusedFree(block: Address) {
     if (kind > 0) { pagesFree(offset(block, -headerSize), kind) }
 }
 
-// Reads `KOJI_POOL` from the environment, before anything is allocated (from `koji_init`).
+// Reads `KOJI_POOL` from the environment, before anything is allocated (from `koji_init`). Valgrind
+// keeps no flags of the floats: the checks of floats that read them test each value under it.
 extern function koji_pool_start() {
+    if (valgrind(runningOnValgrind, 0, 0, 0) != 0) { koji_float_flags_switch_off() }
+
     immut name = systemBlock(2)
     // "KOJI_POOL", without allocating from the pool: its bytes, then a 0.
     write(name, 0, 0x4F4F505F494A4F4B)

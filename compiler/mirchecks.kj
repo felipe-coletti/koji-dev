@@ -126,12 +126,15 @@ function quiet(instruction: MInstruction, check: int): boolean {
 // Checks of floats of a block made one. Their values are added up after the last of them (those
 // another member goes on with left out: it is not finite when they are not), the sum less itself
 // compared with itself: not a number when one of them is not finite (or when the sum overflows
-// alone), and only then a cold block
-// checks each in its order, with its own panic, and goes back when none panics. Between the first
-// and the last, only instructions with no effect a panic before them would have prevented: no
-// call, no other panic, no conversion to an int (whose register could be an address), no store but
-// to memory of the program (which the panic, ending it, leaves unseen).
-export function groupedChecks(code: MFunctionCode): MFunctionCode {
+// alone), and only then a cold block checks each in its order, with its own panic, and goes back
+// when none panics. `flagged` (x86-64): a group of 4 values or more to add reads instead the sticky
+// flags of the processor, which the first value that is not finite set (a float is always finite,
+// so it was made of finite ones: an overflow, or a division by 0), with no operation on floats; the
+// cold block clears them when none panics (set by an operation no check reads, or by C). Between
+// the first and the last, only instructions with no effect a panic before them would have
+// prevented: no call, no other panic, no conversion to an int (whose register could be an
+// address), no store but to memory of the program (which the panic, ending it, leaves unseen).
+export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionCode {
     if (not checksFloats(code)) { return code }
 
     // The groups of each block: the positions of their members, and the position after which
@@ -159,6 +162,9 @@ export function groupedChecks(code: MFunctionCode): MFunctionCode {
     }
 
     mut floats = code.floats
+    // The slot through which the flags of the floats are read, when a group is checked by them.
+    immut slot = code.slots.length()
+    mut flagsUsed = false
     mut blocks: MBlock[] = []
     mut cold: boolean[] = []
     mut coldBlocks: MBlock[] = []
@@ -217,22 +223,35 @@ export function groupedChecks(code: MFunctionCode): MFunctionCode {
                     }
                 }
 
-                mut sum = sinks[0]
-
-                for value in sinks[1..] {
-                    immut added = floats.length()
-                    floats.push(true)
-                    instructions.push(MBinary(added, 'fadd', sum, value, -1))
-                    sum = MReg(added)
-                }
-
-                // The sum less itself: 0, or not a number when the sum is not finite.
-                immut difference = floats.length()
-                floats.push(true)
-                instructions.push(MBinary(difference, 'fsub', sum, sum, -1))
                 immut after = first[index] + next + 1
                 immut checks = total + coldBlocks.length()
-                blocks.push({ instructions: instructions, terminator: MBranch('uo', MReg(difference), MReg(difference), checks, after) })
+                // Many values: the flags of the processor tell whether one of them is not finite,
+                // with no operation on floats (a few: their sum is cheaper than reading the flags).
+                immut byFlags = flagged and sinks.length() >= 4
+
+                if (byFlags) {
+                    flagsUsed = true
+                    immut flags = floats.length()
+                    floats.push(false)
+                    instructions.push(MUnary(flags, 'fflags', MImm(slot), -1))
+                    blocks.push({ instructions: instructions, terminator: MBranch('ne', MReg(flags), MImm(0), checks, after) })
+                } else {
+                    mut sum = sinks[0]
+
+                    for value in sinks[1..] {
+                        immut added = floats.length()
+                        floats.push(true)
+                        instructions.push(MBinary(added, 'fadd', sum, value, -1))
+                        sum = MReg(added)
+                    }
+
+                    // The sum less itself: 0, or not a number when the sum is not finite.
+                    immut difference = floats.length()
+                    floats.push(true)
+                    instructions.push(MBinary(difference, 'fsub', sum, sum, -1))
+                    blocks.push({ instructions: instructions, terminator: MBranch('uo', MReg(difference), MReg(difference), checks, after) })
+                }
+
                 cold.push(code.cold[index])
                 mut each: MInstruction[] = []
 
@@ -240,6 +259,14 @@ export function groupedChecks(code: MFunctionCode): MFunctionCode {
                     immut copy = floats.length()
                     floats.push(true)
                     each.push(MUnary(copy, 'fcheck', values[i], panics[i]))
+                }
+
+                // None was: the flags were set by an operation whose value no check reads (or by the
+                // library of C), and are cleared.
+                if (byFlags) {
+                    immut cleared = floats.length()
+                    floats.push(false)
+                    each.push(MUnary(cleared, 'fclear', MImm(slot), -1))
                 }
 
                 coldBlocks.push({ instructions: each, terminator: MJump(after) })
@@ -257,7 +284,9 @@ export function groupedChecks(code: MFunctionCode): MFunctionCode {
         cold.push(true)
     }
 
-    return { name: code.name, params: code.params, floats: floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
+    immut slots = if (flagsUsed) { code.slots + [8] } else { code.slots }
+
+    return { name: code.name, params: code.params, floats: floats, blocks: blocks, slots: slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
 // Whether a member of the group after `after` reads the register (or a value made of it, by the
