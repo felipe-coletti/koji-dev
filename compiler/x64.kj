@@ -12,7 +12,7 @@
 // slots, then the slots of the spilled values, its size a multiple of 16.
 
 import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, EmittedWord, Emitted, threadPreempt } from 'mir.kj'
-import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt } from 'mirregs.kj'
+import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt, readOf, terminatorReads } from 'mirregs.kj'
 
 immut rax = 0
 immut rcx = 1
@@ -63,10 +63,14 @@ type Emitter = {
     sweep: LiveSweep
     // Whether the block being emitted is cold (its calls save the registers alive across them).
     cold: boolean
+    // A float the next operation reads from memory instead of a register (`foldedLoad`): its
+    // register (-1 for none) and its address.
+    folded: int
+    foldedAt: MAddress
 }
 
 export function emitX64(code: MFunctionCode, allocation: Allocation, windows: boolean): Emitted {
-    mut self: Emitter = { windows: windows, code: code, allocation: allocation, out: [], relocations: [], calls: [], texts: [], words: [], slots: [], spills: [], frame: 0, blockAt: [], jumps: [], panicJumps: [], position: 0, pairs: [], tables: [], cold: false, sweep: sweepOf(allocation, x64Registers.free + x64Registers.limited, xmm) }
+    mut self: Emitter = { windows: windows, code: code, allocation: allocation, out: [], relocations: [], calls: [], texts: [], words: [], slots: [], spills: [], frame: 0, blockAt: [], jumps: [], panicJumps: [], position: 0, pairs: [], tables: [], cold: false, sweep: sweepOf(allocation, x64Registers.free + x64Registers.limited, xmm), folded: -1, foldedAt: MBase(0, 0) }
     // The frame: the kept registers used, the slots, the spills.
     mut size = 8 * allocation.used.length()
 
@@ -158,6 +162,8 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         }
     }
 
+    immut reads = readsOf(code)
+
     for block in range(code.blocks.length()) {
         self.blockAt.push(self.out.length())
         immut each = code.blocks[block]
@@ -166,6 +172,18 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         for index in range(each.instructions.length()) {
             self.position = positionOf(allocation, block, index)
             immut instruction = each.instructions[index]
+
+            if (index + 1 < each.instructions.length() and foldedLoad(instruction, each.instructions[index + 1], reads, code.floats)) {
+                match (instruction) {
+                    MLoad(dest, at, _) => {
+                        self.folded = dest
+                        self.foldedAt = at
+                    }
+                    _ => {}
+                }
+
+                continue
+            }
 
             // The check of preemption that ends a block jumping elsewhere (the end of a loop)
             // branches there itself when the task goes on.
@@ -211,6 +229,48 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
     }
 
     return { code: self.out, relocations: self.relocations, calls: self.calls, texts: self.texts, words: self.words }
+}
+
+// How many times each virtual register is read.
+function readsOf(code: MFunctionCode): int[] {
+    mut reads: int[] = []
+
+    for _ in range(code.floats.length()) {
+        reads.push(0)
+    }
+
+    for block in code.blocks {
+        for instruction in block.instructions {
+            for id in readOf(instruction) { reads[id] += 1 }
+        }
+
+        for id in terminatorReads(block.terminator) { reads[id] += 1 }
+    }
+
+    return reads
+}
+
+// Whether the load of a float is only the right operand of the operation right after it, which
+// reads it from memory then (`subsd xmm, [memory]`), an instruction less.
+function foldedLoad(instruction: MInstruction, next: MInstruction, reads: int[], floats: boolean[]): boolean {
+    immut loaded = match (instruction) {
+        MLoad(dest, _, width) if (width == 8 and floats[dest] and reads[dest] == 1) => dest
+        _ => -1
+    }
+
+    if (loaded < 0) { return false }
+
+    return match (next) {
+        MBinary(_, op, left, right, _) if (op == 'fadd' or op == 'fsub' or op == 'fmul' or op == 'fdiv') => isRegister(right, loaded) and not isRegister(left, loaded)
+        _ => false
+    }
+}
+
+function isRegister(value: MValue, id: int): boolean {
+    return match (value) {
+        MReg(own) => own == id
+        _ => false
+    }
 }
 
 function Emitter.place(self, id: int): Place {
@@ -653,6 +713,19 @@ function Emitter.binary(mut self, dest: int, op: string, left: MValue, right: MV
         mut target = self.floatTarget(dest)
         mut first = left
         mut second = right
+
+        if (isRegister(right, self.folded)) {
+            // op target, [memory]: the load the operation alone reads, not made.
+            self.floatValue(target, left)
+            immut memory = self.memory(self.foldedAt)
+            self.folded = -1
+            self.modrm([0xF2, 0x0F, code], target - xmm, memory, false, 0)
+
+            if (check >= 0) { self.finite(target, check) }
+
+            self.storeFloat(dest, target)
+            return
+        }
 
         if (self.floatRegister(right) == target and self.floatRegister(left) != target) {
             if (op == 'fadd' or op == 'fmul') {
