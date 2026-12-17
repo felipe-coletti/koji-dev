@@ -3202,3 +3202,70 @@ print(area(0, float(2)), area(1, float(2)), area(2, float(2)), moved(7), kept(),
 none
 false
 0x1.8p3 0x1p2 0x0p0 73 [{ x: 3, y: 4 }, { x: 3, y: 4 }] [Some(0x1.8p0), None]
+==== split_in_a_for_loop_makes_each_part_in_its_turn
+---- source
+function parts(text: string, separator: string): string[] {
+    mut found: string[] = []
+
+    for part in text.split(separator) {
+        found.push(part)
+    }
+
+    return found
+}
+
+for text in ['', ' ', 'a ', ' a', 'a  b', 'abcdefgh ijklmnop qrstuvw xyz', 'ação é bom', '        x       '] {
+    immut lazy = parts(text, ' ')
+    assert(lazy == text.split(' '))
+    print(lazy)
+}
+
+for text in ['', '--', 'a--b----c', 'a-b--'] {
+    immut lazy = parts(text, '--')
+    assert(lazy == text.split('--'))
+    print(lazy)
+}
+
+mut text = 'a b c d'
+mut counted = 0
+
+for word in text.split(' ') {
+    text = 'x'
+
+    if (word == 'd') { break }
+
+    if (word == 'a') { continue }
+
+    counted += 1
+}
+
+print(`${counted} ${text}`)
+
+for word in ['one', 'two'].join(',').split(',') {
+    print(word)
+}
+---- output
+['']
+['', '']
+['a', '']
+['', 'a']
+['a', '', 'b']
+['abcdefgh', 'ijklmnop', 'qrstuvw', 'xyz']
+['ação', 'é', 'bom']
+['', '', '', '', '', '', '', '', 'x', '', '', '', '', '', '', '']
+['']
+['', '']
+['a', 'b', '', 'c']
+['a-b', '']
+2 x
+one
+two
+==== split_in_a_for_loop_panics_on_an_empty_separator
+---- source
+immut separator = ''
+
+for word in 'ab'.split(separator) {
+    print(word)
+}
+---- panic
+test.kj:3: split() separator cannot be empty

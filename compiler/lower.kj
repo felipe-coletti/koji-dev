@@ -2212,6 +2212,11 @@ function Lowerer.statement(mut self, mut builder: Builder, node: Node): Result[v
         For(variable, _, iterable, body) => {
             if (self.isRangeCall(builder, iterable)) { return self.forRange(mut builder, variable, iterable, body) }
 
+            match (self.splitCall(builder, iterable)?) {
+                Some(call) => return self.forSplit(mut builder, variable, call, body)
+                None => {}
+            }
+
             return self.forList(mut builder, variable, iterable, body)
         }
         Break => {
@@ -2428,6 +2433,78 @@ function Lowerer.forList(mut self, mut builder: Builder, variable: string, itera
     immut item = builder.local(element, Some(variable))
     builder.emit(ListGetIns(item, LocalOp(list), LocalOp(index), self.line))
     return self.loopBody(mut builder, variable, item, step, exit, body)
+}
+
+// `text.split(separator)`, the method of strings: what it splits, and by what.
+type SplitCall = {
+    text: Node
+    separator: Node
+}
+
+function Lowerer.splitCall(mut self, builder: Builder, iterable: Node): Result[Option[SplitCall], string] {
+    match (unlocated(iterable).kind) {
+        Call(callee, args) => {
+            if (args.length() != 1 or self.tables.methods.has(nodeId(iterable))) { return Ok(None) }
+
+            match (unlocated(callee).kind) {
+                Member(object, 'split') => {
+                    if (self.stdModuleOf(builder, object) is Some or self.moduleOf(builder, object) is Some) {
+                        return Ok(None)
+                    }
+
+                    if (self.typeIn(builder, object)? != StrTy) { return Ok(None) }
+
+                    return Ok(Some({ text: object, separator: args[0] }))
+                }
+                _ => return Ok(None)
+            }
+        }
+        _ => return Ok(None)
+    }
+}
+
+// `for word in text.split(separator)`: each part made in its turn, without building the list
+// (`splitEnd` and `splitPart` of std/koji/core.kj). After the last part, `done`; a separator at the
+// end leaves an empty part.
+function Lowerer.forSplit(mut self, mut builder: Builder, variable: string, call: SplitCall, body: Node): Result[void, string] {
+    immut text = builder.local(StrTy, None)
+    builder.emit(CopyIns(LocalPlace(text), self.valueOf(mut builder, call.text, StrTy)?))
+    immut separator = builder.local(StrTy, None)
+    builder.emit(CopyIns(LocalPlace(separator), self.valueOf(mut builder, call.separator, StrTy)?))
+    immut size = builder.local(IntTy, None)
+    builder.emit(StdCallIns(Some(size), 'koji_unsafe_string_size', [ValueArg(LocalOp(text))]))
+    immut width = builder.local(IntTy, None)
+    builder.emit(StdCallIns(Some(width), 'koji_unsafe_string_size', [ValueArg(LocalOp(separator))]))
+    immut start = builder.local(IntTy, None)
+    builder.emit(CopyIns(LocalPlace(start), IntOp(0)))
+    immut done = builder.local(BoolTy, None)
+    builder.emit(CopyIns(LocalPlace(done), BoolOp(false)))
+    immut head = builder.newBlock()
+    immut bodyBlock = builder.newBlock()
+    immut last = builder.newBlock()
+    immut exit = builder.newBlock()
+    builder.terminate(GotoT(head))
+    builder.switchTo(head)
+    builder.terminate(BranchT(LocalOp(done), exit, bodyBlock))
+    builder.switchTo(bodyBlock)
+    immut end = self.required(self.coreCallOf(mut builder, 'splitEnd', [LocalOp(text), LocalOp(separator), LocalOp(start)])?)?
+    immut item = builder.local(StrTy, Some(variable))
+    builder.emit(CopyIns(LocalPlace(item), self.required(self.coreCallOf(mut builder, 'splitPart', [LocalOp(text), LocalOp(start), end])?)?))
+    immut atEnd = builder.local(BoolTy, None)
+    builder.emit(BinaryIns(atEnd, 'IntCompare(Equal)', end, LocalOp(size), self.line))
+    immut inside = builder.newBlock()
+    immut after = builder.newBlock()
+    builder.terminate(BranchT(LocalOp(atEnd), last, inside))
+    builder.switchTo(last)
+    builder.emit(CopyIns(LocalPlace(done), BoolOp(true)))
+    builder.terminate(GotoT(after))
+    builder.switchTo(inside)
+    immut following = builder.local(IntTy, None)
+    builder.emit(BinaryIns(following, 'IntAdd', end, LocalOp(width), self.line))
+    builder.emit(CopyIns(LocalPlace(start), LocalOp(following)))
+    builder.terminate(GotoT(after))
+    builder.switchTo(after)
+    return self.loopBody(mut builder, variable, item, head, exit, body)
 }
 
 // The type of an assignable place: a variable, an item of a list or a field.
@@ -3899,6 +3976,27 @@ function Lowerer.kojiGenericCall(mut self, mut builder: Builder, path: string, n
     }
 
     return self.callWithPlaceFor(mut builder, key, typeArgs, args)
+}
+
+// A call of the function `name` of std/koji/core.kj with values already made, and the place of
+// the call when it takes one more.
+function Lowerer.coreCallOf(mut self, mut builder: Builder, name: string, values: Operand[]): Result[Option[Operand], string] {
+    immut module = match (self.moduleIds.get('std:core')) {
+        Some(id) => id
+        None => return Err(self.internalError(`'${name}'`))
+    }
+    immut key = match (self.modules[module].names.get(name)) {
+        Some(FunctionItem(key)) => key
+        _ => return Err(self.internalError(`'${name}'`))
+    }
+    immut signature = self.callee(key, [])?
+    mut all = values
+
+    if (signature.params.length() > values.length()) { all.push(LocationOp(`${self.file}:${self.line}`)) }
+
+    immut dest = if (signature.returns != VoidTy) { Some(builder.local(signature.returns, None)) } else { None }
+    builder.emit(CallIns(dest, signature.id, all, [], self.line))
+    return Ok(localOperand(dest))
 }
 
 // A call of the function `key` with `args`, and the place of the call when it takes one more.
