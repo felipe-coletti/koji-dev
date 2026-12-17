@@ -9,6 +9,7 @@
 ### Changed
 
 -   A `while (true)` with no `break` of its own never ends, as `panic` does: a function can end with one whose body returns, with no `return` after it.
+-   The seeds of the compiler (`bootstrap/seed/`) are kept as they are, not compressed: building Koji needs nothing but the repository (no `gzip`, no PowerShell on Windows). Git compresses them itself, so the repository weighs about the same.
 
 ### Faster
 
