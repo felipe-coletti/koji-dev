@@ -188,7 +188,7 @@ function pureDest(instruction: MInstruction): int {
         MAddressOf(dest, _) => dest
         MSet(dest, _, _, _) => dest
         MBinary(dest, _, _, _, check) if (check < 0) => dest
-        MUnary(dest, op, _, check) if (check < 0 and op != 'fcheck') => dest
+        MUnary(dest, op, _, check) if (check < 0 and op != 'fcheck' and op != 'fflags' and op != 'fclear') => dest
         _ => -1
     }
 }

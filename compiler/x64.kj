@@ -376,6 +376,25 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
             self.finish(dest, target)
         }
         MBinary(dest, op, left, right, check) => self.binary(dest, op, left, right, check)
+        // stmxcsr [slot]; mov eax, [slot]; or eax, [koji_float_flags_unkept]; and eax, 0x0D (the
+        // flags invalid, divided by 0, overflow)
+        MUnary(dest, 'fflags', MImm(slot), _) => {
+            immut memory = OMemory(rbp, -1, 1, self.slots[slot])
+            self.modrm([0x0F, 0xAE], 3, memory, false, 0)
+            self.modrm([0x8B], rax, memory, false, 0)
+            immut unkept = self.memory(MSymbol('koji_float_flags_unkept', 0))
+            self.modrm([0x0B], rax, unkept, false, 0)
+            self.bytes([0x83, 0xE0, 0x0D])
+            self.finish(dest, rax)
+        }
+        // stmxcsr [slot]; and dword [slot], -64; ldmxcsr [slot]
+        MUnary(_, 'fclear', MImm(slot), _) => {
+            immut memory = OMemory(rbp, -1, 1, self.slots[slot])
+            self.modrm([0x0F, 0xAE], 3, memory, false, 0)
+            self.modrm([0x83], 4, memory, false, 1)
+            self.out.push(byte(0xC0))
+            self.modrm([0x0F, 0xAE], 2, memory, false, 0)
+        }
         MUnary(dest, op, value, check) if (op == 'fneg' or op == 'itof' or op == 'ftoi' or op == 'fcheck' or op == 'fsqrt') => {
             match (op) {
                 // sqrtsd target, value
