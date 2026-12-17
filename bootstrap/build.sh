@@ -1,9 +1,9 @@
 #!/bin/sh
 # Builds kojic, the Koji compiler, from the seed: an executable of the compiler for this platform,
-# in bootstrap/seed/kojic-<platform>.gz (linux-x64, linux-arm64, macos-x64, macos-arm64; windows-x64
-# for build.cmd). Needs gzip only: the seed builds the runtime library (`kojic library`, the library
-# written in Koji, std/koji/) and the compiler of compiler/ with it, machine code and linking
-# included, without a C compiler.
+# bootstrap/seed/kojic-<platform> (linux-x64, linux-arm64, macos-x64, macos-arm64; windows-x64.exe
+# for build.cmd), kept as it is, not compressed. Needs nothing else: the seed builds the runtime
+# library (`kojic library`, the library written in Koji, std/koji/) and the compiler of compiler/
+# with it, machine code and linking included, without a C compiler.
 #
 #     bootstrap/build.sh          builds build/kojic and build/libkoji_runtime.a
 #     bootstrap/build.sh --seed   then writes the seeds of every platform it can build for again,
@@ -30,8 +30,9 @@ esac
 mkdir -p build
 
 # Stage 1, the seed, and the runtime library it builds.
-echo "unpacking the seed for $platform"
-gzip -dc "bootstrap/seed/kojic-$platform.gz" > build/stage1
+# A copy, made executable whatever mode the checkout gave the seed.
+echo "copying the seed for $platform"
+cp "bootstrap/seed/kojic-$platform" build/stage1
 chmod +x build/stage1
 echo "building the runtime with the seed"
 build/stage1 library -o build/libkoji_stage1.a
@@ -53,16 +54,20 @@ if [ "${1:-}" = "--seed" ]; then
     # run from the root.
     for target in linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64; do
         echo "writing the seed for $target"
+        seed="bootstrap/seed/kojic-$target"
         case "$target" in
         linux-x64) name=x64 ;;
         linux-arm64) name=arm64 ;;
         macos-x64) name=macos-x64 ;;
         macos-arm64) name=macos-arm64 ;;
-        windows-x64) name=windows-x64 ;;
+        windows-x64)
+            name=windows-x64
+            seed="$seed.exe"
+            ;;
         esac
         KOJI_TARGET=$name build/kojic library -o "build/libkoji-$target.a"
         KOJI_TARGET=$name KOJI_RUNTIME="$PWD/build/libkoji-$target.a" build/kojic build compiler/main.kj -o "build/seed-$target"
-        gzip -n -9 < "build/seed-$target" > "bootstrap/seed/kojic-$target.gz"
+        cp "build/seed-$target" "$seed"
     done
 fi
 
