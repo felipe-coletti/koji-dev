@@ -164,9 +164,19 @@ function splitEnd(text: string, separator: string, start: int, here: Location): 
     return if (found < 0) { stringSize(text) } else { found }
 }
 
-// The part of `text` from its byte `start` to its byte `end`.
+// The part of `text` from its byte `start` to its byte `end`: from 1 to 8 bytes as one word, read
+// whole when the block of `text` (whole words) holds it (an empty part has no word to write).
 function splitPart(text: string, start: int, end: int): string {
-    return newString(offset(stringBytes(text), start), end - start)
+    immut size = end - start
+
+    if (size > 0 and size <= 8 and start + 8 <= (stringSize(text) + 7) & -8) {
+        immut part = blankString(size, size)
+        immut word: int = read(stringBytes(text), start)
+        write(stringBytes(part), 0, word)
+        return part
+    }
+
+    return newString(offset(stringBytes(text), start), size)
 }
 
 // A word of 8 bytes `value`.
