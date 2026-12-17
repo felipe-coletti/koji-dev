@@ -3311,6 +3311,35 @@ print(shifted(-9223372036854775807, 2))
 8
 ---- panic
 integer overflow
+==== split_by_a_byte_in_a_for_loop_finds_it_at_every_place
+---- source
+immut separator = ','
+mut text = ''
+
+for i in range(20) {
+    mut literal: string[] = []
+    mut given: string[] = []
+
+    for part in text.split(',') {
+        literal.push(part)
+    }
+
+    for part in text.split(separator) {
+        given.push(part)
+    }
+
+    assert(literal == text.split(','))
+    assert(given == literal)
+    text = if (i % 3 == 0) { `${text},` } else { `${text}${i}` }
+}
+
+print(text)
+print(text.indexOf(','))
+print(text.replace(',', ';'))
+---- output
+,12,45,78,1011,1314,1617,19
+Some(0)
+;12;45;78;1011;1314;1617;19
 ==== shifts_by_counts_known_in_range_check_nothing #1
 ---- source
 function masks(n: int): int[] {

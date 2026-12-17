@@ -102,7 +102,7 @@ The modules of the standard library may import `koji:core` too (`system` uses `t
 
 ### Instructions of the processor: functions of `koji:unsafe` that the compiler knows
 
-**Decision**: the few things of the runtime that are instructions of the processor and nothing else (switching between the stacks of tasks, the rounds of AES and the products without carries of GHASH, the requests to valgrind, the square root of a float) are functions of `koji:unsafe` that the compiler knows, a small and closed set (`switchStacks`, `taskEntry`, `floatControl`, `valgrind`, `aesRound`, `aesLastRound`, `carrylessProduct`, `reverseBytes`, `aesAvailable` and `floatSqrt` so far): the native backend writes their instructions as machine code, inline (but the switch between stacks, a function of the library it writes), for each processor.
+**Decision**: the few things of the runtime that are instructions of the processor and nothing else (switching between the stacks of tasks, the rounds of AES and the products without carries of GHASH, the requests to valgrind, the square root of a float) are functions of `koji:unsafe` that the compiler knows, a small and closed set (`switchStacks`, `taskEntry`, `floatControl`, `valgrind`, `aesRound`, `aesLastRound`, `carrylessProduct`, `reverseBytes`, `trailingZeros`, `aesAvailable` and `floatSqrt` so far): the native backend writes their instructions as machine code, inline (but the switch between stacks, a function of the library it writes), for each processor.
 
 **Why**: they cannot be written with the operations of the language, and they are few; functions keep their uses checked by types and portable, each instruction written once for each processor in the compiler.
 

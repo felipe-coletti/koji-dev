@@ -3,7 +3,7 @@
 // when it may panic. Programs cannot import it. It has no top-level variables: it is never
 // initialized.
 
-import { Address, CSize, Location, U128, allocate, atomicAdd, blankString, charOfCode, distance, free, leadingZeros, listItems, newString, nullAddress, offset, panicAt, read, reserve, reverseBytes, setListLength, stringBytes, stringSize, wide, wideToFloat, write } from 'koji:unsafe'
+import { Address, CSize, Location, U128, allocate, atomicAdd, blankString, charOfCode, distance, free, leadingZeros, listItems, newString, nullAddress, offset, panicAt, read, reserve, setListLength, stringBytes, stringSize, trailingZeros, wide, wideToFloat, write } from 'koji:unsafe'
 
 // The functions of bytes of the runtime (koji:text): `compareBytes` compares bytes,
 // `koji_find_bytes` finds bytes among others (the address of the first match, or 0), `textLength`
@@ -151,13 +151,13 @@ function split(text: string, separator: string, here: Location): string[] {
 
 // Where the part of `text` from its byte `start` ends in `split(text, separator)`: at the next
 // `separator`, or at the end of `text` (`for part in text.split(separator)`, which makes each part
-// in its turn).
+// in its turn; a separator written as one byte goes to `byteFrom` itself).
 function splitEnd(text: string, separator: string, start: int, here: Location): int {
     if (stringSize(separator) == 0) { panicAt(here, 'split() separator cannot be empty') }
 
     if (stringSize(separator) == 1) {
         immut value: byte = read(stringBytes(separator), 0)
-        return byteFrom(text, int(value), start)
+        return byteFrom(text, bytePattern(int(value)), start)
     }
 
     immut found = find(text, separator, start)
@@ -169,23 +169,30 @@ function splitPart(text: string, start: int, end: int): string {
     return newString(offset(stringBytes(text), start), end - start)
 }
 
-// The first byte `value` of `text` from its byte `start`, or its size: the words from the one of
-// `start` read once, without the marks of the bytes before `start` (see `splitByte`).
-function byteFrom(text: string, value: int, start: int): int {
-    immut bytes = stringBytes(text)
-    immut size = stringSize(text)
+// A word of 8 bytes `value`.
+function bytePattern(value: int): int {
     mut pattern = value & 255
     pattern = pattern | (pattern << 8)
     pattern = pattern | (pattern << 16)
-    pattern = pattern | (pattern << 32)
+    return pattern | (pattern << 32)
+}
+
+// The first byte of `text` from its byte `start` that is one of `pattern` (`bytePattern`), or its
+// size: the words from the one of `start` read once, without the marks of the bytes before `start`
+// (see `splitByte`).
+function byteFrom(text: string, pattern: int, start: int): int {
+    immut bytes = stringBytes(text)
+    immut size = stringSize(text)
     mut at = start - (start & 7)
-    mut kept = -1 << (8 * (start & 7))
+    mut kept = -1 << ((start & 7) << 3)
 
     while (at < size) {
         immut word: int = read(bytes, at)
         mut marks = zeros(word ^ pattern) & kept
+        immut left = size - at
 
-        if (size - at < 8) { marks = marks & ((1 << (8 * (size - at))) - 1) }
+        // The bytes past the end dropped: `left & 7` is `left`, from 1 to 7.
+        if (left < 8) { marks = marks & ((1 << ((left & 7) << 3)) - 1) }
 
         if (marks != 0) { return at + firstMarked(marks) }
 
@@ -202,10 +209,7 @@ function byteFrom(text: string, value: int, start: int): int {
 function splitByte(text: string, value: int): string[] {
     immut bytes = stringBytes(text)
     immut size = stringSize(text)
-    mut pattern = value & 255
-    pattern = pattern | (pattern << 8)
-    pattern = pattern | (pattern << 16)
-    pattern = pattern | (pattern << 32)
+    immut pattern = bytePattern(value)
     mut parts: string[] = []
     mut start = 0
     mut at = 0
@@ -241,9 +245,9 @@ export function zeros(word: int): int {
 }
 
 // The place in a word (0 to 7, its bytes in the order of memory) of the first byte that `marks`
-// marks (not 0): the bytes reversed, the leading zeros counted.
+// marks (not 0): the zeros after its last bit set, as the first byte of memory is the low one.
 export function firstMarked(marks: int): int {
-    return (leadingZeros(wide(reverseBytes(marks), 0)) - 64) >> 3
+    return trailingZeros(marks) >> 3
 }
 
 // `text` with `new` in the place of each `old`.
