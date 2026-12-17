@@ -3402,3 +3402,83 @@ for text in texts {
 print(`${texts.length()} ${equal} ${keys.length()} ${keys.get('abc')} ${keys.get('')}`)
 ---- output
 58 120 57 Some(3) Some(0)
+==== a_set_after_a_get_of_the_same_key_writes_where_it_found_it #1
+---- source
+function tally(words: string[]): Map[string, int] {
+    mut counts: Map[string, int] = [:]
+
+    for word in words {
+        match (counts.get(word)) {
+            Some(n) => counts[word] = n + 1
+            None => counts[word] = 1
+        }
+    }
+
+    return counts
+}
+
+function bump(mut sums: Map[string, float], key: string) {
+    match (sums.get(key)) {
+        Some(x) => sums[key] = x * float(2)
+        None => sums[key] = float(1)
+    }
+}
+
+mut shared: Map[string, int] = ['a': 1]
+mut copies: Map[string, int][] = []
+
+for _ in range(2) {
+    copies.push(shared)
+
+    match (shared.get('a')) {
+        Some(n) => shared['a'] = n + 1
+        None => {}
+    }
+}
+
+mut key = 'a'
+
+match (shared.get(key)) {
+    Some(n) => {
+        key = 'b'
+        shared[key] = n * 10
+    }
+    None => {}
+}
+
+print(shared)
+
+match (shared.get('a')) {
+    Some(n) => {
+        shared = ['c': 0]
+        shared['a'] = n
+    }
+    None => {}
+}
+
+mut sums: Map[string, float] = [:]
+bump(mut sums, 'x')
+bump(mut sums, 'x')
+bump(mut sums, 'y')
+print(tally(['a', 'b', 'a', 'c', 'a']))
+print(copies)
+print(shared)
+print(sums)
+---- output
+['a': 3, 'b': 30]
+['a': 3, 'b': 1, 'c': 1]
+[['a': 1], ['a': 2]]
+['c': 0, 'a': 3]
+['x': 0x1p1, 'y': 0x1p0]
+==== a_set_after_a_get_of_the_same_key_writes_where_it_found_it #2
+---- source
+mut counts: Map[string, int] = ['big': 9223372036854775807]
+
+for word in ['big', 'big'] {
+    match (counts.get(word)) {
+        Some(n) => counts[word] = n + 1
+        None => counts[word] = 1
+    }
+}
+---- panic
+integer overflow

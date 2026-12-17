@@ -70,6 +70,7 @@
 -   On x86-64, a constant from -2^31 to -1 is loaded by a `mov` of 32 bits, sign-extended (7 bytes, not 10): the compiler has 1088 fewer `movabs`.
 -   `trailingZeros` of `koji:unsafe` (`bsf` on x86-64, `rbit` and `clz` on ARM64) finds the first byte a word of marks marks, as in `split` and `find`, and `for part in text.split(' ')` with a separator written as one byte finds each part with that byte's word made once while compiling: the count of words 7% fewer instructions.
 -   Two strings are compared by words: one masked for fewer than 8 bytes (the block of a string holds whole words), else the last one over the end of the one before; the hash of a string masks its last bytes without checking the shift. The count of words 4% fewer instructions, and the compiler checks itself with 0.3% fewer.
+-   `m[k] = v` right after `m.get(k)` found `k` (`match (m.get(k)) { Some(n) => m[k] = n + 1 ... }`) writes `v` where the get found the value, when the map has one owner and holds an `int` or a `float`: between them only operations on values that change neither the map nor the key, which may be a copy. The count of words from 0.12 s to 0.11 s (18% fewer instructions).
 
 ## 0.5.0 (preview)
 
