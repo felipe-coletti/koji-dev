@@ -466,23 +466,50 @@ extern function koji_list_join(list: Address, separator: string): string {
 
     immut joined = blankString(total, total)
     immut bytes = stringBytes(joined)
+    // The end of the words of the block, rounded up as `blankString` rounds its room.
+    immut end = offset(bytes, (total + 7) & -8)
     mut at = 0
     index = 0
 
     while (index < length) {
         if (index > 0) {
-            moveBytes(offset(bytes, at), stringBytes(separator), gap)
+            copyText(offset(bytes, at), stringBytes(separator), gap, end)
             at += gap
         }
 
         immut text: Address = read(slotOf(list, index), 0)
         immut size: int = read(text, 8)
-        moveBytes(offset(bytes, at), offset(text, 24), size)
+        copyText(offset(bytes, at), offset(text, 24), size, end)
         at += size
         index += 1
     }
 
     return joined
+}
+
+// Copies the `size` bytes of a string (at `source`, which its block holds in whole words) to
+// `target`, in a block whose words end at `end`: up to 16 bytes as whole words when they end
+// there (the bytes after the copy are written next), more by `moveBytes`.
+function copyText(target: Address, source: Address, size: int, end: Address) {
+    if (size == 0) { return }
+
+    immut room = distance(target, end)
+
+    if (size <= 8 and room >= 8) {
+        immut word: int = read(source, 0)
+        write(target, 0, word)
+        return
+    }
+
+    if (size > 8 and size <= 16 and room >= 16) {
+        immut first: int = read(source, 0)
+        immut second: int = read(source, 8)
+        write(target, 0, first)
+        write(target, 8, second)
+        return
+    }
+
+    moveBytes(target, source, size)
 }
 
 // `items.pop()`: copies the last item to `out` (the caller now holds its reference), or false for

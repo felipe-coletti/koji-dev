@@ -71,6 +71,7 @@
 -   `trailingZeros` of `koji:unsafe` (`bsf` on x86-64, `rbit` and `clz` on ARM64) finds the first byte a word of marks marks, as in `split` and `find`, and `for part in text.split(' ')` with a separator written as one byte finds each part with that byte's word made once while compiling: the count of words 7% fewer instructions.
 -   Two strings are compared by words: one masked for fewer than 8 bytes (the block of a string holds whole words), else the last one over the end of the one before; the hash of a string masks its last bytes without checking the shift. The count of words 4% fewer instructions, and the compiler checks itself with 0.3% fewer.
 -   `m[k] = v` right after `m.get(k)` found `k` (`match (m.get(k)) { Some(n) => m[k] = n + 1 ... }`) writes `v` where the get found the value, when the map has one owner and holds an `int` or a `float`: between them only operations on values that change neither the map nor the key, which may be a copy. The count of words from 0.12 s to 0.11 s (18% fewer instructions).
+-   `join` copies strings of up to 16 bytes as one or two words (the block of a string holds whole words) where the joined string has room for them, and a part of a `split` loop of up to 8 bytes is made with one word, without a call: the count of words from 0.11 s to 0.084 s.
 
 ## 0.5.0 (preview)
 

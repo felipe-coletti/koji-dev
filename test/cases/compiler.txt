@@ -3482,3 +3482,37 @@ for word in ['big', 'big'] {
 }
 ---- panic
 integer overflow
+==== short_texts_are_copied_as_words_by_join_and_split
+---- source
+immut letters = 'abcdefghijklmnopqrstuvwxyz'
+mut words: string[] = []
+
+for size in range(21) {
+    words.push(letters[0..size])
+}
+
+mut total = 0
+
+for separator in ['', '-', '::', 'a longer separator!'] {
+    for count in range(words.length() + 1) {
+        immut joined = words[0..count].join(separator)
+        mut expected = ''
+
+        for i in range(count) {
+            if (i > 0) { expected = `${expected}${separator}` }
+
+            expected = `${expected}${words[i]}`
+        }
+
+        assert(joined == expected)
+        if (separator != '' and count > 1) { assert(joined.split(separator).length() >= count) }
+
+        total += joined.length()
+    }
+}
+
+print(total)
+print(['ab', '', 'cd'].join(' '))
+---- output
+10780
+ab  cd
