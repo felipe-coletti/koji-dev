@@ -1,6 +1,8 @@
 *.o
 *.out
 *.exe
+# The seed for Windows is kept.
+!bootstrap/seed/kojic-windows-x64.exe
 *.a
 *.so
 *.dll

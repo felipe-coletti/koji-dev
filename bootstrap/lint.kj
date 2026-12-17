@@ -18,7 +18,7 @@ import system
 // Files of bytes, not text: the seeds, and the sessions of TLS that test/crypto.kj replays (which
 // fail it if a byte changes).
 function binaryFile(path: string): boolean {
-    if (path.startsWith('bootstrap/seed/') and path.endsWith('.gz')) { return true }
+    if (path.startsWith('bootstrap/seed/')) { return true }
 
     return path.startsWith('test/tls/') and (path.endsWith('.client') or path.endsWith('.server'))
 }

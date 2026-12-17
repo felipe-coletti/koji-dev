@@ -13,13 +13,13 @@ welcome. This guide shows how to build Koji, find your way in it, and send a cha
 
 ## Building Koji
 
-Koji builds itself from a seed (its own executables, in `bootstrap/seed/`): you need `git` and
-`gzip`, and nothing else. No C compiler, no LLVM, no other language.
+Koji builds itself from a seed (its own executables, in `bootstrap/seed/`): you need `git`, and
+nothing else. No C compiler, no LLVM, no other language.
 
 ```sh
 git clone https://github.com/koji-language/koji
 cd koji
-sh bootstrap/build.sh                # bootstrap\build.cmd on Windows (PowerShell)
+sh bootstrap/build.sh                # bootstrap\build.cmd on Windows
 build/kojic run examples/hello.kj
 ```
 
