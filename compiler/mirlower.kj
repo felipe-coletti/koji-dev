@@ -570,6 +570,10 @@ type Lowering = {
     starts: Set[int][]
     // The values the int locals can hold (ranges.kj).
     ranges: Ranges
+    // The sets of a key a find just found (`foundSets`), by `block:position`: that of the find; and
+    // the register of the slot each find gave.
+    foundSets: Map[string, string]
+    foundSlots: Map[string, int]
 }
 
 // The machine IR of the function `id` (which `mirLowers`); `preemptible` tells whether it checks
@@ -621,7 +625,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
 
     immut alone = aloneItems(routine, owned)
     immut known = inRange(routine, alone.prepared)
-    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: known.reads, preparedInRange: known.prepared, alone: alone, starts: live.starts, ranges: intRanges(routine), lists: [], buffers: [], steps: [] }
+    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: known.reads, preparedInRange: known.prepared, alone: alone, starts: live.starts, ranges: intRanges(routine), lists: [], buffers: [], steps: [], foundSets: foundSets(program, routine), foundSlots: [:] }
     // The high words of the locals of two words, each in a virtual register of its own.
     for local in range(routine.locals.length()) {
         self.highs.push(if (wideType(routine.locals[local].ty)) { self.temporary() } else { -1 })
@@ -2599,6 +2603,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             immut place = self.operandInSlot(key)
             immut slot = self.temporary()
             self.current.push(MCall(MExternal('koji_map_find'), [found, place], [slot]))
+            self.foundSlots[`${self.block}:${self.position}`] = slot
             immut there = self.newBlock()
             immut missing = self.newBlock()
             immut done = self.newBlock()
@@ -2613,16 +2618,36 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.endPiece(MJump(done))
             self.startPiece(done)
         }
-        MapSetIns(map, key, value, line) => {
-            immut place = self.operandInSlot(key)
-            immut stored = match (value) {
-                Some(given) => self.operandInSlot(given)
-                None => MImm(0)
-            }
-            immut variable = self.variable(map, line)
-            self.current.push(MCall(MExternal('koji_map_set'), [MReg(variable.address), place, stored], []))
-            self.closeVariable(variable)
+        // The value of a key a find just found, in the slot it found: when the map has one owner (the
+        // slot is then still its own), and the find found it.
+        MapSetIns(map, _, Some(value), _) if (self.foundSlotOf() >= 0) => {
+            immut slot = self.foundSlotOf()
+            immut fast = self.newBlock()
+            immut owners = self.newBlock()
+            immut taskOwned = self.newBlock()
+            immut slow = self.newBlock()
+            immut done = self.newBlock()
+            immut stored = self.value(value)
+            immut held = self.value(match (map.root) {
+                LocalPlace(local) => LocalOp(local)
+                GlobalPlace(global) => GlobalOp(global)
+            })
+            self.endPiece(MBranch('eq', MReg(slot), MImm(0), slow, owners))
+            self.startPiece(owners)
+            immut references = self.temporary()
+            self.current.push(MLoad(references, MBase(self.register(held), 0), 8))
+            self.endPiece(MBranch('eq', MReg(references), MImm(1), fast, taskOwned))
+            self.startPiece(taskOwned)
+            self.endPiece(MBranch('eq', MReg(references), MImm(-1), fast, slow))
+            self.startPiece(fast)
+            self.current.push(MStore(MBase(slot, 0), stored, 8))
+            self.endPiece(MJump(done))
+            self.startPiece(slow)
+            self.mapSet(instruction)
+            self.endPiece(MJump(done))
+            self.startPiece(done)
         }
+        MapSetIns(_, _, _, _) => self.mapSet(instruction)
         // The value removed in an `Option` (or whether there was one).
         MapRemoveIns(dest, map, key, line) => {
             immut place = self.operandInSlot(key)
@@ -3945,4 +3970,159 @@ function Lowering.itemsOf(mut self, slots: int, list: int) {
     self.current.push(MLoad(slots, MBase(list, 24), 8))
     self.lists.push(list)
     self.buffers.push(slots)
+}
+
+// The sets of a map that come right after a find of the same key in the same map, by
+// `block:position` (that of the find): `match (m.get(k)) { Some(n) => m[k] = n + 1 ... }`. Between
+// them only operations on values that change neither the map nor the key, through blocks that only
+// the block before goes to; the value an `int` or a `float`, which the map holds in its first word.
+function foundSets(program: IrProgram, routine: IrFunction): Map[string, string] {
+    mut entries: int[] = []
+
+    for _ in routine.blocks {
+        entries.push(0)
+    }
+
+    for block in routine.blocks {
+        for next in successors(block.terminator) {
+            entries[next] += 1
+        }
+    }
+
+    mut sets: Map[string, string] = [:]
+
+    for b in range(routine.blocks.length()) {
+        immut instructions = routine.blocks[b].instructions
+
+        for p in range(instructions.length()) {
+            match (instructions[p]) {
+                MapFindIns(_, _, operand, key, _, _) => {
+                    immut map = match (operand) {
+                        LocalOp(local) => LocalPlace(local)
+                        GlobalOp(global) => GlobalPlace(global)
+                        _ => continue
+                    }
+                    immut ty = match (map) {
+                        LocalPlace(local) => routine.locals[local].ty
+                        GlobalPlace(global) => program.globals[global].ty
+                    }
+                    immut scalar = match (ty) {
+                        MapTy(_, IntTy) => true
+                        MapTy(_, FloatTy) => true
+                        _ => false
+                    }
+
+                    if (scalar and plainKey(key)) { setsAfter(routine, entries, b, p + 1, map, key, [], `${b}:${p}`, [b], mut sets) }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    return sets
+}
+
+function plainKey(key: Operand): boolean {
+    return match (key) {
+        LocalOp(_) => true
+        StrOp(_) => true
+        IntOp(_) => true
+        _ => false
+    }
+}
+
+// The sets after `position` of `block` of the key a find found (see `foundSets`): the key, or a
+// local that holds a copy of it (`same`).
+function setsAfter(routine: IrFunction, entries: int[], block: int, position: int, map: Place, key: Operand, same: int[], found: string, visited: int[], mut sets: Map[string, string]) {
+    immut instructions = routine.blocks[block].instructions
+    mut copies = same
+
+    for p in range(position, instructions.length()) {
+        immut instruction = instructions[p]
+
+        match (instruction) {
+            MapSetIns(target, setKey, Some(_), _) if (target.path.length() == 0 and target.root == map and sameKey(setKey, key, copies)) => {
+                sets[`${block}:${p}`] = found
+                return
+            }
+            CopyIns(dest, _) => if (dest == map) { return }
+            BinaryIns(_, _, _, _, _) => {}
+            UnaryIns(_, _, _, _) => {}
+            _ => return
+        }
+
+        immut changed = changes(instruction)
+
+        match (map) {
+            LocalPlace(local) => if (local in changed) { return }
+            GlobalPlace(_) => {}
+        }
+
+        mut kept: int[] = []
+
+        for local in copies {
+            if (not (local in changed)) { kept.push(local) }
+        }
+
+        match (instruction) {
+            CopyIns(LocalPlace(dest), value) if (sameKey(value, key, copies)) => kept.push(dest)
+            _ => {}
+        }
+
+        // The key itself written: no set after is of it.
+        if (keyChanged(key, changed)) { return }
+
+        copies = kept
+    }
+
+    for next in successors(routine.blocks[block].terminator) {
+        if (entries[next] == 1 and not (next in visited)) { setsAfter(routine, entries, next, 0, map, key, copies, found, visited + [next], mut sets) }
+    }
+}
+
+// Whether `operand` is the key (or a local holding a copy of it).
+function sameKey(operand: Operand, key: Operand, copies: int[]): boolean {
+    if (operand == key) { return true }
+
+    return match (operand) {
+        LocalOp(local) => local in copies
+        _ => false
+    }
+}
+
+function keyChanged(key: Operand, changed: int[]): boolean {
+    return match (key) {
+        LocalOp(local) => local in changed
+        _ => false
+    }
+}
+
+// `map[key] = value` by the library (adds or replaces), or `set.add(key)`.
+function Lowering.mapSet(mut self, instruction: Instruction) {
+    match (instruction) {
+        MapSetIns(map, key, value, line) => {
+            immut place = self.operandInSlot(key)
+            immut stored = match (value) {
+                Some(given) => self.operandInSlot(given)
+                None => MImm(0)
+            }
+            immut variable = self.variable(map, line)
+            self.current.push(MCall(MExternal('koji_map_set'), [MReg(variable.address), place, stored], []))
+            self.closeVariable(variable)
+        }
+        _ => {}
+    }
+}
+
+// The register of the slot a find just found for the set being lowered (`foundSets`), or -1.
+function Lowering.foundSlotOf(self): int {
+    immut found = match (self.foundSets.get(`${self.block}:${self.position}`)) {
+        Some(found) => found
+        None => return -1
+    }
+
+    return match (self.foundSlots.get(found)) {
+        Some(slot) => slot
+        None => -1
+    }
 }
