@@ -2,7 +2,9 @@
 // of the same operands as one before it, none of them written between, is a copy of its result,
 // which the allocator then often coalesces. In `(i + j) * (i + j + 1)`, `i + j` is added once.
 // A check goes with it: an operation that is checked reuses one that was checked too (the same
-// operation of the same values overflows the same), and one that is not reuses either.
+// operation of the same values overflows the same), and one that is not reuses either. A block that
+// only one block before it goes to starts with the values of that one (the side of an `if` reuses
+// what the code before it computed), and adding 0 (`offset(nullAddress(), x)`) is a copy.
 
 import { MValue, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
 import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
@@ -24,24 +26,51 @@ export function sharedValues(code: MFunctionCode): MFunctionCode {
         versions.push(0)
     }
 
+    // The blocks that go to each block, and the values seen at the end of each. A write in the
+    // blocks between the two changes a version, so a value is only reused if no block wrote its
+    // operands since: one on another path only misses it.
+    mut entries: int[] = []
+
+    for _ in code.blocks {
+        entries.push(0)
+    }
+
+    mut origins: int[] = []
+
+    for _ in code.blocks {
+        origins.push(-1)
+    }
+
+    for i in range(code.blocks.length()) {
+        for target in successorsOf(code.blocks[i].terminator) {
+            entries[target] += 1
+            origins[target] = i
+        }
+    }
+
+    mut ends: Map[string, Seen][] = []
     mut stamp = 0
     mut blocks: MBlock[] = []
     mut changed = false
 
-    for block in code.blocks {
-        mut seen: Map[string, Seen] = [:]
+    for index in range(code.blocks.length()) {
+        immut block = code.blocks[index]
+        mut seen: Map[string, Seen] = if (entries[index] == 1 and origins[index] < index) { ends[origins[index]] } else { [:] }
         mut instructions: MInstruction[] = []
 
         for instruction in block.instructions {
-            immut key = keyOf(instruction, versions)
-            mut kept = instruction
+            mut kept = simplified(instruction)
+
+            if (kept != instruction) { changed = true }
+
+            immut key = keyOf(kept, versions)
 
             if (key != '') {
                 immut checked = checkOf(instruction) >= 0
 
                 match (seen.get(key)) {
                     Some(before) if (versions[before.dest] == before.version and (before.checked or not checked)) => {
-                        kept = MMove(destOf(instruction), MReg(before.dest))
+                        kept = MMove(destOf(kept), MReg(before.dest))
                         changed = true
                     }
                     _ => {}
@@ -67,12 +96,22 @@ export function sharedValues(code: MFunctionCode): MFunctionCode {
             instructions.push(kept)
         }
 
+        ends.push(seen)
         blocks.push({ instructions: instructions, terminator: block.terminator })
     }
 
     if (not changed) { return code }
 
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
+}
+
+// `x + 0`, `x - 0`, `x | 0` and `x ^ 0`: a copy of `x`.
+function simplified(instruction: MInstruction): MInstruction {
+    match (instruction) {
+        MBinary(dest, op, left, MImm(0), _) if (op in ['add', 'sub', 'or', 'xor']) => return MMove(dest, left)
+        MBinary(dest, op, MImm(0), right, _) if (op in ['add', 'or', 'xor']) => return MMove(dest, right)
+        _ => return instruction
+    }
 }
 
 // The operation and its operands with their versions, '' for an instruction that is not a value.

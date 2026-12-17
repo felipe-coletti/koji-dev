@@ -65,6 +65,7 @@
 -   On x86-64, an operation on floats reads from memory a value it alone reads, loaded just before it (`subsd xmm3, [item + 24]`): n-body 3% fewer instructions.
 -   On x86-64, a group of checks of floats with 4 values or more to add reads the sticky flags of the processor (`stmxcsr`), which the first value that is not finite set, instead of adding them up: the operations on floats of the checks competed with those of the program for the same units. N-body from 0.73 s to 0.58 s. Under valgrind, which keeps no such flags, each value is checked.
 -   `for word in text.split(separator)` makes each part in its turn, without building the list of the parts (as `for i in range(n)` makes each number): the count of words from 0.14 s to 0.12 s.
+-   A block that only one block before it goes to reuses the operations that block computed (the side of an `if` the difference computed before it), and adding 0 (`offset(nullAddress(), x)` in the library) is a copy: the compiler checks itself with 0.4% fewer instructions.
 
 ## 0.5.0 (preview)
 

@@ -3269,3 +3269,45 @@ for word in 'ab'.split(separator) {
 }
 ---- panic
 test.kj:3: split() separator cannot be empty
+==== values_of_a_block_are_reused_in_the_blocks_only_it_goes_to #1
+---- source
+function shifted(a: int, b: int): int {
+    immut d = a - b
+
+    if (d > 3) { return (a - b) * 2 }
+
+    mut c = a
+    c -= 1
+    return a - b + c
+}
+
+mut i = 0
+mut total = 0
+
+while (i < 4) {
+    immut a = i * 3
+
+    if (a > 3) { total += i * 3 }
+
+    i += 1
+}
+
+print(`${shifted(10, 2)} ${shifted(3, 2)} ${total} ${i + 0} ${0 + i} ${i - 0} ${i | 0} ${i ^ 0}`)
+---- output
+16 3 15 4 4 4 4 4
+==== values_of_a_block_are_reused_in_the_blocks_only_it_goes_to #2
+---- source
+function shifted(a: int, b: int): int {
+    immut d = a - b
+
+    if (b > 0) { return (a - b) * 2 }
+
+    return d
+}
+
+print(shifted(5, 1))
+print(shifted(-9223372036854775807, 2))
+---- output
+8
+---- panic
+integer overflow
