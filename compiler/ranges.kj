@@ -1,8 +1,9 @@
 // The values an `int` local can hold, as an interval: what each of its assignments can give it,
 // whatever the order they run in (so a loop's counter that only grows has no upper bound, while
 // the item of a `range` stays inside its range). From them: a sum, a difference or a product that
-// cannot overflow checks nothing, `x / 8` of an `x` not below 0 is a shift, and a float made of an
-// int that is not 0 is no division by zero.
+// cannot overflow checks nothing, `x / 8` of an `x` not below 0 is a shift, a shift by a count
+// from 0 to 63 (as `8 * (i & 7)`) checks none, and a float made of an int that is not 0 is no
+// division by zero.
 //
 // A length is at most 2^57 (no list, string or map holds more items than the bytes of an address
 // space). The bounds are ints themselves: an interval of a sum that could overflow is not
@@ -68,7 +69,7 @@ export function intRanges(routine: IrFunction): Ranges {
     for block in routine.blocks {
         for instruction in block.instructions {
             match (instruction) {
-                BinaryIns(_, op, _, _, _) if (op == 'IntAdd' or op == 'IntSub' or op == 'IntMul' or op == 'IntDiv' or op == 'IntRem' or op == 'FloatDiv') => used = true
+                BinaryIns(_, op, _, _, _) if (op in ['IntAdd', 'IntSub', 'IntMul', 'IntDiv', 'IntRem', 'FloatDiv', 'ShiftLeft', 'ShiftRight']) => used = true
                 _ => {}
             }
 
@@ -262,6 +263,12 @@ export function cannotOverflow(self: Ranges, op: string, left: Operand, right: O
     }
 }
 
+// Whether a shift by the operand needs no check: the count is from 0 to 63.
+export function shiftCount(self: Ranges, value: Operand): boolean {
+    immut interval = intervalOf(self, value)
+    return interval.low <= interval.high and interval.low >= 0 and interval.high < 64
+}
+
 // Whether the operand is never below 0.
 export function notNegative(self: Ranges, value: Operand): boolean {
     immut interval = intervalOf(self, value)
@@ -305,6 +312,26 @@ function binary(self: Ranges, op: string, left: Operand, right: Operand): Interv
         }
         // By a constant above 0: the division rounds toward 0, in the same order.
         'IntDiv' => if (b.low == b.high and b.low > 0) { between(a.low / b.low, a.high / b.low) } else { any }
+        // With an operand not below 0: at most it (its bits only).
+        'BitAnd' => {
+            if (a.low >= 0 and b.low >= 0) { return between(0, minimum(a.high, b.high)) }
+
+            if (a.low >= 0) { return between(0, a.high) }
+
+            if (b.low >= 0) { return between(0, b.high) }
+
+            any
+        }
+        // Of an int not below 0 by a count from 0 to 63, when the largest keeps its bits.
+        'ShiftLeft' => {
+            if (a.low >= 0 and b.low >= 0 and b.high < 64 and a.high <= highest >> b.high) {
+                return between(a.low << b.low, a.high << b.high)
+            }
+
+            any
+        }
+        // By a constant count: the same order, each bound shifted.
+        'ShiftRight' => if (b.low == b.high and b.low >= 0 and b.low < 64) { between(a.low >> b.low, a.high >> b.low) } else { any }
         'IntRem' => {
             if (b.low == b.high and b.low > 0) {
                 return if (a.low >= 0) { between(0, minimum(a.high, b.low - 1)) } else { between(-(b.low - 1), b.low - 1) }
