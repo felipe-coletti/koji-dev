@@ -232,6 +232,55 @@ function pureDest(instruction: MInstruction): int {
     }
 }
 
+// Blocks joined to the only block that jumps to them (as the jump `signedComparisons` made of the
+// branch to a panic, before a square root): the code of both is one block, whose checks of floats
+// can be one group (`groupedChecks`). The block joined is left empty, and no path reaches it.
+export function joinedBlocks(code: MFunctionCode): MFunctionCode {
+    immut count = code.blocks.length()
+    mut predecessors: int[] = []
+
+    for _ in range(count) {
+        predecessors.push(0)
+    }
+
+    for block in code.blocks {
+        for next in successorsOf(block.terminator) { predecessors[next] += 1 }
+    }
+
+    mut blocks = code.blocks
+    mut joined = false
+
+    for index in range(count) {
+        // A block already joined to one before it is empty, and goes nowhere.
+        mut target = joinTarget(blocks[index].terminator, index, predecessors, code.cold)
+
+        while (target >= 0) {
+            immut next = blocks[target]
+            blocks[index] = { instructions: blocks[index].instructions + next.instructions, terminator: next.terminator }
+            blocks[target] = { instructions: [], terminator: MUnreachable }
+            joined = true
+            target = joinTarget(blocks[index].terminator, index, predecessors, code.cold)
+        }
+    }
+
+    if (not joined) { return code }
+
+    return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
+}
+
+// The block the terminator jumps to, when only it does (not the first block, nor the block
+// itself), and it is as rarely run as the block; else -1.
+function joinTarget(terminator: MTerminator, index: int, predecessors: int[], cold: boolean[]): int {
+    return match (terminator) {
+        MJump(target) if (target != 0 and target != index and predecessors[target] == 1 and coldOf(cold, target) == coldOf(cold, index)) => target
+        _ => -1
+    }
+}
+
+function coldOf(cold: boolean[], block: int): boolean {
+    return block < cold.length() and cold[block]
+}
+
 // Without the blocks no path reaches (as the panic of a comparison `signedComparisons` made a
 // jump): the code goes on without a jump over them.
 export function reachedBlocks(code: MFunctionCode): MFunctionCode {

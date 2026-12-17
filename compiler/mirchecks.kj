@@ -132,8 +132,9 @@ function quiet(instruction: MInstruction, check: int): boolean {
 // so it was made of finite ones: an overflow, or a division by 0), with no operation on floats; the
 // cold block clears them when none panics (set by an operation no check reads, or by C). Between
 // the first and the last, only instructions with no effect a panic before them would have
-// prevented: no call, no other panic, no conversion to an int (whose register could be an
-// address), no store but to memory of the program (which the panic, ending it, leaves unseen).
+// prevented: no call, no other panic (but a check that a divisor is not 0, which the cold block
+// makes: see `groupsOf`), no conversion to an int (whose register could be an address), no store
+// but to memory of the program (which the panic, ending it, leaves unseen).
 export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionCode {
     if (not checksFloats(code)) { return code }
 
@@ -188,6 +189,8 @@ export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionC
             if (position in members) {
                 match (instruction) {
                     MBinary(dest, op, left, right, _) => instructions.push(MBinary(dest, op, left, right, -1))
+                    // A check that a float is not 0, made by the cold block of the group.
+                    MPanicIf(_, _, _, _) => {}
                     other => instructions.push(other)
                 }
             } else {
@@ -197,18 +200,6 @@ export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionC
             if (next < found.length() and position == found[next][found[next].length() - 1]) {
                 // The sum of the values, its bits, and the branch to the checks one by one.
                 immut group = found[next]
-                mut values: MValue[] = []
-                mut panics: int[] = []
-
-                for at in group {
-                    match (block.instructions[at]) {
-                        MBinary(dest, _, _, _, check) => {
-                            values.push(MReg(dest))
-                            panics.push(check)
-                        }
-                        _ => {}
-                    }
-                }
 
                 // Only those no other member reads in a way that keeps a value that is not finite
                 // (one that is not finite makes that one not finite too).
@@ -255,10 +246,15 @@ export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionC
                 cold.push(code.cold[index])
                 mut each: MInstruction[] = []
 
-                for i in range(values.length()) {
-                    immut copy = floats.length()
-                    floats.push(true)
-                    each.push(MUnary(copy, 'fcheck', values[i], panics[i]))
+                for at in group {
+                    match (block.instructions[at]) {
+                        MBinary(dest, _, _, _, check) => {
+                            immut copy = floats.length()
+                            floats.push(true)
+                            each.push(MUnary(copy, 'fcheck', MReg(dest), check))
+                        }
+                        zero => each.push(zero)
+                    }
                 }
 
                 // None was: the flags were set by an operation whose value no check reads (or by the
@@ -349,10 +345,13 @@ function checksFloats(code: MFunctionCode): boolean {
 }
 
 // The groups of checks of a block (each of 2 to 10 operations). A member keeps its value until the
-// group is checked: an instruction that writes the register of one ends the group before it.
+// group is checked: an instruction that writes the register of one ends the group before it. A
+// check that a float is not 0 goes in the group of the division by it after it (`guarded`): a
+// division by 0 is not finite, so the group finds it, and its cold block checks it in its order.
 function groupsOf(instructions: MInstruction[], floats: boolean[]): int[][] {
     mut groups: int[][] = []
     mut current: int[] = []
+    mut size = 0
     mut dests: int[] = []
 
     for position in range(instructions.length()) {
@@ -364,34 +363,80 @@ function groupsOf(instructions: MInstruction[], floats: boolean[]): int[][] {
             _ => {}
         }
 
+        immut zero = not member and guarded(instructions, position, floats, 10 - size, dests)
         mut overwrites = false
 
         for id in writtenBy(instruction) {
             if (id in dests) { overwrites = true }
         }
 
-        if (overwrites or not (member or unseen(instruction) or zeroOfLone(instruction, dests, floats))) {
-            if (current.length() >= 2) { groups.push(current) }
+        if (overwrites or not (member or zero or unseen(instruction) or zeroOfLone(instruction, dests, floats))) {
+            if (size >= 2) { groups.push(current) }
 
             current = []
+            size = 0
             dests = []
         }
 
+        if (zero) { current.push(position) }
+
         if (member) {
             current.push(position)
+            size += 1
             dests.push(writtenBy(instruction)[0])
 
-            if (current.length() == 10) {
+            if (size == 10) {
                 groups.push(current)
                 current = []
+                size = 0
                 dests = []
             }
         }
     }
 
-    if (current.length() >= 2) { groups.push(current) }
+    if (size >= 2) { groups.push(current) }
 
     return groups
+}
+
+// Whether the instruction at `at` panics when a float is 0, and a division by it with a check comes
+// after it, with only members (`room` of them at most, the division one) and instructions whose
+// panic could come after them between, none writing the register of a member (`dests`, those so far).
+function guarded(instructions: MInstruction[], at: int, floats: boolean[], room: int, dests: int[]): boolean {
+    immut value = match (instructions[at]) {
+        MPanicIf(condition, MReg(id), MImm(0), _) if (condition == 'eq' and floats[id]) => id
+        _ => -1
+    }
+
+    if (value < 0) { return false }
+
+    mut members = 0
+    mut kept = dests
+
+    for position in range(at + 1, instructions.length()) {
+        immut instruction = instructions[position]
+
+        for id in writtenBy(instruction) {
+            if (id in kept or id == value) { return false }
+        }
+
+        match (instruction) {
+            MBinary(dest, op, _, right, check) if (check >= 0 and isFloatOperation(op) and floats[dest]) => {
+                members += 1
+
+                if (members > room) { return false }
+
+                if (op == 'fdiv' and isRegister(right, value)) { return true }
+
+                kept.push(dest)
+            }
+            other => {
+                if (not unseen(other)) { return false }
+            }
+        }
+    }
+
+    return false
 }
 
 // Whether the instruction checks that the float of the only member so far is not 0: a value that

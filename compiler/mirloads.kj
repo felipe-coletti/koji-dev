@@ -182,12 +182,16 @@ function canonical(at: MAddress, same: int[]): MAddress {
     }
 }
 
+// Whether the block only checks floats: each finite (`fcheck`) or not 0 (a panic), and the flags of
+// the processor cleared (`fclear`, through a slot of the frame), none changing memory a load reads.
 function onlyChecks(block: MBlock): boolean {
     if (block.instructions.length() == 0) { return false }
 
     for instruction in block.instructions {
         match (instruction) {
             MUnary(_, 'fcheck', _, _) => {}
+            MUnary(_, 'fclear', _, _) => {}
+            MPanicIf(_, _, _, _) => {}
             _ => return false
         }
     }
