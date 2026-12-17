@@ -1130,6 +1130,11 @@ function Lowering.prepare(mut self, made: Prepared, inRange: boolean) {
     if (not self.oneWordItems(made.list) or (made.listKnown and made.index < 0)) { return }
 
     immut slow = self.coldBlock()
+    // The library makes them alone, then the checks run again and pass: the block after them has
+    // only the checks before it, which keep what they loaded (`reusedLoads`).
+    immut check = self.newBlock()
+    self.endPiece(MJump(check))
+    self.startPiece(check)
 
     if (not made.listKnown) {
         immut listCount = self.temporary()
@@ -1174,7 +1179,7 @@ function Lowering.prepare(mut self, made: Prepared, inRange: boolean) {
     immut address = self.addressOf(MSlot(slot, 0))
     self.current.push(MCall(MExternal('koji_list_prepare'), [address, index], []))
     self.current.push(MLoad(made.list, MSlot(slot, 0), 8))
-    self.endPiece(MJump(done))
+    self.endPiece(MJump(check))
     self.startPiece(done)
 }
 
