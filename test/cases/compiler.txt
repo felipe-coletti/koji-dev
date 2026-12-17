@@ -1066,6 +1066,28 @@ print(mix(float(1e200), float(1e100), float(1)))
 [0x1.fp3, 0x1.5p3, -0x1.1p3]
 ---- panic
 test.kj:7: float overflow
+==== items_of_a_shared_list_set_in_nested_loops
+---- source
+type Body = {
+    speed: int
+}
+
+mut bodies: Body[] = [{ speed: 1 }, { speed: 2 }, { speed: 3 }]
+immut before = bodies
+immut first = bodies[0]
+
+for i in range(bodies.length()) {
+    for j in range(i + 1, bodies.length()) {
+        bodies[i].speed += bodies[j].speed
+        bodies[j].speed *= 2
+    }
+}
+
+print(`${bodies[0].speed} ${bodies[1].speed} ${bodies[2].speed}`)
+print(`${before[0].speed} ${before[1].speed} ${before[2].speed} ${first.speed}`)
+---- output
+6 10 12
+1 2 3 1
 ==== float_results_never_read_still_check
 ---- source
 function parts(x: float, y: float, z: float): float {
