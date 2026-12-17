@@ -1,16 +1,16 @@
 @echo off
 rem Builds kojic, the Koji compiler, on Windows (x86-64) from the seed: an executable of the
-rem compiler, bootstrap\seed\kojic-windows-x64.gz, as bootstrap/build.sh does elsewhere. Needs
-rem PowerShell (to unpack the seed) only: the seed builds the runtime library and the compiler of
-rem compiler\, machine code and linking included.
+rem compiler, bootstrap\seed\kojic-windows-x64.exe, as bootstrap/build.sh does elsewhere. Needs
+rem nothing else: the seed builds the runtime library and the compiler of compiler\, machine code
+rem and linking included.
 rem
 rem     bootstrap\build.cmd    builds build\kojic.exe and build\libkoji_runtime.a
 setlocal
 cd /d "%~dp0\.."
 if not exist build mkdir build
 
-echo unpacking the seed for windows-x64
-powershell -NoProfile -Command "$in = [IO.File]::OpenRead('bootstrap\seed\kojic-windows-x64.gz'); $gz = New-Object IO.Compression.GzipStream($in, [IO.Compression.CompressionMode]::Decompress); $out = [IO.File]::Create('build\stage1.exe'); $gz.CopyTo($out); $out.Close(); $gz.Close()" || exit /b 1
+echo copying the seed for windows-x64
+copy /y /b bootstrap\seed\kojic-windows-x64.exe build\stage1.exe > nul || exit /b 1
 
 echo building the runtime with the seed
 build\stage1.exe library -o build\libkoji_stage1.a || exit /b 1
