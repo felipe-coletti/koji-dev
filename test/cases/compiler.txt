@@ -3311,3 +3311,34 @@ print(shifted(-9223372036854775807, 2))
 8
 ---- panic
 integer overflow
+==== shifts_by_counts_known_in_range_check_nothing #1
+---- source
+function masks(n: int): int[] {
+    mut found: int[] = []
+
+    for i in range(n) {
+        found.push((1 << ((i & 7) << 3)) - 1)
+        found.push(-1 << (i & 63))
+        found.push((i * 1000) >> (i & 3))
+    }
+
+    return found
+}
+
+print(masks(3))
+print(1 << (70 & 7))
+---- output
+[0, -1, 0, 255, -2, 500, 65535, -4, 500]
+64
+==== shifts_by_counts_known_in_range_check_nothing #2
+---- source
+function shifted(n: int): int {
+    return 1 << (n & 127)
+}
+
+print(shifted(63))
+print(shifted(64))
+---- output
+-9223372036854775808
+---- panic
+invalid shift amount 64
