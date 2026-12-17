@@ -580,6 +580,12 @@ function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
             self.loadValue(rax, args[0])
             self.bytes([0x48, 0x0F, 0xC8])
         }
+        // bsf rax, rax; mov edx, 64; cmovz rax, rdx (bsf sets the zero flag for a word of zeros, and
+        // leaves no count then).
+        'trailingZeros' => {
+            self.loadValue(rax, args[0])
+            self.bytes([0x48, 0x0F, 0xBC, 0xC0, 0xBA, 0x40, 0x00, 0x00, 0x00, 0x48, 0x0F, 0x44, 0xC2])
+        }
         // cpuid (leaf 1, which changes rbx: kept around it): AES-NI (bit 25 of ecx), PCLMULQDQ (1)
         // and SSSE3 (9), all three.
         'aesAvailable' => {

@@ -1331,6 +1331,12 @@ function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
             self.loadValue(sa, args[0])
             self.word32(0xDAC00C00 | sa << 5 | sa)
         }
+        // rbit x9, x9; clz x9, x9 (64 for a word of zeros)
+        'trailingZeros' => {
+            self.loadValue(sa, args[0])
+            self.word32(0xDAC00000 | sa << 5 | sa)
+            self.word32(0xDAC01000 | sa << 5 | sa)
+        }
         // mov x16, address; loop: ldaxr x9, [x16]; add x9, x9, x10; stlxr w17, x9, [x16];
         // cbnz w17, loop: the new value.
         'atomicAdd' => {

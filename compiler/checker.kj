@@ -2674,7 +2674,7 @@ function Checker.unsafeModule(mut self): int {
 
     mut module: ModuleInfo = { display: 'koji:unsafe', members: [:], types: [:], private: Set.from([]) }
 
-    for member in ['allocate', 'free', 'resize', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wordQuotient', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'aesAvailable', 'atomicAdd', 'atomicSwap', 'atomicCompareSwap', 'fence', 'markShared'] {
+    for member in ['allocate', 'free', 'resize', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wordQuotient', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'trailingZeros', 'aesAvailable', 'atomicAdd', 'atomicSwap', 'atomicCompareSwap', 'fence', 'markShared'] {
         module.members[member] = builtinSymbol(`unsafe.${member}`)
     }
 
@@ -6505,7 +6505,8 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
         }
         // A round of AES (aesenc: ShiftRows, SubBytes, MixColumns, then the round key), its last round
         // (aesenclast, without MixColumns), the product without carries of two words (pclmulqdq), the
-        // bytes of a word in the other order (bswap), and whether the processor has them.
+        // bytes of a word in the other order (bswap), the zeros after the last bit set of a word (64
+        // for none), and whether the processor has them.
         other if (other == 'unsafe.aesRound' or other == 'unsafe.aesLastRound') => {
             self.checkExactly(name, types, [U128Type, U128Type])?
             return Ok(U128Type)
@@ -6514,7 +6515,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [IntType, IntType])?
             return Ok(U128Type)
         }
-        'unsafe.reverseBytes' => {
+        other if (other == 'unsafe.reverseBytes' or other == 'unsafe.trailingZeros') => {
             self.checkExactly(name, types, [IntType])?
             return Ok(IntType)
         }

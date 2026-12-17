@@ -2487,7 +2487,15 @@ function Lowerer.forSplit(mut self, mut builder: Builder, variable: string, call
     builder.switchTo(head)
     builder.terminate(BranchT(LocalOp(done), exit, bodyBlock))
     builder.switchTo(bodyBlock)
-    immut end = self.required(self.coreCallOf(mut builder, 'splitEnd', [LocalOp(text), LocalOp(separator), LocalOp(start)])?)?
+    // A separator written as one byte (`' '`): its word of 8 such bytes is a constant.
+    immut pattern = match (unlocated(call.separator).kind) {
+        StringNode(value) if (value.bytes().length() == 1) => Some(bytePattern(int(value.bytes()[0])))
+        _ => None
+    }
+    immut end = match (pattern) {
+        Some(word) => self.required(self.coreCallOf(mut builder, 'byteFrom', [LocalOp(text), IntOp(word), LocalOp(start)])?)?
+        None => self.required(self.coreCallOf(mut builder, 'splitEnd', [LocalOp(text), LocalOp(separator), LocalOp(start)])?)?
+    }
     immut item = builder.local(StrTy, Some(variable))
     builder.emit(CopyIns(LocalPlace(item), self.required(self.coreCallOf(mut builder, 'splitPart', [LocalOp(text), LocalOp(start), end])?)?))
     immut atEnd = builder.local(BoolTy, None)
@@ -2505,6 +2513,14 @@ function Lowerer.forSplit(mut self, mut builder: Builder, variable: string, call
     builder.terminate(GotoT(after))
     builder.switchTo(after)
     return self.loopBody(mut builder, variable, item, head, exit, body)
+}
+
+// A word of 8 bytes `value` (`bytePattern` of std/koji/core.kj).
+function bytePattern(value: int): int {
+    mut pattern = value
+    pattern = pattern | (pattern << 8)
+    pattern = pattern | (pattern << 16)
+    return pattern | (pattern << 32)
 }
 
 // The type of an assignable place: a variable, an item of a list or a field.
@@ -4609,8 +4625,8 @@ function Lowerer.stdCall(mut self, mut builder: Builder, call: Node, module: str
             runner = 'koji_unsafe_carryless_product'
             arguments = [self.stdValue(mut builder, args, 0, IntTy)?, self.stdValue(mut builder, args, 1, IntTy)?]
         }
-        'koji:unsafe.reverseBytes' => {
-            runner = 'koji_unsafe_reverse_bytes'
+        other if (other == 'koji:unsafe.reverseBytes' or other == 'koji:unsafe.trailingZeros') => {
+            runner = if (name == 'reverseBytes') { 'koji_unsafe_reverse_bytes' } else { 'koji_unsafe_trailing_zeros' }
             arguments = [self.stdValue(mut builder, args, 0, IntTy)?]
         }
         'koji:unsafe.atomicAdd' => {

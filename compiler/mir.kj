@@ -95,6 +95,7 @@ export type MInstruction = {
     // the product of the low words); `zeros` (the zeros before the first bit set, 128 for none).
     MWide(dests: int[], op: string, left: MValue[], right: MValue[])
     // An instruction of the processor `koji:unsafe` names: `bswap` (the bytes of a word reversed),
+    // `trailingZeros` (the zeros after the last bit set of a word, 64 for none),
     // `aesAvailable` (AES-NI, PCLMULQDQ and SSSE3), `aesRound`, `aesLastRound` (of a state and a key
     // of two words each), `carryless` (the product of two words without carries, two words),
     // `floatControl` (the controls of the floats, written at the address given), `valgrind` (a
