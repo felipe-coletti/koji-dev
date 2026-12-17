@@ -67,6 +67,7 @@
 -   `for word in text.split(separator)` makes each part in its turn, without building the list of the parts (as `for i in range(n)` makes each number): the count of words from 0.14 s to 0.12 s.
 -   A block that only one block before it goes to reuses the operations that block computed (the side of an `if` the difference computed before it), and adding 0 (`offset(nullAddress(), x)` in the library) is a copy: the compiler checks itself with 0.4% fewer instructions.
 -   A shift by a count known to be from 0 to 63 (as `8 * (i & 7)`, or `n >> 3` of such) checks none: the values an `int` local can hold follow `&` with a value not below 0 and shifts.
+-   On x86-64, a constant from -2^31 to -1 is loaded by a `mov` of 32 bits, sign-extended (7 bytes, not 10): the compiler has 1088 fewer `movabs`.
 
 ## 0.5.0 (preview)
 
