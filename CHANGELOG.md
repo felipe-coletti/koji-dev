@@ -69,6 +69,7 @@
 -   A shift by a count known to be from 0 to 63 (as `8 * (i & 7)`, or `n >> 3` of such) checks none: the values an `int` local can hold follow `&` with a value not below 0 and shifts.
 -   On x86-64, a constant from -2^31 to -1 is loaded by a `mov` of 32 bits, sign-extended (7 bytes, not 10): the compiler has 1088 fewer `movabs`.
 -   `trailingZeros` of `koji:unsafe` (`bsf` on x86-64, `rbit` and `clz` on ARM64) finds the first byte a word of marks marks, as in `split` and `find`, and `for part in text.split(' ')` with a separator written as one byte finds each part with that byte's word made once while compiling: the count of words 7% fewer instructions.
+-   Two strings are compared by words: one masked for fewer than 8 bytes (the block of a string holds whole words), else the last one over the end of the one before; the hash of a string masks its last bytes without checking the shift. The count of words 4% fewer instructions, and the compiler checks itself with 0.3% fewer.
 
 ## 0.5.0 (preview)
 
