@@ -367,7 +367,7 @@ extern function koji_string_equal(a: string, b: string): boolean {
 
     if (size != stringSize(b)) { return false }
 
-    return sameBytes(stringBytes(a), stringBytes(b), size)
+    return sameWords(stringBytes(a), stringBytes(b), size)
 }
 
 // Of the strings at two slots (items of lists, keys of maps: the descriptions of native.kj).
@@ -379,7 +379,40 @@ extern function koji_equal_string(a: Address, b: Address): boolean {
 
     if (size != sizeB) { return false }
 
-    return sameBytes(offset(textA, 24), offset(textB, 24), size)
+    return sameWords(offset(textA, 24), offset(textB, 24), size)
+}
+
+// Whether the `size` bytes of two strings are the same, by words: fewer than 8 in one, as the block
+// of a string holds whole words (and a literal is aligned on 8 in its section), with the bytes after
+// the strings masked out; more, the last word over the end of the one before.
+function sameWords(a: Address, b: Address, size: int): boolean {
+    immut apart = distance(a, b)
+
+    // An empty string may have no word to read.
+    if (size == 0) { return true }
+
+    if (size < 8) {
+        immut x: int = read(a, 0)
+        immut y: int = read(a, apart)
+        // `size & 7` is `size`, from 1 to 7.
+        return (x ^ y) & ((1 << ((size & 7) << 3)) - 1) == 0
+    }
+
+    immut last = offset(offset(a, size), -8)
+    mut p = a
+
+    while (distance(p, last) > 0) {
+        immut x: int = read(p, 0)
+        immut y: int = read(p, apart)
+
+        if (x != y) { return false }
+
+        p = offset(p, 8)
+    }
+
+    immut x: int = read(last, 0)
+    immut y: int = read(last, apart)
+    return x == y
 }
 
 // Whether the `size` bytes at `a` and `b` are the same: the first byte at once (where most texts
@@ -594,7 +627,7 @@ extern function koji_hash_string(slot: Address): int {
         // block of a string holds a multiple of 8 bytes, and a literal is aligned on 8 in its
         // section), the bytes after the string masked out.
         immut word: int = read(bytes, at)
-        hash = mixedWord(hash, word & ((1 << (8 * (size - at))) - 1))
+        hash = mixedWord(hash, word & ((1 << (((size - at) & 7) << 3)) - 1))
     }
 
     return mixedWord(hash, size)

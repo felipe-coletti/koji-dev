@@ -3371,3 +3371,34 @@ print(shifted(64))
 -9223372036854775808
 ---- panic
 invalid shift amount 64
+==== strings_of_every_size_are_compared_by_words
+---- source
+mut texts: string[] = ['']
+
+for size in range(1, 20) {
+    texts.push('abcdefghijklmnopqrstuvwxyz'[0..size])
+    texts.push(`${'abcdefghijklmnopqrstuvwxyz'[0..size - 1]}Z`)
+    texts.push(`Z${'abcdefghijklmnopqrstuvwxyz'[1..size]}`)
+}
+
+mut equal = 0
+
+for a in texts {
+    for b in texts {
+        if (a == b) { equal += 1 }
+
+        immut copy = `${b}`
+
+        if (a == copy) { equal += 1 }
+    }
+}
+
+mut keys: Map[string, int] = [:]
+
+for text in texts {
+    keys[`${text}`] = text.length()
+}
+
+print(`${texts.length()} ${equal} ${keys.length()} ${keys.get('abc')} ${keys.get('')}`)
+---- output
+58 120 57 Some(3) Some(0)
