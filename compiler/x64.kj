@@ -1559,6 +1559,13 @@ function Emitter.moveConstant(mut self, register: int, number: int) {
         return
     }
 
+    if (number < 0 and number >= -0x80000000) {
+        // mov r64, imm32 (sign-extended)
+        self.modrm([0xC7], 0, ORegister(register), true, 0)
+        self.int32(number)
+        return
+    }
+
     // mov r64, imm64
     self.bytes([0x48 | (register >> 3), 0xB8 + (register & 7)])
     self.word(number)
