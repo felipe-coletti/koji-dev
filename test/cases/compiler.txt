@@ -1662,6 +1662,100 @@ run()
 6 3 1
 ---- panic
 test.kj:5: index 3 out of range (length 3)
+==== small_loops_run_two_rounds_at_a_time #1
+---- source
+function squares(count: int): int {
+    mut total = 0
+    mut i = 0
+
+    while (i < count) {
+        total = total * 3 + i * i
+        i += 1
+    }
+
+    return total
+}
+
+print(squares(0), squares(1), squares(2), squares(3), squares(7))
+---- output
+0 0 1 7 1065
+==== small_loops_run_two_rounds_at_a_time #2
+---- source
+function found(items: int[], above: int): int {
+    mut i = 0
+    mut seen = -1
+
+    while (i < items.length()) {
+        immut tripled = items[i] * 3
+
+        if (tripled > above) {
+            seen = tripled + i
+            break
+        }
+
+        i += 1
+    }
+
+    return seen
+}
+
+immut a = [1, 2, 3, 4, 5]
+print(found(a, 0), found(a, 3), found(a, 8), found(a, 11), found(a, 100))
+---- output
+3 7 11 15 -1
+==== small_loops_run_two_rounds_at_a_time #3
+---- source
+function total(items: int[], count: int): int {
+    mut sum = 0
+    mut i = 0
+
+    while (i < count) {
+        sum += items[i]
+        i += 1
+    }
+
+    return sum
+}
+
+print(total([1, 2, 3, 4], 4), total([1, 2, 3], 3))
+print(total([1, 2, 3, 4], 5))
+---- output
+10 6
+---- panic
+test.kj:6: index 4 out of range (length 4)
+==== small_loops_run_two_rounds_at_a_time #4
+---- source
+function total(items: int[], count: int): int {
+    mut sum = 0
+    mut i = 0
+
+    while (i < count) {
+        sum += items[i]
+        i += 1
+    }
+
+    return sum
+}
+
+print(total([1, 2, 3], 4))
+---- output
+---- panic
+test.kj:6: index 3 out of range (length 3)
+==== small_loops_run_two_rounds_at_a_time #5
+---- source
+mut i = 0
+
+while (i < 5) {
+    immut doubled = i * 2
+    print(doubled, i)
+    i += 1
+}
+---- output
+0 0
+2 1
+4 2
+6 3
+8 4
 ==== ranges_drop_only_checks_that_cannot_fail #1
 ---- source
 function parts(items: int[], shift: int): string {
