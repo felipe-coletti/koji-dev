@@ -33,13 +33,25 @@ type Names = {
 // it calls (inlined in it first).
 immut inlinedBlocks = 8
 immut inlinedSize = 40
+// The instructions of one that calls a function too large to inline.
+immut wrapperSize = 8
 
-// The functions small enough to inline: they call no others but small ones, so a recursive function is never one of them.
+// The functions small enough to inline: they call no others but small ones, or are a few
+// instructions (`wrapperSize`) that call those too large to ever be, so a recursive function is
+// never one of them.
 function inlinable(program: IrProgram, blocks: int, most: int): boolean[] {
     mut sizes: int[] = []
+    mut large: boolean[] = []
 
-    for _ in program.functions {
+    for routine in program.functions {
         sizes.push(-1)
+        mut count = 0
+
+        for block in routine.blocks {
+            count += block.instructions.length()
+        }
+
+        large.push(routine.blocks.length() > blocks or count > most)
     }
 
     mut changed = true
@@ -56,6 +68,7 @@ function inlinable(program: IrProgram, blocks: int, most: int): boolean[] {
 
             mut count = 0
             mut fits = true
+            mut wraps = false
 
             for block in routine.blocks {
                 for instruction in block.instructions {
@@ -63,9 +76,11 @@ function inlinable(program: IrProgram, blocks: int, most: int): boolean[] {
 
                     match (instruction) {
                         CallIns(_, callee, _, _, _) => {
-                            if (sizes[callee] < 0) { fits = false }
+                            if (sizes[callee] < 0 and not large[callee]) { fits = false }
 
-                            count += sizes[callee]
+                            if (sizes[callee] < 0) { wraps = true }
+
+                            if (sizes[callee] > 0) { count += sizes[callee] }
                         }
                         CallClosureIns(_, _, _, _) => fits = false
                         // The address of the bytes of a string or the items of a list does not keep it
@@ -79,7 +94,7 @@ function inlinable(program: IrProgram, blocks: int, most: int): boolean[] {
                 }
             }
 
-            if (fits and count <= most) {
+            if (fits and count <= (if (wraps) { wrapperSize } else { most })) {
                 sizes[id] = count
                 changed = true
             }
