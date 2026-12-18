@@ -73,6 +73,7 @@
 -   `m[k] = v` right after `m.get(k)` found `k` (`match (m.get(k)) { Some(n) => m[k] = n + 1 ... }`) writes `v` where the get found the value, when the map has one owner and holds an `int` or a `float`: between them only operations on values that change neither the map nor the key, which may be a copy. The count of words from 0.12 s to 0.11 s (18% fewer instructions).
 -   `join` copies strings of up to 16 bytes as one or two words (the block of a string holds whole words) where the joined string has room for them, and a part of a `split` loop of up to 8 bytes is made with one word, without a call: the count of words from 0.11 s to 0.084 s.
 -   The checks of floats of a line and those of the next are one group across a square root (the block after the branch to the panic of a negative number, which a sum of squares never takes, joins the one before it), and a check that a divisor is not 0 goes in the group of its division, whose result is then not finite; the loads before a group read by the flags of the processor are reused after it, and x86-64 branches on the flags its mask sets. N-body from 0.58 s to 0.53 s.
+-   A loop whose rounds change no word of a list (no call, no release, no store but to the items of a list) loads its length and the address of its items once, before it; a slow path in it (laid out in it or after it) loads them again before going back. Fannkuch 8% fewer instructions (a reversal of its first items 12 instructions an item instead of 14); building the compiler takes 0.9% more.
 
 ## 0.5.0 (preview)
 
