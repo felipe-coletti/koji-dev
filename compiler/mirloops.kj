@@ -1,0 +1,761 @@
+// Loops made twice: once as written, once without the checks of indices that cannot fail when a
+// few comparisons of the values they start with hold, which are made before the loop to choose one
+// of them. In `while (i < j) { ... items[i] ... items[j] ... i += 1; j -= 1 }`, `i` only grows from
+// a start of 0 or more and `j` only shrinks, so when `j` starts below the length of the items, every
+// round has `0 <= i < j < length`: the copy checks neither. The loop as written runs otherwise, with
+// its panics in their places.
+//
+// A loop here is one with no loop in it (from a head to the one block that jumps back to it), with
+// the cold blocks only it goes to (slow paths, checks of floats), entered by a jump to its head from
+// one block. Its head branches on `low < high` (into it, or out of it). A register that only `add`
+// or `sub` of a constant to itself writes in the loop only grows (or shrinks) from what it holds
+// before it. A check `index >= bound` (unsigned) with `bound` written by nothing in the loop, and
+// `index` one of the two sides of the head, plus a constant `c` (or a register nothing in the loop
+// writes, plus `c`), with no write of the two sides between the head and it:
+//
+// - `low + c`, `low` growing from `start`, `high` not written or shrinking from `end`: before the
+//   loop, `start >= -c` and `end <= bound - c`;
+// - `high + c`, `high` shrinking from `end`, `low` not written or growing from `start`: `end < bound -
+//   c` and `start >= -c - 1`;
+// - `value + c`, `value` not written: `value >= -c` and `value < bound - c`.
+//
+// And `bound >= 0` (a length is), so that `bound - c` does not overflow for a small `c`. A side of
+// the head may be a constant, and a guard the code before the loop decides (a start of 0, a bound
+// that is a length) goes. The loop without the checks stays in place, after the guards; the loop as
+// written goes after all the blocks.
+
+import { MValue, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
+import { writtenBy, successorsOf } from 'mirregs.kj'
+
+export function versionedLoops(code: MFunctionCode): MFunctionCode {
+    immut count = code.blocks.length()
+    mut heads: int[] = []
+    mut lasts: int[] = []
+
+    for block in range(count) {
+        for next in successorsOf(code.blocks[block].terminator) {
+            if (next <= block and not coldOf(code.cold, block)) {
+                heads.push(next)
+                lasts.push(block)
+            }
+        }
+    }
+
+    if (heads.length() == 0) { return code }
+
+    mut current = code
+    // Made when a loop checks indices.
+    mut origins: int[][] = []
+
+    // From the last: the guards go in before the head of each, which moves the blocks after it.
+    for k in range(heads.length()) {
+        immut i = heads.length() - 1 - k
+
+        if (not checksIn(current, heads[i], lasts[i])) { continue }
+
+        if (origins.length() == 0) { origins = originsOf(current) }
+
+        immut made = versioned(current, origins, heads[i], lasts[i])
+
+        if (not made.changed) { continue }
+
+        // The blocks of the guards after the first, put in before the head (the copy goes after
+        // all of them).
+        immut inserted = made.inserted
+
+        if (inserted > 0) {
+            for j in range(i) {
+                if (heads[j] >= heads[i]) { heads[j] += inserted }
+
+                if (lasts[j] >= heads[i]) { lasts[j] += inserted }
+            }
+        }
+
+        current = made.code
+        origins = []
+    }
+
+    return current
+}
+
+// Whether a block of the loop (not cold) checks an index.
+function checksIn(code: MFunctionCode, head: int, last: int): boolean {
+    for block in range(head + 1, last + 1) {
+        if (not coldOf(code.cold, block) and checks(code.blocks[block].terminator)) { return true }
+    }
+
+    return false
+}
+
+// The blocks that go to each block.
+function originsOf(code: MFunctionCode): int[][] {
+    mut origins: int[][] = []
+
+    for _ in range(code.blocks.length()) {
+        origins.push([])
+    }
+
+    for block in range(code.blocks.length()) {
+        for next in successorsOf(code.blocks[block].terminator) { origins[next].push(block) }
+    }
+
+    return origins
+}
+
+// A loop made twice, and the blocks put in before its head.
+type Versioned = {
+    code: MFunctionCode
+    changed: boolean
+    inserted: int
+}
+
+function unchanged(code: MFunctionCode): Versioned {
+    return { code: code, changed: false, inserted: 0 }
+}
+
+// A comparison made before a loop: `left` against `right` (with `right` less `offset`, when
+// `offset` is not 0, made first), going to the loop as written when `condition` holds.
+type Guard = {
+    condition: string
+    left: MValue
+    right: MValue
+    offset: int
+}
+
+// The registers a loop writes (not in its slow paths), and what of each (see `Fact`).
+type Writes = {
+    ids: int[]
+    facts: Fact[]
+}
+
+// How a loop changes a register: 1 growing, -1 shrinking, 2 otherwise (0 not at all); the first
+// block from the head that writes it (a cold block outside counts as the head); how many
+// instructions write it, the block of the last and the register it copies (or -1).
+type Fact = {
+    change: int
+    first: int
+    writes: int
+    writer: int
+    source: int
+}
+
+function writesOf(code: MFunctionCode, inside: int[], slow: int[], head: int, last: int): Writes {
+    mut ids: int[] = []
+    mut facts: Fact[] = []
+
+    for block in inside {
+        if (block in slow) { continue }
+
+        immut place = if (block >= head and block <= last) { block } else { head }
+
+        for instruction in code.blocks[block].instructions {
+            immut step = stepOf(instruction)
+
+            immut copied = match (instruction) {
+                MMove(_, MReg(origin)) => origin
+                _ => -1
+            }
+
+            for id in writtenBy(instruction) {
+                mut at = positionOf(ids, id)
+
+                if (at < 0) {
+                    at = ids.length()
+                    ids.push(id)
+                    facts.push({ change: step, first: place, writes: 0, writer: block, source: copied })
+                }
+
+                immut old = facts[at]
+                facts[at] = { change: if (old.change == step) { step } else { 2 }, first: if (place < old.first) { place } else { old.first }, writes: old.writes + 1, writer: block, source: copied }
+            }
+        }
+    }
+
+    return { ids: ids, facts: facts }
+}
+
+// What the loop does to the register (nothing to a constant, -1).
+function factOf(writes: Writes, id: int): Fact {
+    immut at = if (id < 0) { -1 } else { positionOf(writes.ids, id) }
+
+    if (at < 0) { return { change: 0, first: 1000000000, writes: 0, writer: -1, source: -1 } }
+
+    return writes.facts[at]
+}
+
+function positionOf(ids: int[], id: int): int {
+    for i in range(ids.length()) {
+        if (ids[i] == id) { return i }
+    }
+
+    return -1
+}
+
+// The constant that a checked index adds to a register, and the register.
+type Offset = {
+    register: int
+    constant: int
+}
+
+function versioned(code: MFunctionCode, origins: int[][], head: int, last: int): Versioned {
+    immut count = code.blocks.length()
+
+    // No loop in it: only the last block jumps back, to the head.
+    for block in range(head, last + 1) {
+        for next in successorsOf(code.blocks[block].terminator) {
+            if (next >= head and next <= block and not (block == last and next == head)) { return unchanged(code) }
+        }
+    }
+
+    // A side may be a constant (as no register). The other way out of the head leaves the loop, so
+    // that its blocks run only when `low < high` held there.
+    immut sides: MValue[] = match (code.blocks[head].terminator) {
+        MBranch('lt', left, right, into, out) if (into > head and into <= last and (out < head or out > last)) => [left, right]
+        MBranch('gt', left, right, into, out) if (into > head and into <= last and (out < head or out > last)) => [right, left]
+        _ => []
+    }
+
+    if (sides.length() == 0) { return unchanged(code) }
+
+    immut lowSide = sides[0]
+    immut highSide = sides[1]
+    immut low = registerOf(lowSide)
+    immut high = registerOf(highSide)
+
+    // The blocks of the loop: those from the head to the last, and the cold ones only they go to
+    // that go back into them.
+    mut members: int[] = []
+
+    for block in range(head, last + 1) {
+        members.push(block)
+    }
+
+    mut grown = true
+
+    while (grown) {
+        grown = false
+        mut candidates: int[] = []
+
+        for member in members {
+            for next in successorsOf(code.blocks[member].terminator) {
+                if ((next < head or next > last) and coldOf(code.cold, next) and not (next in members) and not (next in candidates)) { candidates.push(next) }
+            }
+        }
+
+        for block in candidates {
+            immut targets = successorsOf(code.blocks[block].terminator)
+            immut sources = origins[block]
+            immut now = members
+            immut back = targets.any((next) => next in now)
+            // Forwards only: a path through it to a block before its own goes through the head.
+            immut forwards = targets.all((next) => not (next in now) or sources.all((origin) => origin < next))
+
+            if (back and forwards and sources.all((origin) => origin in now)) {
+                members.push(block)
+                grown = true
+            }
+        }
+    }
+
+    immut inside = members
+    mut entry = -1
+
+    for member in inside {
+        for block in origins[member] {
+            if (block in inside) { continue }
+
+            if (member != head or entry >= 0) { return unchanged(code) }
+
+            match (code.blocks[block].terminator) {
+                MJump(_) => entry = block
+                _ => return unchanged(code)
+            }
+        }
+    }
+
+    if (entry < 0 or coldOf(code.cold, entry)) { return unchanged(code) }
+
+    // The slow paths of checks of indices (cold blocks only such branches go to): the copy goes to
+    // none of those whose checks it drops, so what they write does not count.
+    mut slow: int[] = []
+
+    for block in inside {
+        immut sources = origins[block]
+
+        if (coldOf(code.cold, block) and sources.length() > 0 and sources.all((origin) => failsTo(code.blocks[origin].terminator, block))) { slow.push(block) }
+    }
+
+    immut writes = writesOf(code, inside, slow, head, last)
+    mut guards: Guard[] = []
+    mut dropped: int[] = []
+
+    for block in range(head + 1, last + 1) {
+        if (coldOf(code.cold, block)) { continue }
+
+        immut each = code.blocks[block]
+
+        immut checked = match (each.terminator) {
+            MBranch('ae', MReg(index), MReg(given), _, _) => [index, given]
+            _ => []
+        }
+
+        if (checked.length() == 0) { continue }
+
+        immut bound = invariant(each.instructions, checked[1], writes)
+        // Or a copy made in a block every way from the head to this one goes through.
+        immut given = factOf(writes, checked[1])
+        immut copy = given.source
+        immut far = if (bound < 0 and copy >= 0 and factOf(writes, copy).change == 0 and given.writes == 1 and not (checked[1] in written(each.instructions)) and given.writer >= head and given.writer < block and passed(code, inside, slow, head, given.writer, block)) { copy } else { bound }
+
+        if (far < 0) { continue }
+
+        immut offset = offsetOf(each.instructions, checked[0])
+
+        if (offset.register < 0) { continue }
+
+        // The two sides of the head as they were there.
+        immut lowFact = factOf(writes, low)
+        immut highFact = factOf(writes, high)
+        immut kept = lowFact.first > block and highFact.first > block
+        immut lowChange = lowFact.change
+        immut highChange = highFact.change
+        immut c = offset.constant
+        immut register = offset.register
+
+        immut found: Guard[] = match (factOf(writes, register).change) {
+            0 => [{ condition: 'lt', left: MReg(register), right: MImm(-c), offset: 0 }, { condition: 'ge', left: MReg(register), right: MReg(far), offset: c }]
+            1 if (kept and register == low and highChange <= 0) => [{ condition: 'lt', left: lowSide, right: MImm(-c), offset: 0 }, above(highSide, 'gt', far, c)]
+            -1 if (kept and register == high and lowChange >= 0 and lowChange <= 1) => [above(highSide, 'ge', far, c), { condition: 'lt', left: lowSide, right: MImm(-c - 1), offset: 0 }]
+            _ => []
+        }
+
+        if (found.length() == 0) { continue }
+
+        immut positive: Guard = { condition: 'lt', left: MReg(far), right: MImm(0), offset: 0 }
+
+        for guard in [positive] + found {
+            if (not guards.any((other) => sameGuard(other, guard))) { guards.push(guard) }
+        }
+
+        dropped.push(block)
+    }
+
+    if (dropped.length() == 0) { return unchanged(code) }
+
+    // Each slow path of the copy reached only through checks it drops.
+    immut done = dropped
+
+    for block in slow {
+        if (origins[block].any((origin) => not (origin in done))) { return unchanged(code) }
+    }
+
+    // The guards that the code before the loop decides go (or the loop runs as written always),
+    // and those another holds whenever they do.
+    immut before = code.blocks[entry].instructions
+    mut known: Guard[] = []
+
+    for guard in guards {
+        immut decided = decidedBy(before, code.lists, guard)
+
+        if (decided == 1) { return unchanged(code) }
+
+        if (decided == 0) { known.push(guard) }
+    }
+
+    immut left = known
+    mut needed: Guard[] = []
+
+    for guard in left {
+        if (not left.any((other) => implies(other, guard))) { needed.push(guard) }
+    }
+
+    // In place, the loop without the checks it drops (their slow paths go unreached); the first
+    // guard ends the block before it, the others are blocks put in before its head; the loop as
+    // written goes after all the blocks, cold when only its cold blocks call (it runs when a
+    // guard fails).
+    immut chained = if (needed.length() > 0) { needed.length() - 1 } else { 0 }
+    immut copyStart = count + chained
+    mut floats = code.floats
+    mut blocks: MBlock[] = []
+    mut cold: boolean[] = []
+    mut place: int[] = []
+    mut copied = 0
+    mut calling = false
+
+    for block in range(count) {
+        immut member = block in inside
+        place.push(if (member and needed.length() > 0) { copyStart + copied } else { -1 })
+
+        if (member) { copied += 1 }
+
+        if (member and not coldOf(code.cold, block) and code.blocks[block].instructions.any((instruction) => calls(instruction))) { calling = true }
+    }
+
+    for block in range(count) {
+        immut each = code.blocks[block]
+
+        if (block in slow) {
+            blocks.push({ instructions: [], terminator: MUnreachable })
+            cold.push(true)
+            continue
+        }
+
+        immut terminator = if (block in dropped) {
+            match (each.terminator) {
+                MBranch(_, _, _, _, onward) => MJump(onward)
+                other => other
+            }
+        } else {
+            each.terminator
+        }
+
+        blocks.push({ instructions: each.instructions, terminator: terminator })
+        cold.push(coldOf(code.cold, block))
+    }
+
+    for i in range(needed.length()) {
+        immut guard = needed[i]
+        immut next = if (i + 1 < needed.length()) { count + i } else { head }
+        mut instructions: MInstruction[] = if (i == 0) { before } else { [] }
+        mut right = guard.right
+
+        if (guard.offset != 0) {
+            immut less = floats.length()
+            floats.push(false)
+            instructions.push(MBinary(less, 'sub', guard.right, MImm(guard.offset), -1))
+            right = MReg(less)
+        }
+
+        immut made: MBlock = { instructions: instructions, terminator: MBranch(guard.condition, guard.left, right, place[head], next) }
+
+        if (i == 0) {
+            blocks[entry] = made
+        } else {
+            blocks.push(made)
+            cold.push(false)
+        }
+    }
+
+    if (needed.length() > 0) {
+        for block in range(count) {
+            if (not (block in inside)) { continue }
+
+            immut each = code.blocks[block]
+            blocks.push({ instructions: each.instructions, terminator: moved(each.terminator, place) })
+            cold.push(coldOf(code.cold, block) or not calling)
+        }
+    }
+
+    // The guards put in before the head.
+    mut order: int[] = []
+
+    for block in range(head) {
+        order.push(block)
+    }
+
+    for i in range(chained) {
+        order.push(count + i)
+    }
+
+    for block in range(head, count) {
+        order.push(block)
+    }
+
+    for block in range(copyStart, blocks.length()) {
+        order.push(block)
+    }
+
+    mut at: int[] = []
+
+    for _ in order {
+        at.push(0)
+    }
+
+    for i in range(order.length()) {
+        at[order[i]] = i
+    }
+
+    mut final: MBlock[] = []
+    mut finalCold: boolean[] = []
+
+    for block in order {
+        immut each = blocks[block]
+        final.push({ instructions: each.instructions, terminator: moved(each.terminator, at) })
+        finalCold.push(cold[block])
+    }
+
+    immut made: MFunctionCode = { name: code.name, params: code.params, floats: floats, blocks: final, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: finalCold, lists: code.lists, buffers: code.buffers, steps: code.steps }
+
+    return { code: made, changed: true, inserted: chained }
+}
+
+// Whether the instruction calls a function.
+function calls(instruction: MInstruction): boolean {
+    return match (instruction) {
+        MCall(_, _, _) => true
+        _ => false
+    }
+}
+
+// What the code before a loop says of a guard: 1 when it holds, -1 when it does not, 0 when it does
+// not say. A register it last sets to a constant is that constant; one it loads the length of a
+// list into (at 32 in its block) is 0 or more.
+function decidedBy(before: MInstruction[], lists: int[], guard: Guard): int {
+    if (guard.offset != 0) { return 0 }
+
+    immut left = constantOf(before, guard.left)
+    immut right = constantOf(before, guard.right)
+
+    if (left.length() > 0 and right.length() > 0) { return if (holds(guard.condition, left[0], right[0])) { 1 } else { -1 } }
+
+    if (guard.condition == 'lt' and right.length() > 0 and right[0] <= 0 and isLength(before, lists, guard.left)) { return -1 }
+
+    return 0
+}
+
+function holds(condition: string, left: int, right: int): boolean {
+    return match (condition) {
+        'lt' => left < right
+        'le' => left <= right
+        'gt' => left > right
+        'ge' => left >= right
+        _ => false
+    }
+}
+
+// The constant the value is when the instructions end (one, or none when not known).
+function constantOf(instructions: MInstruction[], value: MValue): int[] {
+    return match (value) {
+        MImm(number) => [number]
+        MReg(id) => {
+            immut at = lastWrite(instructions, id)
+
+            if (at < 0) {
+                []
+            } else {
+                match (instructions[at]) {
+                    MMove(_, MImm(number)) => [number]
+                    _ => []
+                }
+            }
+        }
+    }
+}
+
+function isLength(instructions: MInstruction[], lists: int[], value: MValue): boolean {
+    return match (value) {
+        MReg(id) => {
+            immut at = lastWrite(instructions, id)
+
+            if (at < 0) {
+                false
+            } else {
+                match (instructions[at]) {
+                    MLoad(_, MBase(base, 32), 8) => base in lists and not writtenAfter(instructions, at, base)
+                    _ => false
+                }
+            }
+        }
+        _ => false
+    }
+}
+
+function lastWrite(instructions: MInstruction[], id: int): int {
+    for i in range(instructions.length()) {
+        immut at = instructions.length() - 1 - i
+
+        if (id in writtenBy(instructions[at])) { return at }
+    }
+
+    return -1
+}
+
+// Whether guard `a` holds whenever `b` does (and is not `b`), so that `b` adds nothing to it.
+function implies(a: Guard, b: Guard): boolean {
+    if (not sameValue(a.left, b.left)) { return false }
+
+    if (a.condition == 'ge' and b.condition == 'gt' and sameValue(a.right, b.right) and a.offset == b.offset) { return true }
+
+    return a.condition == 'lt' and b.condition == 'lt' and a.offset == 0 and b.offset == 0 and match (a.right) {
+        MImm(x) => match (b.right) {
+            MImm(y) => x > y
+            _ => false
+        }
+        _ => false
+    }
+}
+
+// Whether every way from the head to `block` in the loop (not by its slow paths) goes through
+// `through`.
+function passed(code: MFunctionCode, inside: int[], slow: int[], head: int, through: int, block: int): boolean {
+    if (through == head) { return true }
+
+    mut seen = [head]
+    mut pending = [head]
+
+    while (pending.length() > 0) {
+        immut at = pending[pending.length() - 1]
+        pending.pop()
+
+        if (at == block) { return false }
+
+        for next in successorsOf(code.blocks[at].terminator) {
+            if (next == through or next in seen or not (next in inside) or next in slow) { continue }
+
+            seen.push(next)
+            pending.push(next)
+        }
+    }
+
+    return true
+}
+
+function written(instructions: MInstruction[]): int[] {
+    mut ids: int[] = []
+
+    for instruction in instructions {
+        ids = ids + writtenBy(instruction)
+    }
+
+    return ids
+}
+
+// The register of a side of the head of a loop, or -1 for a constant.
+function registerOf(value: MValue): int {
+    return match (value) {
+        MReg(id) => id
+        _ => -1
+    }
+}
+
+// The guard that `high` is above (`gt`) or at least (`ge`) `bound - c`: with a constant `high`,
+// `bound < high + c` (`+ 1` for `ge`), to compare a register.
+function above(high: MValue, condition: string, bound: int, c: int): Guard {
+    return match (high) {
+        MImm(number) => guardOf('lt', MReg(bound), MImm(number + c + (if (condition == 'ge') { 1 } else { 0 })), 0)
+        _ => guardOf(condition, high, MReg(bound), c)
+    }
+}
+
+function guardOf(condition: string, left: MValue, right: MValue, offset: int): Guard {
+    return { condition: condition, left: left, right: right, offset: offset }
+}
+
+// Whether the terminator checks an index (in registers).
+function checks(terminator: MTerminator): boolean {
+    return match (terminator) {
+        MBranch('ae', MReg(_), MReg(_), _, _) => true
+        _ => false
+    }
+}
+
+// Whether the terminator is a check of an index (`index >= bound`, unsigned) that fails to the block.
+function failsTo(terminator: MTerminator, block: int): boolean {
+    return match (terminator) {
+        MBranch('ae', MReg(_), MReg(_), fail, _) => fail == block
+        _ => false
+    }
+}
+
+// How the instruction changes the register it writes: 1 when it adds a positive constant to it, -1
+// when it takes one away from it, else 2.
+function stepOf(instruction: MInstruction): int {
+    return match (instruction) {
+        MBinary(dest, 'add', MReg(source), MImm(number), _) if (dest == source and number > 0) => 1
+        MBinary(dest, 'sub', MReg(source), MImm(number), _) if (dest == source and number > 0) => -1
+        _ => 2
+    }
+}
+
+// The register of the bound: itself when the loop does not write it, or the one it copies in the
+// block (that the loop does not write); else -1.
+function invariant(instructions: MInstruction[], id: int, writes: Writes): int {
+    if (factOf(writes, id).change == 0) { return id }
+
+    for i in range(instructions.length()) {
+        immut at = instructions.length() - 1 - i
+
+        if (id in writtenBy(instructions[at])) {
+            return match (instructions[at]) {
+                MMove(_, MReg(source)) if (factOf(writes, source).change == 0 and not writtenAfter(instructions, at, source)) => source
+                _ => -1
+            }
+        }
+    }
+
+    return -1
+}
+
+// The index as a register plus a constant: itself (plus 0) when the block does not write it, or the
+// sum (or difference) of a register and a constant the block last wrote it with.
+function offsetOf(instructions: MInstruction[], id: int): Offset {
+    for i in range(instructions.length()) {
+        immut at = instructions.length() - 1 - i
+
+        if (id in writtenBy(instructions[at])) {
+            return match (instructions[at]) {
+                MBinary(_, 'add', MReg(source), MImm(number), _) if (source != id and not writtenAfter(instructions, at, source) and number > -1000000 and number < 1000000) => offsetAt(source, number)
+                MBinary(_, 'sub', MReg(source), MImm(number), _) if (source != id and not writtenAfter(instructions, at, source) and number > -1000000 and number < 1000000) => offsetAt(source, -number)
+                MMove(_, MReg(source)) if (source != id and not writtenAfter(instructions, at, source)) => offsetAt(source, 0)
+                _ => offsetAt(-1, 0)
+            }
+        }
+    }
+
+    return { register: id, constant: 0 }
+}
+
+function offsetAt(register: int, constant: int): Offset {
+    return { register: register, constant: constant }
+}
+
+function writtenAfter(instructions: MInstruction[], at: int, id: int): boolean {
+    for i in range(at + 1, instructions.length()) {
+        if (id in writtenBy(instructions[i])) { return true }
+    }
+
+    return false
+}
+
+function sameGuard(a: Guard, b: Guard): boolean {
+    return a.condition == b.condition and sameValue(a.left, b.left) and sameValue(a.right, b.right) and a.offset == b.offset
+}
+
+function sameValue(a: MValue, b: MValue): boolean {
+    return match (a) {
+        MReg(x) => match (b) {
+            MReg(y) => x == y
+            _ => false
+        }
+        MImm(x) => match (b) {
+            MImm(y) => x == y
+            _ => false
+        }
+    }
+}
+
+// The terminator with its targets in the loop moved to their copies.
+function moved(terminator: MTerminator, place: int[]): MTerminator {
+    return match (terminator) {
+        MJump(target) => MJump(placeOf(place, target))
+        MBranch(condition, left, right, thenBlock, elseBlock) => MBranch(condition, left, right, placeOf(place, thenBlock), placeOf(place, elseBlock))
+        MSwitch(value, targets, otherwise) => {
+            mut each: int[] = []
+
+            for target in targets {
+                each.push(placeOf(place, target))
+            }
+
+            MSwitch(value, each, placeOf(place, otherwise))
+        }
+        other => other
+    }
+}
+
+function placeOf(place: int[], block: int): int {
+    return if (place[block] >= 0) { place[block] } else { block }
+}
+
+function coldOf(cold: boolean[], block: int): boolean {
+    return block < cold.length() and cold[block]
+}
