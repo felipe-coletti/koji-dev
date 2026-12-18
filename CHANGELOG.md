@@ -4,7 +4,7 @@
 
 ### Added
 
--   The benchmarks of the generated code (`bench/run.sh`): binary trees, fannkuch, n-body, spectral norm and a count of words, each in Koji and in safe Rust (`rustc -O`, its standard library only), checked to print the same and timed. Koji takes 0.5 to 1.15 times Rust's time on four of them (binary trees are faster, by Koji's allocator) and 1.7 on n-body, whose square roots and divisions Rust makes two at a time; the goal of 1.0 is 1.2 at most.
+-   The benchmarks of the generated code (`bench/run.sh`): binary trees, fannkuch, n-body, spectral norm and a count of words, each in Koji and in safe Rust (`rustc -O`, its standard library only), checked to print the same and timed. Koji takes 0.5 to 1.15 times Rust's time on four of them (binary trees are faster, by Koji's allocator) and 1.7 on n-body, where Rust checks no float and makes two of its operations at a time; the goal of 1.0 is 1.2 at most.
 
 ### Changed
 
