@@ -1756,6 +1756,53 @@ while (i < 5) {
 4 2
 6 3
 8 4
+==== a_few_instructions_that_call_a_large_function_are_inlined #1
+---- source
+function steps(n: int): int {
+    return if (n <= 0) { 0 } else { 1 + collatz(n) }
+}
+
+function collatz(n: int): int {
+    mut next = n
+    mut total = 0
+
+    if (next % 2 == 0) {
+        next = next / 2
+        total += 1
+    } else {
+        next = next * 3 + 1
+        total += 2
+    }
+
+    if (next == 1) { return total }
+
+    if (next % 3 == 0) { total += 10 }
+
+    if (next % 5 == 0) { total += 100 }
+
+    if (next % 7 == 0) { total += 1000 }
+
+    if (next > 1000000) { return -1 }
+
+    return total + steps(next)
+}
+
+print(steps(6), steps(7), steps(27), steps(0))
+---- output
+228 437 16563 0
+==== a_few_instructions_that_call_a_large_function_are_inlined #2
+---- source
+function even(n: int): boolean {
+    return if (n == 0) { true } else { odd(n - 1) }
+}
+
+function odd(n: int): boolean {
+    return if (n == 0) { false } else { even(n - 1) }
+}
+
+print(even(10), odd(7), even(3), odd(0))
+---- output
+true true false false
 ==== ranges_drop_only_checks_that_cannot_fail #1
 ---- source
 function parts(items: int[], shift: int): string {
