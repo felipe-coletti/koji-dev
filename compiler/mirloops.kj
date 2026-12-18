@@ -24,8 +24,8 @@
 // that is a length) goes. The loop without the checks stays in place, after the guards; the loop as
 // written goes after all the blocks.
 
-import { MValue, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
-import { writtenBy, successorsOf } from 'mirregs.kj'
+import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
+import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
 
 export function versionedLoops(code: MFunctionCode): MFunctionCode {
     immut count = code.blocks.length()
@@ -758,4 +758,301 @@ function placeOf(place: int[], block: int): int {
 
 function coldOf(cold: boolean[], block: int): boolean {
     return block < cold.length() and cold[block]
+}
+
+// Small loops with no loop in them made of two rounds each: the blocks from the head to the one
+// that jumps back, once more after all the blocks, the first going on into the second and the
+// second back to the first, so that only the second checks for preemption. Each keeps its own
+// test at its head (and its ways out), so it runs as many rounds as before. The values of a round
+// only (read only in its blocks, after their block writes them) have registers of their own in
+// the second, so that the allocator sees two short lives rather than one across the code between.
+export function unrolledLoops(code: MFunctionCode): MFunctionCode {
+    immut count = code.blocks.length()
+    mut blocks = code.blocks
+    mut cold = code.cold
+    mut floats = code.floats
+    mut lists = code.lists
+    mut buffers = code.buffers
+    // Each copy goes after the last block of its loop: where it starts, by those blocks.
+    mut copies: int[] = []
+
+    for _ in range(count) {
+        copies.push(-1)
+    }
+
+    mut changed = false
+    // The first and the last block that reads each register, made for the first loop.
+    mut reads: Reads = { first: [], last: [] }
+
+    while (cold.length() < count) {
+        cold.push(false)
+    }
+
+    for last in range(count) {
+        if (cold[last]) { continue }
+
+        immut head = match (code.blocks[last].terminator) {
+            MJump(target) if (target <= last) => target
+            _ => -1
+        }
+
+        if (head < 0 or not small(code, head, last)) { continue }
+
+        if (reads.first.length() == 0) { reads = readsOf(code) }
+
+        // The registers of a round only, and theirs in the second.
+        mut olds: int[] = []
+        mut news: int[] = []
+
+        for block in range(head, last + 1) {
+            for instruction in code.blocks[block].instructions {
+                for id in writtenBy(instruction) {
+                    if (id in olds or reads.first[id] < head or reads.last[id] > last or not local(code, head, last, id)) { continue }
+
+                    immut fresh = floats.length()
+                    floats.push(floats[id])
+
+                    if (id in lists) { lists.push(fresh) }
+
+                    if (id in buffers) { buffers.push(fresh) }
+
+                    olds.push(id)
+                    news.push(fresh)
+                }
+            }
+        }
+
+        immut start = blocks.length()
+        mut place: int[] = []
+
+        for block in range(count) {
+            place.push(if (block >= head and block <= last) { start + block - head } else { -1 })
+        }
+
+        for block in range(head, last + 1) {
+            immut each = code.blocks[block]
+            mut instructions: MInstruction[] = []
+
+            for instruction in each.instructions {
+                instructions.push(renamedInstruction(instruction, olds, news))
+            }
+
+            immut terminator = if (block == last) { MJump(head) } else { moved(renamedTerminator(each.terminator, olds, news), place) }
+            blocks.push({ instructions: instructions, terminator: terminator })
+            cold.push(cold[block])
+        }
+
+        blocks[last] = { instructions: code.blocks[last].instructions.filter((instruction) => not preempts(instruction)), terminator: MJump(start) }
+        copies[last] = start
+        changed = true
+    }
+
+    if (not changed) { return code }
+
+    mut order: int[] = []
+
+    for block in range(count) {
+        order.push(block)
+
+        if (copies[block] >= 0) {
+            immut start = copies[block]
+            mut head = block
+
+            match (code.blocks[block].terminator) {
+                MJump(target) => head = target
+                _ => {}
+            }
+
+            for copy in range(start, start + block - head + 1) {
+                order.push(copy)
+            }
+        }
+    }
+
+    mut at: int[] = []
+
+    for _ in order {
+        at.push(0)
+    }
+
+    for i in range(order.length()) {
+        at[order[i]] = i
+    }
+
+    mut placed: MBlock[] = []
+    mut placedCold: boolean[] = []
+
+    for block in order {
+        immut each = blocks[block]
+        placed.push({ instructions: each.instructions, terminator: moved(each.terminator, at) })
+        placedCold.push(cold[block])
+    }
+
+    return { name: code.name, params: code.params, floats: floats, blocks: placed, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: placedCold, lists: lists, buffers: buffers, steps: code.steps }
+}
+
+// The first and the last block that reads each register (`count` and -1 for none).
+type Reads = {
+    first: int[]
+    last: int[]
+}
+
+function readsOf(code: MFunctionCode): Reads {
+    immut count = code.blocks.length()
+    mut first: int[] = []
+    mut last: int[] = []
+
+    for _ in code.floats {
+        first.push(count)
+        last.push(-1)
+    }
+
+    for block in range(count) {
+        immut each = code.blocks[block]
+        mut ids = terminatorReads(each.terminator)
+
+        for instruction in each.instructions {
+            ids = ids + readOf(instruction)
+        }
+
+        for id in ids {
+            if (block < first[id]) { first[id] = block }
+
+            if (block > last[id]) { last[id] = block }
+        }
+    }
+
+    return { first: first, last: last }
+}
+
+// Whether each block of the loop that reads the register writes it before.
+function local(code: MFunctionCode, head: int, last: int, id: int): boolean {
+    for block in range(head, last + 1) {
+        immut each = code.blocks[block]
+        mut written = false
+
+        for instruction in each.instructions {
+            if (not written and id in readOf(instruction)) { return false }
+
+            if (id in writtenBy(instruction)) { written = true }
+        }
+
+        if (not written and id in terminatorReads(each.terminator)) { return false }
+    }
+
+    return true
+}
+
+// Whether the loop from `head` to `last` has no loop in it, a few instructions (16 in its blocks
+// that are not cold) of the kinds `renamedInstruction` knows, and a check for preemption in its
+// last block.
+function small(code: MFunctionCode, head: int, last: int): boolean {
+    if (last - head >= 12 or not code.blocks[last].instructions.any((instruction) => preempts(instruction))) { return false }
+
+    mut size = 0
+
+    for block in range(head, last + 1) {
+        for next in successorsOf(code.blocks[block].terminator) {
+            if (next >= head and next <= block and not (block == last and next == head)) { return false }
+        }
+
+        if (not code.blocks[block].instructions.all((instruction) => renames(instruction))) { return false }
+
+        match (code.blocks[block].terminator) {
+            MJump(_) => {}
+            MBranch(_, _, _, _, _) => {}
+            MUnreachable => {}
+            _ => return false
+        }
+
+        if (not coldOf(code.cold, block)) { size += code.blocks[block].instructions.length() }
+    }
+
+    return size <= 16
+}
+
+function preempts(instruction: MInstruction): boolean {
+    return match (instruction) {
+        MPreempt => true
+        _ => false
+    }
+}
+
+function renames(instruction: MInstruction): boolean {
+    return match (instruction) {
+        MMove(_, _) => true
+        MLoad(_, _, _) => true
+        MStore(_, _, _) => true
+        MAddressOf(_, _) => true
+        MBinary(_, _, _, _, _) => true
+        MUnary(_, _, _, _) => true
+        MSet(_, _, _, _) => true
+        MCall(_, _, _) => true
+        MPanicIf(_, _, _, _) => true
+        MPreempt => true
+        _ => false
+    }
+}
+
+// The instruction with the registers `olds` as `news` (one of the kinds `renames` takes).
+function renamedInstruction(instruction: MInstruction, olds: int[], news: int[]): MInstruction {
+    return match (instruction) {
+        MMove(dest, value) => MMove(renamedId(dest, olds, news), renamedValue(value, olds, news))
+        MLoad(dest, at, width) => MLoad(renamedId(dest, olds, news), renamedAddress(at, olds, news), width)
+        MStore(at, value, width) => MStore(renamedAddress(at, olds, news), renamedValue(value, olds, news), width)
+        MAddressOf(dest, at) => MAddressOf(renamedId(dest, olds, news), renamedAddress(at, olds, news))
+        MBinary(dest, op, left, right, check) => MBinary(renamedId(dest, olds, news), op, renamedValue(left, olds, news), renamedValue(right, olds, news), check)
+        MUnary(dest, op, value, check) => MUnary(renamedId(dest, olds, news), op, renamedValue(value, olds, news), check)
+        MSet(dest, condition, left, right) => MSet(renamedId(dest, olds, news), condition, renamedValue(left, olds, news), renamedValue(right, olds, news))
+        MCall(callee, args, results) => MCall(callee, renamedValues(args, olds, news), renamedIds(results, olds, news))
+        MPanicIf(condition, left, right, panic) => MPanicIf(condition, renamedValue(left, olds, news), renamedValue(right, olds, news), panic)
+        other => other
+    }
+}
+
+function renamedTerminator(terminator: MTerminator, olds: int[], news: int[]): MTerminator {
+    return match (terminator) {
+        MBranch(condition, left, right, thenBlock, elseBlock) => MBranch(condition, renamedValue(left, olds, news), renamedValue(right, olds, news), thenBlock, elseBlock)
+        other => other
+    }
+}
+
+function renamedId(id: int, olds: int[], news: int[]): int {
+    immut at = positionOf(olds, id)
+    return if (at < 0) { id } else { news[at] }
+}
+
+function renamedIds(ids: int[], olds: int[], news: int[]): int[] {
+    mut found: int[] = []
+
+    for id in ids {
+        found.push(renamedId(id, olds, news))
+    }
+
+    return found
+}
+
+function renamedValue(value: MValue, olds: int[], news: int[]): MValue {
+    return match (value) {
+        MReg(id) => MReg(renamedId(id, olds, news))
+        other => other
+    }
+}
+
+function renamedValues(values: MValue[], olds: int[], news: int[]): MValue[] {
+    mut found: MValue[] = []
+
+    for value in values {
+        found.push(renamedValue(value, olds, news))
+    }
+
+    return found
+}
+
+function renamedAddress(at: MAddress, olds: int[], news: int[]): MAddress {
+    return match (at) {
+        MBase(base, offset) => MBase(renamedId(base, olds, news), offset)
+        MIndexed(base, index, scale, offset) => MIndexed(renamedId(base, olds, news), renamedId(index, olds, news), scale, offset)
+        other => other
+    }
 }
