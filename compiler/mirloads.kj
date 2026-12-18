@@ -763,3 +763,236 @@ function forwards(code: MFunctionCode, predecessors: int[], start: int, place: i
 
     return false
 }
+
+// Loads of the words of a list that a loop does not change made once, before it: its length and
+// the address of its items, read again at each round (`while (i < j) { ... perm[i] ... }`). A loop
+// is the blocks from one a later block jumps back to (its head) to that one, with the cold blocks
+// only they go to that go back into them (slow paths laid out after it), entered only from the
+// block before the head (by a jump) and from blocks of checks of floats. Its blocks that are run
+// often change no word of a list: no call, no release, no store but to the items of a list, to the
+// frame or to globals, and the register of the list written by none. A cold block of the loop (a
+// slow path, which may make another list) loads the words again before it goes back. Inner loops
+// first, then the loops around them, which take what came out of the inner ones.
+export function hoistedLoads(code: MFunctionCode): MFunctionCode {
+    if (code.lists.length() == 0) { return code }
+
+    immut count = code.blocks.length()
+    mut heads: int[] = []
+    mut ends: int[] = []
+    mut spans: int[] = []
+    mut origins: int[][] = []
+
+    for _ in range(count) {
+        origins.push([])
+    }
+
+    for block in range(count) {
+        for next in successorsOf(code.blocks[block].terminator) {
+            origins[next].push(block)
+
+            if (next <= block and not coldOf(code.cold, block)) {
+                heads.push(next)
+                ends.push(block)
+                spans.push(block - next)
+            }
+        }
+    }
+
+    if (heads.length() == 0) { return code }
+
+    mut order: int[] = []
+
+    for i in range(heads.length()) {
+        order.push(i)
+    }
+
+    immut sizes = spans
+    order.sortBy((a, b) => sizes[a] < sizes[b])
+    mut hoisting: Hoisting = { blocks: code.blocks, floats: code.floats, lists: [], buffers: [], listed: code.lists, buffered: code.buffers }
+
+    for _ in range(code.floats.length()) {
+        hoisting.lists.push(false)
+        hoisting.buffers.push(false)
+    }
+
+    for id in code.lists { hoisting.lists[id] = true }
+
+    for id in code.buffers { hoisting.buffers[id] = true }
+
+    immut before = code.floats.length()
+
+    for loop in order {
+        hoistFrom(mut hoisting, heads[loop], ends[loop], origins, code.cold)
+    }
+
+    if (hoisting.floats.length() == before) { return code }
+
+    return { name: code.name, params: code.params, floats: hoisting.floats, blocks: hoisting.blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: hoisting.listed, buffers: hoisting.buffered, steps: code.steps }
+}
+
+// The code as loops are taken one by one: the blocks, the classes of the registers, and which hold
+// lists and the items of lists (by register, and as their lists in `MFunctionCode`).
+type Hoisting = {
+    blocks: MBlock[]
+    floats: boolean[]
+    lists: boolean[]
+    buffers: boolean[]
+    listed: int[]
+    buffered: int[]
+}
+
+// A word of a list a loop reads: the register of the list and the offset of the word.
+type ListWord = {
+    base: int
+    offset: int
+}
+
+// The words of lists the loop from `head` to `last` does not change, loaded before it.
+function hoistFrom(mut hoisting: Hoisting, head: int, last: int, origins: int[][], cold: boolean[]) {
+    // Whether the blocks run often may change a word of a list, and the words they load.
+    mut found: ListWord[] = []
+
+    for block in range(head, last + 1) {
+        if (coldOf(cold, block)) { continue }
+
+        for instruction in hoisting.blocks[block].instructions {
+            if (not keepsLists(instruction, hoisting.buffers)) { return }
+
+            match (instruction) {
+                MLoad(_, MBase(base, offset), 8) if (hoisting.lists[base] and offset != 0) => {
+                    if (not found.any((word) => word.base == base and word.offset == offset)) { found.push({ base: base, offset: offset }) }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if (found.length() == 0) { return }
+
+    // Those of lists whose registers they do not write.
+    mut written: int[] = []
+
+    for block in range(head, last + 1) {
+        if (coldOf(cold, block)) { continue }
+
+        for instruction in hoisting.blocks[block].instructions {
+            for id in writtenBy(instruction) {
+                if (found.any((word) => word.base == id) and not (id in written)) { written.push(id) }
+            }
+        }
+    }
+
+    mut words: ListWord[] = []
+
+    for word in found {
+        if (not (word.base in written)) { words.push(word) }
+    }
+
+    if (words.length() == 0) { return }
+
+    // The cold blocks of the loop laid out outside it, and the one block that enters it.
+    immut count = hoisting.blocks.length()
+    mut attached: boolean[] = []
+
+    for block in range(count) {
+        immut outside = block < head or block > last
+        immut back = outside and successorsOf(hoisting.blocks[block].terminator).any((next) => next >= head and next <= last)
+        attached.push(back and coldOf(cold, block) and not onlyChecks(hoisting.blocks[block]) and origins[block].length() > 0 and origins[block].all((origin) => origin >= head and origin <= last))
+    }
+
+    mut entry = -1
+
+    for block in range(count) {
+        if ((block >= head and block <= last) or attached[block]) { continue }
+
+        for next in successorsOf(hoisting.blocks[block].terminator) {
+            if (next < head or next > last or onlyChecks(hoisting.blocks[block])) { continue }
+
+            // From before the loop: only to its head, by a jump, from one block.
+            if (next != head or entry >= 0) { return }
+
+            match (hoisting.blocks[block].terminator) {
+                MJump(_) => entry = block
+                _ => return
+            }
+        }
+    }
+
+    if (entry < 0 or coldOf(cold, entry)) { return }
+
+    mut held: int[] = []
+    mut loads: MInstruction[] = []
+
+    for word in words {
+        immut id = hoisting.floats.length()
+        hoisting.floats.push(false)
+        hoisting.lists.push(false)
+        hoisting.buffers.push(false)
+        held.push(id)
+        loads.push(MLoad(id, MBase(word.base, word.offset), 8))
+    }
+
+    immut entering = hoisting.blocks[entry]
+    hoisting.blocks[entry] = { instructions: entering.instructions + loads, terminator: entering.terminator }
+
+    for block in range(count) {
+        if ((block < head or block > last) and not attached[block]) { continue }
+
+        immut each = hoisting.blocks[block]
+
+        if (coldOf(cold, block)) {
+            // Back into the loop: the words again (the slow path may have made another list).
+            if (successorsOf(each.terminator).any((next) => next >= head and next <= last)) { hoisting.blocks[block] = { instructions: each.instructions + loads, terminator: each.terminator } }
+
+            continue
+        }
+
+        mut instructions: MInstruction[] = []
+
+        for instruction in each.instructions {
+            match (instruction) {
+                MLoad(dest, MBase(base, offset), 8) if (hoisting.lists[base] and offset != 0 and not (base in written)) => {
+                    mut at = 0
+
+                    for i in range(words.length()) {
+                        if (words[i].base == base and words[i].offset == offset) { at = i }
+                    }
+
+                    immut id = held[at]
+                    instructions.push(MMove(dest, MReg(id)))
+
+                    if (hoisting.buffers[dest] and not hoisting.buffers[id]) {
+                        hoisting.buffers[id] = true
+                        hoisting.buffered.push(id)
+                    }
+
+                    if (hoisting.lists[dest] and not hoisting.lists[id]) {
+                        hoisting.lists[id] = true
+                        hoisting.listed.push(id)
+                    }
+                }
+                other => instructions.push(other)
+            }
+        }
+
+        hoisting.blocks[block] = { instructions: instructions, terminator: each.terminator }
+    }
+}
+
+// Whether the instruction changes no word of a list (but its count of references): not a call, a
+// release, an instruction of the machine, nor a store but to the items of a list, to the frame or
+// to globals.
+function keepsLists(instruction: MInstruction, buffers: boolean[]): boolean {
+    return match (instruction) {
+        MCall(_, _, _) => false
+        MRelease(_, _) => false
+        MMachine(_, _, _) => false
+        MStore(MBase(base, _), _, _) => buffers[base]
+        MStore(MIndexed(base, _, _, _), _, _) => buffers[base]
+        _ => true
+    }
+}
+
+function coldOf(cold: boolean[], block: int): boolean {
+    return block < cold.length() and cold[block]
+}

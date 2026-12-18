@@ -1412,6 +1412,91 @@ print(copy)
 ---- output
 [{ x: 0x1.2e8ba2e8ba2e9p-1, v: 0x1.5d1745d1745d2p-1 }, { x: 0x1.3b48c20563b49p-1, v: -0x1.12dcf7ea712ddp-2 }, { x: 0x1.59e7fe0a49fbap1, v: -0x1.a75193b8778c6p-2 }]
 [{ x: 0x0p0, v: 0x0p0 }, { x: 0x1p0, v: 0x0p0 }, { x: 0x1.8p1, v: 0x0p0 }]
+==== words_of_a_list_a_loop_keeps_are_loaded_before_it #1
+---- source
+function reverse(mut items: int[], last: int) {
+    mut i = 0
+    mut j = last
+
+    while (i < j) {
+        immut t = items[i]
+        items[i] = items[j]
+        items[j] = t
+        i += 1
+        j -= 1
+    }
+}
+
+mut a = [1, 2, 3, 4, 5]
+immut b = a
+reverse(mut a, 4)
+print(a, b)
+mut c = [1, 2, 3]
+reverse(mut c, 3)
+---- output
+[5, 4, 3, 2, 1] [1, 2, 3, 4, 5]
+---- panic
+test.kj:7: index 3 out of range (length 3)
+==== words_of_a_list_a_loop_keeps_are_loaded_before_it #2
+---- source
+mut target = [0, 0, 0, 0]
+immut kept = target
+immut source = [5, 6, 7, 8]
+
+for i in range(source.length()) {
+    target[i] = source[i] + kept[i] * 10
+}
+
+print(target, kept)
+
+for i in range(source.length() + 1) {
+    target[i] = source[i - 1 + 1 - i]
+}
+---- output
+[5, 6, 7, 8] [0, 0, 0, 0]
+---- panic
+test.kj:12: index 4 out of range (length 4)
+==== words_of_a_list_a_loop_keeps_are_loaded_before_it #3
+---- source
+function rotated(mut items: int[], rounds: int): int {
+    mut sum = 0
+
+    for _ in range(rounds) {
+        immut first = items[0]
+
+        for i in range(items.length() - 1) {
+            items[i] = items[i + 1]
+            sum += items[i]
+        }
+
+        items[items.length() - 1] = first
+    }
+
+    return sum
+}
+
+mut a = [1, 2, 3, 4]
+immut b = a
+print(rotated(mut a, 5), a, b)
+---- output
+39 [2, 3, 4, 1] [1, 2, 3, 4]
+==== words_of_a_list_a_loop_keeps_are_loaded_before_it #4
+---- source
+function grown(mut items: int[], most: int): int {
+    mut i = 0
+
+    while (i < items.length() and i < most) {
+        items.push(items[i] * 2)
+        i += 1
+    }
+
+    return items.length()
+}
+
+mut items = [1]
+print(grown(mut items, 4), items)
+---- output
+5 [1, 2, 4, 8, 16]
 ==== ranges_drop_only_checks_that_cannot_fail #1
 ---- source
 function parts(items: int[], shift: int): string {
