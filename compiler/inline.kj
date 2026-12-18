@@ -83,12 +83,6 @@ function inlinable(program: IrProgram, blocks: int, most: int): boolean[] {
                             if (sizes[callee] > 0) { count += sizes[callee] }
                         }
                         CallClosureIns(_, _, _, _) => fits = false
-                        // The address of the bytes of a string or the items of a list does not keep it
-                        // alive: a parameter must live until the function returns, which inlined it
-                        // would not (it would be released at its last read).
-                        StdCallIns(_, name, _) => {
-                            if (name == 'koji_unsafe_string_bytes' or name == 'koji_unsafe_list_items') { fits = false }
-                        }
                         _ => {}
                     }
                 }
@@ -1369,6 +1363,7 @@ function splice(mut routine: IrFunction, block: int, position: int, dest: Option
     }
 
     mut names: Names = { base: routine.locals.length(), given: [], aliases: [], files: [] }
+    immut kept = keptParams(callee)
 
     for file in [callee.file] + callee.files {
         names.files.push(fileIndex(mut routine, file))
@@ -1420,6 +1415,13 @@ function splice(mut routine: IrFunction, block: int, position: int, dest: Option
             GotoT(target) => GotoT(first + target)
             BranchT(condition, thenBlock, elseBlock) => BranchT(operand(condition, names), first + thenBlock, first + elseBlock)
             ReturnT(value) => {
+                // An address of bytes or items does not keep their string or list alive: the
+                // parameters are read where it returns, so that they live until then, as for a
+                // call.
+                for param in kept {
+                    moved.push(StdCallIns(None, 'koji_keep', [ValueArg(operand(LocalOp(param), names))]))
+                }
+
                 match (value) {
                     Some(given) => {
                         match (dest) {
@@ -1445,6 +1447,30 @@ function splice(mut routine: IrFunction, block: int, position: int, dest: Option
     }
 
     routine.blocks = blocks
+}
+
+// The parameters kept until the function returns: all of them when it reads bytes (a string) or
+// items (a list) by their address (`stringBytes`, `listItems` of koji:unsafe), of a parameter or
+// of a value in one (the items of a field of `self`), none otherwise.
+function keptParams(callee: IrFunction): int[] {
+    for each in callee.blocks {
+        for instruction in each.instructions {
+            match (instruction) {
+                StdCallIns(_, name, _) if (name == 'koji_unsafe_string_bytes' or name == 'koji_unsafe_list_items') => {
+                    mut all: int[] = []
+
+                    for param in range(callee.params) {
+                        all.push(param)
+                    }
+
+                    return all
+                }
+                _ => {}
+            }
+        }
+    }
+
+    return []
 }
 
 // A terminator of the caller once `shift` blocks come after `block`.

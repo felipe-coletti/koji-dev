@@ -1803,6 +1803,19 @@ function odd(n: int): boolean {
 print(even(10), odd(7), even(3), odd(0))
 ---- output
 true true false false
+==== a_text_an_inlined_function_reads_by_its_bytes_lives_until_it_returns
+---- source
+function run(text: string, chars: char[]) {
+    for c in chars {
+        print(c in text)
+    }
+}
+
+run('aéb', ['é', 'ü', 'a'])
+---- output
+true
+false
+true
 ==== ranges_drop_only_checks_that_cannot_fail #1
 ---- source
 function parts(items: int[], shift: int): string {
