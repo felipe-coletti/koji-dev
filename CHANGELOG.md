@@ -1,13 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (preview)
+
+### Breaking changes
+
+-   Line comments now begin with `#` instead of `//`.
+-   Block comments (`/* ... */`) have been removed.
+-   `//` is now the root operator.
 
 ### Added
 
+-   Root and compound root assignment operators (`//` and `//=`).
+-   `math.root` for computing roots and handling mathematical errors.
 -   The benchmarks of the generated code (`bench/run.sh`): binary trees, fannkuch, n-body, spectral norm and a count of words, each in Koji and in safe Rust (`rustc -O`, its standard library only), checked to print the same and timed. Koji takes 0.5 to 9 times Rust's time on them for now (binary trees are faster, by Koji's allocator); the goal of 1.0 is 1.2 at most.
 
 ### Changed
 
+-   The lexer, formatter, language server and syntax highlighting now support the new comment syntax.
 -   `kojic test` shows the exit status of a test that ends with nothing on its standard error output (as one stopped by an exception of the processor on Windows), in decimal and in hexadecimal.
 -   A `while (true)` with no `break` of its own never ends, as `panic` does: a function can end with one whose body returns, with no `return` after it.
 -   The seeds of the compiler (`bootstrap/seed/`) are kept as they are, not compressed: building Koji needs nothing but the repository (no `gzip`, no PowerShell on Windows). Git compresses them itself, so the repository weighs about the same.
