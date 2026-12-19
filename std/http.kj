@@ -718,7 +718,7 @@ function parseUrl(given: string): Option[Url] {
 
     immut shownHost = if (host.indexOf(':') is Some) { `[${host}]` } else { host }
     immut hostAndPort = if (port == defaultPort) { shownHost } else { `${shownHost}:${port}` }
-    return Some({ secure: secure, host: host, port: port, target: path + query, authority: hostAndPort, text: `${scheme}:#${hostAndPort}${path}${query}` })
+    return Some({ secure: secure, host: host, port: port, target: path + query, authority: hostAndPort, text: `${scheme}://${hostAndPort}${path}${query}` })
 }
 
 # The characters that end the host and the port of a URL.
@@ -841,9 +841,9 @@ function joinUrl(base: Url, location: string): Option[Url] {
 
     if (hasScheme(trimmed)) { return parseUrl(trimmed) }
 
-    if (trimmed.startsWith('#') or trimmed.startsWith('\\\\')) { return parseUrl(`${scheme}:${trimmed}`) }
+    if (trimmed.startsWith('//') or trimmed.startsWith('\\\\')) { return parseUrl(`${scheme}:${trimmed}`) }
 
-    immut origin = `${scheme}:#${base.authority}`
+    immut origin = `${scheme}://${base.authority}`
 
     if (trimmed.startsWith('/') or trimmed.startsWith('\\')) { return parseUrl(origin + trimmed) }
 
