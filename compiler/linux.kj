@@ -1,4 +1,4 @@
-// Linux to the compiler: ELF, its linker, System V's conventions, glibc (or musl).
+# Linux to the compiler: ELF, its linker, System V's conventions, glibc (or musl).
 
 import { SystemDescription, Elf, SystemVArchive, ElfLinker, FromEntry, FromAuxiliaryVector } from 'platform.kj'
 

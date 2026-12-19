@@ -1,4 +1,4 @@
-// Tasks that print to a pipe read late, for test/compiler.kj: the one that sleeps wakes on time.
+# Tasks that print to a pipe read late, for test/compiler.kj: the one that sleeps wakes on time.
 
 import task
 import time

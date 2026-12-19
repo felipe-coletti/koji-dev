@@ -1,5 +1,5 @@
-// Syntax errors (and a few tricky constructs) for the parser (test/stages.kj): each one is a file,
-// separated by a line with four dashes.
+# Syntax errors (and a few tricky constructs) for the parser (test/stages.kj): each one is a file,
+# separated by a line with four dashes.
 ----
 immut x = 1 @ 2
 ----

@@ -1,15 +1,15 @@
-// The cryptography of the library written in Koji (std/koji/sha.kj, chacha.kj, x25519.kj,
-// bignum.kj, ecc.kj, rsa.kj, aes.kj, x509.kj, tls.kj), which TLS is made of: its functions called by
-// their names, on the vectors of the standards (FIPS 180-4, RFC 4231, RFC 5869, RFC 8439, RFC 7748,
-// the test cases of GCM), on keys, signatures and certificates made by OpenSSL, and on sessions of
-// TLS 1.3 recorded with `openssl s_server`.
+# The cryptography of the library written in Koji (std/koji/sha.kj, chacha.kj, x25519.kj,
+# bignum.kj, ecc.kj, rsa.kj, aes.kj, x509.kj, tls.kj), which TLS is made of: its functions called by
+# their names, on the vectors of the standards (FIPS 180-4, RFC 4231, RFC 5869, RFC 8439, RFC 7748,
+# the test cases of GCM), on keys, signatures and certificates made by OpenSSL, and on sessions of
+# TLS 1.3 recorded with `openssl s_server`.
 
 import file
 import path
 import { scratch, writeFile } from 'koji.kj'
 
-// The functions of the library (every program is linked with it), and those of the C library the
-// tests need.
+# The functions of the library (every program is linked with it), and those of the C library the
+# tests need.
 foreign 'c' {
     function koji_sha256(data: byte[], size: CSize, mut out: byte[])
     function koji_sha384(data: byte[], size: CSize, mut out: byte[])
@@ -55,7 +55,7 @@ function zeros(count: int): byte[] {
     return bytes
 }
 
-// The bytes of hexadecimal digits.
+# The bytes of hexadecimal digits.
 function unhex(text: string): byte[] {
     mut bytes: byte[] = []
     mut at = 0
@@ -76,7 +76,7 @@ function unhex(text: string): byte[] {
     return bytes
 }
 
-// The first `count` bytes in hexadecimal digits.
+# The first `count` bytes in hexadecimal digits.
 function hex(bytes: byte[], count: int): string {
     mut text = ''
 
@@ -88,7 +88,7 @@ function hex(bytes: byte[], count: int): string {
     return text
 }
 
-// The bytes of an ASCII text.
+# The bytes of an ASCII text.
 function ascii(text: string): byte[] {
     mut bytes: byte[] = []
 
@@ -197,7 +197,7 @@ test 'x25519' {
     assert(hex(out, 32) == '4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742')
 }
 
-// ECDH and ECDSA on a curve (0 P-256, 1 P-384, 2 P-521, of `size` bytes): what the C test printed.
+# ECDH and ECDSA on a curve (0 P-256, 1 P-384, 2 P-521, of `size` bytes): what the C test printed.
 function curve(which: int, size: int, secret: string, theirs: string, digest: string, r: string, s: string): string {
     immut k = unhex(secret)
     mut q = unhex(theirs)
@@ -247,8 +247,8 @@ test 'bignum_ecc_and_rsa' {
     assert(found == '7ab0369e2706d0742f777e8e8f9934727a152bbdfb22f3b3\n048c9b0a4e96afb44d402194d5b279eff71eb3a67e7f1442428edec32063059b77afbbe567aa896770059dff172f0537e73c09cc257d902360474a553045dde879\n1 fb13c0e558bf09702a6387874cfd957a536336d7137728aadd47bd6aec0375ee\n0\n1 0 0\n042975eaf65bfb82cebe69bb231b2c2dc900dcb2de3f36184df4a9b6cb670956a6cb03d23f9d0071893f9d88eb7d518dc55e9828e747526ca6c8c6832578c67afa981a8d1e20b12057d051e036cfab11bb7db7655345550818b642ce2603b266d4\n1 e5b7eaa07cc57d33f3c635a8a581b33f8397fc55b6edc10d8028e3fb11b57837dc036f20ab250205cdf88a654eea3880\n0\n1 0 0\n04011cd3f9b203671c04de37914eaf8746196902e66f53132e64ca7e56eccd145445cdfb1f2fd419745b8767a48b773672d880f06eaeaa46200c74bd60e4892c8646f5018e0eb58c1d5a53c36df4f4f9dcecb9cd3c2886c9fc29175bd76266e654bd165763202ae9e4f1b02868a8a00d60ef8ecea5284c25c1ae0474a971b9e965798882c4\n1 016b53346ccefe4f609b85b04ebf33e7c61d206033372fd8f521250b25a64f1bebea8c0f5d5554167cd9ac282a1cbb8fabfdafc96fe07cb4f70b80f7aa667a3b1772\n0\n1 0 0\n1 1 0 0 0 0 0\n', found)
 }
 
-// Whether the processor has the instructions of AES (without them, there is no AES-GCM: TLS offers
-// ChaCha20-Poly1305 alone).
+# Whether the processor has the instructions of AES (without them, there is no AES-GCM: TLS offers
+# ChaCha20-Poly1305 alone).
 function hasAes(): boolean {
     mut out = zeros(16)
     return koji_aes_gcm_seal(zeros(16), 16, zeros(16), zeros(16), 0, zeros(16), 0, mut out)
@@ -297,8 +297,8 @@ test 'aes_gcm' {
     assert(found == '4d5c2af327cd64a62cf35abd2ba6fab4\n5bc94fbc3221a5db94fae95ae7121a47\n522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f66276fc6ece0f4e1768cddf8853bb2d551b\n1 1 0 0\n7dde0511dce08fa91e10d77f1d868b803e45310fba6585c0bdc8091b8ea29acc0aa323a54e990c68cd4cc6d101843915\n1 1\n', found)
 }
 
-// A chain made by OpenSSL: a leaf for koji.test, *.koji.test and 10.1.2.3, below an intermediate
-// constrained to koji.test and 10.0.0.0/8, below a root (P-256, valid from 2026 to 2036).
+# A chain made by OpenSSL: a leaf for koji.test, *.koji.test and 10.1.2.3, below an intermediate
+# constrained to koji.test and 10.0.0.0/8, below a root (P-256, valid from 2026 to 2036).
 immut chainHex = '308201553081fca003020102020203e9300a06082a8648ce3d040302300c310a300806035504030c0149301e170d3236303130313030303030305a170d3336303130313030303030305a300c310a300806035504030c014c3059301306072a8648ce3d020106082a8648ce3d030107034200049017d3b42d3b36dd497d58b482bdb7488bc9b511f350a00d435d6f0be2b8976c3345428f1e6f0815299eff506ab4e3521ca9a59725eeea2f1df305b3982014dba34e304c300c0603551d130101ff0402300030270603551d110420301e82096b6f6a692e74657374820b2a2e6b6f6a692e7465737487040a01020330130603551d25040c300a06082b06010505070301300a06082a8648ce3d040302034800304502203b90850b0b1096b774d952314c4cefa7605111b2789dba5fda147d573dee63640221008224057e4a6c95f55f7b0d4a3366e902ce86182b1e4e7d080e2ec23775736b15308201433081eaa003020102020203e9300a06082a8648ce3d040302300c310a300806035504030c0152301e170d3236303130313030303030305a170d3336303130313030303030305a300c310a300806035504030c01493059301306072a8648ce3d020106082a8648ce3d03010703420004fd28d091d9569747552fe6fd4ee187f61e75e6ff4f785f0896977b0b750744d332dc8cc7073983a66bf39430f489718f945a657d5695df2a133759260a77f426a33c303a300f0603551d130101ff040530030101ff30270603551d1e0101ff041d301ba019300b82096b6f6a692e74657374300a87080a000000ff000000300a06082a8648ce3d040302034800304502207a76cd5a001fb6d24af102d16caddda142d73d477d3b831358646c5b2cf3a754022100cbe6ac6272fc13badc8e9b692901c6bf0843d20a5ddeb0b2876c8d94d27fe190'
 immut root = '-----BEGIN CERTIFICATE-----\nMIIBGjCBwaADAgECAgID6TAKBggqhkjOPQQDAjAMMQowCAYDVQQDDAFSMB4XDTI2\nMDEwMTAwMDAwMFoXDTM2MDEwMTAwMDAwMFowDDEKMAgGA1UEAwwBUjBZMBMGByqG\nSM49AgEGCCqGSM49AwEHA0IABKaUqnUoyOOJx+Ml2oTgGp+2hT4CmbNCd8Tj79zV\nxUKd4knn5zX/DIenCaKcYmL04u1Louj7LxLwwdQXwwV1Xs+jEzARMA8GA1UdEwEB\n/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIgcMw+vHsAOD3jFO3b649LvDdIe1le\nuZHwuPSqkv3xexICIQDgM7Eu/0hdcghpiKJwV1e7I8VeIHyn2Trh1UIbweclnw==\n-----END CERTIFICATE-----'
 
@@ -318,7 +318,7 @@ test 'x509_chains' {
     chain[size - 5] = chain[size - 5] ^ 1
     found += `${koji_x509_verify(chain, size, root, root.length(), 'koji.test', in2030)}\n`
     chain[size - 5] = chain[size - 5] ^ 1
-    // The built-in authorities, and those of the system from SSL_CERT_FILE.
+    # The built-in authorities, and those of the system from SSL_CERT_FILE.
     found += `${koji_x509_authority_count(1)} ${koji_x509_verify(chain, size, root, -2, 'koji.test', in2030)} `
     immut directory = scratch('x509')
     writeFile(path.join(directory, 'anchors.pem'), root)
@@ -338,16 +338,16 @@ function readBytes(source: string): byte[] {
     }
 }
 
-// The session replayed through a socketpair: 0 as recorded, 1 the handshake refused, 2 a record
-// refused, 3 other bytes sent; the page it received, when `shown`.
+# The session replayed through a socketpair: 0 as recorded, 1 the handshake refused, 2 a record
+# refused, 3 other bytes sent; the page it received, when `shown`.
 function replay(server: byte[], client: byte[], seed: int, pem: byte[], shown: boolean): string {
     mut fds = zeros(8)
-    // AF_UNIX, SOCK_STREAM.
+    # AF_UNIX, SOCK_STREAM.
     socketpair(1, 1, 0, mut fds)
     immut ours = int(fds[0]) | int(fds[1]) << 8
     immut theirs = int(fds[4]) | int(fds[5]) << 8
     assert(writeBytes(theirs, server, server.length()) == server.length())
-    // SHUT_WR.
+    # SHUT_WR.
     shutdown(theirs, 1)
     koji_tls_test_replay(seed, 1794290181)
     mut problem = 0
@@ -400,12 +400,12 @@ function replay(server: byte[], client: byte[], seed: int, pem: byte[], shown: b
     return result + page
 }
 
-// TLS 1.3 sessions recorded with `openssl s_server` (test/tls/: what the server sent, `.server`, and
-// what the client sent, `.client`), the client's random bytes made from a seed and the time fixed:
-// X25519 with AES-128-GCM (a P-256 key); P-256 by a HelloRetryRequest with ChaCha20-Poly1305, an RSA
-// key and a CertificateRequest; P-384 by a HelloRetryRequest with AES-256-GCM (a P-384 key).
-// Replayed through a socketpair, each must end with the page and close_notify, the client sending
-// exactly what it sent then; truncated or altered, each must fail cleanly.
+# TLS 1.3 sessions recorded with `openssl s_server` (test/tls/: what the server sent, `.server`, and
+# what the client sent, `.client`), the client's random bytes made from a seed and the time fixed:
+# X25519 with AES-128-GCM (a P-256 key); P-256 by a HelloRetryRequest with ChaCha20-Poly1305, an RSA
+# key and a CertificateRequest; P-384 by a HelloRetryRequest with AES-256-GCM (a P-384 key).
+# Replayed through a socketpair, each must end with the page and close_notify, the client sending
+# exactly what it sent then; truncated or altered, each must fail cleanly.
 test 'tls_sessions' {
     immut aes = hasAes()
     immut pem = readBytes('test/tls/root.pem')
@@ -413,8 +413,8 @@ test 'tls_sessions' {
     mut found = ''
 
     for i in range(3) {
-        // Without the instructions of AES, the client offers only ChaCha20-Poly1305: the
-        // recordings of AES do not apply.
+        # Without the instructions of AES, the client offers only ChaCha20-Poly1305: the
+        # recordings of AES do not apply.
         if (not aes and i != 1) {
             found += 'Hello from a recorded TLS 1.3 session.\n0 0 0\n'
             continue
@@ -424,9 +424,9 @@ test 'tls_sessions' {
         immut client = readBytes(`test/tls/${names[i]}.client`)
         immut whole = replay(server, client, i + 1, pem, true)
         found += whole[1..] + (if (whole[0..1] == '0') { '0' } else { '9' })
-        // Every 17th truncation, and 100 sessions with 1 to 3 bytes changed: never as recorded but
-        // where the bytes changed are those TLS ignores (the version in the header of a record in
-        // the clear).
+        # Every 17th truncation, and 100 sessions with 1 to 3 bytes changed: never as recorded but
+        # where the bytes changed are those TLS ignores (the version in the header of a record in
+        # the clear).
         mut truncatedGood = 0
         mut changedGood = 0
         mut cut = 0

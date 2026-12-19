@@ -35,7 +35,7 @@ The `for` loop runs a block once for each item of a list, each character (`char`
 `range(start, end)` gives the integers from `start` up to, but not including, `end` (see [`range`](builtin-functions.md#range) for the other forms):
 
 ```koji
-range(0, 5) // [0, 1, 2, 3, 4]
+range(0, 5) # [0, 1, 2, 3, 4]
 ```
 
 #### Basic Syntax
@@ -45,7 +45,7 @@ for i in range(0, 10) {
     print(i)
 }
 
-// or simply
+# or simply
 
 for i in range(10) {
     print(i)
@@ -59,12 +59,12 @@ This prints numbers from 0 to 9.
 ```koji
 immut names: string[] = ['Anna', 'Claire', 'Leon']
 
-// By index
+# By index
 for i in range(0, names.length()) {
     print(names[i])
 }
 
-// Direct iteration
+# Direct iteration
 for name in names {
     print(name)
 }
@@ -76,7 +76,7 @@ The loop variable is `immut`: assigning to it, or changing its contents, is an e
 
 ```koji
 for name in names {
-    name = name.upper() // Error! cannot modify 'name': the 'for' variable is immut (use 'for mut' to change it)
+    name = name.upper() # Error! cannot modify 'name': the 'for' variable is immut (use 'for mut' to change it)
 }
 
 mut rows = [[1, 2], [3, 4]]
@@ -84,10 +84,10 @@ mut rows = [[1, 2], [3, 4]]
 for mut row in rows {
     row[0] = 0
 
-    print(row) // [0, 2], then [0, 4]
+    print(row) # [0, 2], then [0, 4]
 }
 
-print(rows) // [[1, 2], [3, 4]]
+print(rows) # [[1, 2], [3, 4]]
 ```
 
 The variable must be read (see [Variable Types](variable-types.md#variables-must-be-read)): write `for _ in` when only the number of rounds matters. A `for mut` variable that is changed but never read is an error, since the change would be lost; to change the items of the list, go by index:
@@ -98,7 +98,7 @@ type Point = { x: int, y: int }
 mut points: Point[] = [{ x: 1, y: 2 }]
 
 for mut point in points {
-    point.x = 0 // Error! 'point' is changed but never read: 'for mut' changes a copy of each item, not the list
+    point.x = 0 # Error! 'point' is changed but never read: 'for mut' changes a copy of each item, not the list
 }
 
 for i in range(points.length()) {
@@ -144,9 +144,9 @@ for i in range(0, 10) {
 
     print(i)
 }
-// Prints: 0, 1, 2, 3, 4
+# Prints: 0, 1, 2, 3, 4
 
-break // Error! break can only be used inside a loop
+break # Error! break can only be used inside a loop
 ```
 
 -   `continue`: skips to the next iteration.
@@ -159,9 +159,9 @@ for i in range(0, 10) {
 
     print(i)
 }
-// Prints: 1, 3, 5, 7, 9
+# Prints: 1, 3, 5, 7, 9
 
-continue // Error! continue can only be used inside a loop
+continue # Error! continue can only be used inside a loop
 ```
 
 ## Match Expression
@@ -206,7 +206,7 @@ All arms must evaluate to the same type, which becomes the type of the expressio
 
 ```koji
 immut label: int = match (result) {
-    Ok(value) => `Value: ${value}` // Error! string is not int
+    Ok(value) => `Value: ${value}` # Error! string is not int
     Err(error) => `Error: ${error}`
 }
 ```
@@ -224,5 +224,5 @@ immut label: string = match (age) {
     _             => 'Minor'
 }
 
-print(label) // Teen
+print(label) # Teen
 ```

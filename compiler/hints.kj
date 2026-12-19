@@ -1,6 +1,6 @@
-// Hints for the editor (never errors of the compiler): where a loop copies a value on every round
-// that it could keep. A list, map, set or record held by two variables is copied when one of them
-// changes while the other still needs it (copy on write).
+# Hints for the editor (never errors of the compiler): where a loop copies a value on every round
+# that it could keep. A list, map, set or record held by two variables is copied when one of them
+# changes while the other still needs it (copy on write).
 import { Node, Span, children } from 'parser.kj'
 import { Program } from 'checker.kj'
 import { Type, TypeInfo } from 'types.kj'
@@ -10,7 +10,7 @@ export type Hint = {
     message: string
 }
 
-// The hints of the statements of a checked module.
+# The hints of the statements of a checked module.
 export function copyHints(program: Program, statements: Node[]): Hint[] {
     mut found: Hint[] = []
 
@@ -33,7 +33,7 @@ function visit(program: Program, node: Node, mut found: Hint[]) {
     }
 }
 
-// The node without its `Located` wrappers.
+# The node without its `Located` wrappers.
 function bare(node: Node): Node {
     return match (node.kind) {
         Located(_, statement) => bare(statement)
@@ -41,8 +41,8 @@ function bare(node: Node): Node {
     }
 }
 
-// The steps of a place (`state.items[i]`: `state`, `.items`, `[]`; the index is any), or none for
-// a node that is not a place.
+# The steps of a place (`state.items[i]`: `state`, `.items`, `[]`; the index is any), or none for
+# a node that is not a place.
 function pathOf(node: Node): Option[string[]] {
     match (bare(node).kind) {
         Name(name) => return Some([name])
@@ -62,7 +62,7 @@ function pathOf(node: Node): Option[string[]] {
     }
 }
 
-// Whether the place starts with the steps (or is them).
+# Whether the place starts with the steps (or is them).
 function within(node: Node, steps: string[]): boolean {
     return match (pathOf(node)) {
         Some(found) => found.length() >= steps.length() and found[..steps.length()] == steps
@@ -70,7 +70,7 @@ function within(node: Node, steps: string[]): boolean {
     }
 }
 
-// Whether the place is the steps or holds them (`state` or `state.items` for `state.items`).
+# Whether the place is the steps or holds them (`state` or `state.items` for `state.items`).
 function holds(node: Node, steps: string[]): boolean {
     return match (pathOf(node)) {
         Some(found) => found.length() <= steps.length() and steps[..found.length()] == found
@@ -78,7 +78,7 @@ function holds(node: Node, steps: string[]): boolean {
     }
 }
 
-// What the type is, for the message ('' for a value that is not copied on write).
+# What the type is, for the message ('' for a value that is not copied on write).
 function kindName(table: TypeInfo[], ty: Type): string {
     return match (ty) {
         ListType(_) => 'list'
@@ -92,7 +92,7 @@ function kindName(table: TypeInfo[], ty: Type): string {
     }
 }
 
-// Whether the node reads the variable.
+# Whether the node reads the variable.
 function reads(node: Node, name: string): boolean {
     match (node.kind) {
         Name(found) => return found == name
@@ -106,9 +106,9 @@ function reads(node: Node, name: string): boolean {
     return false
 }
 
-// The first change, in the node, inside the value the steps lead to (`state.items.push(1)` or
-// `state.items[0] = 1` for `state.items`): one that copies it while another variable holds it. A
-// whole new value (`state.items = ...`) is not one.
+# The first change, in the node, inside the value the steps lead to (`state.items.push(1)` or
+# `state.items[0] = 1` for `state.items`): one that copies it while another variable holds it. A
+# whole new value (`state.items = ...`) is not one.
 function changeOf(program: Program, node: Node, steps: string[]): Option[Node] {
     match (node.kind) {
         Assign(_, target, _) => {
@@ -137,8 +137,8 @@ function changeOf(program: Program, node: Node, steps: string[]): Option[Node] {
     return None
 }
 
-// Whether the node gives the place, or a place that holds it, a whole new value (`state = ...`,
-// `state.items = ...`).
+# Whether the node gives the place, or a place that holds it, a whole new value (`state = ...`,
+# `state.items = ...`).
 function replaces(node: Node, steps: string[]): boolean {
     match (node.kind) {
         Assign(_, target, _) => {
@@ -162,11 +162,11 @@ function readsAfter(statements: Node[], start: int, name: string): boolean {
     return false
 }
 
-// In the statements of a loop body: `immut before = state.items`, then a change inside
-// `state.items` while `before` is still read after it. The two hold the same value until the
-// change, which copies it for `before`: on every round of the loop. Reading what `before` needs
-// before the change avoids the copy. (A copy that changes, `mut row = template` then `row[0] = i`,
-// is a new value on purpose: no hint.)
+# In the statements of a loop body: `immut before = state.items`, then a change inside
+# `state.items` while `before` is still read after it. The two hold the same value until the
+# change, which copies it for `before`: on every round of the loop. Reading what `before` needs
+# before the change avoids the copy. (A copy that changes, `mut row = template` then `row[0] = i`,
+# is a new value on purpose: no hint.)
 function loopHints(program: Program, body: Node, mut found: Hint[]) {
     immut statements = match (bare(body).kind) {
         Block(inner) => inner

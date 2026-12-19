@@ -1,25 +1,25 @@
-// `koji:core`: methods of strings written in Koji. The compiler calls the function of a method's
-// name with the string first (`text.trim()` is `trim(text)`), and the `Location` of the call last
-// when it may panic. Programs cannot import it. It has no top-level variables: it is never
-// initialized.
+# `koji:core`: methods of strings written in Koji. The compiler calls the function of a method's
+# name with the string first (`text.trim()` is `trim(text)`), and the `Location` of the call last
+# when it may panic. Programs cannot import it. It has no top-level variables: it is never
+# initialized.
 
 import { Address, CSize, Location, U128, allocate, atomicAdd, blankString, charOfCode, distance, free, leadingZeros, listItems, newString, offset, panicAt, read, reserve, setListLength, stringBytes, stringSize, wide, wideToFloat, write } from 'koji:unsafe'
 
-// The functions of bytes of the runtime (koji:text): `compareBytes` compares bytes,
-// `koji_find_bytes` finds bytes among others (the address of the first match, or 0), `textLength`
-// is the length of a text of C.
+# The functions of bytes of the runtime (koji:text): `compareBytes` compares bytes,
+# `koji_find_bytes` finds bytes among others (the address of the first match, or 0), `textLength`
+# is the length of a text of C.
 extern function compareBytes(a: Address, b: Address, size: CSize): int from 'koji_bytes_compare'
 extern function koji_find_bytes(haystack: Address, haystackSize: CSize, needle: Address, needleSize: CSize): Address
 extern function textLength(text: Address): int from 'koji_bytes_length'
-// The float of a decimal text, correctly rounded (std/koji/floats.kj).
+# The float of a decimal text, correctly rounded (std/koji/floats.kj).
 extern function koji_float_parse(text: Address, size: int): float
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
-// A line of the standard input, from the library (std/koji/output.kj).
+# A line of the standard input, from the library (std/koji/output.kj).
 extern function koji_read_line(prompt: string, here: Location, status: Address): string
-// The decimal of a text, from the library (std/koji/decimal.kj).
+# The decimal of a text, from the library (std/koji/decimal.kj).
 extern function koji_decimal_parse(text: string, status: Address): decimal
 
-// Without the white space at both ends (as Unicode defines white space).
+# Without the white space at both ends (as Unicode defines white space).
 export function trim(text: string): string {
     immut bytes = stringBytes(text)
     immut size = stringSize(text)
@@ -31,7 +31,7 @@ export function trim(text: string): string {
     return copyBytes(bytes, start, end)
 }
 
-// The first byte from `start` that is not white space.
+# The first byte from `start` that is not white space.
 function spaceEnd(bytes: Address, start: int, size: int): int {
     mut at = start
 
@@ -55,7 +55,7 @@ function spaceEnd(bytes: Address, start: int, size: int): int {
     return at
 }
 
-// The end of the bytes before `end` without the white space at their end, down to `start`.
+# The end of the bytes before `end` without the white space at their end, down to `start`.
 function spaceStart(bytes: Address, start: int, end: int): int {
     mut at = end
 
@@ -83,7 +83,7 @@ function spaceStart(bytes: Address, start: int, end: int): int {
     return at
 }
 
-// A new string of the bytes from `start` to `end` of a string (whole characters, so UTF-8).
+# A new string of the bytes from `start` to `end` of a string (whole characters, so UTF-8).
 function copyBytes(bytes: Address, start: int, end: int): string {
     immut copy = blankString(end - start, end - start)
     moveBytes(stringBytes(copy), offset(bytes, start), end - start)
@@ -107,7 +107,7 @@ function endsWith(text: string, suffix: string): boolean {
     return compareBytes(offset(stringBytes(text), start), stringBytes(suffix), size) == 0
 }
 
-// The position of the first `part`, in characters (like indexing and `length()`).
+# The position of the first `part`, in characters (like indexing and `length()`).
 function indexOf(text: string, part: string): Option[int] {
     immut bytes = stringBytes(text)
     immut found = find(text, part, 0)
@@ -123,7 +123,7 @@ function indexOf(text: string, part: string): Option[int] {
     return Some(characters)
 }
 
-// The parts of `text` between the separators.
+# The parts of `text` between the separators.
 function split(text: string, separator: string, here: Location): string[] {
     if (stringSize(separator) == 0) { panicAt(here, 'split() separator cannot be empty') }
 
@@ -144,7 +144,7 @@ function split(text: string, separator: string, here: Location): string[] {
     return parts
 }
 
-// `text` with `new` in the place of each `old`.
+# `text` with `new` in the place of each `old`.
 function replace(text: string, old: string, new: string, here: Location): string {
     if (stringSize(old) == 0) { panicAt(here, 'replace() needs a non-empty text to replace') }
 
@@ -167,23 +167,23 @@ function replace(text: string, old: string, new: string, here: Location): string
     return replaced
 }
 
-// The byte where `part` first is in `text`, from the byte `start`, or -1.
+# The byte where `part` first is in `text`, from the byte `start`, or -1.
 function find(text: string, part: string, start: int): int {
     immut bytes = stringBytes(text)
     immut found = koji_find_bytes(offset(bytes, start), stringSize(text) - start, stringBytes(part), stringSize(part))
 
-    // Not found: the address 0, before the bytes.
+    # Not found: the address 0, before the bytes.
     immut position = distance(bytes, found)
     return if (position < 0) { -1 } else { position }
 }
 
-// The bytes of UTF-8 that continue a character (`10xxxxxx`).
+# The bytes of UTF-8 that continue a character (`10xxxxxx`).
 export function isContinuation(bytes: Address, at: int): boolean {
     immut b: byte = read(bytes, at)
     return (b & 0xC0) == 0x80
 }
 
-// The bytes of the character that starts at `at`.
+# The bytes of the character that starts at `at`.
 function widthAt(bytes: Address, at: int): int {
     immut b: byte = read(bytes, at)
 
@@ -196,7 +196,7 @@ function widthAt(bytes: Address, at: int): int {
     return 4
 }
 
-// The code of the character of `width` bytes at `at`.
+# The code of the character of `width` bytes at `at`.
 function codeAt(bytes: Address, at: int, width: int): int {
     immut first: byte = read(bytes, at)
 
@@ -212,7 +212,7 @@ function codeAt(bytes: Address, at: int, width: int): int {
     return code
 }
 
-// White space, as Unicode defines it (`White_Space`).
+# White space, as Unicode defines it (`White_Space`).
 export function isSpace(code: int): boolean {
     if (code <= 0x20) { return code == 0x20 or (code >= 0x09 and code <= 0x0D) }
 
@@ -225,8 +225,8 @@ export function isSpace(code: int): boolean {
     return code == 0x1680 or code == 0x2028 or code == 0x2029 or code == 0x202F or code == 0x205F or code == 0x3000
 }
 
-// A string of bytes that may not be UTF-8 (from the system): each invalid sequence becomes
-// U+FFFD, as long as the longest start of a valid one (as Unicode recommends).
+# A string of bytes that may not be UTF-8 (from the system): each invalid sequence becomes
+# U+FFFD, as long as the longest start of a valid one (as Unicode recommends).
 export function textOf(bytes: Address, size: int): string {
     mut out = ''
     mut start = 0
@@ -240,7 +240,7 @@ export function textOf(bytes: Address, size: int): string {
             continue
         }
 
-        // `-valid` bytes are not a character.
+        # `-valid` bytes are not a character.
         if (at > start) { out += newString(offset(bytes, start), at - start) }
 
         out += '�'
@@ -255,7 +255,7 @@ export function textOf(bytes: Address, size: int): string {
     return out
 }
 
-// Whether the bytes are UTF-8.
+# Whether the bytes are UTF-8.
 export function isUtf8(bytes: Address, size: int): boolean {
     mut at = 0
 
@@ -270,15 +270,15 @@ export function isUtf8(bytes: Address, size: int): boolean {
     return true
 }
 
-// The bytes of the valid character at `at`, or minus those of the longest start of one there
-// (at least one byte).
+# The bytes of the valid character at `at`, or minus those of the longest start of one there
+# (at least one byte).
 function validAt(bytes: Address, at: int, size: int): int {
     immut first = byteAt(bytes, at, size)
 
     if (first < 0x80) { return 1 }
 
-    // The second byte, with its range for the first one (no overlong forms, no surrogates, nothing
-    // beyond U+10FFFF).
+    # The second byte, with its range for the first one (no overlong forms, no surrogates, nothing
+    # beyond U+10FFFF).
     mut width = 0
     mut low = 0x80
     mut high = 0xBF
@@ -312,7 +312,7 @@ function validAt(bytes: Address, at: int, size: int): int {
     return width
 }
 
-// The byte at `at`, or -1 past the end.
+# The byte at `at`, or -1 past the end.
 function byteAt(bytes: Address, at: int, size: int): int {
     if (at >= size) { return -1 }
 
@@ -320,9 +320,9 @@ function byteAt(bytes: Address, at: int, size: int): int {
     return int(b)
 }
 
-// For the modules that call the C library.
+# For the modules that call the C library.
 
-// A copy of `text` as a string of C, to free (`text` has no NUL: see `hasNul`).
+# A copy of `text` as a string of C, to free (`text` has no NUL: see `hasNul`).
 export function cString(text: string): Address {
     immut size = stringSize(text)
     immut copy = allocate(size + 1)
@@ -338,12 +338,12 @@ export function cString(text: string): Address {
     return copy
 }
 
-// A string of C, as text (invalid UTF-8 becomes U+FFFD).
+# A string of C, as text (invalid UTF-8 becomes U+FFFD).
 export function cText(address: Address): string {
     return textOf(address, textLength(address))
 }
 
-// Whether `text` has a NUL, which a string of C cannot hold.
+# Whether `text` has a NUL, which a string of C cannot hold.
 export function hasNul(text: string): boolean {
     immut bytes = stringBytes(text)
 
@@ -354,12 +354,12 @@ export function hasNul(text: string): boolean {
     return false
 }
 
-// The characters of a string (`text.chars()`, and `for c in text`).
+# The characters of a string (`text.chars()`, and `for c in text`).
 function chars(text: string): char[] {
     immut bytes = stringBytes(text)
     immut size = stringSize(text)
     mut found: char[] = []
-    // A character per byte at most (exact for ASCII), written in place: a word each.
+    # A character per byte at most (exact for ASCII), written in place: a word each.
     reserve(found, size)
     mut slot = listItems(found)
     mut count = 0
@@ -385,12 +385,12 @@ function chars(text: string): char[] {
     return found
 }
 
-// `text.bytes()`: the bytes of UTF-8 of the string, which are those of the string itself.
+# `text.bytes()`: the bytes of UTF-8 of the string, which are those of the string itself.
 function utf8Bytes(text: string): byte[] {
     immut source = stringBytes(text)
     immut size = stringSize(text)
     mut found: byte[] = []
-    // A word for each byte, written in place.
+    # A word for each byte, written in place.
     reserve(found, size)
     immut slot = listItems(found)
 
@@ -403,15 +403,15 @@ function utf8Bytes(text: string): byte[] {
     return found
 }
 
-// `bytes.text()`: the text of the bytes, or `InvalidUtf8` with the first byte that does not
-// start a character of UTF-8 (an overlong form, a surrogate and a code beyond U+10FFFF are not).
+# `bytes.text()`: the text of the bytes, or `InvalidUtf8` with the first byte that does not
+# start a character of UTF-8 (an overlong form, a surrogate and a code beyond U+10FFFF are not).
 function utf8Text(bytes: byte[]): Result[string, TextError] {
     immut size = bytes.length()
     immut slot = listItems(bytes)
     immut buffer = allocate(size + 1)
 
     for i in range(size) {
-        // The low byte of the word of the item.
+        # The low byte of the word of the item.
         immut b: byte = read(slot, i * 8)
         write(buffer, i, b)
     }
@@ -434,16 +434,16 @@ function utf8Text(bytes: byte[]): Result[string, TextError] {
     return Ok(text)
 }
 
-// `char(code)`: the character with that code, or `None` (above U+10FFFF, or a surrogate).
+# `char(code)`: the character with that code, or `None` (above U+10FFFF, or a surrogate).
 function charOf(code: int): Option[char] {
     if (code < 0 or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF)) { return None }
 
     return Some(charOfCode(code))
 }
 
-// The numbers of text (`int(text)`, `float(text)`, `decimal(text)`), with white space around.
+# The numbers of text (`int(text)`, `float(text)`, `decimal(text)`), with white space around.
 
-// An optional sign, then decimal digits.
+# An optional sign, then decimal digits.
 function intOf(text: string): Result[int, ParseError] {
     immut bytes = stringBytes(text)
     immut size = stringSize(text)
@@ -463,7 +463,7 @@ function intOf(text: string): Result[int, ParseError] {
 
     if (at == end) { return Err(InvalidNumber(text)) }
 
-    // The digits, while they fit (up to 2^63, for the most negative int).
+    # The digits, while they fit (up to 2^63, for the most negative int).
     mut value = 0
     mut overflow = false
     immut lastDigit = if (negative) { 8 } else { 7 }
@@ -478,7 +478,7 @@ function intOf(text: string): Result[int, ParseError] {
         if (value < -922337203685477580 or (value == -922337203685477580 and digit > lastDigit)) { overflow = true }
 
         if (not overflow) {
-            // Negative while it is built, so that -2^63 fits.
+            # Negative while it is built, so that -2^63 fits.
             value = value * 10 - digit
         }
 
@@ -490,7 +490,7 @@ function intOf(text: string): Result[int, ParseError] {
     return Ok(if (negative) { value } else { -value })
 }
 
-// Decimal notation (as Rust reads floats; no `nan` or `inf`), or hexadecimal after `0x`.
+# Decimal notation (as Rust reads floats; no `nan` or `inf`), or hexadecimal after `0x`.
 function floatOf(text: string): Result[float, ParseError] {
     immut bytes = stringBytes(text)
     immut size = stringSize(text)
@@ -504,7 +504,7 @@ function floatOf(text: string): Result[float, ParseError] {
 
     if (byteAt(bytes, first, end) == 48 and byteAt(bytes, first + 1, end) == 120) {
         mut code = 0
-        // The trimmed text is an argument, which lives while it is read.
+        # The trimmed text is an argument, which lives while it is read.
         immut value = hexFloat(copyBytes(bytes, start, end), mut code)
 
         if (code == 1) { return Err(InvalidNumber(text)) }
@@ -524,9 +524,9 @@ function floatOf(text: string): Result[float, ParseError] {
     return Ok(value)
 }
 
-// The float of the bytes from `start` to `end` in decimal notation: 0, or 1 when they are not in
-// it, or 2 when it is beyond a float. Exact without big numbers when the digits fit in 2^53 and the
-// power of 10 is a float too (Clinger's fast path).
+# The float of the bytes from `start` to `end` in decimal notation: 0, or 1 when they are not in
+# it, or 2 when it is beyond a float. Exact without big numbers when the digits fit in 2^53 and the
+# power of 10 is a float too (Clinger's fast path).
 function decimalFloat(bytes: Address, start: int, end: int, mut value: float): int {
     mut at = start
     mut negative = false
@@ -536,11 +536,11 @@ function decimalFloat(bytes: Address, start: int, end: int, mut value: float): i
         at += 1
     }
 
-    // The significant digits, while there are at most 18 of them (they fit in an int).
+    # The significant digits, while there are at most 18 of them (they fit in an int).
     mut digits = 0
     mut count = 0
     mut lost = false
-    // The power of 10 of the last digit kept.
+    # The power of 10 of the last digit kept.
     mut scale = 0
     mut whole = 0
 
@@ -606,8 +606,8 @@ function decimalFloat(bytes: Address, start: int, end: int, mut value: float): i
     return 0
 }
 
-// One more digit of a decimal number: kept while there are at most 18 significant ones (and their
-// power of 10 follows), or else `lost` when it is not 0.
+# One more digit of a decimal number: kept while there are at most 18 significant ones (and their
+# power of 10 follows), or else `lost` when it is not 0.
 function keepDigit(digit: int, mut digits: int, mut count: int, mut lost: boolean, mut scale: int, inFraction: boolean) {
     if (count < 18) {
         digits = digits * 10 + digit
@@ -628,7 +628,7 @@ function isDigit(b: int): boolean {
     return b >= 48 and b <= 57
 }
 
-// 10^n, exactly, for n up to 22.
+# 10^n, exactly, for n up to 22.
 function tenTo(n: int): float {
     mut result = float(1)
 
@@ -643,9 +643,9 @@ function isSign(b: int): boolean {
     return b == 43 or b == 45
 }
 
-// A float written in hexadecimal (`0x1.8p1`, `-0xff`, `0x1p-1074`), rounded to the nearest float
-// (half to even) when it has more digits than a float holds. `code` is 1 for a text that is not
-// one, 2 for one too large.
+# A float written in hexadecimal (`0x1.8p1`, `-0xff`, `0x1p-1074`), rounded to the nearest float
+# (half to even) when it has more digits than a float holds. `code` is 1 for a text that is not
+# one, 2 for one too large.
 function hexFloat(text: string, mut code: int): float {
     immut chars = text.chars()
     mut at = 0
@@ -664,7 +664,7 @@ function hexFloat(text: string, mut code: int): float {
     }
 
     at += 2
-    // The power of 2, after `p`.
+    # The power of 2, after `p`.
     mut end = chars.length()
     mut power = 0
 
@@ -681,8 +681,8 @@ function hexFloat(text: string, mut code: int): float {
             }
         }
 
-        // `intOf` takes white space and a `+`, which Rust's reading of an int takes too, but not
-        // white space.
+        # `intOf` takes white space and a `+`, which Rust's reading of an int takes too, but not
+        # white space.
         if (trim(text[end + 1..]) != text[end + 1..]) {
             code = 1
             return float(0)
@@ -700,8 +700,8 @@ function hexFloat(text: string, mut code: int): float {
         return float(0)
     }
 
-    // value = mantissa * 2^exponent (+ a nonzero part below the last bit of the mantissa when
-    // sticky); the first 30 significant hexadecimal digits are kept exactly.
+    # value = mantissa * 2^exponent (+ a nonzero part below the last bit of the mantissa when
+    # sticky); the first 30 significant hexadecimal digits are kept exactly.
     mut mantissa: U128 = 0
     mut kept = 0
     mut sticky = false
@@ -736,7 +736,7 @@ function hexFloat(text: string, mut code: int): float {
 
     if (mantissa == 0) { return sign * float(0) }
 
-    // The exponent of the leading bit, and the bits a float keeps: 53, fewer when subnormal.
+    # The exponent of the leading bit, and the bits a float keeps: 53, fewer when subnormal.
     immut bits = 128 - leadingZeros(mantissa)
     immut leading = exponent + bits - 1
 
@@ -761,13 +761,13 @@ function hexFloat(text: string, mut code: int): float {
         scale += shift
     }
 
-    // Rounded up to 2^1024: too large.
+    # Rounded up to 2^1024: too large.
     if (keptBits != 0 and 128 - leadingZeros(keptBits) + scale > 1024) {
         code = 2
         return float(0)
     }
 
-    // keptBits * 2^scale is a float: exact in two halves.
+    # keptBits * 2^scale is a float: exact in two halves.
     return sign * wideToFloat(keptBits) * powerOfTwo(scale / 2) * powerOfTwo(scale - scale / 2)
 }
 
@@ -783,7 +783,7 @@ function hexValue(c: char): int {
     return -1
 }
 
-// 2^n by squaring, as the `powi` of C compilers.
+# 2^n by squaring, as the `powi` of C compilers.
 function powerOfTwo(n: int): float {
     mut result = float(1)
     mut base = float(2)
@@ -800,8 +800,8 @@ function powerOfTwo(n: int): float {
     return if (n < 0) { float(1) / result } else { result }
 }
 
-// `input()` and `input(prompt)`: a line of the standard input without its line break, or `None`
-// at its end.
+# `input()` and `input(prompt)`: a line of the standard input without its line break, or `None`
+# at its end.
 function readLine(here: Location): Option[string] {
     return readLineAfter('', here)
 }
@@ -831,8 +831,8 @@ function decimalOf(text: string): Result[decimal, ParseError] {
     return Ok(value)
 }
 
-// The methods of lists that take a function (`items.map(f)`...): the compiler calls them with the
-// list first, for its type of items (and of results).
+# The methods of lists that take a function (`items.map(f)`...): the compiler calls them with the
+# list first, for its type of items (and of results).
 
 function listMap[T, U](items: T[], transform: (T) => U): U[] {
     mut results: U[] = []
@@ -888,14 +888,14 @@ function listFind[T](items: T[], test: (T) => boolean): Option[T] {
     return None
 }
 
-// Counts of references
+# Counts of references
 
-// The count of a value is positive while one thread only can reach it, and negative once tasks
-// share it (see "Several threads" in doc/design.md), where it changes atomically.
+# The count of a value is positive while one thread only can reach it, and negative once tasks
+# share it (see "Several threads" in doc/design.md), where it changes atomically.
 
-// One reference less to the value, whose count was `references`: whether it was the last one (the
-// value is to be freed), which for a value tasks share can be so even after another reference was
-// seen.
+# One reference less to the value, whose count was `references`: whether it was the last one (the
+# value is to be freed), which for a value tasks share can be so even after another reference was
+# seen.
 export function dropped(value: Address, references: int): boolean {
     if (references < 0) { return atomicAdd(value, 1) == 0 }
 
@@ -903,8 +903,8 @@ export function dropped(value: Address, references: int): boolean {
     return references == 1
 }
 
-// The text of an error of the system by its number on Linux: those of its C library (glibc's).
-// Linux's, and Windows' (koji:windows gives its errors by the numbers of Linux), the same messages.
+# The text of an error of the system by its number on Linux: those of its C library (glibc's).
+# Linux's, and Windows' (koji:windows gives its errors by the numbers of Linux), the same messages.
 export function linuxErrorText(code: int): string {
     immut texts = [
         'Operation not permitted',

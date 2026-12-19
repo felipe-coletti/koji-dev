@@ -1,6 +1,6 @@
-// A builder of functions of the machine IR (mir.kj) written by the backend itself rather than lowered
-// from the IR: the functions that free records, the jobs of `blocking` functions, the functions C
-// calls by their names, and where a program or the library starts. Any emitter encodes them.
+# A builder of functions of the machine IR (mir.kj) written by the backend itself rather than lowered
+# from the IR: the functions that free records, the jobs of `blocking` functions, the functions C
+# calls by their names, and where a program or the library starts. Any emitter encodes them.
 
 import { MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
 
@@ -11,8 +11,8 @@ export type MBuilder = {
     floats: boolean[]
     blocks: MBlock[]
     current: MInstruction[]
-    // The block being written (its number), or -1 when the last one ended; the blocks in the order
-    // they were written (that of the code: a block opened goes right after the one before).
+    # The block being written (its number), or -1 when the last one ended; the blocks in the order
+    # they were written (that of the code: a block opened goes right after the one before).
     block: int
     order: int[]
     slots: int[]
@@ -20,8 +20,8 @@ export type MBuilder = {
     aligned: int[]
 }
 
-// A function of parameters of the classes `params` (true for a float) and of results of the
-// classes `results`; its first block is open.
+# A function of parameters of the classes `params` (true for a float) and of results of the
+# classes `results`; its first block is open.
 export function builder(name: string, params: boolean[], results: boolean[]): MBuilder {
     mut made: MBuilder = { name: name, params: [], pairs: [], floats: [], blocks: [{ instructions: [], terminator: MUnreachable }], current: [], block: 0, order: [0], slots: [], results: results, aligned: [] }
 
@@ -33,7 +33,7 @@ export function builder(name: string, params: boolean[], results: boolean[]): MB
     return made
 }
 
-// A new virtual register (of a float, or of a word).
+# A new virtual register (of a float, or of a word).
 export function MBuilder.register(mut self, float: boolean): int {
     self.floats.push(float)
     return self.floats.length() - 1
@@ -43,13 +43,13 @@ export function MBuilder.add(mut self, instruction: MInstruction) {
     self.current.push(instruction)
 }
 
-// A new block, not open yet: its number.
+# A new block, not open yet: its number.
 export function MBuilder.newBlock(mut self): int {
     self.blocks.push({ instructions: [], terminator: MUnreachable })
     return self.blocks.length() - 1
 }
 
-// Ends the open block, then opens `next` (or none, for -1).
+# Ends the open block, then opens `next` (or none, for -1).
 export function MBuilder.end(mut self, terminator: MTerminator, next: int) {
     self.blocks[self.block] = { instructions: self.current, terminator: terminator }
     self.current = []
@@ -58,7 +58,7 @@ export function MBuilder.end(mut self, terminator: MTerminator, next: int) {
     if (next >= 0) { self.order.push(next) }
 }
 
-// A slot of the frame of `bytes` bytes: its number.
+# A slot of the frame of `bytes` bytes: its number.
 export function MBuilder.slot(mut self, bytes: int): int {
     self.slots.push(bytes)
     return self.slots.length() - 1

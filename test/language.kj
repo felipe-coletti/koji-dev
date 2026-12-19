@@ -1,5 +1,5 @@
-// The parts of the language and of its standard library that test/cases/ cannot show alone: the
-// requests of `http` to servers of the tests, the processes of `system`, and the examples.
+# The parts of the language and of its standard library that test/cases/ cannot show alone: the
+# requests of `http` to servers of the tests, the processes of `system`, and the examples.
 
 import file
 import path
@@ -7,14 +7,14 @@ import system
 import task
 import { Listener, acceptConnection, closeSocket, finish, kojic, listenLocally, onWindows, receive, run, scratch, send, writeFile } from 'koji.kj'
 
-// Runs `source` as test.kj in a directory of its own: what it printed, and its exit code.
+# Runs `source` as test.kj in a directory of its own: what it printed, and its exit code.
 function runProgram(source: string): system.Output {
     immut directory = scratch('language')
     writeFile(path.join(directory, 'test.kj'), source)
     return run('test.kj', directory, '')
 }
 
-// The value of a header (by its name in lower case) in the headers of a request.
+# The value of a header (by its name in lower case) in the headers of a request.
 function header(headers: string, name: string): string {
     for line in headers.split('\r\n') {
         immut parts = line.split(':')
@@ -25,8 +25,8 @@ function header(headers: string, name: string): string {
     return ''
 }
 
-// A request read whole from a connection: its headers, then as many bytes of its body as its
-// `content-length` says.
+# A request read whole from a connection: its headers, then as many bytes of its body as its
+# `content-length` says.
 function readRequest(fd: int): string {
     mut text = ''
 
@@ -50,7 +50,7 @@ function readRequest(fd: int): string {
     return text
 }
 
-// Serves `count` connections of `listener`, each with the answer `answer` gives to its request.
+# Serves `count` connections of `listener`, each with the answer `answer` gives to its request.
 function serve(listener: Listener, count: int, answer: (string) => string): string {
     for _ in range(count) {
         immut fd = acceptConnection(listener)
@@ -96,8 +96,8 @@ match (http.get('http://127.0.0.1:1/closed')) {
     assert(results[1] == 'GET /api HTTP/1.1 \nPOST /items HTTP/1.1 data\nconnection failed\n', results[1])
 }
 
-// A POST redirected by 303 becomes a GET without a body; the answer comes in chunks, with an
-// extension and a trailer (std/http.kj reads both, as HTTP/1.1 allows).
+# A POST redirected by 303 becomes a GET without a body; the answer comes in chunks, with an
+# extension and a trailer (std/http.kj reads both, as HTTP/1.1 allows).
 test 'stdlib_http_redirects_and_chunks' {
     immut server = listenLocally()
     immut source = `import http
@@ -123,8 +123,8 @@ match (http.post('http://127.0.0.1:${server.port}/form', 'name=Ana')) {
     assert(results[1] == '200 hello GET /done?ok=1 HTTP/1.1\n', results[1])
 }
 
-// `https://` (std/http.kj over koji:tls) against `openssl s_server`, with certificates made by the
-// `openssl` command: left out where it is missing, or cannot serve TLS 1.3.
+# `https://` (std/http.kj over koji:tls) against `openssl s_server`, with certificates made by the
+# `openssl` command: left out where it is missing, or cannot serve TLS 1.3.
 test 'stdlib_https' {
     immut directory = scratch('https')
 
@@ -138,38 +138,38 @@ test 'stdlib_https' {
     }
 
     if (not openssl(['version'])) {
-        print('no openssl command: https:// not tested')
+        print('no openssl command: https:# not tested')
         return
     }
 
-    // An authority, and a certificate for localhost signed by it (P-256, two days).
-    // A configuration of its own: that of the system may add extensions of its own (OpenSSL 1.1.1
-    // adds basicConstraints, and an extension twice makes a certificate invalid).
+    # An authority, and a certificate for localhost signed by it (P-256, two days).
+    # A configuration of its own: that of the system may add extensions of its own (OpenSSL 1.1.1
+    # adds basicConstraints, and an extension twice makes a certificate invalid).
     writeFile(path.join(directory, 'test.cnf'), '[req]\ndistinguished_name = name\nprompt = no\n\n[name]\nCN = Koji Test Root\n\n[root]\nbasicConstraints = critical,CA:TRUE\nkeyUsage = critical,keyCertSign\nsubjectKeyIdentifier = hash\n')
     writeFile(path.join(directory, 'leaf.ext'), 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\n')
-    // The answer whole (`s_server -HTTP` sends the file as it is), with its length: a body that
-    // ends with the connection is refused when the server does not close it with close_notify (as
-    // OpenSSL 1.1.1 does not, with -WWW), since an attacker could have cut it.
+    # The answer whole (`s_server -HTTP` sends the file as it is), with its length: a body that
+    # ends with the connection is refused when the server does not close it with close_notify (as
+    # OpenSSL 1.1.1 does not, with -WWW), since an attacker could have cut it.
     writeFile(path.join(directory, 'hello.txt'), 'HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 19\r\n\r\nhello over TLS 1.3\n')
-    // The curve by its name, and signatures with SHA-256, whatever the defaults of the openssl
-    // here.
+    # The curve by its name, and signatures with SHA-256, whatever the defaults of the openssl
+    # here.
     immut made = openssl(['req', '-x509', '-config', 'test.cnf', '-extensions', 'root', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-pkeyopt', 'ec_param_enc:named_curve', '-nodes', '-sha256', '-keyout', 'root.key', '-out', 'root.pem', '-days', '2'])
         and openssl(['req', '-config', 'test.cnf', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-pkeyopt', 'ec_param_enc:named_curve', '-nodes', '-keyout', 'leaf.key', '-out', 'leaf.csr', '-subj', '/CN=localhost'])
         and openssl(['x509', '-req', '-in', 'leaf.csr', '-CA', 'root.pem', '-CAkey', 'root.key', '-CAcreateserial', '-sha256', '-out', 'leaf.pem', '-days', '2', '-extfile', 'leaf.ext'])
 
     if (not made) {
-        print('openssl cannot make the certificates: https:// not tested')
+        print('openssl cannot make the certificates: https:# not tested')
         return
     }
 
-    // A free port, for the server, which ends after the two requests.
+    # A free port, for the server, which ends after the two requests.
     immut free = listenLocally()
     immut port = free.port
     closeSocket(free.fd)
     immut source = `import http
 import time
 
-// The server starts meanwhile.
+# The server starts meanwhile.
 mut tries = 0
 
 while (tries < 100) {
@@ -187,7 +187,7 @@ match (http.get('https://localhost:${port}/hello.txt')) {
     Err(error) => print(error)
 }
 
-// The certificate names localhost, not this address.
+# The certificate names localhost, not this address.
 match (http.get('https://127.0.0.1:${port}/hello.txt')) {
     Ok(_) => print('trusted?')
     Err(Tls(_, message)) => print(message)
@@ -202,7 +202,7 @@ match (http.get('https://127.0.0.1:${port}/hello.txt')) {
             return finish(server).stdout
         },
         () => {
-            // The authorities of the program: only the test's.
+            # The authorities of the program: only the test's.
             mut client = system.command(kojic, ['run', 'test.kj'])
             client.directory = directory
             client.environment['SSL_CERT_FILE'] = path.join(directory, 'root.pem')
@@ -213,7 +213,7 @@ match (http.get('https://127.0.0.1:${port}/hello.txt')) {
     immut expected = `200 hello over TLS 1.3\nhttps://127.0.0.1:${port}/hello.txt: invalid certificate: the certificate is not valid for this name\n`
 
     if (results[1] != expected) {
-        // What openssl made, to tell why (its version, the certificates as it reads them).
+        # What openssl made, to tell why (its version, the certificates as it reads them).
         mut shown = ''
 
         for args in [['version'], ['x509', '-in', 'root.pem', '-noout', '-text'], ['x509', '-in', 'leaf.pem', '-noout', '-text']] {
@@ -242,7 +242,7 @@ test 'all_examples_type_check' {
 }
 
 test 'stdlib_system' {
-    // On Windows (KOJI_TEST_WINDOWS), its command interpreter for `echo`, `true` and `false`.
+    # On Windows (KOJI_TEST_WINDOWS), its command interpreter for `echo`, `true` and `false`.
     immut echo = if (onWindows) { '\'cmd\', [\'/c\', \'echo hello koji\']' } else { '\'echo\', [\'hello\', \'koji\']' }
     immut yes = if (onWindows) { '\'cmd\', [\'/c\', \'exit 0\']' } else { '\'true\', []' }
     immut no = if (onWindows) { '\'cmd\', [\'/c\', \'exit 1\']' } else { '\'false\', []' }
@@ -261,7 +261,7 @@ match (system.capture('kj-no-such-command', [])) {
     Err(error) => print(error, '|', error.debug())
 }
 
-// run uses the terminal: the program's output is not in its output here.
+# run uses the terminal: the program's output is not in its output here.
 print(system.run(${yes}), system.run(${no}))
 
 match (system.run('kj-no-such-command', [])) {

@@ -101,7 +101,7 @@ for i in range(3) {
     line += `${i};`
 }
 
-print(line) // 0;1;2;
+print(line) # 0;1;2;
 
-print(['a', 'b', 'c'].join(', ')) // a, b, c
+print(['a', 'b', 'c'].join(', ')) # a, b, c
 ```

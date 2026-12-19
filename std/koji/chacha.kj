@@ -1,8 +1,8 @@
-// `koji:chacha`: the cipher ChaCha20 and the authenticator Poly1305, sealed together as the AEAD
-// ChaCha20-Poly1305 of RFC 8439, in the library of the runtime written in Koji (a cipher suite of TLS
-// 1.3). Its words are ints below 2^32 (sums masked), and Poly1305 works on numbers of 130 bits in
-// five limbs of 26 bits, whose products fit in an int. Nothing depends on the value of a secret:
-// no branch, no address (the tag is compared with no early exit).
+# `koji:chacha`: the cipher ChaCha20 and the authenticator Poly1305, sealed together as the AEAD
+# ChaCha20-Poly1305 of RFC 8439, in the library of the runtime written in Koji (a cipher suite of TLS
+# 1.3). Its words are ints below 2^32 (sums masked), and Poly1305 works on numbers of 130 bits in
+# five limbs of 26 bits, whose products fit in an int. Nothing depends on the value of a secret:
+# no branch, no address (the tag is compared with no early exit).
 
 import { Address, CSize, allocate, free, offset, read, write } from 'koji:unsafe'
 
@@ -21,7 +21,7 @@ function putByte(bytes: Address, i: int, value: int) {
     write(bytes, i, byte(value & 0xFF))
 }
 
-// The little-endian word of 32 bits at `at`.
+# The little-endian word of 32 bits at `at`.
 function le32(bytes: Address, at: int): int {
     return byteAt(bytes, at) | (byteAt(bytes, at + 1) << 8) | (byteAt(bytes, at + 2) << 16) | (byteAt(bytes, at + 3) << 24)
 }
@@ -37,9 +37,9 @@ function rotl32(x: int, n: int): int {
     return ((x << n) | (x >> (32 - n))) & mask32
 }
 
-// ChaCha20
+# ChaCha20
 
-// The quarter round on four words of the state (an address of 16 ints).
+# The quarter round on four words of the state (an address of 16 ints).
 function quarter(s: Address, a: int, b: int, c: int, d: int) {
     mut x = wordAt(s, a)
     mut y = wordAt(s, b)
@@ -64,10 +64,10 @@ function wordAt(words: Address, i: int): int {
     return word
 }
 
-// The block of 64 bytes of keystream for `key` (32 bytes), `counter` and `nonce` (12 bytes), at
-// `out`, through `state` and `work` (16 ints each).
+# The block of 64 bytes of keystream for `key` (32 bytes), `counter` and `nonce` (12 bytes), at
+# `out`, through `state` and `work` (16 ints each).
 function block(key: Address, counter: int, nonce: Address, out: Address, state: Address, work: Address) {
-    // "expand 32-byte k"
+    # "expand 32-byte k"
     write(state, 0, 0x61707865)
     write(state, 8, 0x3320646E)
     write(state, 16, 0x79622D32)
@@ -103,7 +103,7 @@ function block(key: Address, counter: int, nonce: Address, out: Address, state: 
     }
 }
 
-// The `size` bytes at `data` encrypted (or decrypted) at `out`, from the block `counter` on.
+# The `size` bytes at `data` encrypted (or decrypted) at `out`, from the block `counter` on.
 export function chacha20(key: Address, counter: int, nonce: Address, data: Address, size: int, out: Address) {
     immut state = allocate(128)
     immut work = allocate(128)
@@ -128,12 +128,12 @@ export function chacha20(key: Address, counter: int, nonce: Address, data: Addre
     free(state)
 }
 
-// Poly1305
+# Poly1305
 
-// The tag of 16 bytes of the `size` bytes at `data` with the one-time key `key` (32 bytes), at
-// `out`.
+# The tag of 16 bytes of the `size` bytes at `data` with the one-time key `key` (32 bytes), at
+# `out`.
 export function poly1305(key: Address, data: Address, size: int, out: Address) {
-    // r, clamped, in limbs of 26 bits; and the limbs times 5, for the reduction by 2^130 = 5.
+    # r, clamped, in limbs of 26 bits; and the limbs times 5, for the reduction by 2^130 = 5.
     immut r0 = le32(key, 0) & 0x3FFFFFF
     immut r1 = (le32(key, 3) >> 2) & 0x3FFFF03
     immut r2 = (le32(key, 6) >> 4) & 0x3FFC0FF
@@ -152,8 +152,8 @@ export function poly1305(key: Address, data: Address, size: int, out: Address) {
     mut at = 0
 
     while (at < size) {
-        // A block of 16 bytes and a 1 bit after it; a shorter last block has the 1 right after its
-        // bytes, then zeros.
+        # A block of 16 bytes and a 1 bit after it; a shorter last block has the 1 right after its
+        # bytes, then zeros.
         mut piece = offset(data, at)
         mut high = 1 << 24
 
@@ -170,7 +170,7 @@ export function poly1305(key: Address, data: Address, size: int, out: Address) {
         h2 += (le32(piece, 6) >> 4) & mask26
         h3 += (le32(piece, 9) >> 6) & mask26
         h4 += (le32(piece, 12) >> 8) | high
-        // h * r, modulo 2^130 - 5.
+        # h * r, modulo 2^130 - 5.
         immut d0 = h0 * r0 + h1 * s4 + h2 * s3 + h3 * s2 + h4 * s1
         mut d1 = h0 * r1 + h1 * r0 + h2 * s4 + h3 * s3 + h4 * s2
         mut d2 = h0 * r2 + h1 * r1 + h2 * r0 + h3 * s4 + h4 * s3
@@ -192,7 +192,7 @@ export function poly1305(key: Address, data: Address, size: int, out: Address) {
     }
 
     free(last)
-    // The full carry, then h - p when h is at least p (chosen without a branch).
+    # The full carry, then h - p when h is at least p (chosen without a branch).
     h2 += h1 >> 26
     h1 = h1 & mask26
     h3 += h2 >> 26
@@ -212,14 +212,14 @@ export function poly1305(key: Address, data: Address, size: int, out: Address) {
     g2 = g2 & mask26
     mut g4 = h4 + (g3 >> 26) - (1 << 26)
     g3 = g3 & mask26
-    // All ones when g is negative (h below p): keep h.
+    # All ones when g is negative (h below p): keep h.
     immut keep = g4 >> 63
     h0 = (h0 & keep) | (g0 & (keep ^ -1))
     h1 = (h1 & keep) | (g1 & (keep ^ -1))
     h2 = (h2 & keep) | (g2 & (keep ^ -1))
     h3 = (h3 & keep) | (g3 & (keep ^ -1))
     h4 = (h4 & keep) | ((g4 & mask26) & (keep ^ -1))
-    // h + s, modulo 2^128, in four words of 32 bits.
+    # h + s, modulo 2^128, in four words of 32 bits.
     immut w0 = (h0 | (h1 << 26)) & mask32
     immut w1 = ((h1 >> 6) | (h2 << 20)) & mask32
     immut w2 = ((h2 >> 12) | (h3 << 14)) & mask32
@@ -234,10 +234,10 @@ export function poly1305(key: Address, data: Address, size: int, out: Address) {
     putLe32(out, 12, f)
 }
 
-// ChaCha20-Poly1305
+# ChaCha20-Poly1305
 
-// The tag of the AEAD: Poly1305 with the first 32 bytes of the block 0 as its key, over the
-// additional data, the ciphertext (each padded with zeros to 16 bytes) and their sizes.
+# The tag of the AEAD: Poly1305 with the first 32 bytes of the block 0 as its key, over the
+# additional data, the ciphertext (each padded with zeros to 16 bytes) and their sizes.
 function tag(key: Address, nonce: Address, aad: Address, aadSize: int, cipher: Address, size: int, out: Address) {
     immut oneTime = allocate(64)
     immut state = allocate(128)
@@ -263,15 +263,15 @@ function tag(key: Address, nonce: Address, aad: Address, aadSize: int, cipher: A
     free(oneTime)
 }
 
-// Seals the `size` bytes at `data` with `key` (32 bytes) and `nonce` (12 bytes): the ciphertext and
-// its tag of 16 bytes at `out` (`size + 16` bytes).
+# Seals the `size` bytes at `data` with `key` (32 bytes) and `nonce` (12 bytes): the ciphertext and
+# its tag of 16 bytes at `out` (`size + 16` bytes).
 export function seal(key: Address, nonce: Address, aad: Address, aadSize: int, data: Address, size: int, out: Address) {
     chacha20(key, 1, nonce, data, size, out)
     tag(key, nonce, aad, aadSize, out, size, offset(out, size))
 }
 
-// Opens a ciphertext and its tag (`size` bytes, the last 16 the tag): its plaintext at `out`
-// (`size - 16` bytes), or false when the tag is not that of the ciphertext (nothing is written).
+# Opens a ciphertext and its tag (`size` bytes, the last 16 the tag): its plaintext at `out`
+# (`size - 16` bytes), or false when the tag is not that of the ciphertext (nothing is written).
 export function open(key: Address, nonce: Address, aad: Address, aadSize: int, data: Address, size: int, out: Address): boolean {
     if (size < 16) { return false }
 
@@ -291,7 +291,7 @@ export function open(key: Address, nonce: Address, aad: Address, aadSize: int, d
     return true
 }
 
-// For C (the tests of the library).
+# For C (the tests of the library).
 
 extern function koji_chacha20_poly1305_seal(key: Address, nonce: Address, aad: Address, aadSize: CSize, data: Address, size: CSize, out: Address) {
     seal(key, nonce, aad, aadSize, data, size, out)

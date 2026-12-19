@@ -1,6 +1,6 @@
-// What the tests share: the compiler they test (KOJI_COMPILER, or build/kojic from
-// bootstrap/build.sh), directories of their own, files, and the cases of test/cases/, run several at
-// a time. The tests run from the root of the repository: `build/kojic test test`.
+# What the tests share: the compiler they test (KOJI_COMPILER, or build/kojic from
+# bootstrap/build.sh), directories of their own, files, and the cases of test/cases/, run several at
+# a time. The tests run from the root of the repository: `build/kojic test test`.
 
 import file
 import path
@@ -8,19 +8,19 @@ import system
 import task
 import time
 
-// The root of the repository.
+# The root of the repository.
 export immut root = match (system.currentDirectory()) {
     Some(found) => found
     None => panic('the current directory is unknown')
 }
 
-// The compiler the tests run.
+# The compiler the tests run.
 export immut kojic = match (system.env('KOJI_COMPILER')) {
     Some(found) => if (path.isAbsolute(found)) { found } else { path.join(root, found) }
     None => path.join(root, 'build/kojic')
 }
 
-// How many programs run at the same time (KOJI_TEST_JOBS, 8 by default).
+# How many programs run at the same time (KOJI_TEST_JOBS, 8 by default).
 immut jobs = match (system.env('KOJI_TEST_JOBS')) {
     Some(text) => match (int(text)) {
         Ok(count) => if (count > 0) { count } else { 1 }
@@ -29,10 +29,10 @@ immut jobs = match (system.env('KOJI_TEST_JOBS')) {
     None => 8
 }
 
-// How many directories `scratch` made (the tests ask at the same time).
+# How many directories `scratch` made (the tests ask at the same time).
 immut scratchCount = task.shared(0)
 
-// A new empty directory, in build/test/, for one run.
+# A new empty directory, in build/test/, for one run.
 export function scratch(name: string): string {
     immut count = scratchCount.update((made) => made + 1)
     immut directory = path.join(root, `build/test/${name}-${count}`)
@@ -41,8 +41,8 @@ export function scratch(name: string): string {
     return directory
 }
 
-// Removes a file, or a directory and all it holds; nothing when there is none. A link is removed,
-// never followed: `file.remove` takes files and links, and fails only on a directory.
+# Removes a file, or a directory and all it holds; nothing when there is none. A link is removed,
+# never followed: `file.remove` takes files and links, and fails only on a directory.
 export function removeAll(target: string) {
     match (file.remove(target)) {
         Ok(_) => return
@@ -61,7 +61,7 @@ export function removeAll(target: string) {
     }
 }
 
-// Writes `text` into the file at `target`, and the directories missing before it.
+# Writes `text` into the file at `target`, and the directories missing before it.
 export function writeFile(target: string, text: string) {
     match (path.parent(target)) {
         Some(directory) => expect(file.createDir(directory), directory)
@@ -91,7 +91,7 @@ function expect(result: Result[void, file.FileError], what: string) {
     }
 }
 
-// The text without the white space at its end.
+# The text without the white space at its end.
 export function trimEnd(text: string): string {
     mut end = text.length()
 
@@ -102,7 +102,7 @@ export function trimEnd(text: string): string {
     return text[0..end]
 }
 
-// Runs a command: what it printed and its exit code (a command that cannot start panics).
+# Runs a command: what it printed and its exit code (a command that cannot start panics).
 export function finish(command: system.Command): system.Output {
     return match (command.capture()) {
         Ok(output) => output
@@ -110,24 +110,24 @@ export function finish(command: system.Command): system.Output {
     }
 }
 
-// A command of the compiler, in `directory`.
+# A command of the compiler, in `directory`.
 export function compiler(args: string[], directory: string): system.Command {
     mut command = system.command(kojic, args)
     command.directory = directory
     return command
 }
 
-// Whether valgrind is installed.
+# Whether valgrind is installed.
 export immut hasValgrind = match (system.capture('valgrind', ['--version'])) {
     Ok(output) => output.status == 0
     Err(_) => false
 }
 
-// With KOJI_TEST_WINDOWS: the programs are built for Windows on x86-64 and run by Wine (in a clean
-// environment, with a prefix of its own in build/test/, or KOJI_WINEPREFIX).
+# With KOJI_TEST_WINDOWS: the programs are built for Windows on x86-64 and run by Wine (in a clean
+# environment, with a prefix of its own in build/test/, or KOJI_WINEPREFIX).
 export immut onWindows = system.env('KOJI_TEST_WINDOWS') != None
 
-// The runtime library for Windows, built once, before the tests start.
+# The runtime library for Windows, built once, before the tests start.
 immut windowsLibrary = if (onWindows) { builtWindowsLibrary() } else { '' }
 
 function builtWindowsLibrary(): string {
@@ -139,8 +139,8 @@ function builtWindowsLibrary(): string {
     return library
 }
 
-// `kojic run <file>` in `directory` (the program's current directory, which also holds its
-// temporary executable), with `input` as the program's input.
+# `kojic run <file>` in `directory` (the program's current directory, which also holds its
+# temporary executable), with `input` as the program's input.
 export function run(source: string, directory: string, input: string): system.Output {
     if (onWindows) { return runWindows(source, directory, input) }
 
@@ -169,10 +169,10 @@ function runWindows(source: string, directory: string, input: string): system.Ou
 
 immut wine = if (file.exists('/usr/lib/wine/wine64')) { '/usr/lib/wine/wine64' } else { 'wine' }
 immut wineserver = if (file.exists('/usr/lib/wine/wineserver')) { '/usr/lib/wine/wineserver' } else { 'wineserver' }
-// How many times each prefix of Wine was asked for (the tests ask at the same time).
+# How many times each prefix of Wine was asked for (the tests ask at the same time).
 immut winePrefixes: task.Shared[Map[string, int]] = task.shared([:])
 
-// A command of `sh` in the clean environment of Wine (with a prefix of its own), in `directory`.
+# A command of `sh` in the clean environment of Wine (with a prefix of its own), in `directory`.
 function wineShell(script: string, args: string[], directory: string, prefix: string): system.Command {
     mut command = system.command('sh', ['-c', script, 'sh'] + args)
     command.directory = directory
@@ -192,11 +192,11 @@ function wineShell(script: string, args: string[], directory: string, prefix: st
     return command
 }
 
-// The prefix made once, and a wineserver that stays while the programs run (until 30 seconds after
-// the last): neither is then made by programs started at the same time, nor do they wait for the
-// server to end. Its outputs are not ours: it lives on after this command.
+# The prefix made once, and a wineserver that stays while the programs run (until 30 seconds after
+# the last): neither is then made by programs started at the same time, nor do they wait for the
+# server to end. Its outputs are not ours: it lives on after this command.
 function prepareWine(prefix: string) {
-    // Counted in one change, before any wait: only the first test that asks makes it.
+    # Counted in one change, before any wait: only the first test that asks makes it.
     immut asked = winePrefixes.update((counts) => {
         mut changed = counts
         changed[prefix] = match (counts.get(prefix)) {
@@ -213,27 +213,27 @@ function prepareWine(prefix: string) {
     assert(started.status == 0, started.stderr)
 }
 
-// Runs an executable of Windows with Wine, with `input`: what it printed and its exit code. Its
-// input and outputs are files, not pipes: the processes Wine starts for itself (services.exe,
-// winedevice.exe), which inherit them and outlive the program, then hold no pipe of ours open.
+# Runs an executable of Windows with Wine, with `input`: what it printed and its exit code. Its
+# input and outputs are files, not pipes: the processes Wine starts for itself (services.exe,
+# winedevice.exe), which inherit them and outlive the program, then hold no pipe of ours open.
 export function runWine(executable: string, directory: string, input: string, prefix: string): system.Output {
     prepareWine(prefix)
-    // Next to the directory of the program, which may list its own.
+    # Next to the directory of the program, which may list its own.
     immut base = `${directory}-wine`
     writeFile(`${base}.in`, input)
     immut ran = finish(wineShell('exec "$1" "$2" < "$3.in" > "$3.out" 2> "$3.err"', [wine, executable, base], directory, prefix))
     return { status: ran.status, stdout: readFile(`${base}.out`), stderr: ran.stderr + readFile(`${base}.err`) }
 }
 
-// `kojic build <file>` to `executable`, in `directory`: it must compile.
+# `kojic build <file>` to `executable`, in `directory`: it must compile.
 export function build(source: string, executable: string, directory: string) {
     immut built = finish(compiler(['build', source, '-o', executable], directory))
     assert(built.status == 0, `${source} does not compile: ${built.stderr}`)
 }
 
-// Runs an executable built by the tests: under valgrind when it is installed, without the pool (a
-// memory error fails the test even when the output is right).
-// It runs in the directory of the executable.
+# Runs an executable built by the tests: under valgrind when it is installed, without the pool (a
+# memory error fails the test even when the output is right).
+# It runs in the directory of the executable.
 export function runBuilt(executable: string, valgrind: boolean): system.Output {
     immut directory = match (path.parent(executable)) {
         Some(found) => found
@@ -254,14 +254,14 @@ export function runBuilt(executable: string, valgrind: boolean): system.Output {
     return output
 }
 
-// The last line of a text.
+# The last line of a text.
 export function lastLine(text: string): string {
     immut lines = trimEnd(text).split('\n')
     return lines[lines.length() - 1]
 }
 
-// A case of test/cases/: a program (and the other files it needs), what it reads, and what it
-// must do.
+# A case of test/cases/: a program (and the other files it needs), what it reads, and what it
+# must do.
 export type Case = {
     name: string
     main: string
@@ -282,7 +282,7 @@ function newCase(name: string): Case {
     return { name: name, main: 'test.kj', source: '', files: [], texts: [], input: '', output: '', error: '', errorPart: '', stderr: '', exit: 0, panic: '', valgrind: true }
 }
 
-// The cases of a file of test/cases/ (see its header).
+# The cases of a file of test/cases/ (see its header).
 export function cases(source: string): Case[] {
     mut found: Case[] = []
     mut section = ''
@@ -293,7 +293,7 @@ export function cases(source: string): Case[] {
 
     mut lines = readFile(source).split('\n')
 
-    // A file ends with a line break: no line after it.
+    # A file ends with a line break: no line after it.
     if (lines.length() > 0 and lines[lines.length() - 1] == '') { lines.pop() }
 
     for line in lines + ['==== '] {
@@ -362,7 +362,7 @@ export function cases(source: string): Case[] {
     return found
 }
 
-// What went wrong with a case, or '' when it did what it must.
+# What went wrong with a case, or '' when it did what it must.
 function checkRun(each: Case, ran: system.Output): string {
     mut problems = ''
 
@@ -395,7 +395,7 @@ function checkBuilt(each: Case, ran: system.Output): string {
     return problems
 }
 
-// One case: run by `kojic run` as test.kj in a directory of its own, or built (`building`) and run.
+# One case: run by `kojic run` as test.kj in a directory of its own, or built (`building`) and run.
 function runCase(each: Case, building: boolean): string {
     immut directory = scratch('case')
     writeFile(path.join(directory, each.main), each.source)
@@ -423,14 +423,14 @@ function runCase(each: Case, building: boolean): string {
     return problems
 }
 
-// Runs the cases of a file of test/cases/, several at a time; the test fails with the report of
-// those that went wrong.
+# Runs the cases of a file of test/cases/, several at a time; the test fails with the report of
+# those that went wrong.
 export function runCases(source: string, building: boolean) {
     immut all = cases(source)
 
     mut failed: string[] = []
-    // The programs that measure their time (`without valgrind`) run alone, after the others: run
-    // with others that compute, they would measure the others.
+    # The programs that measure their time (`without valgrind`) run alone, after the others: run
+    # with others that compute, they would measure the others.
     mut together: Case[] = []
     mut alone: Case[] = []
 
@@ -476,8 +476,8 @@ export function runCases(source: string, building: boolean) {
     print(`${all.length()} cases`)
 }
 
-// A server of TCP on 127.0.0.1 for the tests (of the C library: `accept` and the reads wait on
-// a thread that helps, so that the other tasks run meanwhile).
+# A server of TCP on 127.0.0.1 for the tests (of the C library: `accept` and the reads wait on
+# a thread that helps, so that the other tasks run meanwhile).
 foreign 'c' {
     function socket(domain: CInt, kind: CInt, protocol: CInt): CInt
     function bind(fd: CInt, address: byte[], size: CInt): CInt
@@ -491,13 +491,13 @@ foreign 'c' {
     function setsockopt(fd: CInt, level: CInt, name: CInt, value: byte[], size: CInt): CInt
 }
 
-// A socket that listens, and its port.
+# A socket that listens, and its port.
 export type Listener = {
     fd: int
     port: int
 }
 
-// A `struct sockaddr_in` of 127.0.0.1: its family (after its size on macOS), its port.
+# A `struct sockaddr_in` of 127.0.0.1: its family (after its size on macOS), its port.
 function localAddress(port: int): byte[] {
     mut address: byte[] = [2, 0, byte(port >> 8), byte(port & 0xFF), 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
 
@@ -509,7 +509,7 @@ function localAddress(port: int): byte[] {
     return address
 }
 
-// Listens on a free port of 127.0.0.1.
+# Listens on a free port of 127.0.0.1.
 export function listenLocally(): Listener {
     immut fd = socket(2, 1, 0)
     assert(fd >= 0, 'no socket')
@@ -522,14 +522,14 @@ export function listenLocally(): Listener {
     return { fd: fd, port: int(address[2]) * 256 + int(address[3]) }
 }
 
-// The next connection.
+# The next connection.
 export function acceptConnection(listener: Listener): int {
     immut fd = accept(listener.fd, 0, 0)
     assert(fd >= 0, 'cannot accept')
     return fd
 }
 
-// What a connection gives at once (up to 4096 bytes, read as ASCII), or '' at its end.
+# What a connection gives at once (up to 4096 bytes, read as ASCII), or '' at its end.
 export function receive(fd: int): string {
     mut buffer: byte[] = []
 
@@ -550,7 +550,7 @@ export function receive(fd: int): string {
     return text
 }
 
-// Sends a text (ASCII) whole.
+# Sends a text (ASCII) whole.
 export function send(fd: int, text: string) {
     mut rest = text
 
@@ -567,8 +567,8 @@ export function closeSocket(fd: int) {
     close(fd)
 }
 
-// Sends `request` to the port of 127.0.0.1 (once something listens there), and reads the answer
-// until the connection ends, or 5 seconds without a byte.
+# Sends `request` to the port of 127.0.0.1 (once something listens there), and reads the answer
+# until the connection ends, or 5 seconds without a byte.
 export function exchange(port: int, request: string): string {
     mut fd = -1
 
@@ -582,7 +582,7 @@ export function exchange(port: int, request: string): string {
         }
     }
 
-    // SO_RCVTIMEO: a `struct timeval` of 5 seconds.
+    # SO_RCVTIMEO: a `struct timeval` of 5 seconds.
     immut level = if (system.os == system.MacOS) { 0xFFFF } else { 1 }
     immut option = if (system.os == system.MacOS) { 0x1006 } else { 20 }
     setsockopt(fd, level, option, [5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 16)

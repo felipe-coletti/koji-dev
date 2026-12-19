@@ -1,8 +1,8 @@
-// `koji:net`: the sockets of std/http.kj and koji:tls, in the library of the runtime written in Koji
-// (they call these functions by their names). A socket waits without stopping the other tasks: it
-// does not wait itself (O_NONBLOCK, MSG_DONTWAIT), and when it is not ready its task waits for it
-// (koji:task). What differs from one system to another is the module of each (koji:os): the
-// numbers of its sockets (koji:sockets), and its calls (Winsock on Windows).
+# `koji:net`: the sockets of std/http.kj and koji:tls, in the library of the runtime written in Koji
+# (they call these functions by their names). A socket waits without stopping the other tasks: it
+# does not wait itself (O_NONBLOCK, MSG_DONTWAIT), and when it is not ready its task waits for it
+# (koji:task). What differs from one system to another is the module of each (koji:os): the
+# numbers of its sockets (koji:sockets), and its calls (Winsock on Windows).
 
 import { SocketNumbers } from 'koji:sockets'
 import { accepted, afterConnect, closeSocket, dnsMessage, namesFind, namesFree, errnoPlace, keepSocketError, noPipeSignal, privateSocket, receiveNow, sendNow, setWaiting, socketAccept, socketBind, socketConnect, socketError, socketListen, socketNumbers, socketOpen, socketOptionGet, socketOptionSet, socketsStart } from 'koji:os'
@@ -12,20 +12,20 @@ extern function koji_system_errno(): CInt
 extern function koji_task_wait_fd(fd: int, writing: boolean, deadline: int): int
 extern function koji_monotonic_nanoseconds(): int
 
-// The numbers of the sockets of the system (koji:sockets), from its module (koji:os).
+# The numbers of the sockets of the system (koji:sockets), from its module (koji:os).
 immut numbers: SocketNumbers = socketNumbers()
 
-// Winsock on Windows, started before the first socket.
+# Winsock on Windows, started before the first socket.
 function startSockets() {
     socketsStart()
 }
 
-// The error of the last call of the sockets (on Windows, Winsock's own).
+# The error of the last call of the sockets (on Windows, Winsock's own).
 function netError(): int {
     return socketError()
 }
 
-// errno, which a function of C reads after this library's (std/http.kj): its 4 bytes.
+# errno, which a function of C reads after this library's (std/http.kj): its 4 bytes.
 function setErrno(code: int) {
     immut place = errnoPlace()
 
@@ -35,26 +35,26 @@ function setErrno(code: int) {
     }
 }
 
-// An int of C (32 bits, signed) at `address + at`.
+# An int of C (32 bits, signed) at `address + at`.
 function cInt(address: Address, at: int): int {
     immut word: int = read(address, at)
     immut low = word & 0xFFFFFFFF
     return if (low >= 0x80000000) { low - 0x100000000 } else { low }
 }
 
-// A socket that the programs a program runs do not get (FD_CLOEXEC).
+# A socket that the programs a program runs do not get (FD_CLOEXEC).
 function private(fd: int): int {
     privateSocket(fd)
     return fd
 }
 
-// Connects to `host` at `port` (strings of C), trying each of its addresses, each for at most
-// `seconds`, while the other tasks go on (finding the addresses does not let them): the socket, or
-// -1 for an error of DNS (the code of `gai_strerror` in `*code`), -2 for one of the connection
-// (errno in `*code`), -3 when it took too long.
+# Connects to `host` at `port` (strings of C), trying each of its addresses, each for at most
+# `seconds`, while the other tasks go on (finding the addresses does not let them): the socket, or
+# -1 for an error of DNS (the code of `gai_strerror` in `*code`), -2 for one of the connection
+# (errno in `*code`), -3 when it took too long.
 extern function koji_net_connect(host: Address, port: Address, seconds: int, code: Address): int {
-    // The addresses of the host for a stream (a list of `struct addrinfo`: koji:os); a word for
-    // getsockopt and its size.
+    # The addresses of the host for a stream (a list of `struct addrinfo`: koji:os); a word for
+    # getsockopt and its size.
     startSockets()
     immut found = allocate(8)
     write(found, 0, nullAddress())
@@ -80,9 +80,9 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
             error = netError()
         } else {
             noPipeSignal(fd)
-            // Without waiting: the task waits for the socket to be writable, its connection made.
+            # Without waiting: the task waits for the socket to be writable, its connection made.
             setWaiting(fd, false)
-            // The address: after the length (and the name on a BSD and on Windows).
+            # The address: after the length (and the name on a BSD and on Windows).
             immut place: Address = read(address, numbers.addressAt)
             mut connected = socketConnect(fd, place, cInt(address, 16))
 
@@ -94,7 +94,7 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
                 if (waited != 0) {
                     error = if (waited > 0) { numbers.timedOut } else { koji_system_errno() }
                 } else {
-                    // SO_ERROR: the outcome of the connection.
+                    # SO_ERROR: the outcome of the connection.
                     error = if (socketOptionGet(fd, numbers.level, numbers.socketError, option, offset(option, 8)) != 0) { netError() } else { cInt(option, 0) }
                 }
 
@@ -103,7 +103,7 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
                 if (connected != 0) { error = netError() }
             }
 
-            // It waits again (MSG_DONTWAIT does not), but on Windows.
+            # It waits again (MSG_DONTWAIT does not), but on Windows.
             if (connected == 0) {
                 afterConnect(fd)
 
@@ -127,13 +127,13 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
 }
 
 extern function koji_net_dns_message(code: int): Address {
-    // Windows has no `gai_strerror` in its DLLs: the code of Winsock.
+    # Windows has no `gai_strerror` in its DLLs: the code of Winsock.
     return dnsMessage(code)
 }
 
-// Bytes sent or received, or -1 (errno says why): when the socket is not ready, the task waits for
-// it while the others go on, at most until `deadline` (a monotonic time in nanoseconds, or -1),
-// after which errno is ETIMEDOUT.
+# Bytes sent or received, or -1 (errno says why): when the socket is not ready, the task waits for
+# it while the others go on, at most until `deadline` (a monotonic time in nanoseconds, or -1),
+# after which errno is ETIMEDOUT.
 extern function koji_net_send_within(fd: int, bytes: Address, size: int, deadline: int): int {
     while (true) {
         immut sent = sendNow(fd, bytes, size)
@@ -178,8 +178,8 @@ extern function koji_net_receive_within(fd: int, bytes: Address, size: int, dead
     return -1
 }
 
-// Waits for the socket while the other tasks go on: whether it is ready (errno says why not, and is
-// ETIMEDOUT once `deadline` passed).
+# Waits for the socket while the other tasks go on: whether it is ready (errno says why not, and is
+# ETIMEDOUT once `deadline` passed).
 function waited(fd: int, writing: boolean, deadline: int): boolean {
     immut outcome = koji_task_wait_fd(fd, writing, deadline)
 
@@ -201,9 +201,9 @@ extern function koji_net_receive(fd: int, bytes: Address, size: int): int {
     return koji_net_receive_within(fd, bytes, size, -1)
 }
 
-// A socket that listens on `port` of every IPv4 address of the machine, or -1 (errno in `*code`).
+# A socket that listens on `port` of every IPv4 address of the machine, or -1 (errno in `*code`).
 extern function koji_net_listen(port: int, code: Address): int {
-    // AF_INET, SOCK_STREAM
+    # AF_INET, SOCK_STREAM
     startSockets()
     immut fd = private(socketOpen(2, 1, 0))
 
@@ -212,8 +212,8 @@ extern function koji_net_listen(port: int, code: Address): int {
         return -1
     }
 
-    // SO_REUSEADDR; a `struct sockaddr_in`: its family (after its size on a BSD), its port (in
-    // the order of the network), the address 0.
+    # SO_REUSEADDR; a `struct sockaddr_in`: its family (after its size on a BSD), its port (in
+    # the order of the network), the address 0.
     immut on = allocate(8)
     write(on, 0, 1)
     socketOptionSet(fd, numbers.level, numbers.reuseAddress, on, 4)
@@ -248,14 +248,14 @@ extern function koji_net_listen(port: int, code: Address): int {
     return fd
 }
 
-// The next connection to a socket that listens, while the other tasks go on: its socket, or -1
-// (errno says why).
+# The next connection to a socket that listens, while the other tasks go on: its socket, or -1
+# (errno says why).
 extern function koji_net_accept(listener: int): int {
     while (true) {
         immut fd = private(socketAccept(listener))
 
         if (fd >= 0) {
-            // The BSDs give it the flags of the socket that listens (Windows too, which keeps it).
+            # The BSDs give it the flags of the socket that listens (Windows too, which keeps it).
             accepted(fd)
 
             return fd

@@ -41,7 +41,7 @@ This document outlines the planned features and milestones for the Koji programm
 -   [x] Foreign functions: `foreign` blocks with safe types and handles
 -   [x] Generating machine code without a C compiler (Linux on x86-64 and arm64, macOS on arm64 and x86-64, Windows on x86-64: the code, the runtime library and the linking, each tested in CI on its own system; the C backend retired)
 -   [x] Koji alone builds and tests Koji: the test suite and the generators of the tables of the library are written in Koji (no Rust, no C compiler)
--   [ ] A playground on the web (`koji-playground`): programs compiled and run on a server, each isolated, as the playgrounds of Rust and Go do
+-   [ ] A playground on the web (`koji-playground`): programs compiled and run on a server, each isolated
 -   [x] Editor support: a language server (`kojic lsp`), a TextMate grammar, and an extension of VS Code on the Marketplace and Open VSX
 -   [ ] Lines of Koji in debuggers and profilers: debugging information (DWARF) in the executables of Linux and macOS, so that gdb, lldb and perf show the functions, lines and variables of the source
 -   [ ] Benchmarks of the generated code in `bench/`, each against the same program in safe Rust (`rustc -O`), the language Koji means to come after, with Koji within 1.2 times their time (the programs and `bench/run.sh` are there; Koji is at 0.5 to 9 times)

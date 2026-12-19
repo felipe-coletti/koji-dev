@@ -57,7 +57,7 @@ The `system` module gives access to the command line, the environment, the exit 
         Linux
         MacOS
         Windows
-        Other(name: string) // another system, by its name: 'freebsd'
+        Other(name: string) # another system, by its name: 'freebsd'
     }
     ```
 
@@ -83,7 +83,7 @@ The `system` module gives access to the command line, the environment, the exit 
     type Architecture = {
         X64
         Arm64
-        OtherArchitecture(name: string) // another processor, by its name: 'riscv64'
+        OtherArchitecture(name: string) # another processor, by its name: 'riscv64'
     }
     ```
 
@@ -112,9 +112,9 @@ Its methods run it:
 
 ```koji
 type SystemError = {
-    NotFound(command: string) // there is no such program
-    PermissionDenied(command: string) // it cannot be run
-    Io(command: string, message: string) // any other failure of the operating system
+    NotFound(command: string) # there is no such program
+    PermissionDenied(command: string) # it cannot be run
+    Io(command: string, message: string) # any other failure of the operating system
 }
 ```
 
@@ -135,7 +135,7 @@ print(`Hello, ${args[0]}!`)
 
 match (system.capture('git', ['--version'])) {
     Ok(output) => print(output.stdout.trim())
-    Err(error) => print(error) // command 'git' not found
+    Err(error) => print(error) # command 'git' not found
 }
 
 match (system.run('git', ['status'])) {

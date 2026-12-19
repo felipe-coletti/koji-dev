@@ -1,9 +1,9 @@
-// Decimal literals: `1.5` where a `decimal` is expected is exactly 15e-1. A decimal has 34
-// significant digits (std/koji/decimal.kj); a literal is kept without trailing zeros, and zero
-// is 0e-6176.
+# Decimal literals: `1.5` where a `decimal` is expected is exactly 15e-1. A decimal has 34
+# significant digits (std/koji/decimal.kj); a literal is kept without trailing zeros, and zero
+# is 0e-6176.
 
-// A decimal as coefficient * 10^exponent, the coefficient (up to 34 digits, more than an int
-// holds) as high * 10^17 + low.
+# A decimal as coefficient * 10^exponent, the coefficient (up to 34 digits, more than an int
+# holds) as high * 10^17 + low.
 export type DecimalParts = {
     negative: boolean
     high: int
@@ -15,10 +15,10 @@ immut precision = 34
 immut smallestExponent = -6176
 immut largestExponent = 6111
 
-// A value is below 10^limit (digits of the coefficient plus the exponent).
+# A value is below 10^limit (digits of the coefficient plus the exponent).
 immut limit = 6145
 
-// The decimal that the literal `text` writes (like `-12.5e3`), or why it is not one.
+# The decimal that the literal `text` writes (like `-12.5e3`), or why it is not one.
 export function decimalLiteral(text: string): Result[DecimalParts, string] {
     immut negative = text.startsWith('-')
     immut unsigned = (if (negative) { text[1..] } else { text }).lower()
@@ -43,7 +43,7 @@ export function decimalLiteral(text: string): Result[DecimalParts, string] {
         None => {}
     }
 
-    // The significant digits, without the zeros before and after them.
+    # The significant digits, without the zeros before and after them.
     mut digits = ''
 
     for c in number {
@@ -63,7 +63,7 @@ export function decimalLiteral(text: string): Result[DecimalParts, string] {
         None => {}
     }
 
-    // The zeros after the last significant digit belong to the exponent.
+    # The zeros after the last significant digit belong to the exponent.
     while (digits.endsWith('0')) {
         digits = digits[..digits.length() - 1]
         exponent += 1
@@ -79,7 +79,7 @@ export function decimalLiteral(text: string): Result[DecimalParts, string] {
 
     if (exponent < smallestExponent) { return Err(`decimal literal ${text} is too small for a decimal`) }
 
-    // A large exponent takes zeros in the coefficient instead (1e6144 is 10^33 * 10^6111).
+    # A large exponent takes zeros in the coefficient instead (1e6144 is 10^33 * 10^6111).
     while (exponent > largestExponent) {
         digits += '0'
         exponent -= 1
@@ -89,7 +89,7 @@ export function decimalLiteral(text: string): Result[DecimalParts, string] {
     return Ok({ negative: negative, high: valueOf(digits[..split]), low: valueOf(digits[split..]), exponent: exponent })
 }
 
-// The int that digits write (at most 17 of them), 0 for none.
+# The int that digits write (at most 17 of them), 0 for none.
 function valueOf(digits: string): int {
     return match (int(digits)) {
         Ok(value) => value
@@ -97,7 +97,7 @@ function valueOf(digits: string): int {
     }
 }
 
-// The decimal as the IR shows it: `15e-1`.
+# The decimal as the IR shows it: `15e-1`.
 export function decimalText(parts: DecimalParts): string {
     immut sign = if (parts.negative) { '-' } else { '' }
 
@@ -108,7 +108,7 @@ export function decimalText(parts: DecimalParts): string {
     return `${sign}${parts.high}${zeros}${low}e${parts.exponent}`
 }
 
-// The int that `0xff` writes.
+# The int that `0xff` writes.
 export function hexInt(text: string): Result[int, string] {
     immut digits = text[2..].lower()
 
@@ -125,8 +125,8 @@ export function hexInt(text: string): Result[int, string] {
     return Ok(value)
 }
 
-// The float that `0x1.8p1` writes (1.5 * 2^1), which it must write exactly: at most 53
-// significant bits, in the range of a float.
+# The float that `0x1.8p1` writes (1.5 * 2^1), which it must write exactly: at most 53
+# significant bits, in the range of a float.
 export function hexFloat(text: string): Result[float, string] {
     immut lower = text.lower()
     immut negative = lower.startsWith('-')
@@ -148,7 +148,7 @@ export function hexFloat(text: string): Result[float, string] {
         None => {}
     }
 
-    // The digits without the point: each one after it is 4 bits below.
+    # The digits without the point: each one after it is 4 bits below.
     mut mantissa = ''
 
     for c in digits {
@@ -183,7 +183,7 @@ export function hexFloat(text: string): Result[float, string] {
         value = value * 16 + hexValue(c)
     }
 
-    // An odd mantissa: its bits are the significant ones.
+    # An odd mantissa: its bits are the significant ones.
     while (value % 2 == 0) {
         value = value / 2
         exponent += 1
@@ -203,7 +203,7 @@ export function hexFloat(text: string): Result[float, string] {
 
     if (exponent < -1074) { return Err(`${text} is too small for a float: it would be rounded`) }
 
-    // Exact: the runtime reads the text without rounding anything.
+    # Exact: the runtime reads the text without rounding anything.
     return match (float(text)) {
         Ok(result) => Ok(result)
         Err(_) => Err(`${text} is not a float`)

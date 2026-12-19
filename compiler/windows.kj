@@ -1,7 +1,7 @@
-// Windows to the compiler (x86-64): COFF, its linker of PE, its convention for the calls of C, its
-// entry (koji_windows_start, which keeps the environment), threads started at adapters, the limits
-// of the stack in the block of the thread, Sleep, and the calls of the system made by the runtime
-// over the DLLs of the system (kernel32), never the C library.
+# Windows to the compiler (x86-64): COFF, its linker of PE, its convention for the calls of C, its
+# entry (koji_windows_start, which keeps the environment), threads started at adapters, the limits
+# of the stack in the block of the thread, Sleep, and the calls of the system made by the runtime
+# over the DLLs of the system (kernel32), never the C library.
 
 import { SystemDescription, Coff, CoffArchive, PeLinker, FromEntry, NoArmBuild } from 'platform.kj'
 
