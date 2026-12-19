@@ -1,10 +1,10 @@
-// `koji:bignum`: numbers modulo an odd number of up to 8192 bits, by Montgomery's multiplication, in
-// the library of the runtime written in Koji: what the elliptic curves of NIST and RSA compute with.
-// A number is limbs of 64 bits, the lowest first (the bits of ints, at an address); a modulus keeps
-// its limbs, -1/p modulo 2^64 and R^2 modulo p (R = 2^(64 n)), and two numbers to work in (the
-// library has one thread: no operation allocates). Products are U128: a limb times a
-// limb plus two limbs fits 128 bits. Multiplying, adding and subtracting take the same steps
-// whatever the numbers are (the last subtraction is chosen with a mask).
+# `koji:bignum`: numbers modulo an odd number of up to 8192 bits, by Montgomery's multiplication, in
+# the library of the runtime written in Koji: what the elliptic curves of NIST and RSA compute with.
+# A number is limbs of 64 bits, the lowest first (the bits of ints, at an address); a modulus keeps
+# its limbs, -1/p modulo 2^64 and R^2 modulo p (R = 2^(64 n)), and two numbers to work in (the
+# library has one thread: no operation allocates). Products are U128: a limb times a
+# limb plus two limbs fits 128 bits. Multiplying, adding and subtracting take the same steps
+# whatever the numbers are (the last subtraction is chosen with a mask).
 
 import { Address, CSize, U128, allocate, free, lowWord, read, wide, wordProduct, write } from 'koji:unsafe'
 
@@ -32,7 +32,7 @@ function wordOf(n: Address, i: int): U128 {
     return wide(limb(n, i), 0)
 }
 
-// A number of `count` limbs, zero.
+# A number of `count` limbs, zero.
 export function zeroNumber(count: int): Address {
     immut n = allocate(count * 8 + 8)
 
@@ -43,8 +43,8 @@ export function zeroNumber(count: int): Address {
     return n
 }
 
-// The number of the big-endian bytes at `bytes` (`size` of them), in `count` limbs (the bytes beyond
-// them are dropped).
+# The number of the big-endian bytes at `bytes` (`size` of them), in `count` limbs (the bytes beyond
+# them are dropped).
 export function fromBytes(bytes: Address, size: int, count: int): Address {
     immut n = zeroNumber(count)
 
@@ -58,7 +58,7 @@ export function fromBytes(bytes: Address, size: int, count: int): Address {
     return n
 }
 
-// The `size` big-endian bytes of a number of `count` limbs, at `out`.
+# The `size` big-endian bytes of a number of `count` limbs, at `out`.
 export function toBytes(n: Address, count: int, out: Address, size: int) {
     for i in range(size) {
         immut index = i / 8
@@ -67,12 +67,12 @@ export function toBytes(n: Address, count: int, out: Address, size: int) {
     }
 }
 
-// -1 / x modulo 2^64, for an odd x (Newton's iteration doubles the correct bits).
+# -1 / x modulo 2^64, for an odd x (Newton's iteration doubles the correct bits).
 function negativeInverse(x: int): int {
     mut inverse = 1
 
     for _ in range(6) {
-        // inverse = inverse * (2 - x * inverse)
+        # inverse = inverse * (2 - x * inverse)
         immut product = lowWord(wordProduct(wide(x, 0), wide(inverse, 0)))
         immut factor = lowWord(wide(2, 0) - wide(product, 0))
         inverse = lowWord(wordProduct(wide(inverse, 0), wide(factor, 0)))
@@ -81,11 +81,11 @@ function negativeInverse(x: int): int {
     return lowWord(wide(0, 0) - wide(inverse, 0))
 }
 
-// The modulus of the big-endian bytes at `bytes` (an odd number).
+# The modulus of the big-endian bytes at `bytes` (an odd number).
 export function modulusOf(bytes: Address, size: int): Modulus {
     immut count = (size + 7) / 8
     immut limbs = fromBytes(bytes, size, count)
-    // R^2 modulo p: 1 doubled 128 n times, each time reduced.
+    # R^2 modulo p: 1 doubled 128 n times, each time reduced.
     immut squared = zeroNumber(count)
     setLimb(squared, 0, 1)
 
@@ -98,7 +98,7 @@ export function modulusOf(bytes: Address, size: int): Modulus {
     return { count: count, limbs: limbs, inverse: negativeInverse(limb(limbs, 0)), squared: squared, sum: zeroNumber(count), difference: zeroNumber(count) }
 }
 
-// n = 2n: the bit that leaves the top.
+# n = 2n: the bit that leaves the top.
 function shiftLeftOne(n: Address, count: int): int {
     mut carry = 0
 
@@ -111,8 +111,8 @@ function shiftLeftOne(n: Address, count: int): int {
     return carry
 }
 
-// A modulus with its own space for sums and differences (the rest shared with `m`), for a thread
-// that works with a modulus other threads share; given back with `freeScratch`.
+# A modulus with its own space for sums and differences (the rest shared with `m`), for a thread
+# that works with a modulus other threads share; given back with `freeScratch`.
 export function withScratch(m: Modulus): Modulus {
     return { count: m.count, limbs: m.limbs, inverse: m.inverse, squared: m.squared, sum: zeroNumber(m.count), difference: zeroNumber(m.count) }
 }
@@ -122,14 +122,14 @@ export function freeScratch(m: Modulus) {
     free(m.difference)
 }
 
-// The memory of a modulus given back.
+# The memory of a modulus given back.
 export function freeModulus(m: Modulus) {
     for each in [m.limbs, m.squared, m.sum, m.difference] {
         free(each)
     }
 }
 
-// -1, 0 or 1 (not in constant time: for the setup and for public numbers).
+# -1, 0 or 1 (not in constant time: for the setup and for public numbers).
 export function compare(a: Address, b: Address, count: int): int {
     mut i = count - 1
 
@@ -145,7 +145,7 @@ export function compare(a: Address, b: Address, count: int): int {
     return 0
 }
 
-// a -= b: the borrow out (0 or 1).
+# a -= b: the borrow out (0 or 1).
 export function subtractInPlace(a: Address, b: Address, count: int): int {
     mut borrow: U128 = 0
 
@@ -158,7 +158,7 @@ export function subtractInPlace(a: Address, b: Address, count: int): int {
     return lowWord(borrow)
 }
 
-// a += b: the carry out.
+# a += b: the carry out.
 export function addInPlace(a: Address, b: Address, count: int): int {
     mut carry: U128 = 0
 
@@ -171,7 +171,7 @@ export function addInPlace(a: Address, b: Address, count: int): int {
     return lowWord(carry)
 }
 
-// out = a when `choose` is 1, b when it is 0, with masks.
+# out = a when `choose` is 1, b when it is 0, with masks.
 export function select(out: Address, a: Address, b: Address, count: int, choose: int) {
     immut mask = 0 - choose
 
@@ -180,10 +180,10 @@ export function select(out: Address, a: Address, b: Address, count: int, choose:
     }
 }
 
-// out = a * b / R modulo p (out may be a or b); a and b below p. Through `t` (count + 2 limbs). The
-// product by a limb of b and the reduction in one pass ("FIOS"): t = (t + a b_i + m p) / 2^64, m
-// chosen so that the low limb is zero; two carries, each below 2^64 (a limb times a limb plus two
-// limbs fits 128 bits).
+# out = a * b / R modulo p (out may be a or b); a and b below p. Through `t` (count + 2 limbs). The
+# product by a limb of b and the reduction in one pass ("FIOS"): t = (t + a b_i + m p) / 2^64, m
+# chosen so that the low limb is zero; two carries, each below 2^64 (a limb times a limb plus two
+# limbs fits 128 bits).
 export function multiply(m: Modulus, out: Address, a: Address, b: Address, t: Address) {
     immut count = m.count
     immut p = m.limbs
@@ -195,7 +195,7 @@ export function multiply(m: Modulus, out: Address, a: Address, b: Address, t: Ad
     for i in range(count) {
         immut factor = wordOf(b, i)
         immut first = wordOf(t, 0) + wordProduct(wordOf(a, 0), factor)
-        // m = t[0] * (-1/p) modulo 2^64.
+        # m = t[0] * (-1/p) modulo 2^64.
         immut reducer = wide(lowWord(wordProduct(first, wide(m.inverse, 0))), 0)
         mut high: U128 = first >> 64
         mut low: U128 = (wide(lowWord(first), 0) + wordProduct(reducer, wordOf(p, 0))) >> 64
@@ -208,7 +208,7 @@ export function multiply(m: Modulus, out: Address, a: Address, b: Address, t: Ad
             setLimb(t, j - 1, lowWord(reduced))
         }
 
-        // t below 2p: its top limb 0 or 1.
+        # t below 2p: its top limb 0 or 1.
         immut top = wordOf(t, count) + high + low
         setLimb(t, count - 1, lowWord(top))
         setLimb(t, count, lowWord(top >> 64))
@@ -217,19 +217,19 @@ export function multiply(m: Modulus, out: Address, a: Address, b: Address, t: Ad
     reduceOnce(m, out, t)
 }
 
-// out = t - p when t (count + 1 limbs, not `m.difference`) is at least p, else t; chosen with a
-// mask.
+# out = t - p when t (count + 1 limbs, not `m.difference`) is at least p, else t; chosen with a
+# mask.
 function reduceOnce(m: Modulus, out: Address, t: Address) {
     immut count = m.count
     immut difference = m.difference
     moveBytes(difference, t, count * 8)
     immut borrow = subtractInPlace(difference, m.limbs, count)
-    // t >= p when the top limb (0 or 1) covers the borrow; t is kept when it does not.
+    # t >= p when the top limb (0 or 1) covers the borrow; t is kept when it does not.
     immut keep = borrow & (limb(t, count) ^ 1)
     select(out, t, difference, count, keep)
 }
 
-// out = a + b modulo p, out = a - b modulo p (a and b below p).
+# out = a + b modulo p, out = a - b modulo p (a and b below p).
 export function addModulo(m: Modulus, out: Address, a: Address, b: Address) {
     immut count = m.count
     immut sum = m.sum
@@ -243,7 +243,7 @@ export function subtractModulo(m: Modulus, out: Address, a: Address, b: Address)
     immut difference = m.sum
     moveBytes(difference, a, count * 8)
     immut borrow = subtractInPlace(difference, b, count)
-    // Below zero: p added back (the mask keeps p or makes it zero).
+    # Below zero: p added back (the mask keeps p or makes it zero).
     immut mask = 0 - borrow
     mut carry: U128 = 0
 
@@ -254,7 +254,7 @@ export function subtractModulo(m: Modulus, out: Address, a: Address, b: Address)
     }
 }
 
-// Into the form of Montgomery (a R modulo p), and back out of it.
+# Into the form of Montgomery (a R modulo p), and back out of it.
 export function toForm(m: Modulus, out: Address, a: Address, t: Address) {
     multiply(m, out, a, m.squared, t)
 }
@@ -266,17 +266,17 @@ export function fromForm(m: Modulus, out: Address, a: Address, t: Address) {
     free(one)
 }
 
-// a below p (the number of the bytes of a signature or a point must be).
+# a below p (the number of the bytes of a signature or a point must be).
 export function belowModulus(m: Modulus, a: Address): boolean {
     return compare(a, m.limbs, m.count) < 0
 }
 
-// out = base^exponent modulo p, with base and out in the form of Montgomery; the exponent is the
-// big-endian bytes at `exponent` (public: its bits decide the steps).
+# out = base^exponent modulo p, with base and out in the form of Montgomery; the exponent is the
+# big-endian bytes at `exponent` (public: its bits decide the steps).
 export function power(m: Modulus, out: Address, base: Address, exponent: Address, size: int, t: Address) {
     immut count = m.count
     immut result = zeroNumber(count)
-    // 1 in the form of Montgomery: R modulo p.
+    # 1 in the form of Montgomery: R modulo p.
     immut one = zeroNumber(count)
     setLimb(one, 0, 1)
     toForm(m, result, one, t)
@@ -299,7 +299,7 @@ export function power(m: Modulus, out: Address, base: Address, exponent: Address
     free(result)
 }
 
-// out = 1 / a modulo a prime p (a^(p - 2)), in the form of Montgomery.
+# out = 1 / a modulo a prime p (a^(p - 2)), in the form of Montgomery.
 export function invertModulo(m: Modulus, out: Address, a: Address, t: Address) {
     immut count = m.count
     immut exponent = zeroNumber(count)
@@ -315,8 +315,8 @@ export function invertModulo(m: Modulus, out: Address, a: Address, t: Address) {
     free(exponent)
 }
 
-// For C (the tests of the library): base^exponent modulo p, all big-endian bytes of `size` bytes
-// (those of p), at `out`.
+# For C (the tests of the library): base^exponent modulo p, all big-endian bytes of `size` bytes
+# (those of p), at `out`.
 extern function koji_modular_power(base: Address, exponent: Address, exponentSize: CSize, modulus: Address, size: CSize, out: Address) {
     immut m = modulusOf(modulus, size)
     immut t = zeroNumber(m.count + 2)

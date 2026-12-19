@@ -8,7 +8,7 @@ import task
 
 immut urls = ['https://example.com', 'https://example.org']
 
-// The two requests are sent at once, and the program waits for both.
+# The two requests are sent at once, and the program waits for both.
 immut pages = task.all([() => http.get(urls[0]), () => http.get(urls[1])])
 ```
 
@@ -58,7 +58,7 @@ immut results = task.group((tasks) => {
     return [slow.wait(), fast.wait()]
 })
 
-print(results) // ['slow', 'fast'], after 0.2 seconds
+print(results) # ['slow', 'fast'], after 0.2 seconds
 ```
 
 The parameter of the function given to `group` needs no type: it is a `task.Group`, from the type `group` expects (and so for every anonymous function given where its type is known).
@@ -115,7 +115,7 @@ immut total = task.group((tasks) => {
     return sum.wait()
 })
 
-print(total) // 4950
+print(total) # 4950
 ```
 
 ### Shared Values
@@ -145,7 +145,7 @@ task.group((tasks) => {
     }
 })
 
-print(visits.get()) // 100
+print(visits.get()) # 100
 ```
 
 `update` copies a large value (a list, a map) that it changes: to collect many values, have the tasks return them, or send them through a channel.

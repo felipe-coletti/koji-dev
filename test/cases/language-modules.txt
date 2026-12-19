@@ -1,6 +1,6 @@
-// Programs run by `kojic run` with other files (test/cases.kj): as test/cases/language.txt, and
-// `---- main <name>` names the program's file, `---- file <path>` writes another file next to it,
-// and `---- error containing` gives a part of the error that must end the program.
+# Programs run by `kojic run` with other files (test/cases.kj): as test/cases/language.txt, and
+# `---- main <name>` names the program's file, `---- file <path>` writes another file next to it,
+# and `---- error containing` gives a part of the error that must end the program.
 
 ==== panics_name_modules_as_imports_write_them
 ---- main main.kj
@@ -274,14 +274,14 @@ Shape is opaque: its variants are not visible outside its module
 ==== modules_and_imports
 ---- main main.kj
 ---- source
-// file: main.kj
+# file: main.kj
 
 import math from 'math.kj'
 import { add, subtract, Shape, origin } from 'math.kj'
 
 immut result: int = math.add(5, 10)
 
-print(result) // 15
+print(result) # 15
 print(add(5, 10), subtract(5, 10))
 
 immut s: Shape = Circle(1.0)
@@ -290,7 +290,7 @@ immut t: math.Shape = math.Square(2.0)
 print(s, t)
 print(origin, math.origin)
 ---- file math.kj
-// file: math.kj
+# file: math.kj
 
 export function add(a: int, b: int): int {
     return a + b

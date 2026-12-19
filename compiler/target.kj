@@ -1,47 +1,47 @@
-// Code for one system (see "Code for one system" in doc/design.md): a condition on `system.os` or
-// `system.architecture`, globals of std/system.kj, is a constant once the platform (the system and
-// the processor) is known. For a platform, the values that come from those globals (their variants,
-// comparisons of them with a variant, and what they decide) are folded, so each branch on them goes
-// one way, and the blocks the others led to are not reached. The native backend keeps the blocks of
-// the platform it compiles for (inline.kj).
+# Code for one system (see "Code for one system" in doc/design.md): a condition on `system.os` or
+# `system.architecture`, globals of std/system.kj, is a constant once the platform (the system and
+# the processor) is known. For a platform, the values that come from those globals (their variants,
+# comparisons of them with a variant, and what they decide) are folded, so each branch on them goes
+# one way, and the blocks the others led to are not reached. The native backend keeps the blocks of
+# the platform it compiles for (inline.kj).
 
 import { Operand, IrFunction, IrProgram } from 'ir.kj'
 import { changes } from 'borrow.kj'
 import { successors } from 'liveness.kj'
 
-// The systems and the processors: the variants of `OperatingSystem` (Linux, MacOS, Windows, Other)
-// and of `Architecture` (X64, Arm64, OtherArchitecture), in order. A platform is one of each:
-// `system * architectureCount + architecture`.
+# The systems and the processors: the variants of `OperatingSystem` (Linux, MacOS, Windows, Other)
+# and of `Architecture` (X64, Arm64, OtherArchitecture), in order. A platform is one of each:
+# `system * architectureCount + architecture`.
 immut architectureCount = 3
 
-// A function on one system: the blocks it reaches, and where each block goes when the system decides
-// it (-1 when it does not).
+# A function on one system: the blocks it reaches, and where each block goes when the system decides
+# it (-1 when it does not).
 export type Folded = {
     reached: boolean[]
     goes: int[]
-    // What is known of each local on the platform: a flag (a comparison with `system.os`), a number
-    // (the tag of its variant).
+    # What is known of each local on the platform: a flag (a comparison with `system.os`), a number
+    # (the tag of its variant).
     flags: Option[boolean][]
     numbers: Option[int][]
 }
 
-// The globals `system.os` and `system.architecture` (-1 for none).
+# The globals `system.os` and `system.architecture` (-1 for none).
 export type Platformed = {
     system: int
     architecture: int
 }
 
-// What is known of a local on the platform (each local given one value only).
+# What is known of a local on the platform (each local given one value only).
 type Known = {
-    // The global whose value it is (`system.os` or `system.architecture`), or -1.
+    # The global whose value it is (`system.os` or `system.architecture`), or -1.
     system: int[]
     numbers: Option[int][]
     flags: Option[boolean][]
-    // A record of a variant without fields, made there.
+    # A record of a variant without fields, made there.
     variants: int[]
 }
 
-// `routine` on the platform `platform`, the globals being `globals`.
+# `routine` on the platform `platform`, the globals being `globals`.
 export function foldFor(routine: IrFunction, globals: Platformed, platform: int): Folded {
     immut count = routine.blocks.length()
     mut goes: int[] = []
@@ -71,7 +71,7 @@ export function foldFor(routine: IrFunction, globals: Platformed, platform: int)
         }
     }
 
-    // The blocks reached from the first.
+    # The blocks reached from the first.
     mut reached: boolean[] = []
 
     for _ in range(count) {
@@ -101,8 +101,8 @@ export function foldFor(routine: IrFunction, globals: Platformed, platform: int)
     return { reached: reached, goes: goes, flags: flags, numbers: numbers }
 }
 
-// Whether the function reads `system.os` or `system.architecture` (only then can its blocks depend on
-// the platform).
+# Whether the function reads `system.os` or `system.architecture` (only then can its blocks depend on
+# the platform).
 export function readsSystem(routine: IrFunction, globals: Platformed): boolean {
     if (globals.system < 0 and globals.architecture < 0) { return false }
 
@@ -133,7 +133,7 @@ function isPlatformGlobal(globals: Platformed, id: int): boolean {
     return id >= 0 and (id == globals.system or id == globals.architecture)
 }
 
-// The variant of a platform global on the platform.
+# The variant of a platform global on the platform.
 function variantOn(globals: Platformed, id: int, platform: int): int {
     return if (id == globals.system) { platform / architectureCount } else { platform % architectureCount }
 }
@@ -159,7 +159,7 @@ function facts(routine: IrFunction, globals: Platformed, platform: int): Known {
         }
     }
 
-    // Until nothing changes (a value is known once what it is made from is).
+    # Until nothing changes (a value is known once what it is made from is).
     mut changed = true
 
     while (changed) {
@@ -243,12 +243,12 @@ function facts(routine: IrFunction, globals: Platformed, platform: int): Known {
     return known
 }
 
-// What is known of a local, as text (to see whether it changed).
+# What is known of a local, as text (to see whether it changed).
 function describe(known: Known, local: int): string {
     return `${known.system[local]} ${known.numbers[local]} ${known.flags[local]} ${known.variants[local]}`
 }
 
-// The platform global an operand is the value of, or -1.
+# The platform global an operand is the value of, or -1.
 function globalOf(known: Known, value: Operand, globals: Platformed): int {
     return match (value) {
         GlobalOp(id) => if (isPlatformGlobal(globals, id)) { id } else { -1 }
@@ -280,14 +280,14 @@ function variantOf(known: Known, value: Operand): int {
     }
 }
 
-// The globals of the platform in a program.
+# The globals of the platform in a program.
 export function platformGlobals(program: IrProgram): Platformed {
     return { system: program.systemGlobal, architecture: program.architectureGlobal }
 }
 
-// The functions a program may call on the platform `platform` (-1: on any, every branch kept):
-// from `main`, the functions C calls and the `display` methods C shows values with, through the
-// calls, closures and drops of the blocks reached there.
+# The functions a program may call on the platform `platform` (-1: on any, every branch kept):
+# from `main`, the functions C calls and the `display` methods C shows values with, through the
+# calls, closures and drops of the blocks reached there.
 export function reachableFunctions(program: IrProgram, platform: int): boolean[] {
     immut globals = platformGlobals(program)
     immut count = program.functions.length()

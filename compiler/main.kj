@@ -1,5 +1,5 @@
-// kojic, the Koji compiler, written in Koji. It has no interpreter: `run` compiles the program and
-// runs it. It compiles itself: bootstrap/build.sh builds it from the C it generated for itself.
+# kojic, the Koji compiler, written in Koji. It has no interpreter: `run` compiles the program and
+# runs it. It compiles itself: bootstrap/build.sh builds it from the C it generated for itself.
 
 import file
 import path
@@ -21,7 +21,7 @@ import { serve } from 'lsp.kj'
 import { format } from 'format.kj'
 import { initModule, addModule, updateModules } from 'packages.kj'
 
-// The version of Koji: of the language, its standard library and this compiler.
+# The version of Koji: of the language, its standard library and this compiler.
 immut version = '0.5.0'
 
 immut usage = [
@@ -55,7 +55,7 @@ immut usage = [
     '(x64, arm64, macos-x64, macos-arm64, windows-x64).'
 ].join('\n')
 
-// The text of a system error (the one of the runtime).
+# The text of a system error (the one of the runtime).
 function ioMessage(error: file.FileError): string {
     return match (error) {
         NotFound(_) => 'No such file or directory (os error 2)'
@@ -83,17 +83,17 @@ function writeFile(name: string, text: string): Result[void, string] {
     }
 }
 
-// The lines of a text, ending with a line break.
+# The lines of a text, ending with a line break.
 function text(lines: string[]): string {
     return `${lines.join('\n')}\n`
 }
 
-// The checked and lowered program in `name`.
+# The checked and lowered program in `name`.
 function lowered(name: string): Result[IrProgram, string] {
     return lower(check(name)?)
 }
 
-// `kojic dump <stage> <file.kj>`: the text each stage gives, as `kojic dump` prints it.
+# `kojic dump <stage> <file.kj>`: the text each stage gives, as `kojic dump` prints it.
 function dumpStage(stage: string, name: string) {
     match (stage) {
         'types' => {
@@ -111,7 +111,7 @@ function dumpStage(stage: string, name: string) {
 
             return
         }
-        // The IR the native backend generates code from: small functions inlined (inline.kj).
+        # The IR the native backend generates code from: small functions inlined (inline.kj).
         'inlined' => {
             match (lowered(name)) {
                 Ok(program) => print(programText(inlineSmall(program)).join('\n'))
@@ -149,15 +149,15 @@ function dumpStage(stage: string, name: string) {
     }
 }
 
-// What `kojic build` writes.
+# What `kojic build` writes.
 type Build = {
     source: string
     output: string
-    // 'executable', 'c' or 'ir'.
+    # 'executable', 'c' or 'ir'.
     emit: string
 }
 
-// The options of `kojic build <file.kj> [-o <output>] [--emit c|ir|object]`.
+# The options of `kojic build <file.kj> [-o <output>] [--emit c|ir|object]`.
 function buildOptions(args: string[]): Build {
     mut source: Option[string] = None
     mut output: Option[string] = None
@@ -174,7 +174,7 @@ function buildOptions(args: string[]): Build {
             continue
         }
 
-        // The native backend (compiler/native.kj): the only one (as before, for scripts).
+        # The native backend (compiler/native.kj): the only one (as before, for scripts).
         if (arg == '--native') {
             emit = 'native'
             continue
@@ -223,9 +223,9 @@ function buildOptions(args: string[]): Build {
     return { source: name, output: chosen, emit: emit }
 }
 
-// The libraries of the system that programs link besides the C library: the threads that help
-// tasks with the calls that block (in the C library itself on recent systems). The mathematics of
-// floats is Koji's own (std/koji/floats.kj).
+# The libraries of the system that programs link besides the C library: the threads that help
+# tasks with the calls that block (in the C library itself on recent systems). The mathematics of
+# floats is Koji's own (std/koji/floats.kj).
 function systemLibraries(): string[] {
     return ['-lpthread']
 }
@@ -237,10 +237,10 @@ function variable(name: string, otherwise: string): string {
     }
 }
 
-// A new path in the temporary directory, ending with `extension`: named after the time, with a
-// number after it if that name is taken.
+# A new path in the temporary directory, ending with `extension`: named after the time, with a
+# number after it if that name is taken.
 function temporary(extension: string): string {
-    // TMPDIR; on Windows, TEMP or TMP (which have no /tmp).
+    # TMPDIR; on Windows, TEMP or TMP (which have no /tmp).
     immut fallback = if (system.os == system.Windows) { variable('TEMP', variable('TMP', '.')) } else { '/tmp' }
     immut directory = variable('TMPDIR', fallback)
     immut unique = string(time.now()).replace('.', '')
@@ -255,8 +255,8 @@ function temporary(extension: string): string {
     return name
 }
 
-// The runtime library: where KOJI_RUNTIME says, or next to kojic (`bootstrap/build.sh` puts them
-// together).
+# The runtime library: where KOJI_RUNTIME says, or next to kojic (`bootstrap/build.sh` puts them
+# together).
 function runtimeLibrary(): Option[string] {
     match (system.env('KOJI_RUNTIME')) {
         Some(runtime) => return Some(runtime)
@@ -277,8 +277,8 @@ function runtimeLibrary(): Option[string] {
     }
 }
 
-// The executable of the machine code of the native backend: its object file, linked with the runtime
-// by the linker of the system (the C compiler only links: there is no C).
+# The executable of the machine code of the native backend: its object file, linked with the runtime
+# by the linker of the system (the C compiler only links: there is no C).
 function linkNative(program: IrProgram, output: string): Result[void, string] {
     immut object = match (generateNative(program)) {
         Ok(bytes) => bytes
@@ -289,21 +289,21 @@ function linkNative(program: IrProgram, output: string): Result[void, string] {
         None => return Err('compile error: the runtime library (libkoji_runtime.a) is not next to kojic: set KOJI_RUNTIME to its path')
     }
 
-    // Koji's linker (linker.kj, machlink.kj, pelink.kj), with the shared libraries of the blocks
-    // `foreign`; the system's (KOJI_CC) when it cannot link the objects (KOJI_LINKER=koji to see
-    // why: a library found only as an archive, say), or with KOJI_LINKER=system.
+    # Koji's linker (linker.kj, machlink.kj, pelink.kj), with the shared libraries of the blocks
+    # `foreign`; the system's (KOJI_CC) when it cannot link the objects (KOJI_LINKER=koji to see
+    # why: a library found only as an archive, say), or with KOJI_LINKER=system.
     immut chosen = variable('KOJI_LINKER', '')
 
-    // The libraries it links always (the C library, its mathematics and its threads) may be named.
+    # The libraries it links always (the C library, its mathematics and its threads) may be named.
     mut foreign: string[] = []
 
     for library in program.libraries {
         if (not (library in ['c', 'm', 'pthread'])) { foreign.push(library) }
     }
 
-    // The linker of the system compiled for (Koji's, else the system's: see above).
+    # The linker of the system compiled for (Koji's, else the system's: see above).
     match (targetLinker()) {
-        // Koji's linker of ELF (linker.kj), with the shared libraries of the blocks `foreign`.
+        # Koji's linker of ELF (linker.kj), with the shared libraries of the blocks `foreign`.
         ElfLinker => {
             if (chosen != 'system') {
                 match (linkOwn(object, runtime, output, foreign)) {
@@ -314,8 +314,8 @@ function linkNative(program: IrProgram, output: string): Result[void, string] {
                 }
             }
         }
-        // Of Mach-O (machlink.kj), with the dynamic libraries of the blocks `foreign` (`foreign
-        // 'sqlite3'`: libsqlite3.dylib, its file or its stub in the SDK).
+        # Of Mach-O (machlink.kj), with the dynamic libraries of the blocks `foreign` (`foreign
+        # 'sqlite3'`: libsqlite3.dylib, its file or its stub in the SDK).
         MachLinker => {
             if (chosen != 'system') {
                 match (linkMachOwn(object, runtime, output, program.externs, foreign)) {
@@ -326,8 +326,8 @@ function linkNative(program: IrProgram, output: string): Result[void, string] {
                 }
             }
         }
-        // Of PE (pelink.kj), the only one: the functions of a block `foreign` from the DLL of its
-        // library (`foreign 'user32'`: user32.dll).
+        # Of PE (pelink.kj), the only one: the functions of a block `foreign` from the DLL of its
+        # library (`foreign 'user32'`: user32.dll).
         PeLinker => {
             mut dlls: Map[string, string] = [:]
 
@@ -368,11 +368,11 @@ function linkNative(program: IrProgram, output: string): Result[void, string] {
     }
 }
 
-// The executable of the object of a program and of the runtime library, by Koji's linker, with the
-// libraries of C of the system: the C library and its mathematics (and its threads, on systems
-// where they are a library of their own).
-// A program for macOS by Koji's linker of Mach-O: the object and those of the archive of the
-// runtime, with the dynamic libraries of `foreign` and the functions each gives.
+# The executable of the object of a program and of the runtime library, by Koji's linker, with the
+# libraries of C of the system: the C library and its mathematics (and its threads, on systems
+# where they are a library of their own).
+# A program for macOS by Koji's linker of Mach-O: the object and those of the archive of the
+# runtime, with the dynamic libraries of `foreign` and the functions each gives.
 function linkMachOwn(object: byte[], runtime: string, output: string, externs: IrExtern[], foreign: string[]): Result[void, string] {
     immut cpu = if (targetArm()) { 0x0100000C } else { 0x01000007 }
     mut libraries: Dylib[] = []
@@ -410,9 +410,9 @@ function linkMachOwn(object: byte[], runtime: string, output: string, externs: I
     }
 }
 
-// The dynamic library of a block `foreign` for macOS: its file (libsqlite3.dylib, in LIBRARY_PATH
-// or where Homebrew and others put them), or its stub in the SDK of macOS for a library of the
-// system (libz.tbd), whose file is in the cache of the dynamic loader.
+# The dynamic library of a block `foreign` for macOS: its file (libsqlite3.dylib, in LIBRARY_PATH
+# or where Homebrew and others put them), or its stub in the SDK of macOS for a library of the
+# system (libz.tbd), whose file is in the cache of the dynamic loader.
 function machLibrary(name: string, cpu: int): Result[Dylib, string] {
     mut directories: string[] = []
 
@@ -451,7 +451,7 @@ function machLibrary(name: string, cpu: int): Result[Dylib, string] {
 
     sdks += ['/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk', '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk']
 
-    // Where the tools of Xcode say it is, last (a process: only when the others have no stub).
+    # Where the tools of Xcode say it is, last (a process: only when the others have no stub).
     if (system.os == system.MacOS) {
         match (system.capture('xcrun', ['--show-sdk-path'])) {
             Ok(found) => if (found.status == 0 and found.stdout.trim() != '') { sdks.push(found.stdout.trim()) }
@@ -500,9 +500,9 @@ function linkWindowsOwn(object: byte[], runtime: string, output: string, dlls: M
     return writeBytes(output, executable)
 }
 
-// The shared library of a block `foreign` (`foreign 'sqlite3'`: libsqlite3.so, in the directories of
-// libraries of the system or of LIBRARY_PATH), through the script of the linker it may be (as
-// libc.so is): its path, or '' when there is none.
+# The shared library of a block `foreign` (`foreign 'sqlite3'`: libsqlite3.so, in the directories of
+# libraries of the system or of LIBRARY_PATH), through the script of the linker it may be (as
+# libc.so is): its path, or '' when there is none.
 function sharedLibrary(name: string, directories: string[]): string {
     mut all = directories
 
@@ -530,7 +530,7 @@ function sharedLibrary(name: string, directories: string[]): string {
 
         if (bytes.length() >= 4 and bytes[0] == 0x7F and bytes[1] == 0x45) { return found }
 
-        // A script: the first path of a shared library it names.
+        # A script: the first path of a shared library it names.
         match (file.open(found, file.Read)) {
             Ok(opened) => match (opened.read()) {
                 Ok(text) => {
@@ -561,8 +561,8 @@ function linkOwn(object: byte[], runtime: string, output: string, foreign: strin
         objects.push(member)
     }
 
-    // The libraries, and the symbols they define (found in the directories of libraries of the
-    // system).
+    # The libraries, and the symbols they define (found in the directories of libraries of the
+    # system).
     mut libraries: string[] = []
     mut provided: Set[string] = Set.from([])
     mut unchecked = false
@@ -570,16 +570,16 @@ function linkOwn(object: byte[], runtime: string, output: string, foreign: strin
     for name in ['libc.so.6', 'libpthread.so.0'] {
         mut found = ''
 
-        // Those of arm64 (on another system, those of its tools for arm64), or of x86-64.
+        # Those of arm64 (on another system, those of its tools for arm64), or of x86-64.
         immut directories = if (targetArm()) { ['/lib/aarch64-linux-gnu', '/usr/lib/aarch64-linux-gnu', '/usr/aarch64-linux-gnu/lib'] } else { ['/lib/x86_64-linux-gnu', '/usr/lib/x86_64-linux-gnu', '/lib64', '/usr/lib64', '/lib', '/usr/lib'] }
 
         for directory in directories {
             if (found == '' and file.exists(path.join(directory, name))) { found = path.join(directory, name) }
         }
 
-        // The threads may be in the C library itself (glibc 2.34 and later). Libraries that are
-        // not here (those of another processor, when Koji builds for it): named all the same, and
-        // the symbols the program needs from them left to the dynamic loader to find.
+        # The threads may be in the C library itself (glibc 2.34 and later). Libraries that are
+        # not here (those of another processor, when Koji builds for it): named all the same, and
+        # the symbols the program needs from them left to the dynamic loader to find.
         if (found == '') {
             if (name != 'libpthread.so.0') {
                 libraries.push(name)
@@ -604,7 +604,7 @@ function linkOwn(object: byte[], runtime: string, output: string, foreign: strin
         libraries.push(name)
     }
 
-    // The libraries of the blocks `foreign`, by their names for the dynamic loader.
+    # The libraries of the blocks `foreign`, by their names for the dynamic loader.
     immut systemDirectories = if (targetArm()) { ['/lib/aarch64-linux-gnu', '/usr/lib/aarch64-linux-gnu', '/usr/aarch64-linux-gnu/lib'] } else { ['/lib/x86_64-linux-gnu', '/usr/lib/x86_64-linux-gnu', '/lib64', '/usr/lib64', '/lib', '/usr/lib'] }
 
     for name in foreign {
@@ -649,7 +649,7 @@ function buildLibrary(output: string): Result[void, string] {
         Ok(bytes) => bytes
         Err(message) => return Err(`compile error: ${message}`)
     }
-    // An archive of the object, with the table of its symbols, as the system's linker reads it.
+    # An archive of the object, with the table of its symbols, as the system's linker reads it.
     return writeBytes(output, libraryArchive(object))
 }
 
@@ -665,7 +665,7 @@ function writeBytesTo(name: string, bytes: byte[]): Result[void, file.FileError]
     return out.writeBytes(bytes)
 }
 
-// Whether the native backend generates the code of this platform.
+# Whether the native backend generates the code of this platform.
 function nativeHere(): boolean {
     return match (system.os) {
         Linux => system.architecture == system.X64 or system.architecture == system.Arm64
@@ -675,14 +675,14 @@ function nativeHere(): boolean {
     }
 }
 
-// The executable of a program, by the backend of the platform.
+# The executable of a program, by the backend of the platform.
 function executable(program: IrProgram, output: string): Result[void, string] {
     if (not nativeHere()) { return Err('compile error: Koji builds executables for Linux, macOS and Windows on x86-64 and arm64 (Windows on x86-64 only): set KOJI_TARGET to one of them') }
 
     return linkNative(program, output)
 }
 
-// `kojic build`: the executable, the C or the IR of a program.
+# `kojic build`: the executable, the C or the IR of a program.
 function build(args: string[]) {
     immut options = buildOptions(args)
     immut program = match (lowered(options.source)) {
@@ -711,8 +711,8 @@ function build(args: string[]) {
     }
 }
 
-// `kojic run <file.kj> [arguments]`: compiles the program to a temporary executable, runs it with
-// the arguments and the terminal of kojic, and ends with its exit code.
+# `kojic run <file.kj> [arguments]`: compiles the program to a temporary executable, runs it with
+# the arguments and the terminal of kojic, and ends with its exit code.
 function runProgram(args: string[]) {
     immut program = match (lowered(args[0])) {
         Ok(program) => program
@@ -739,13 +739,13 @@ function runProgram(args: string[]) {
         }
     }
     file.remove(built)
-    // A program stopped by a signal has no exit code.
+    # A program stopped by a signal has no exit code.
     system.exit(if (code < 0) { 1 } else { code })
 }
 
-// The `.kj` files of `name`: itself, or those of a directory and its directories (sorted; those
-// whose names start with a dot left out, and the links to directories not followed, which may lead
-// back up).
+# The `.kj` files of `name`: itself, or those of a directory and its directories (sorted; those
+# whose names start with a dot left out, and the links to directories not followed, which may lead
+# back up).
 function sourceFiles(name: string, mut files: string[]) {
     match (file.list(name)) {
         Ok(entries) => {
@@ -765,8 +765,8 @@ function sourceFiles(name: string, mut files: string[]) {
     }
 }
 
-// Whether a file has tests: `test 'name' { ... }` at its top level (a syntax error is found when
-// it is checked).
+# Whether a file has tests: `test 'name' { ... }` at its top level (a syntax error is found when
+# it is checked).
 function hasTests(source: string): boolean {
     match (parser.parse(source)) {
         Ok(statements) => {
@@ -785,7 +785,7 @@ function hasTests(source: string): boolean {
     }
 }
 
-// The name of a function declared by a statement.
+# The name of a function declared by a statement.
 function unlocatedDeclaration(node: parser.Node): Option[string] {
     return match (node.kind) {
         Located(_, inner) => unlocatedDeclaration(inner)
@@ -794,7 +794,7 @@ function unlocatedDeclaration(node: parser.Node): Option[string] {
     }
 }
 
-// The name of a test as written, from the name of its function (`test 'it\'s'` is `it's`).
+# The name of a test as written, from the name of its function (`test 'it\'s'` is `it's`).
 function testDisplay(name: string): string {
     immut chars = name.chars()
     mut text = ''
@@ -820,8 +820,8 @@ function testDisplay(name: string): string {
     return text
 }
 
-// A text indented by four spaces, line by line (the line breaks at its end left out).
-// `n` in hexadecimal, as 0xC0000005.
+# A text indented by four spaces, line by line (the line breaks at its end left out).
+# `n` in hexadecimal, as 0xC0000005.
 function hexadecimal(n: int): string {
     immut digits = '0123456789ABCDEF'
     mut text = ''
@@ -851,16 +851,16 @@ function indented(text: string): string {
     return lines.join('\n')
 }
 
-// Seconds with two decimals (`0.25`).
+# Seconds with two decimals (`0.25`).
 function secondsText(seconds: decimal): string {
     immut hundredths = int(seconds * 100)
     immut rest = hundredths % 100
     return `${hundredths / 100}.${if (rest < 10) { '0' } else { '' }}${rest}`
 }
 
-// `kojic test [paths]`: the tests of each file, each in a process of its own (the file's top-level
-// statements first, as an import runs them), so that a failure or a panic stops only its test and
-// each one starts from the same state. The output of a test is shown when it fails.
+# `kojic test [paths]`: the tests of each file, each in a process of its own (the file's top-level
+# statements first, as an import runs them), so that a failure or a panic stops only its test and
+# each one starts from the same state. The output of a test is shown when it fails.
 function testCommand(args: string[]) {
     immut started = time.monotonic()
     mut files: string[] = []
@@ -927,8 +927,8 @@ function testCommand(args: string[]) {
 
                         if (run.status < 0) { print('    stopped by a signal') }
 
-                        // A program that ends with nothing to say (on Windows, an exception of the
-                        // processor, such as 0xC0000005) is known by its status alone.
+                        # A program that ends with nothing to say (on Windows, an exception of the
+                        # processor, such as 0xC0000005) is known by its status alone.
                         if (run.status > 0 and run.stderr.trim() == '') { print(`    exit status ${run.status} (${hexadecimal(run.status)})`) }
 
                         failed += 1
@@ -955,8 +955,8 @@ function testCommand(args: string[]) {
     system.exit(if (failed + broken > 0) { 1 } else { 0 })
 }
 
-// The .kj files of a directory and of the directories in it, but those whose names start with a dot
-// and the links to directories (not followed, as they may lead back up).
+# The .kj files of a directory and of the directories in it, but those whose names start with a dot
+# and the links to directories (not followed, as they may lead back up).
 function sourcesIn(directory: string): string[] {
     mut found: string[] = []
 
@@ -992,8 +992,8 @@ function writeSource(name: string, text: string): Result[void, string] {
     }
 }
 
-// `kojic fmt [--check] [file.kj | dir]...`: the files written again in the style of Koji (see
-// compiler/format.kj), or, with --check, only listed when they are not in it.
+# `kojic fmt [--check] [file.kj | dir]...`: the files written again in the style of Koji (see
+# compiler/format.kj), or, with --check, only listed when they are not in it.
 function formatCommand(given: string[]) {
     mut check = false
     mut targets: string[] = []
@@ -1074,7 +1074,7 @@ if (command == 'fmt') { formatCommand(args[1..]) }
 
 if (command == 'test') { testCommand(args[1..]) }
 
-// The commands of packages (compiler/packages.kj).
+# The commands of packages (compiler/packages.kj).
 if (command in ['init', 'add', 'update'] and args.length() <= 2 and (args.length() == 2 or command == 'update')) {
     immut done = match (command) {
         'init' => initModule(args[1])
@@ -1100,9 +1100,9 @@ if (command == 'build') {
     system.exit(0)
 }
 
-// `kojic library -o libkoji_runtime.a`: the runtime library, built natively (see "The library of the
-// runtime built by the compiler" in doc/internals.md): the machine code of std/koji/ (but `koji:core`),
-// with `koji:prelude` and the code the backend writes for the runtime, alone in an archive.
+# `kojic library -o libkoji_runtime.a`: the runtime library, built natively (see "The library of the
+# runtime built by the compiler" in doc/internals.md): the machine code of std/koji/ (but `koji:core`),
+# with `koji:prelude` and the code the backend writes for the runtime, alone in an archive.
 if (command == 'library' and args.length() == 3 and args[1] == '-o') {
     match (buildLibrary(args[2])) {
         Ok(_) => {}
@@ -1115,7 +1115,7 @@ if (command == 'library' and args.length() == 3 and args[1] == '-o') {
     system.exit(0)
 }
 
-// The IR of std/koji/ as the native backend gets it (`kojic library`).
+# The IR of std/koji/ as the native backend gets it (`kojic library`).
 if (command == 'dump' and args.length() == 3 and args[1] == 'inlined' and args[2] == 'library') {
     match (checkLibrary()) {
         Ok(program) => match (lower(program)) {

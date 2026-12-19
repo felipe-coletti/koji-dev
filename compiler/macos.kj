@@ -1,5 +1,5 @@
-// macOS to the compiler: Mach-O, its linker, an archive of BSD, the variadic arguments of arm64 on
-// the stack (Apple's convention), environ from _NSGetEnviron, AES on every processor of Apple.
+# macOS to the compiler: Mach-O, its linker, an archive of BSD, the variadic arguments of arm64 on
+# the stack (Apple's convention), environ from _NSGetEnviron, AES on every processor of Apple.
 
 import { SystemDescription, MachO, BsdArchive, MachLinker, FromFunction, AlwaysThere } from 'platform.kj'
 

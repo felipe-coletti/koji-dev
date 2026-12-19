@@ -1,15 +1,15 @@
-// Loads of the machine IR (mir.kj) that read again what is known: a word loaded or stored before
-// at the same address (the same virtual register and offset, or the same global), with nothing
-// between that may have changed it, is copied from the register that holds it (which the allocator
-// then often coalesces). A store to another address forgets all but the other words at its base
-// (two bases may address the same memory), a call or a release everything. Over extended blocks:
-// a block with one predecessor laid out before it starts with what is known at the end of it.
+# Loads of the machine IR (mir.kj) that read again what is known: a word loaded or stored before
+# at the same address (the same virtual register and offset, or the same global), with nothing
+# between that may have changed it, is copied from the register that holds it (which the allocator
+# then often coalesces). A store to another address forgets all but the other words at its base
+# (two bases may address the same memory), a call or a release everything. Over extended blocks:
+# a block with one predecessor laid out before it starts with what is known at the end of it.
 
 import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
 import { readOf, writtenBy, successorsOf, terminatorReads } from 'mirregs.kj'
 
-// A word known at an address: `base` and `offset` (MBase), or `symbol` and `offset` (MSymbol, base
-// -1); the virtual register that holds it.
+# A word known at an address: `base` and `offset` (MBase), or `symbol` and `offset` (MSymbol, base
+# -1); the virtual register that holds it.
 type Known = {
     base: int
     symbol: string
@@ -72,7 +72,7 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
                         _ => {}
                     }
                 }
-                // The first word of the value changes (its count of references).
+                # The first word of the value changes (its count of references).
                 MRetain(_) => known = changedAt(known, 0, 8)
                 MCall(_, _, _) => known = []
                 MRelease(_, _) => known = []
@@ -97,10 +97,10 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
 }
 
-// The name of the entries of the block of the thread (`MThread`), which no symbol has.
+# The name of the entries of the block of the thread (`MThread`), which no symbol has.
 immut threadBlock = '(thread)'
 
-// The entry known at an address, or -1.
+# The entry known at an address, or -1.
 function find(known: Known[], at: MAddress, width: int): int {
     for i in range(known.length()) {
         immut each = known[i]
@@ -124,7 +124,7 @@ function find(known: Known[], at: MAddress, width: int): int {
     return -1
 }
 
-// What is at an address (16 entries at most: the oldest go first).
+# What is at an address (16 entries at most: the oldest go first).
 function remember(mut known: Known[], at: MAddress, width: int, value: int) {
     mut entry: Known = { base: -1, symbol: '', offset: 0, width: width, value: value }
 
@@ -151,7 +151,7 @@ function remember(mut known: Known[], at: MAddress, width: int, value: int) {
     known.push(entry)
 }
 
-// Without the entries that read or hold a virtual register written.
+# Without the entries that read or hold a virtual register written.
 function without(known: Known[], id: int): Known[] {
     mut kept: Known[] = []
     mut changed = false
@@ -167,9 +167,9 @@ function without(known: Known[], id: int): Known[] {
     return if (changed) { kept } else { known }
 }
 
-// After a store: a word of the block of the thread (the pool's lists, which nothing else addresses
-// so) changes only those entries; one at a base and an offset, all but the other words at the same
-// base (another base may address the same memory); any other, everything.
+# After a store: a word of the block of the thread (the pool's lists, which nothing else addresses
+# so) changes only those entries; one at a base and an offset, all but the other words at the same
+# base (another base may address the same memory); any other, everything.
 function afterStore(known: Known[], at: MAddress, width: int): Known[] {
     return match (at) {
         MThread(offset) => {
@@ -194,7 +194,7 @@ function afterStore(known: Known[], at: MAddress, width: int): Known[] {
     }
 }
 
-// Without the words at that offset from any base (and below it), and the globals.
+# Without the words at that offset from any base (and below it), and the globals.
 function changedAt(known: Known[], offset: int, width: int): Known[] {
     mut kept: Known[] = []
 
@@ -209,9 +209,9 @@ function overlaps(a: int, aWidth: int, b: int, bWidth: int): boolean {
     return a < b + bWidth and b < a + aWidth
 }
 
-// An instruction that writes a temporary only copied by the next one (`t = x + 8; x = t`) writes
-// where the copy goes, without the copy: two ranges that the allocator could not give one register
-// (`x` is alive across `t`'s) become one.
+# An instruction that writes a temporary only copied by the next one (`t = x + 8; x = t`) writes
+# where the copy goes, without the copy: two ranges that the allocator could not give one register
+# (`x` is alive across `t`'s) become one.
 export function foldedCopies(code: MFunctionCode): MFunctionCode {
     mut reads: int[] = []
     mut writes: int[] = []
@@ -267,7 +267,7 @@ export function foldedCopies(code: MFunctionCode): MFunctionCode {
                 }
             }
 
-            // A copy only the next instruction reads: that one reads what it copies.
+            # A copy only the next instruction reads: that one reads what it copies.
             if (index + 1 < instructions.length()) {
                 match (instructions[index]) {
                     MMove(temporary, MReg(source)) if (temporary != source and reads[temporary] == 1 and writes[temporary] == 1 and code.floats[temporary] == code.floats[source] and temporary in readOf(instructions[index + 1]) and not (source in writtenBy(instructions[index + 1]))) => {
@@ -289,7 +289,7 @@ export function foldedCopies(code: MFunctionCode): MFunctionCode {
             index += 1
         }
 
-        // A copy only the branch after it reads.
+        # A copy only the branch after it reads.
         mut ending = block.terminator
 
         if (kept.length() > 0) {
@@ -318,7 +318,7 @@ export function foldedCopies(code: MFunctionCode): MFunctionCode {
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold }
 }
 
-// The instruction writing `dest` instead of `temporary`, when it writes only that.
+# The instruction writing `dest` instead of `temporary`, when it writes only that.
 function writing(instruction: MInstruction, temporary: int, dest: int): Option[MInstruction] {
     return match (instruction) {
         MMove(written, value) if (written == temporary) => Some(MMove(dest, value))
@@ -331,8 +331,8 @@ function writing(instruction: MInstruction, temporary: int, dest: int): Option[M
     }
 }
 
-// The instruction reading `source` where it reads `temporary` (for the instructions that read
-// values and addresses plainly), or none.
+# The instruction reading `source` where it reads `temporary` (for the instructions that read
+# values and addresses plainly), or none.
 function reading(instruction: MInstruction, temporary: int, source: int): Option[MInstruction] {
     immut value = (given: MValue) => if (given == MReg(temporary)) { MReg(source) } else { given }
     immut address = (at: MAddress) => match (at) {

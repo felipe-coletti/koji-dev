@@ -9,16 +9,17 @@
 | `*`      | Multiplication                    |
 | `/`      | Division                          |
 | `**`     | Exponentiation                    |
+| `//`     | Integer Division (floor division) |
 | `%`      | Modulus (remainder)               |
 
 Division follows the type of the operands: dividing two `int` values gives an `int` (truncated toward zero), and dividing `decimal` values gives a `decimal` (`7 / 2.0` is `3.5`); an `int` operand takes the type of the other one. A `decimal` and a `float` do not mix: one is converted with `decimal(x)` or `float(x)`. The remainder `%` has the sign of the dividend.
 
 ```koji
-7 / 2 // 3
--7 / 2 // -3
-7.0 / 2.0 // 3.5
-7 / 2.0 // 3.5
--7 % 2 // -1
+7 / 2 # 3
+-7 / 2 # -3
+7.0 / 2.0 # 3.5
+7 / 2.0 # 3.5
+-7 % 2 # -1
 ```
 
 `//` is always a comment (see [Comments](comments.md)).
@@ -57,14 +58,14 @@ type Person = {
 immut a: Person = { name: 'Ana', age: 30 }
 immut b: Person = { name: 'Ana', age: 30 }
 
-a == b // true: the fields are equal
+a == b # true: the fields are equal
 ```
 
 `in` checks whether an element is in a list, or a text in a string:
 
 ```koji
-'a' in 'banana' // true
-2 in [1, 2, 3] // true
+'a' in 'banana' # true
+2 in [1, 2, 3] # true
 ```
 
 `is` checks the variant of a sum type value. Inside the `if`, the fields of the variant can be used:
@@ -73,7 +74,7 @@ a == b // true: the fields are equal
 immut result = Some(1)
 
 if (result is Some) {
-	print(result.value) // 1
+	print(result.value) # 1
 }
 ```
 
@@ -99,19 +100,20 @@ if (age >= 18 and not hasTicket) {
 
 ## Compound Operators
 
-| Operator | Description             | Equivalent |
-| -------- | ----------------------- | ---------- |
-| `+=`     | Add and assign          | x = x + y  |
-| `-=`     | Subtract and assign     | x = x - y  |
-| `*=`     | Multiply and assign     | x = x * y  |
-| `/=`     | Divide and assign       | x = x / y  |
-| `**=`    | Exponentiate and assign | x = x ** y |
-| `%=`     | Modulus and assign      | x = x % y  |
-| `&=`     | AND and assign          | x = x & y  |
-| `\|=`    | OR and assign           | x = x \| y |
-| `^=`     | XOR and assign          | x = x ^ y  |
-| `<<=`    | Shift left and assign   | x = x << y |
-| `>>=`    | Shift right and assign  | x = x >> y |
+| Operator | Description               | Equivalent |
+| -------- | ------------------------- | ---------- |
+| `+=`     | Add and assign            | x = x + y  |
+| `-=`     | Subtract and assign       | x = x - y  |
+| `*=`     | Multiply and assign       | x = x * y  |
+| `/=`     | Divide and assign         | x = x / y  |
+| `**=`    | Exponentiate and assign   | x = x ** y |
+| `//=`    | Integer Divide and assign | x = x // y |
+| `%=`     | Modulus and assign        | x = x % y  |
+| `&=`     | AND and assign            | x = x & y  |
+| `\|=`    | OR and assign             | x = x \| y |
+| `^=`     | XOR and assign            | x = x ^ y  |
+| `<<=`    | Shift left and assign     | x = x << y |
+| `>>=`    | Shift right and assign    | x = x >> y |
 
 ## String Operators
 

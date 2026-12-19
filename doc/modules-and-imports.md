@@ -5,7 +5,7 @@ Modules organize code in separate files. Each file is a module: it can import a 
 ## Declaring a Module
 
 ```koji
-// file: math.kj
+# file: math.kj
 
 export function add(a: int, b: int): int {
 	return a + b
@@ -19,15 +19,15 @@ export function subtract(a: int, b: int): int {
 Everything in a module is private by default. Only declarations marked with `export` (functions, `mut` and `immut` variables, and types) can be imported by other modules. Exporting a sum type also exports its variants. The methods of an exported type are private too, unless declared with `export` (`export function Point.origin(): Point`): a module keeps its helpers to itself, and what it exports is what it promises to keep.
 
 ```koji
-// file: math.kj
+# file: math.kj
 
-function clamp(x: int): int { ... } // private: only usable inside math.kj
+function clamp(x: int): int { ... } # private: only usable inside math.kj
 
 export immut pi: decimal = 3.14159
 ```
 
 ```koji
-import { clamp } from 'math.kj' // Error! 'clamp' is not exported by 'math.kj'
+import { clamp } from 'math.kj' # Error! 'clamp' is not exported by 'math.kj'
 ```
 
 `export` is only allowed at the top level of a file, and must be followed by `function`, `mut`, `immut` or `type`.
@@ -35,25 +35,25 @@ import { clamp } from 'math.kj' // Error! 'clamp' is not exported by 'math.kj'
 ## Importing a Module
 
 ```koji
-// file: main.kj
+# file: main.kj
 
 import math from 'math.kj'
 
 immut result: int = math.add(5, 10)
 
-print(result) // 15
+print(result) # 15
 ```
 
 The module is named after the file (`math`), and its items are used as `math.add`. To use them without the prefix, import specific items:
 
 ```koji
-// file: main.kj
+# file: main.kj
 
 import { add, subtract } from 'math.kj'
 
 immut result: int = add(5, 10)
 
-print(result) // 15
+print(result) # 15
 ```
 
 An import that is never used is an error: remove it, or the name that is not used.
@@ -67,7 +67,7 @@ Imports apply to the whole file, wherever they are written: types and functions 
 An exported variable is `immut`: only the code at the top of its module could change a `mut` one, and it runs before other modules read it. Outside its module, it cannot be changed in any way: neither given a new value nor changed in its contents. What the functions of a module change goes in a cell of [`task.shared`](standard-library/task.md), whose value importers read with `get`:
 
 ```koji
-// file: counter.kj
+# file: counter.kj
 
 import task
 
@@ -79,19 +79,19 @@ export function increment() {
 ```
 
 ```koji
-// file: main.kj
+# file: main.kj
 
 import { count, increment } from 'counter.kj'
 
 increment()
 
-print(count.get()) // 1
+print(count.get()) # 1
 
-count = task.shared(5) // Error! 'count' is read-only outside 'counter.kj'
+count = task.shared(5) # Error! 'count' is read-only outside 'counter.kj'
 ```
 
 ```koji
-export mut total = 0 // Error! an exported variable cannot be 'mut' ('total')
+export mut total = 0 # Error! an exported variable cannot be 'mut' ('total')
 ```
 
 ## Private Types in Public Declarations
@@ -103,7 +103,7 @@ type Helper = {
 	value: int
 }
 
-export function make(): Helper { ... } // Error! 'make' is exported, but its type uses the private type 'Helper'
+export function make(): Helper { ... } # Error! 'make' is exported, but its type uses the private type 'Helper'
 ```
 
 ## Opaque Types
@@ -111,7 +111,7 @@ export function make(): Helper { ... } // Error! 'make' is exported, but its typ
 `export opaque type` exports a type without its structure. Other modules use its values (they pass them, store them, call its methods), but they cannot read or change its fields, build it with a literal, or build or match its variants: only its module does, and the functions it exports are the way to get one.
 
 ```koji
-// file: counter.kj
+# file: counter.kj
 
 export opaque type Counter = {
     name: string
@@ -132,17 +132,17 @@ function Counter.display(self): string {
 ```
 
 ```koji
-// file: main.kj
+# file: main.kj
 
 import { Counter, counter } from 'counter.kj'
 
 mut clicks = counter('clicks')
 clicks.add()
 
-print(clicks) // <counter clicks=1>
-print([clicks]) // [<counter clicks=1>]
-print(clicks.count) // Error! Counter is opaque: its fields are not visible outside its module
-immut other: Counter = { name: 'x', count: 0 } // Error! Counter is opaque: it is built by the functions of its module, not with a literal
+print(clicks) # <counter clicks=1>
+print([clicks]) # [<counter clicks=1>]
+print(clicks.count) # Error! Counter is opaque: its fields are not visible outside its module
+immut other: Counter = { name: 'x', count: 0 } # Error! Counter is opaque: it is built by the functions of its module, not with a literal
 ```
 
 Since its structure is hidden, an opaque value is always shown by its type's `display` method, also inside other values and by `debug()`; without one, by its name (`<Counter>`). The structure of an opaque type may use the private types of its module. The `Regex` of the standard library is an opaque type.

@@ -1,5 +1,5 @@
-// The type checker of the Koji compiler. It records what it finds about each node (its type,
-// moves, drops...) by the node's id; `kojic dump types` prints the text of `dumpTypes`.
+# The type checker of the Koji compiler. It records what it finds about each node (its type,
+# moves, drops...) by the node's id; `kojic dump types` prints the text of `dumpTypes`.
 
 import file
 import system
@@ -12,29 +12,29 @@ import { Packages, isPackagePath, packageFile, foreignAllowed, preparePackages, 
 import { kojiModules, stdSource } from 'stdlib.kj'
 import { systemName } from 'systems.kj'
 
-// Names of the standard library modules (`import math`).
+# Names of the standard library modules (`import math`).
 immut stdlibModules: string[] = []
 
-// The methods of strings written in Koji, in std/koji/core.kj: the compiler calls its function of
-// the same name, with the string first.
+# The methods of strings written in Koji, in std/koji/core.kj: the compiler calls its function of
+# the same name, with the string first.
 export immut coreStringMethods = ['trim', 'split', 'replace', 'startsWith', 'endsWith', 'indexOf', 'chars']
 
-// The internal modules (std/koji/): `koji:core`, compiled with the programs that use it, and those
-// of the library of the runtime written in Koji, compiled once (`kojic library`) and linked
-// into every program.
+# The internal modules (std/koji/): `koji:core`, compiled with the programs that use it, and those
+# of the library of the runtime written in Koji, compiled once (`kojic library`) and linked
+# into every program.
 immut internalModules = ['koji:aes', 'koji:bignum', 'koji:chacha', 'koji:closure', 'koji:core', 'koji:decimal', 'koji:ecc', 'koji:floats', 'koji:linux', 'koji:linuxhost', 'koji:list', 'koji:macos', 'koji:macoshost', 'koji:map', 'koji:memory', 'koji:net', 'koji:numbers', 'koji:output', 'koji:posix', 'koji:posixhost', 'koji:prelude', 'koji:record', 'koji:roots', 'koji:rsa', 'koji:ryu', 'koji:sha', 'koji:sockets', 'koji:start', 'koji:task', 'koji:text', 'koji:tls', 'koji:unicode', 'koji:windows', 'koji:windowshost', 'koji:x25519', 'koji:x509']
 export immut libraryModules = ['koji:aes', 'koji:bignum', 'koji:chacha', 'koji:closure', 'koji:decimal', 'koji:ecc', 'koji:floats', 'koji:list', 'koji:map', 'koji:memory', 'koji:net', 'koji:numbers', 'koji:output', 'koji:posix', 'koji:prelude', 'koji:record', 'koji:roots', 'koji:rsa', 'koji:ryu', 'koji:sha', 'koji:sockets', 'koji:start', 'koji:task', 'koji:text', 'koji:tls', 'koji:unicode', 'koji:x25519', 'koji:x509']
 
-// The module of the system compiled for, in the library of the runtime: what `koji:os` names. Each
-// system has one, with the same functions (koji:linux, koji:macos, koji:windows), so the modules
-// of the library that are common know no system; a library holds only the module of its own.
+# The module of the system compiled for, in the library of the runtime: what `koji:os` names. Each
+# system has one, with the same functions (koji:linux, koji:macos, koji:windows), so the modules
+# of the library that are common know no system; a library holds only the module of its own.
 export function systemModule(): string {
     return `koji:${systemName()}`
 }
 
-// The modules of the system compiled for: `koji:os`, in the library (`systemModule`), and
-// `koji:host`, compiled with the programs, for the public modules (koji:linuxhost,
-// koji:macoshost, koji:windowshost, the same functions each).
+# The modules of the system compiled for: `koji:os`, in the library (`systemModule`), and
+# `koji:host`, compiled with the programs, for the public modules (koji:linuxhost,
+# koji:macoshost, koji:windowshost, the same functions each).
 export function resolvedModule(path: string): string {
     if (path == 'koji:os') { return systemModule() }
 
@@ -43,48 +43,48 @@ export function resolvedModule(path: string): string {
     return path
 }
 
-// The modules of `koji:host`, of each system, and what they share.
+# The modules of `koji:host`, of each system, and what they share.
 export immut hostModules = ['koji:linuxhost', 'koji:macoshost', 'koji:windowshost', 'koji:posixhost']
 
-// Whether a module is in the library of the runtime.
+# Whether a module is in the library of the runtime.
 export function inLibrary(path: string): boolean {
     return path in libraryModules or path == systemModule()
 }
 
 type SymbolKind = {
     ValueSymbol
-    // A built-in function, by its qualified name (`print`, `math.sqrt`).
+    # A built-in function, by its qualified name (`print`, `math.sqrt`).
     BuiltinSymbol(name: string)
-    // A variant constructor of a sum type.
+    # A variant constructor of a sum type.
     ConstructorSymbol(id: int, variant: string)
 }
 
 type Symbol = {
     ty: Type
-    // The variable cannot be reassigned (`immut`, functions, parameters...).
+    # The variable cannot be reassigned (`immut`, functions, parameters...).
     isConst: boolean
-    // Its contents cannot change either (`immut`).
+    # Its contents cannot change either (`immut`).
     isImut: boolean
     kind: SymbolKind
-    // The module that declared the symbol, when it was imported: it is read-only here.
+    # The module that declared the symbol, when it was imported: it is read-only here.
     owner: Option[string]
-    // For functions with `mut` or `take` parameters: how each parameter is passed ('borrow',
-    // 'mut' or 'take'; empty when every parameter is borrowed).
+    # For functions with `mut` or `take` parameters: how each parameter is passed ('borrow',
+    # 'mut' or 'take'; empty when every parameter is borrowed).
     modes: string[]
-    // Why the variable is read-only, when the reason is not its declaration.
+    # Why the variable is read-only, when the reason is not its declaration.
     reason: Option[string]
-    // The variable borrows its value (a parameter, the `for` variable...): it cannot move it.
+    # The variable borrows its value (a parameter, the `for` variable...): it cannot move it.
     borrowed: Option[string]
-    // A copy of a variable with a narrower type (`if (x is Some)`): moving it moves the original.
+    # A copy of a variable with a narrower type (`if (x is Some)`): moving it moves the original.
     narrowed: boolean
-    // For a generic function: the number of its type parameters, and their constraints.
+    # For a generic function: the number of its type parameters, and their constraints.
     generics: int
     constraints: int[]
-    // The id of the `VarDecl` that declared it.
+    # The id of the `VarDecl` that declared it.
     decl: Option[int]
-    // The line where it is declared.
+    # The line where it is declared.
     line: int
-    // For a binding (the `for` variable): how it must be read (see `Unread`).
+    # For a binding (the `for` variable): how it must be read (see `Unread`).
     unread: Option[string]
 }
 
@@ -104,18 +104,18 @@ function builtinSymbol(name: string): Symbol {
 
 type TypeRef = {
     KnownType(ty: Type)
-    // A generic type that needs arguments (`Option`, `Result`).
+    # A generic type that needs arguments (`Option`, `Result`).
     GenericType(id: int)
 }
 
 type Scope = {
     vars: Map[string, Symbol]
     types: Map[string, TypeRef]
-    // Its local variables not read yet (an error at its end), and the number of errors when it
-    // began (after an error in it, a variable may only seem unread).
+    # Its local variables not read yet (an error at its end), and the number of errors when it
+    # began (after an error in it, a variable may only seem unread).
     unread: Map[string, Unread]
     errors: int
-    // The parameter scope of a test: its body is code of the top of the module.
+    # The parameter scope of a test: its body is code of the top of the module.
     isTest: boolean
 }
 
@@ -123,8 +123,8 @@ function emptyScope(): Scope {
     return { vars: [:], types: [:], unread: [:], errors: 0, isTest: false }
 }
 
-// A local variable not read yet: how it was declared (`variable`, `for`, `for mut <list>` or
-// `match`), where, and whether it was changed.
+# A local variable not read yet: how it was declared (`variable`, `for`, `for mut <list>` or
+# `match`), where, and whether it was changed.
 type Unread = {
     kind: string
     span: Span
@@ -139,37 +139,37 @@ type Receiver = {
 }
 
 type ModuleInfo = {
-    // How messages name the module (`math.kj`, `json`).
+    # How messages name the module (`math.kj`, `json`).
     display: string
-    // Exported values, functions and constructors, and exported types.
+    # Exported values, functions and constructors, and exported types.
     members: Map[string, Symbol]
     types: Map[string, TypeRef]
-    // Names declared in the module but not exported.
+    # Names declared in the module but not exported.
     private: Set[string]
 }
 
-// A method (`function Person.greet(self)`) or an associated function (`Person.create(...)`).
+# A method (`function Person.greet(self)`) or an associated function (`Person.create(...)`).
 type MethodInfo = {
-    // The full signature; for a method, the first parameter is `self`.
+    # The full signature; for a method, the first parameter is `self`.
     ty: Type
     hasSelf: boolean
     modes: string[]
     module: string
-    // The type parameters of the type (first) and of the method itself.
+    # The type parameters of the type (first) and of the method itself.
     generics: int
     typeParams: TypeParam[]
     constraints: int[]
-    // Declared with `export`: seen outside its module.
+    # Declared with `export`: seen outside its module.
     exported: boolean
 }
 
 type ReturnContext = {
-    // The declared return type; `None` when it must be inferred (anonymous functions).
+    # The declared return type; `None` when it must be inferred (anonymous functions).
     declared: Option[Type]
     inferred: Option[Type]
 }
 
-// A variable whose value was moved: the index of its scope, its name and the line of the move.
+# A variable whose value was moved: the index of its scope, its name and the line of the move.
 type Moved = {
     index: int
     name: string
@@ -187,40 +187,40 @@ type Builtins = {
     result: int
     parseError: int
     textError: int
-    // `MathError` of `math` (std/math.kj), once it is imported.
+    # `MathError` of `math` (std/math.kj), once it is imported.
     mathError: int
-    // `Address` of `koji:unsafe`: a place in memory.
+    # `Address` of `koji:unsafe`: a place in memory.
     address: int
-    // `Location` of `koji:unsafe`: the place of a call, for the panics of the function it calls.
+    # `Location` of `koji:unsafe`: the place of a call, for the panics of the function it calls.
     location: int
     map: int
     set: int
 }
 
-// The checking state of a module.
+# The checking state of a module.
 type ModuleState = {
-    // Whether this is the main file (where `?` may be used at the top level).
+    # Whether this is the main file (where `?` may be used at the top level).
     isEntry: boolean
     scopes: Scope[]
-    // The index in `scopes` of the parameter scope of each function being checked.
+    # The index in `scopes` of the parameter scope of each function being checked.
     functionScopes: int[]
     returns: ReturnContext[]
     file: string
     path: string
     dir: string
     line: int
-    // The node being checked (an error points at it), and the lines of the file (to show them).
+    # The node being checked (an error points at it), and the lines of the file (to show them).
     span: Span
     lines: string[]
     moved: Moves
-    // The scope index where each loop being checked starts.
+    # The scope index where each loop being checked starts.
     loopScopes: int[]
-    // For each of those loops, whether a `break` of its own was found (`while (true)` without one
-    // never ends).
+    # For each of those loops, whether a `break` of its own was found (`while (true)` without one
+    # never ends).
     loopBreaks: boolean[]
-    // While checking the patterns of a `match` on a variable: its bindings borrow.
+    # While checking the patterns of a `match` on a variable: its bindings borrow.
     borrowingMatch: boolean
-    // Its `unsafe mut` variables, which its functions may use.
+    # Its `unsafe mut` variables, which its functions may use.
     unsafeVariables: Set[string]
 }
 
@@ -231,77 +231,77 @@ function emptyState(): ModuleState {
     }
 }
 
-// A method that a call resolves to, by its module and its name (`Person.greet`).
+# A method that a call resolves to, by its module and its name (`Person.greet`).
 export type MethodRef = {
     module: string
     key: string
     hasSelf: boolean
 }
 
-// The variant that wraps an error propagated by `?` (`File` in `Err(File(error))`), possibly
-// from an imported module.
+# The variant that wraps an error propagated by `?` (`File` in `Err(File(error))`), possibly
+# from an imported module.
 export type TryWrap = {
     module: Option[string]
     variant: string
 }
 
-// A loaded module: its path, how messages name it, and its statements.
+# A loaded module: its path, how messages name it, and its statements.
 export type LoadedModule = {
     path: string
     display: string
     statements: Node[]
 }
 
-// What the compiler needs to know about each node, by its id.
+# What the compiler needs to know about each node, by its id.
 export type Tables = {
-    // The type of each expression.
+    # The type of each expression.
     types: Map[int, Type]
-    // Variables read by moving them out (`g = f` reads `f`).
+    # Variables read by moving them out (`g = f` reads `f`).
     moves: Set[int]
-    // Fields moved out of a variable that owns its value (`box.value` in `Box.unwrap(take self)`):
-    // the variable is taken whole, and its other fields are dropped.
+    # Fields moved out of a variable that owns its value (`box.value` in `Box.unwrap(take self)`):
+    # the variable is taken whole, and its other fields are dropped.
     fieldMoves: Set[int]
-    // Declarations of a variable that owns a move-only value: it is dropped at the end of its block.
+    # Declarations of a variable that owns a move-only value: it is dropped at the end of its block.
     declares: Set[int]
-    // Assignments that replace a move-only value: the old one is dropped.
+    # Assignments that replace a move-only value: the old one is dropped.
     replaces: Set[int]
-    // Move-only values only used in place: they are dropped after that use.
+    # Move-only values only used in place: they are dropped after that use.
     temporaries: Set[int]
-    // Scrutinees of a `match` on a move-only temporary: its bindings own their values.
+    # Scrutinees of a `match` on a move-only temporary: its bindings own their values.
     owningMatches: Set[int]
-    // Object literals of a type with a `drop` method, with that method.
+    # Object literals of a type with a `drop` method, with that method.
     drops: Map[int, MethodRef]
-    // String literals that are `char` values.
+    # String literals that are `char` values.
     charLiterals: Set[int]
-    // Calls of built-in methods that change the value they are called on, by their callee.
+    # Calls of built-in methods that change the value they are called on, by their callee.
     mutatingCalls: Set[int]
-    // The `drop` method of each type that declares one.
+    # The `drop` method of each type that declares one.
     dropMethods: Map[int, MethodRef]
-    // The type of each function declaration.
+    # The type of each function declaration.
     functionTypes: Map[int, Type]
-    // The type arguments of each call of a generic function, as inferred.
+    # The type arguments of each call of a generic function, as inferred.
     typeArgs: Map[int, Type[]]
-    // The fields of each object literal, in the order of its type's declaration.
+    # The fields of each object literal, in the order of its type's declaration.
     fieldOrders: Map[int, string[]]
-    // `int` expressions stored as `float`.
+    # `int` expressions stored as `float`.
     toFloat: Set[int]
-    // `int` expressions stored as `decimal`.
+    # `int` expressions stored as `decimal`.
     toDecimal: Set[int]
-    // The type of each declared variable, after the later uses that refine it.
+    # The type of each declared variable, after the later uses that refine it.
     variableTypes: Map[int, Type]
-    // The method or associated function each call resolves to.
+    # The method or associated function each call resolves to.
     methods: Map[int, MethodRef]
-    // For `print` and `string`: the `display` method of each argument's type.
+    # For `print` and `string`: the `display` method of each argument's type.
     displays: Map[int, Option[MethodRef][]]
-    // For each `${...}` of a template string: the `display` method of its type.
+    # For each `${...}` of a template string: the `display` method of its type.
     templateDisplays: Map[int, Option[MethodRef]]
-    // The variant `?` wraps the error in.
+    # The variant `?` wraps the error in.
     wraps: Map[int, TryWrap]
-    // Calls of a built-in function or a constructor by its name: at the top level, a variable of
-    // that name declared by the same statement, or later, does not hide it (`immut range = range(3)`).
+    # Calls of a built-in function or a constructor by its name: at the top level, a variable of
+    # that name declared by the same statement, or later, does not hide it (`immut range = range(3)`).
     namedCalls: Set[int]
-    // The opaque types (`export opaque type`), by id: the path of the module that declares them,
-    // the only one that sees their structure.
+    # The opaque types (`export opaque type`), by id: the path of the module that declares them,
+    # the only one that sees their structure.
     opaque: Map[int, string]
 }
 
@@ -314,12 +314,12 @@ function emptyTables(): Tables {
     }
 }
 
-// A checked program.
+# A checked program.
 export type Program = {
     modules: LoadedModule[]
     table: TypeInfo[]
     tables: Tables
-    // The packages its imports name.
+    # The packages its imports name.
     packages: Packages
 }
 
@@ -331,37 +331,37 @@ type Checker = {
     stdlib: Map[string, int]
     loading: string[]
     loaded: LoadedModule[]
-    // Methods and associated functions of each type, by `id name`.
+    # Methods and associated functions of each type, by `id name`.
     methods: Map[string, MethodInfo]
-    // The argument types of the last built-in call checked.
+    # The argument types of the last built-in call checked.
     lastArgTypes: Type[]
-    // The errors found (the check goes on after one, statement by statement), and the declarations
-    // of the variables that failed, declared all the same (with the type written, or unknown).
+    # The errors found (the check goes on after one, statement by statement), and the declarations
+    # of the variables that failed, declared all the same (with the type written, or unknown).
     errors: string[]
     recovered: Set[int]
-    // The arguments of the built-in function being checked (its errors point at them).
+    # The arguments of the built-in function being checked (its errors point at them).
     builtinArgs: Node[]
-    // The type arguments of the last generic call checked, until the call records them.
+    # The type arguments of the last generic call checked, until the call records them.
     typeArgs: Option[Type[]]
-    // The node of the variable at the root of the assignment target being checked: it is not
-    // read (`points` in `points[i].x = 1`), or -1.
+    # The node of the variable at the root of the assignment target being checked: it is not
+    # read (`points` in `points[i].x = 1`), or -1.
     writeRoot: int
-    // The object of the method call being checked (`items` in `items.push(x)`), and whether the
-    // variable at its root was unread before its type was checked: a method that changes it does
-    // not read it.
+    # The object of the method call being checked (`items` in `items.push(x)`), and whether the
+    # variable at its root was unread before its type was checked: a method that changes it does
+    # not read it.
     receiver: Option[Receiver]
     tables: Tables
     state: ModuleState
-    // The id of the first node of the next module parsed.
+    # The id of the first node of the next module parsed.
     nextId: int
-    // Whether each type is move-only, as found so far (emptied when a type is resolved or a
-    // `drop` method declared, which can change the answer).
+    # Whether each type is move-only, as found so far (emptied when a type is resolved or a
+    # `drop` method declared, which can change the answer).
     moveOnly: Map[Type, boolean]
-    // The packages of the program (see `packages.kj`).
+    # The packages of the program (see `packages.kj`).
     packages: Packages
 }
 
-// Built-in types
+# Built-in types
 
 type BuiltinField = {
     name: string
@@ -373,10 +373,10 @@ type BuiltinVariant = {
     fields: BuiltinField[]
 }
 
-// A sum type the language or its standard library provides.
+# A sum type the language or its standard library provides.
 type BuiltinSum = {
     name: string
-    // The standard library module that exports it; `None` for the prelude.
+    # The standard library module that exports it; `None` for the prelude.
     module: Option[string]
     params: int
     variants: BuiltinVariant[]
@@ -399,12 +399,12 @@ function builtinSums(): BuiltinSum[] {
             variants: [variant('Ok', [field('value', 'T0')]), variant('Err', [field('error', 'T1')])]
         },
         { name: 'ParseError', module: None, params: 0, variants: [variant('InvalidNumber', text), variant('OutOfRange', text)] },
-        // `bytes.text()`: the bytes from `at` on are not UTF-8.
+        # `bytes.text()`: the bytes from `at` on are not UTF-8.
         { name: 'TextError', module: None, params: 0, variants: [variant('InvalidUtf8', [field('at', 'int')])] }
     ]
 }
 
-// The functions of each standard library module.
+# The functions of each standard library module.
 function stdlibFunctions(module: string): string[] {
     return match (module) {
         _ => []
@@ -429,16 +429,16 @@ function sumId(ids: Map[string, int], name: string): int {
 
 function Checker.create(): Checker {
     mut table: TypeInfo[] = []
-    // The built-in sum types: declared first, resolved once every name exists (`Json` refers to
-    // `JsonObject`, which refers back to `Json`).
+    # The built-in sum types: declared first, resolved once every name exists (`Json` refers to
+    # `JsonObject`, which refers back to `Json`).
     mut ids: Map[string, int] = [:]
 
     for sum in builtinSums() {
         ids[sum.name] = addType(mut table, sum.name, sum.params, Pending)
     }
 
-    // `Map[K: equatable, take V]` and `Set[T: equatable]`: a map can own move-only values, like a
-    // list its items.
+    # `Map[K: equatable, take V]` and `Set[T: equatable]`: a map can own move-only values, like a
+    # list its items.
     immut map = addType(mut table, 'Map', 2, MapKind(ParamType(0), ParamType(1)))
     table[map].constraints = [equatable, movable]
     immut set = addType(mut table, 'Set', 1, SetKind(ParamType(0)))
@@ -483,7 +483,7 @@ function Checker.create(): Checker {
     }
 }
 
-// The id of a built-in sum type, by name.
+# The id of a built-in sum type, by name.
 function Checker.builtinSumId(self, name: string): int {
     immut b = self.builtins
     return match (name) {
@@ -495,7 +495,7 @@ function Checker.builtinSumId(self, name: string): int {
     }
 }
 
-// The scope with the built-in functions, types and constructors.
+# The scope with the built-in functions, types and constructors.
 function Checker.prelude(self): Scope {
     mut scope = emptyScope()
 
@@ -534,7 +534,7 @@ type Constructor = {
     symbol: Symbol
 }
 
-// The constructors of the sum type `id`, as symbols.
+# The constructors of the sum type `id`, as symbols.
 function Checker.constructors(self, id: int): Constructor[] {
     immut info = self.table[id]
     mut result: Constructor[] = []
@@ -569,7 +569,7 @@ function Checker.constructors(self, id: int): Constructor[] {
     return result
 }
 
-// Declares the constructors of the sum type `id` in the current scope.
+# Declares the constructors of the sum type `id` in the current scope.
 function Checker.declareConstructors(mut self, id: int) {
     immut last = self.state.scopes.length() - 1
 
@@ -590,7 +590,7 @@ function Checker.stdlibModule(mut self, name: string): int {
         module.members[member] = builtinSymbol(`${name}.${member}`)
     }
 
-    // The sum types of the module (`FileError`, `Json`...), with their constructors.
+    # The sum types of the module (`FileError`, `Json`...), with their constructors.
     for sum in builtinSums() {
         if (sum.module != Some(name)) { continue }
 
@@ -608,9 +608,9 @@ function Checker.stdlibModule(mut self, name: string): int {
     return id
 }
 
-// Nodes
+# Nodes
 
-// The node without its `Located` and `Export` wrappers.
+# The node without its `Located` and `Export` wrappers.
 function unlocated(node: Node): Node {
     return match (node.kind) {
         Located(_, statement) => unlocated(statement)
@@ -621,12 +621,12 @@ function unlocated(node: Node): Node {
     }
 }
 
-// The id the checker records a node by (that of the node without its wrappers).
+# The id the checker records a node by (that of the node without its wrappers).
 function nodeId(node: Node): int {
     return unlocated(node).id
 }
 
-// Whether this top-level statement is `export opaque type`.
+# Whether this top-level statement is `export opaque type`.
 function isOpaque(node: Node): boolean {
     return match (node.kind) {
         Located(_, statement) => isOpaque(statement)
@@ -635,7 +635,7 @@ function isOpaque(node: Node): boolean {
     }
 }
 
-// Whether this top-level statement is marked with `export`.
+# Whether this top-level statement is marked with `export`.
 function isExported(node: Node): boolean {
     return match (node.kind) {
         Located(_, statement) => isExported(statement)
@@ -644,7 +644,7 @@ function isExported(node: Node): boolean {
     }
 }
 
-// The name declared by a function, variable or type declaration (methods declare no name).
+# The name declared by a function, variable or type declaration (methods declare no name).
 function declaredName(node: Node): Option[string] {
     return match (unlocated(node).kind) {
         FunctionDecl(name, None, _, _, _, _) => Some(name)
@@ -686,9 +686,9 @@ function modeOf(param: Param): string {
     return 'borrow'
 }
 
-// Paths
+# Paths
 
-// The directory of a file (`examples` for `examples/shapes.kj`, '' for `shapes.kj`).
+# The directory of a file (`examples` for `examples/shapes.kj`, '' for `shapes.kj`).
 export function parentDir(path: string): string {
     immut parts = path.split('/')
 
@@ -697,7 +697,7 @@ export function parentDir(path: string): string {
     return parts[..parts.length() - 1].join('/')
 }
 
-// `path` relative to `dir`, without `.` and `..` parts.
+# `path` relative to `dir`, without `.` and `..` parts.
 export function resolvePath(dir: string, path: string): string {
     immut joined = if (path.startsWith('/') or dir == '') { path } else { `${dir}/${path}` }
     mut parts: string[] = []
@@ -716,7 +716,7 @@ export function resolvePath(dir: string, path: string): string {
     return parts.join('/')
 }
 
-// The text of a system error (the one of the runtime).
+# The text of a system error (the one of the runtime).
 function ioMessage(error: file.FileError): string {
     return match (error) {
         NotFound(_) => 'No such file or directory (os error 2)'
@@ -727,9 +727,9 @@ function ioMessage(error: file.FileError): string {
     }
 }
 
-// Why the source `path` cannot be read, as a whole message: for a file that is not UTF-8, where
-// it stops being so and what to do (`error: main.kj:20:21: the file is not UTF-8 (byte 0xE3);
-// save it as UTF-8`).
+# Why the source `path` cannot be read, as a whole message: for a file that is not UTF-8, where
+# it stops being so and what to do (`error: main.kj:20:21: the file is not UTF-8 (byte 0xE3);
+# save it as UTF-8`).
 export function sourceError(path: string, error: file.FileError): string {
     return match (error) {
         InvalidUtf8(_) => `error: ${notUtf8(path)}`
@@ -737,7 +737,7 @@ export function sourceError(path: string, error: file.FileError): string {
     }
 }
 
-// The place of the first byte of `path` that does not start a sequence of UTF-8, and that byte.
+# The place of the first byte of `path` that does not start a sequence of UTF-8, and that byte.
 function notUtf8(path: string): string {
     immut advice = 'save it as UTF-8'
     immut bytes = match (file.open(path, file.Read)) {
@@ -769,9 +769,9 @@ function notUtf8(path: string): string {
     return `${path}: the file is not UTF-8; ${advice}`
 }
 
-// The length of the sequence of UTF-8 at `at` (a character), or 0 when there is none: a first
-// byte that cannot start one, a byte after it out of its range (no overlong forms, no surrogates,
-// nothing above U+10FFFF), or the end of the file before its last byte.
+# The length of the sequence of UTF-8 at `at` (a character), or 0 when there is none: a first
+# byte that cannot start one, a byte after it out of its range (no overlong forms, no surrogates,
+# nothing above U+10FFFF), or the end of the file before its last byte.
 function utf8Size(bytes: byte[], at: int): int {
     immut first = int(bytes[at])
 
@@ -781,7 +781,7 @@ function utf8Size(bytes: byte[], at: int): int {
 
     if (size == 0 or at + size > bytes.length()) { return 0 }
 
-    // The range of the second byte, narrower after E0, ED, F0 and F4.
+    # The range of the second byte, narrower after E0, ED, F0 and F4.
     immut low = if (first == 0xE0) { 0xA0 } else { if (first == 0xF0) { 0x90 } else { 0x80 } }
     immut high = if (first == 0xED) { 0x9F } else { if (first == 0xF4) { 0x8F } else { 0xBF } }
 
@@ -796,15 +796,15 @@ function utf8Size(bytes: byte[], at: int): int {
     return size
 }
 
-// A byte in two hexadecimal digits: `E3`.
+# A byte in two hexadecimal digits: `E3`.
 function hexByte(value: int): string {
     immut digits = '0123456789ABCDEF'
     return `${digits[value >> 4]}${digits[value & 15]}`
 }
 
-// The source of a module of the standard library: the one the compiler carries, or, to work on
-// the standard library without building the compiler again, the file of the directory that the
-// environment variable KOJI_STD names (std/).
+# The source of a module of the standard library: the one the compiler carries, or, to work on
+# the standard library without building the compiler again, the file of the directory that the
+# environment variable KOJI_STD names (std/).
 function standardSource(path: string): Option[string] {
     immut directory = match (system.env('KOJI_STD')) {
         Some(found) => found
@@ -823,8 +823,8 @@ function readSource(path: string): Result[string, file.FileError] {
     return input.read()
 }
 
-// Turns `line N: message` into `file:N: message`.
-// A message of the parser (`line 3:12: message`, or `line 3: message`) with the file instead.
+# Turns `line N: message` into `file:N: message`.
+# A message of the parser (`line 3:12: message`, or `line 3: message`) with the file instead.
 function prefixError(file: string, message: string): string {
     immut place = parserPlace(message)
 
@@ -834,7 +834,7 @@ function prefixError(file: string, message: string): string {
     return `${file}:${place.line}${column}: ${place.text}`
 }
 
-// Where a message of the parser is: its line and column (0 when it gives none), and its text.
+# Where a message of the parser is: its line and column (0 when it gives none), and its text.
 type ParserPlace = {
     line: int
     column: int
@@ -868,7 +868,7 @@ function parserPlace(message: string): ParserPlace {
     return { line: line, column: column, text: rest[colon + 2..] }
 }
 
-// A syntax error of a file: the message, then the line marked where the parser stopped.
+# A syntax error of a file: the message, then the line marked where the parser stopped.
 function syntaxError(file: string, message: string, source: string): string {
     immut place = parserPlace(message)
     immut text = `syntax error: ${prefixError(file, message)}`
@@ -878,11 +878,11 @@ function syntaxError(file: string, message: string, source: string): string {
     return text + excerpt(source.split('\n'), { line: place.line, column: place.column, endLine: place.line, endColumn: place.column + 1 })
 }
 
-// Scopes and errors
+# Scopes and errors
 
-// A type error at the current line.
-// A type error at the node being checked: `type error: main.kj:3:16: message`, then the line of
-// the file with the node marked.
+# A type error at the current line.
+# A type error at the node being checked: `type error: main.kj:3:16: message`, then the line of
+# the file with the node marked.
 function Checker.failure(self, message: string): string {
     immut span = self.state.span
 
@@ -894,12 +894,12 @@ function Checker.failure(self, message: string): string {
     return `type error: ${location}: ${message}`
 }
 
-// The message of a check stopped with its errors already kept: after an imported module with
-// errors (its names would all be errors too), or after `errorLimit` errors.
+# The message of a check stopped with its errors already kept: after an imported module with
+# errors (its names would all be errors too), or after `errorLimit` errors.
 immut stopChecking = '\0stop'
 immut errorLimit = 20
 
-// The sizes of the stacks of the state, before a statement: an error may leave a scope open.
+# The sizes of the stacks of the state, before a statement: an error may leave a scope open.
 type SavedState = {
     scopes: int
     functionScopes: int
@@ -940,8 +940,8 @@ function Checker.restoreState(mut self, saved: SavedState) {
     self.state.borrowingMatch = saved.borrowingMatch
 }
 
-// After an error in a statement: a variable it declares is declared all the same, with the type
-// written, or unknown (which no later use reports), so that its uses are not errors too.
+# After an error in a statement: a variable it declares is declared all the same, with the type
+# written, or unknown (which no later use reports), so that its uses are not errors too.
 function Checker.recover(mut self, statement: Node) {
     immut declaration = unlocated(statement)
 
@@ -971,7 +971,7 @@ function Checker.recover(mut self, statement: Node) {
     }
 }
 
-// The errors of a check, one after the other, and how many when there are several.
+# The errors of a check, one after the other, and how many when there are several.
 function report(errors: string[], stopped: boolean): string {
     mut text = errors.join('\n\n')
 
@@ -982,14 +982,14 @@ function report(errors: string[], stopped: boolean): string {
     return text
 }
 
-// A type error at a node (an argument, a value), not at the whole statement.
+# A type error at a node (an argument, a value), not at the whole statement.
 function Checker.failureAt(self, node: Node, message: string): string {
     if (node.span.line == 0) { return self.failure(message) }
 
     return `type error: ${self.state.file}:${node.span.line}:${node.span.column}: ${message}${excerpt(self.state.lines, node.span)}`
 }
 
-// A type error at the value returned, when there is one.
+# A type error at the value returned, when there is one.
 function Checker.returnFailure(self, value: Option[Node], message: string): string {
     return match (value) {
         Some(returned) => self.failureAt(returned, message)
@@ -997,7 +997,7 @@ function Checker.returnFailure(self, value: Option[Node], message: string): stri
     }
 }
 
-// A type error at the argument `index` of the built-in function being checked.
+# A type error at the argument `index` of the built-in function being checked.
 function Checker.argumentFailure(self, index: int, message: string): string {
     if (index < self.builtinArgs.length()) { return self.failureAt(self.builtinArgs[index], message) }
 
@@ -1008,9 +1008,9 @@ function noSpan(): Span {
     return { line: 0, column: 0, endLine: 0, endColumn: 0 }
 }
 
-// The line of a span, with its characters marked below (to the end of the line when the span goes
-// on): `    3 |     immut x: int = 'text'` and `      |                    ^^^^^^`. The marks keep
-// the tabs of the line, so that they fall under its characters.
+# The line of a span, with its characters marked below (to the end of the line when the span goes
+# on): `    3 |     immut x: int = 'text'` and `      |                    ^^^^^^`. The marks keep
+# the tabs of the line, so that they fall under its characters.
 export function excerpt(lines: string[], span: Span): string {
     if (span.line < 1 or span.line > lines.length()) { return '' }
 
@@ -1042,16 +1042,16 @@ function Checker.pushScope(mut self) {
     self.state.scopes.push(scope)
 }
 
-// A local variable of the current scope, which must be read before its end. Not those of the
-// module (they may be read by its functions, or exported), nor `_`, nor a move-only value: holding
-// it until the end of the scope, where it is dropped, is a use (a connection kept open).
+# A local variable of the current scope, which must be read before its end. Not those of the
+# module (they may be read by its functions, or exported), nor `_`, nor a move-only value: holding
+# it until the end of the scope, where it is dropped, is a use (a connection kept open).
 function Checker.noteLocal(mut self, name: string, kind: string, ty: Type) {
     if (name.startsWith('_') or self.lastScope() <= 1 or self.isMoveOnly(ty)) { return }
 
     self.state.scopes[self.lastScope()].unread[name] = { kind: kind, span: self.state.span, line: self.state.line, changed: false }
 }
 
-// The variable `name` is read.
+# The variable `name` is read.
 function Checker.noteRead(mut self, name: string) {
     match (self.scopeOf(name)) {
         Some(index) => self.state.scopes[index].unread.remove(name)
@@ -1059,7 +1059,7 @@ function Checker.noteRead(mut self, name: string) {
     }
 }
 
-// The variable `name` is changed (which is not reading it).
+# The variable `name` is changed (which is not reading it).
 function Checker.noteChange(mut self, name: string) {
     match (self.scopeOf(name)) {
         Some(index) => {
@@ -1076,7 +1076,7 @@ function Checker.noteChange(mut self, name: string) {
     }
 }
 
-// The name at the root of an assignment target (`points` in `points[i].x = 1`).
+# The name at the root of an assignment target (`points` in `points[i].x = 1`).
 function targetRoot(target: Node): Option[Node] {
     mut node = target
 
@@ -1092,8 +1092,8 @@ function targetRoot(target: Node): Option[Node] {
     return None
 }
 
-// Every local variable of the current scope must be read by its end: one that is not is left
-// over, or a mistake (a change to a copy, which is lost).
+# Every local variable of the current scope must be read by its end: one that is not is left
+# over, or a mistake (a change to a copy, which is lost).
 function Checker.ensureRead(mut self): Result[void, string] {
     immut scope = self.state.scopes[self.lastScope()]
 
@@ -1114,7 +1114,7 @@ function Checker.ensureRead(mut self): Result[void, string] {
 
     for name in names {
         immut unread = scope.unread[name]
-        // `for mut points`: the list is named in the message.
+        # `for mut points`: the list is named in the message.
         immut forMut = unread.kind.startsWith('for mut ')
         immut kind = if (forMut) { 'for mut' } else { unread.kind }
         immut list = if (forMut) { unread.kind[8..] } else { '' }
@@ -1178,7 +1178,7 @@ function Checker.lookup(self, name: string): Option[Symbol] {
     return None
 }
 
-// The index of the scope that declares `name`.
+# The index of the scope that declares `name`.
 function Checker.scopeOf(self, name: string): Option[int] {
     mut i = self.state.scopes.length() - 1
 
@@ -1206,10 +1206,10 @@ function Checker.lookupType(self, name: string): Option[TypeRef] {
     return None
 }
 
-// A function sees the `immut` variables around it and its parameters, never a `mut` one: one of
-// the module belongs to the code at the top of the module (and to its tests), since tasks on other
-// threads may run the function at the same time; one of a function around it would be a copy that
-// no longer follows the variable once it changes. `symbol` is what `name` names here.
+# A function sees the `immut` variables around it and its parameters, never a `mut` one: one of
+# the module belongs to the code at the top of the module (and to its tests), since tasks on other
+# threads may run the function at the same time; one of a function around it would be a copy that
+# no longer follows the variable once it changes. `symbol` is what `name` names here.
 function Checker.ensureNotOuterVariable(self, name: string, symbol: Symbol): Result[void, string] {
     immut functions = self.state.functionScopes
 
@@ -1221,7 +1221,7 @@ function Checker.ensureNotOuterVariable(self, name: string, symbol: Symbol): Res
         None => return Ok()
     }
 
-    // 0 is the prelude and 1 the module scope; from the boundary on, the function's own scopes.
+    # 0 is the prelude and 1 the module scope; from the boundary on, the function's own scopes.
     if (index == 0 or index >= functions[functions.length() - 1]) { return Ok() }
 
     if (index > 1) {
@@ -1230,14 +1230,14 @@ function Checker.ensureNotOuterVariable(self, name: string, symbol: Symbol): Res
 
     if (functions.length() == 1 and self.state.scopes[functions[0]].isTest) { return Ok() }
 
-    // A variable of the module that the module makes safe for tasks itself (`unsafe mut`).
+    # A variable of the module that the module makes safe for tasks itself (`unsafe mut`).
     if (symbol.owner is None and self.state.unsafeVariables.has(name)) { return Ok() }
 
     return Err(self.failure(`'${name}' cannot be used in a function: it is a 'mut' variable of the module, which tasks could change at the same time (pass it as a parameter, make it 'immut', or keep it in a 'task.shared' cell)`))
 }
 
-// A function sees the variables of the functions around it (their `immut` ones and parameters,
-// see `ensureNotOuterVariable`) but cannot change them: it holds their values, not the variables.
+# A function sees the variables of the functions around it (their `immut` ones and parameters,
+# see `ensureNotOuterVariable`) but cannot change them: it holds their values, not the variables.
 function Checker.ensureNotCaptured(self, name: string): Result[void, string] {
     match (self.lookup(name)) {
         Some(symbol) => self.ensureNotOuterVariable(name, symbol)?
@@ -1249,7 +1249,7 @@ function Checker.ensureNotCaptured(self, name: string): Result[void, string] {
     immut boundary = self.state.functionScopes[self.state.functionScopes.length() - 1]
 
     match (self.scopeOf(name)) {
-        // 0 is the prelude and 1 the module scope.
+        # 0 is the prelude and 1 the module scope.
         Some(index) if (index > 1 and index < boundary) => {
             return Err(self.failure(`cannot modify '${name}' here: it is a variable of the function around this one, which only sees its value`))
         }
@@ -1257,7 +1257,7 @@ function Checker.ensureNotCaptured(self, name: string): Result[void, string] {
     }
 }
 
-// Gives a better-known type to a variable, and records it for the compiler.
+# Gives a better-known type to a variable, and records it for the compiler.
 function Checker.setVariableType(mut self, name: string, ty: Type) {
     match (self.scopeOf(name)) {
         Some(index) => {
@@ -1289,8 +1289,8 @@ function Checker.declare(mut self, name: string, symbol: Symbol): Result[void, s
     return Ok()
 }
 
-// Every variable of the current scope must have a known type by its end (`mut items = []` needs
-// a later `items.push(1)`, or an annotation).
+# Every variable of the current scope must have a known type by its end (`mut items = []` needs
+# a later `items.push(1)`, or an annotation).
 function Checker.ensureInferred(mut self): Result[void, string] {
     immut scope = self.state.scopes[self.lastScope()]
     mut found: Option[string] = None
@@ -1304,7 +1304,7 @@ function Checker.ensureInferred(mut self): Result[void, string] {
 
         if (symbol.kind != ValueSymbol or not containsUnknown(symbol.ty)) { continue }
 
-        // A variable whose declaration failed: its error is reported already.
+        # A variable whose declaration failed: its error is reported already.
         match (symbol.decl) {
             Some(decl) => {
                 if (self.recovered.has(decl)) { continue }
@@ -1335,18 +1335,18 @@ function Checker.ensureInferred(mut self): Result[void, string] {
 
     self.state.line = symbol.line
 
-    // A `for` variable or a `match` binding: its type comes from another value.
+    # A `for` variable or a `match` binding: its type comes from another value.
     if (symbol.reason is Some) {
         return Err(self.failure(`the type of '${name}' cannot be inferred (it is ${self.show(symbol.ty)}): give a type to the value it comes from`))
     }
 
-    // An example annotation: the type found so far, with `int` for the unknown parts.
+    # An example annotation: the type found so far, with `int` for the unknown parts.
     immut example = self.show(fillUnknown(symbol.ty, IntType))
     immut keyword = if (symbol.isImut) { 'immut' } else { 'mut' }
     return Err(self.failure(`the type of '${name}' cannot be inferred (it is ${self.show(symbol.ty)}): annotate it, as in '${keyword} ${name}: ${example} = ...'`))
 }
 
-// Ends a scope of variables: they must all have known types.
+# Ends a scope of variables: they must all have known types.
 function Checker.endScope(mut self): Result[void, string] {
     self.ensureInferred()?
     self.ensureRead()?
@@ -1365,17 +1365,17 @@ function Checker.setLine(mut self, node: Node) {
     }
 }
 
-// Modules
+# Modules
 
-// The statements of a module checked, and what it exports.
+# The statements of a module checked, and what it exports.
 function Checker.moduleBody(mut self, statements: Node[], display: string): Result[ModuleInfo, string] {
     immut before = self.errors.length()
     self.checkStatements(statements, None)?
     self.ensureInferred()?
 
-    // After an error, an import may only seem unused. The modules the compiler writes are left
-    // out: that of the library imports its modules only to compile them (see `checkLibrary`), and
-    // those of foreign blocks have the same imports each (compiler/foreign.kj).
+    # After an error, an import may only seem unused. The modules the compiler writes are left
+    # out: that of the library imports its modules only to compile them (see `checkLibrary`), and
+    # those of foreign blocks have the same imports each (compiler/foreign.kj).
     immut written = self.state.path == 'std:library' or self.state.path.startsWith(foreignPath(''))
 
     if (self.errors.length() == before and not written) { self.ensureImportsUsed(statements)? }
@@ -1407,8 +1407,8 @@ function Checker.checkModule(mut self, path: string, display: string, source: st
     immut body = self.moduleBody(parsed.statements, display)
     self.state = saved
     self.loading.pop()
-    // An imported module with errors stops the check (its names would be errors too): its errors
-    // are kept with the others.
+    # An imported module with errors stops the check (its names would be errors too): its errors
+    # are kept with the others.
     immut imported = self.loading.length() > 0
     immut module = match (body) {
         Ok(found) => found
@@ -1429,8 +1429,8 @@ function Checker.checkModule(mut self, path: string, display: string, source: st
     return Ok(id)
 }
 
-// What other modules can import: only the declarations marked with `export`. Exporting a sum
-// type also exports its variants; an exported variable is read-only outside the module.
+# What other modules can import: only the declarations marked with `export`. Exporting a sum
+# type also exports its variants; an exported variable is read-only outside the module.
 function Checker.moduleExports(mut self, program: Node[], scope: Scope, display: string): Result[ModuleInfo, string] {
     mut module: ModuleInfo = { display: display, members: [:], types: [:], private: Set.from([]) }
     mut exportedIds: Set[int] = Set.from([])
@@ -1447,7 +1447,7 @@ function Checker.moduleExports(mut self, program: Node[], scope: Scope, display:
             TypeDecl(_, _, _) => true
             _ => false
         }
-        // A private alias (`type Counts = Map[string, int]`) does not make its type private.
+        # A private alias (`type Counts = Map[string, int]`) does not make its type private.
         immut isAlias = match (kind) {
             TypeDecl(_, _, Alias(_)) => true
             _ => false
@@ -1475,7 +1475,7 @@ function Checker.moduleExports(mut self, program: Node[], scope: Scope, display:
                         KnownType(NamedType(id, _)) => {
                             exportedIds.add(id)
 
-                            // Its variants stay inside the module: others cannot build or match them.
+                            # Its variants stay inside the module: others cannot build or match them.
                             if (isOpaque(statement)) {
                                 self.tables.opaque[id] = self.state.path
                                 continue
@@ -1518,7 +1518,7 @@ function Checker.moduleExports(mut self, program: Node[], scope: Scope, display:
         if (not exportedIds.has(id)) { hidden.add(id) }
     }
 
-    // Implicit declarations and imported names are never exported either.
+    # Implicit declarations and imported names are never exported either.
     for name in scope.vars.keys() {
         if (not module.members.has(name) and not module.types.has(name)) { module.private.add(name) }
     }
@@ -1527,7 +1527,7 @@ function Checker.moduleExports(mut self, program: Node[], scope: Scope, display:
         if (not module.members.has(name) and not module.types.has(name)) { module.private.add(name) }
     }
 
-    // A public signature cannot mention a private type: importers could not name it.
+    # A public signature cannot mention a private type: importers could not name it.
     for statement in program {
         if (not isExported(statement)) { continue }
 
@@ -1538,7 +1538,7 @@ function Checker.moduleExports(mut self, program: Node[], scope: Scope, display:
         }
         mut types: Type[] = []
 
-        // The structure of an opaque type is not public: it may use private types.
+        # The structure of an opaque type is not public: it may use private types.
         if (module.types.has(name) and not isOpaque(statement)) {
             match (scope.types.get(name)) {
                 Some(KnownType(NamedType(id, args))) => {
@@ -1594,7 +1594,7 @@ function Checker.missingMember(self, module: int, name: string): string {
     return self.failure(`module '${info.display}' has no member '${name}'`)
 }
 
-// The first type of `ids` that appears in `ty`.
+# The first type of `ids` that appears in `ty`.
 function findTypeId(ty: Type, ids: Set[int]): Option[int] {
     match (namedParts(ty)) {
         Some(parts) => {
@@ -1628,10 +1628,10 @@ function findInTypes(types: Type[], ids: Set[int]): Option[int] {
     return None
 }
 
-// The module `path` names: one of the standard library in the runtime, one written in Koji that
-// the compiler carries (std/), or a file, checked the first time.
+# The module `path` names: one of the standard library in the runtime, one written in Koji that
+# the compiler carries (std/), or a file, checked the first time.
 function Checker.importedModule(mut self, given: string): Result[int, string] {
-    // `koji:os` and `koji:host`: the modules of the system compiled for (see `systemModule`).
+    # `koji:os` and `koji:host`: the modules of the system compiled for (see `systemModule`).
     immut path = resolvedModule(given)
 
     if (path in stdlibModules) { return Ok(self.stdlibModule(path)) }
@@ -1639,7 +1639,7 @@ function Checker.importedModule(mut self, given: string): Result[int, string] {
     if (path in internalModules) {
         if (not self.state.path.startsWith('std:')) { return Err(self.failure(`'${path}' is only for the standard library`)) }
 
-        // The modules of the library are compiled together: one of them may import another.
+        # The modules of the library are compiled together: one of them may import another.
         if (inLibrary(path) and self.state.path != 'std:library' and not inLibrary(`koji:${self.state.path[4..]}`)) {
             return Err(self.failure(`'${path}' is in the library of the runtime: its functions are called by their names of C ('extern function')`))
         }
@@ -1673,7 +1673,7 @@ function Checker.importedModule(mut self, given: string): Result[int, string] {
         return Ok(id)
     }
 
-    // A module of a package (`github.com/bia/toml`): its file, in the cache or in the program.
+    # A module of a package (`github.com/bia/toml`): its file, in the cache or in the program.
     mut resolved = resolvePath(self.state.dir, path)
 
     if (isPackagePath(path)) {
@@ -1692,7 +1692,7 @@ function Checker.importedModule(mut self, given: string): Result[int, string] {
 
     immut source = match (readSource(resolved)) {
         Ok(source) => source
-        // A module that is not UTF-8: the place in it, rather than the import.
+        # A module that is not UTF-8: the place in it, rather than the import.
         Err(InvalidUtf8(_)) => return Err(sourceError(resolved, file.InvalidUtf8(resolved)))
         Err(error) => return Err(self.failure(`cannot import '${path}': ${ioMessage(error)}`))
     }
@@ -1700,15 +1700,15 @@ function Checker.importedModule(mut self, given: string): Result[int, string] {
     return self.checkModule(resolved, path, source)
 }
 
-// The modules of foreign blocks: their source after this (compiler/foreign.kj).
+# The modules of foreign blocks: their source after this (compiler/foreign.kj).
 export immut foreignPrefix = 'std:foreign:'
 
 export function foreignPath(source: string): string {
     return `${foreignPrefix}${source}`
 }
 
-// `foreign 'library' { ... }`: its module, checked like one of the standard library, gives the
-// names it declares to the module of the block.
+# `foreign 'library' { ... }`: its module, checked like one of the standard library, gives the
+# names it declares to the module of the block.
 function Checker.checkForeign(mut self, library: string, source: string, names: string[]): Result[void, string] {
     match (foreignAllowed(self.packages, self.state.path)) {
         Ok(_) => {}
@@ -1752,7 +1752,7 @@ function Checker.importNames(mut self, moduleId: int, wanted: string[]): Result[
             Some(typeRef) => {
                 self.state.scopes[self.lastScope()].types[name] = typeRef
 
-                // Importing a sum type also imports its constructors.
+                # Importing a sum type also imports its constructors.
                 match (typeRef) {
                     KnownType(NamedType(id, _)) if (variantsOf(self.table, id) is Some and not self.tables.opaque.has(id)) => self.declareConstructors(id)
                     _ => {}
@@ -1769,8 +1769,8 @@ function Checker.importNames(mut self, moduleId: int, wanted: string[]): Result[
     return Ok()
 }
 
-// Every import must be used: its name (or, for a sum type, one of its constructors) is written
-// somewhere else in the module. A name after a `.` is a member, not the import.
+# Every import must be used: its name (or, for a sum type, one of its constructors) is written
+# somewhere else in the module. A name after a `.` is a member, not the import.
 function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, string] {
     mut imports: Node[] = []
 
@@ -1784,7 +1784,7 @@ function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, s
 
     if (imports.length() == 0) { return Ok() }
 
-    // The names written outside the imports.
+    # The names written outside the imports.
     mut skipped: int[] = []
 
     for statement in imports {
@@ -1837,8 +1837,8 @@ function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, s
     return Err(messages[0])
 }
 
-// The names written in `source` (not after a `.`, nor on the lines `skipped`), with those of the
-// `${...}` of its template strings.
+# The names written in `source` (not after a `.`, nor on the lines `skipped`), with those of the
+# `${...}` of its template strings.
 function writtenNames(source: string, skipped: Set[int], mut written: Set[string]) {
     mut afterDot = false
 
@@ -1859,7 +1859,7 @@ function writtenNames(source: string, skipped: Set[int], mut written: Set[string
     }
 }
 
-// The code of the `${...}` of the text of a template string.
+# The code of the `${...}` of the text of a template string.
 function interpolated(raw: string): string[] {
     immut chars = raw.chars()
     mut parts: string[] = []
@@ -1900,7 +1900,7 @@ function interpolated(raw: string): string[] {
     return parts
 }
 
-// Written types
+# Written types
 
 function Checker.resolveType(mut self, written: TypeExpr): Result[Type, string] {
     match (written) {
@@ -1931,7 +1931,7 @@ function Checker.resolveType(mut self, written: TypeExpr): Result[Type, string] 
                 resolved.push(self.resolveType(arg)?)
             }
 
-            // `Option[File]` is fine; a generic type holds a move-only value where it says `take`.
+            # `Option[File]` is fine; a generic type holds a move-only value where it says `take`.
             if (id != self.builtins.option and id != self.builtins.result) {
                 immut info = self.table[id]
                 self.ensureCopyableArgs(resolved, info.constraints, info.name)?
@@ -2008,7 +2008,7 @@ function Checker.resolveTypeDef(mut self, name: string, definition: TypeDef): Re
             return Err(self.failure(`'${name}' cannot be an index signature: use a map, 'type ${name} = Map[string, ...]'`))
         }
         Alias(target) => {
-            // Only reached inside an intersection.
+            # Only reached inside an intersection.
             immut ty = self.resolveType(target)?
 
             return match (fieldsOf(self.table, ty)) {
@@ -2059,8 +2059,8 @@ function Checker.functionSignature(mut self, name: string, params: Param[], retu
     return Ok(FunctionType(types, returned))
 }
 
-// The type of an anonymous function: a parameter written without its type has the one the
-// expected type gives it (`group.spawn((item) => ...)`, `immut f: (int) => int = (x) => x * 2`).
+# The type of an anonymous function: a parameter written without its type has the one the
+# expected type gives it (`group.spawn((item) => ...)`, `immut f: (int) => int = (x) => x * 2`).
 function Checker.lambdaSignature(mut self, params: Param[], returns: Option[TypeExpr], expected: Option[Type]): Result[Type, string] {
     immut given: Type[] = match (expected) {
         Some(FunctionType(types, _)) if (types.length() == params.length()) => types
@@ -2091,7 +2091,7 @@ function Checker.lambdaSignature(mut self, params: Param[], returns: Option[Type
     return Ok(FunctionType(types, returned))
 }
 
-// Whether a type is fully known: no unknown part and no type parameter of a signature.
+# Whether a type is fully known: no unknown part and no type parameter of a signature.
 function isComplete(ty: Type): boolean {
     return match (ty) {
         UnknownType => false
@@ -2118,7 +2118,7 @@ function Checker.expectType(self, expected: Type, actual: Type, what: string): R
     return Err(self.failure(`${what} must be ${self.show(expected)}, found ${self.show(actual)}`))
 }
 
-// The type of an `if` or a `match` with several branches.
+# The type of an `if` or a `match` with several branches.
 function Checker.branchTypes(self, types: Type[], expected: Option[Type], what: string): Result[Type, string] {
     match (expected) {
         Some(wanted) => {
@@ -2136,7 +2136,7 @@ function Checker.branchTypes(self, types: Type[], expected: Option[Type], what: 
     for ty in types {
         result = match (join(result, ty)) {
             Some(joined) => joined
-            // Branches with different types: fine as a statement, an error if used as a value.
+            # Branches with different types: fine as a statement, an error if used as a value.
             None => return Ok(VoidType)
         }
     }
@@ -2144,18 +2144,18 @@ function Checker.branchTypes(self, types: Type[], expected: Option[Type], what: 
     return Ok(result)
 }
 
-// Hoisting: imports, types, functions and methods declared in a block
+# Hoisting: imports, types, functions and methods declared in a block
 
 type PendingType = {
     statement: Node
-    // The id of the declared type; -1 for an alias.
+    # The id of the declared type; -1 for an alias.
     id: int
 }
 
-// Declares the types, constructors and function signatures of a block before checking it, so
-// they can be used before their definition (and recursively).
+# Declares the types, constructors and function signatures of a block before checking it, so
+# they can be used before their definition (and recursively).
 function Checker.hoist(mut self, statements: Node[]): Result[void, string] {
-    // Imports first: types and function signatures may refer to imported modules.
+    # Imports first: types and function signatures may refer to imported modules.
     for statement in statements {
         self.setLine(statement)
 
@@ -2188,7 +2188,7 @@ function Checker.hoist(mut self, statements: Node[]): Result[void, string] {
             TypeDecl(name, params, _) => {
                 self.checkTypeNameFree(name)?
                 immut id = addType(mut self.table, name, params.length(), Pending)
-                // A generic type needs its arguments where it is used: `Pair[int, string]`.
+                # A generic type needs its arguments where it is used: `Pair[int, string]`.
                 immut typeRef = if (params.length() == 0) { KnownType(named(id)) } else { GenericType(id) }
                 self.state.scopes[self.lastScope()].types[name] = typeRef
                 pending.push({ statement: statement, id: id })
@@ -2263,8 +2263,8 @@ function Checker.hoist(mut self, statements: Node[]): Result[void, string] {
     return Ok()
 }
 
-// `extern function sqrt(x: float): float`: only in the standard library, and only with values a C
-// function takes as they are (`int`, `CInt`, `float`, `boolean`, `Address`).
+# `extern function sqrt(x: float): float`: only in the standard library, and only with values a C
+# function takes as they are (`int`, `CInt`, `float`, `boolean`, `Address`).
 function Checker.declareExtern(mut self, name: string, params: Param[], returns: Option[TypeExpr]): Result[void, string] {
     if (not self.state.path.startsWith('std:')) { return Err(self.failure("'extern' functions are only for the standard library")) }
 
@@ -2273,11 +2273,11 @@ function Checker.declareExtern(mut self, name: string, params: Param[], returns:
     match (ty) {
         FunctionType(paramTypes, returned) => {
             for each in paramTypes {
-                // A string is read by the function (the caller keeps it).
+                # A string is read by the function (the caller keeps it).
                 if (not self.isCValue(each) and each != StringType and each != U128Type and not isFunction(each)) { return Err(self.failure(`'${name}' is extern: its parameters must be int, CInt, float, decimal, boolean, char, byte, U128, string, Address, Location or a function, found ${self.show(each)}`)) }
             }
 
-            // A string returned is a new reference, as the functions of the library give them.
+            # A string returned is a new reference, as the functions of the library give them.
             if (returned != VoidType and returned != NeverType and returned != StringType and not self.isCValue(returned)) {
                 return Err(self.failure(`'${name}' is extern: it must return int, CInt, float, decimal, boolean, string, Address, Location, Never or nothing, found ${self.show(returned)}`))
             }
@@ -2292,7 +2292,7 @@ function Checker.declareExtern(mut self, name: string, params: Param[], returns:
     return self.declare(name, valueSymbol(ty, true))
 }
 
-// `extern function name(...) { ... }`: only in the standard library, and with values C has.
+# `extern function name(...) { ... }`: only in the standard library, and with values C has.
 function Checker.checkForC(mut self, declaration: Node): Result[void, string] {
     immut name = match (unlocated(declaration).kind) {
         FunctionDecl(name, _, _, _, _, _) => name
@@ -2312,7 +2312,7 @@ function Checker.checkForC(mut self, declaration: Node): Result[void, string] {
                 if (not self.isCValue(each) and each != U128Type and each != StringType and not isFunction(each)) { return Err(self.failure(`'${name}' is for C: its parameters must be int, CInt, float, decimal, boolean, U128, string, Address, Location or a function, found ${self.show(each)}`)) }
             }
 
-            // A string is a new reference for C, as the runtime gives them.
+            # A string is a new reference for C, as the runtime gives them.
             if (returned != VoidType and returned != NeverType and not self.isCValue(returned) and returned != U128Type and returned != StringType) {
                 return Err(self.failure(`'${name}' is for C: it must return int, CInt, float, decimal, boolean, U128, Address, string, Never or nothing, found ${self.show(returned)}`))
             }
@@ -2323,7 +2323,7 @@ function Checker.checkForC(mut self, declaration: Node): Result[void, string] {
     return Ok()
 }
 
-// The values `read` and `write` take from memory and put there, with their sizes.
+# The values `read` and `write` take from memory and put there, with their sizes.
 function Checker.isMemoryValue(self, ty: Type): boolean {
     return match (ty) {
         IntType => true
@@ -2336,9 +2336,9 @@ function Checker.isMemoryValue(self, ty: Type): boolean {
     }
 }
 
-// The values an `extern` function takes and gives: a decimal is the one of the runtime, a
-// `Location` a string of C.
-// A function is a closure for C, which it only passes on (to koji:task).
+# The values an `extern` function takes and gives: a decimal is the one of the runtime, a
+# `Location` a string of C.
+# A function is a closure for C, which it only passes on (to koji:task).
 function isFunction(ty: Type): boolean {
     return match (ty) {
         FunctionType(_, _) => true
@@ -2359,16 +2359,16 @@ function Checker.isCValue(self, ty: Type): boolean {
     }
 }
 
-// The internal module of the functions that some built-in methods are (std/koji/core.kj, see
-// `coreMethods`): checked the first time one of them is used.
+# The internal module of the functions that some built-in methods are (std/koji/core.kj, see
+# `coreMethods`): checked the first time one of them is used.
 function Checker.coreModule(mut self): Result[int, string] {
-    // Inside it (or while it is checked), its own functions.
+    # Inside it (or while it is checked), its own functions.
     if ('std:core' in self.loading) { return Ok(-1) }
 
     return self.internalModule('koji:core')
 }
 
-// An internal module of the standard library (std/koji/): `koji:core` is `std:core`.
+# An internal module of the standard library (std/koji/): `koji:core` is `std:core`.
 function Checker.internalModule(mut self, path: string): Result[int, string] {
     immut key = `std:${path[5..]}`
 
@@ -2385,9 +2385,9 @@ function Checker.internalModule(mut self, path: string): Result[int, string] {
     return self.checkModule(key, path, source)
 }
 
-// The functions of modules written in Koji that the compiler checks: `math.abs` and the others of
-// `math` for several types of numbers (it calls the function of std/math.kj for their type,
-// `absInt`...), and `system.exit`, which never returns.
+# The functions of modules written in Koji that the compiler checks: `math.abs` and the others of
+# `math` for several types of numbers (it calls the function of std/math.kj for their type,
+# `absInt`...), and `system.exit`, which never returns.
 function Checker.addBuiltins(mut self, path: string, id: int) {
     immut members = match (path) {
         'math' => ['abs', 'sqrt', 'pow', 'floor', 'ceil', 'round']
@@ -2412,7 +2412,7 @@ function listItem(ty: Type): Type {
     }
 }
 
-// The first argument of `reserve`, `listItems`, `setListLength`, `sharedGet` and `sharedSet`: a list.
+# The first argument of `reserve`, `listItems`, `setListLength`, `sharedGet` and `sharedSet`: a list.
 function Checker.expectList(self, name: string, ty: Type): Result[void, string] {
     return match (ty) {
         ListType(_) => Ok()
@@ -2420,7 +2420,7 @@ function Checker.expectList(self, name: string, ty: Type): Result[void, string] 
     }
 }
 
-// The module `koji:unsafe`: memory and the types of C, for the standard library.
+# The module `koji:unsafe`: memory and the types of C, for the standard library.
 function Checker.unsafeModule(mut self): int {
     match (self.stdlib.get('koji:unsafe')) {
         Some(id) => return id
@@ -2436,14 +2436,14 @@ function Checker.unsafeModule(mut self): int {
     module.types['Address'] = KnownType(named(self.builtins.address))
     module.types['Location'] = KnownType(named(self.builtins.location))
     module.types['U128'] = KnownType(U128Type)
-    // The type of a function that does not return (`exit` of C, a panic).
+    # The type of a function that does not return (`exit` of C, a panic).
     module.types['Never'] = KnownType(NeverType)
-    // The `int` of C (32 bits), in `extern` declarations: an `int` in Koji.
+    # The `int` of C (32 bits), in `extern` declarations: an `int` in Koji.
     module.types['CInt'] = KnownType(IntType)
-    // The `size_t` of C (unsigned, 64 bits), in `extern` declarations: an `int` in Koji.
+    # The `size_t` of C (unsigned, 64 bits), in `extern` declarations: an `int` in Koji.
     module.types['CSize'] = KnownType(IntType)
-    // The last parameter of an `extern` declaration of a variadic function of C (`fcntl`): there,
-    // the arguments of C's `...` start (one, an `int` in Koji, a word for C).
+    # The last parameter of an `extern` declaration of a variadic function of C (`fcntl`): there,
+    # the arguments of C's `...` start (one, an `int` in Koji, a word for C).
     module.types['CVariadic'] = KnownType(IntType)
     self.modules.push(module)
     immut id = self.modules.length() - 1
@@ -2451,8 +2451,8 @@ function Checker.unsafeModule(mut self): int {
     return id
 }
 
-// `function Person.greet(self)` or `function Person.create(name: string)`: only at the top level
-// of the file that declares `Person`.
+# `function Person.greet(self)` or `function Person.create(name: string)`: only at the top level
+# of the file that declares `Person`.
 type MethodParts = {
     name: string
     owner: string
@@ -2486,13 +2486,13 @@ function Checker.declareMethod(mut self, statements: Node[], statement: Node): R
 
     immut exported = isExported(statement)
 
-    // The compiler calls them wherever the value is shown or dropped.
+    # The compiler calls them wherever the value is shown or dropped.
     if (exported and (name == 'display' or name == 'drop')) {
         return Err(self.failure(`'${full}' does not take 'export': it runs wherever a '${owner}' is ${if (name == 'drop') { 'dropped' } else { 'shown' }}`))
     }
 
-    // The type parameters of the type (`A`, `B` in `type Pair[A, B]`) are visible in its methods,
-    // before the method's own.
+    # The type parameters of the type (`A`, `B` in `type Pair[A, B]`) are visible in its methods,
+    # before the method's own.
     mut ownerParams: Option[TypeParam[]] = None
 
     mut typeExported = false
@@ -2557,7 +2557,7 @@ function Checker.declareMethod(mut self, statements: Node[], statement: Node): R
         }
     }
 
-    // `drop` runs when a value goes out of scope; declaring it makes the type move-only.
+    # `drop` runs when a value goes out of scope; declaring it makes the type move-only.
     if (name == 'drop' and (not hasSelf or params.length() != 1 or not params[0].isMut or parts.returns is Some)) {
         return Err(self.failure(`'${full}' must be declared as 'function ${full}(mut self)'`))
     }
@@ -2635,9 +2635,9 @@ function Checker.checkTypeNameFree(self, name: string): Result[void, string] {
     return Ok()
 }
 
-// Generic functions and types
+# Generic functions and types
 
-// The constraint of each type parameter.
+# The constraint of each type parameter.
 function Checker.constraints(self, params: TypeParam[]): Result[int[], string] {
     mut result: int[] = []
 
@@ -2664,7 +2664,7 @@ function Checker.constraints(self, params: TypeParam[]): Result[int[], string] {
     return Ok(result)
 }
 
-// New opaque types for `params`, for a body.
+# New opaque types for `params`, for a body.
 function Checker.opaqueParams(mut self, params: TypeParam[]): Result[Type[], string] {
     immut constraints = self.constraints(params)?
     mut types: Type[] = []
@@ -2676,8 +2676,8 @@ function Checker.opaqueParams(mut self, params: TypeParam[]): Result[Type[], str
     return Ok(types)
 }
 
-// Makes the names of `params` mean `types` (in a new scope, if there are any); `exitTypeParams`
-// ends it.
+# Makes the names of `params` mean `types` (in a new scope, if there are any); `exitTypeParams`
+# ends it.
 function Checker.enterTypeParams(mut self, params: TypeParam[], types: Type[]): boolean {
     if (params.length() == 0) { return false }
 
@@ -2706,7 +2706,7 @@ function Checker.isTypeParam(self, ty: Type): boolean {
     }
 }
 
-// Learns the type parameters of `pattern` (a signature type) from `actual`.
+# Learns the type parameters of `pattern` (a signature type) from `actual`.
 function unify(pattern: Type, actual: Type, mut generic: Type[]) {
     match (pattern) {
         ParamType(i) => {
@@ -2755,8 +2755,8 @@ function unify(pattern: Type, actual: Type, mut generic: Type[]) {
     }
 }
 
-// Whether `ty` meets `constraint`: a type is equatable when everything it holds is (no functions,
-// no move-only values), and orderable when it is a number, a string or a char.
+# Whether `ty` meets `constraint`: a type is equatable when everything it holds is (no functions,
+# no move-only values), and orderable when it is a number, a string or a char.
 function Checker.satisfies(mut self, ty: Type, constraint: int): boolean {
     if (constraint <= unconstrained) { return true }
 
@@ -2830,8 +2830,8 @@ function Checker.equatableIn(mut self, ty: Type, mut visited: Set[int]): boolean
     }
 }
 
-// The type arguments `args` must meet the `constraints` of their parameters (`what` names the
-// generic function or type, for the message).
+# The type arguments `args` must meet the `constraints` of their parameters (`what` names the
+# generic function or type, for the message).
 function Checker.ensureConstraints(mut self, args: Type[], constraints: int[], what: string): Result[void, string] {
     for i in range(args.length()) {
         if (i >= constraints.length()) { break }
@@ -2844,8 +2844,8 @@ function Checker.ensureConstraints(mut self, args: Type[], constraints: int[], w
     return Ok()
 }
 
-// A type parameter stands for a move-only value only when it is declared with `take`: the code of
-// the others may copy their values.
+# A type parameter stands for a move-only value only when it is declared with `take`: the code of
+# the others may copy their values.
 function Checker.ensureCopyableArgs(mut self, args: Type[], constraints: int[], what: string): Result[void, string] {
     for i in range(args.length()) {
         immut takes = i < constraints.length() and constraints[i] == movable
@@ -2886,8 +2886,8 @@ function modeAt(modes: string[], index: int): string {
     return 'borrow'
 }
 
-// A call of a generic function: the type arguments are inferred from the arguments and the
-// expected type, then checked against the constraints.
+# A call of a generic function: the type arguments are inferred from the arguments and the
+# expected type, then checked against the constraints.
 function Checker.checkGenericCall(mut self, signature: Type, initial: Type[], constraints: int[], modes: string[], what: string, args: Node[], expected: Option[Type]): Result[Type, string] {
     mut generic = initial
     immut parts = match (signatureParts(signature)) {
@@ -2900,14 +2900,14 @@ function Checker.checkGenericCall(mut self, signature: Type, initial: Type[], co
         return Err(self.failure(argumentCount(what, params.length(), args.length())))
     }
 
-    // `immut nothing: Option[int] = first([])`: the expected type tells `T`.
+    # `immut nothing: Option[int] = first([])`: the expected type tells `T`.
     match (expected) {
         Some(wanted) => unify(parts.returns, wanted, mut generic)
         None => {}
     }
 
-    // An anonymous function whose parameters are written without their types is checked after
-    // the other arguments, which may tell them (`apply((x) => x + 1, 4)`).
+    # An anonymous function whose parameters are written without their types is checked after
+    # the other arguments, which may tell them (`apply((x) => x + 1, 4)`).
     mut order: int[] = []
     mut later: int[] = []
 
@@ -2962,7 +2962,7 @@ function Checker.checkGenericCall(mut self, signature: Type, initial: Type[], co
     return Ok(substitute(parts.returns, generic))
 }
 
-// Whether `node` is an anonymous function with a parameter written without its type.
+# Whether `node` is an anonymous function with a parameter written without its type.
 function untypedLambda(node: Node): boolean {
     match (unlocated(node).kind) {
         Lambda(params, _, _) => {
@@ -2976,10 +2976,10 @@ function untypedLambda(node: Node): boolean {
     }
 }
 
-// Move-only values
+# Move-only values
 
-// `substitute`, without building a new type for a type with no arguments (a `ParamType` gives
-// `UnknownType` then, which is neither move-only nor different for `equatable`).
+# `substitute`, without building a new type for a type with no arguments (a `ParamType` gives
+# `UnknownType` then, which is neither move-only nor different for `equatable`).
 function applied(ty: Type, args: Type[]): Type {
     if (args.length() == 0) { return ty }
 
@@ -2987,7 +2987,7 @@ function applied(ty: Type, args: Type[]): Type {
 }
 
 function Checker.isMoveOnly(mut self, ty: Type): boolean {
-    // Most values are of a type that holds nothing (an `int`, a `string`...).
+    # Most values are of a type that holds nothing (an `int`, a `string`...).
     match (ty) {
         ListType(_) => {}
         NamedType(_, _) => {}
@@ -3019,7 +3019,7 @@ function Checker.moveOnlyIn(self, ty: Type, mut visited: Set[int]): boolean {
 
     if (self.methods.has(`${parts.id} drop`)) { return true }
 
-    // `[take T]`, in the generic code: what it stands for may be move-only.
+    # `[take T]`, in the generic code: what it stands for may be move-only.
     if (self.table[parts.id].kind == ParamKind(movable)) { return true }
 
     for arg in parts.args {
@@ -3053,7 +3053,7 @@ function Checker.moveOnlyIn(self, ty: Type, mut visited: Set[int]): boolean {
     }
 }
 
-// Reading a variable whose value was moved is an error.
+# Reading a variable whose value was moved is an error.
 function Checker.ensureNotMoved(self, name: string): Result[void, string] {
     immut index = match (self.scopeOf(name)) {
         Some(index) => index
@@ -3068,7 +3068,7 @@ function Checker.ensureNotMoved(self, name: string): Result[void, string] {
     }
 }
 
-// A function cannot use a move-only variable of the functions around it: it would get a copy.
+# A function cannot use a move-only variable of the functions around it: it would get a copy.
 function Checker.ensureNotCapturedMoveOnly(mut self, name: string, ty: Type): Result[void, string] {
     if (self.state.functionScopes.length() == 0) { return Ok() }
 
@@ -3082,8 +3082,8 @@ function Checker.ensureNotCapturedMoveOnly(mut self, name: string, ty: Type): Re
     }
 }
 
-// `value` (of type `ty`) is stored, returned or assigned: when it is a move-only variable, the
-// variable gives up its value.
+# `value` (of type `ty`) is stored, returned or assigned: when it is a move-only variable, the
+# variable gives up its value.
 function Checker.consume(mut self, value: Node, ty: Type): Result[void, string] {
     if (not self.isMoveOnly(ty)) { return Ok() }
 
@@ -3106,7 +3106,7 @@ function Checker.consume(mut self, value: Node, ty: Type): Result[void, string] 
     return Ok()
 }
 
-// Whether a branch of `node` ends with a variable (`if (c) { f } else { g }`).
+# Whether a branch of `node` ends with a variable (`if (c) { f } else { g }`).
 function hasVariableTail(node: Node): boolean {
     match (unlocated(node).kind) {
         Name(_) => return true
@@ -3130,9 +3130,9 @@ function hasVariableTail(node: Node): boolean {
     }
 }
 
-// Moves the value out of the variable `name` (read by `node`).
-// `box.value` moved out of `box`, a variable that owns its value: `box` is moved, and its other
-// fields are dropped. Not out of a value of a type with `drop`, which runs on the whole value.
+# Moves the value out of the variable `name` (read by `node`).
+# `box.value` moved out of `box`, a variable that owns its value: `box` is moved, and its other
+# fields are dropped. Not out of a value of a type with `drop`, which runs on the whole value.
 function Checker.moveField(mut self, value: Node, object: Node, field: string, ty: Type): Result[void, string] {
     immut copied = `a value of type ${self.show(ty)} cannot be copied out of a field or an element (it is move-only)`
 
@@ -3154,7 +3154,7 @@ function Checker.moveField(mut self, value: Node, object: Node, field: string, t
         None => return Err(self.failure(copied))
     }
 
-    // The fields of a shape (those of a variant depend on which one it is).
+    # The fields of a shape (those of a variant depend on which one it is).
     immut shape = match (symbol.ty) {
         NamedType(id, _) => match (self.table[id].kind) {
             ShapeKind(_) => true
@@ -3216,7 +3216,7 @@ function Checker.moveVariable(mut self, node: Node, name: string, ty: Type): Res
     immut line = self.state.line
     self.state.moved[movedKey(index, name)] = { index: index, name: name, line: line }
 
-    // The variable narrowed by `if (x is ...)` is the same as the one outside.
+    # The variable narrowed by `if (x is ...)` is the same as the one outside.
     if (symbol.narrowed) {
         mut outer = index - 1
 
@@ -3234,7 +3234,7 @@ function Checker.moveVariable(mut self, node: Node, name: string, ty: Type): Res
     return Ok()
 }
 
-// A move-only value used in place by a temporary expression is dropped after that use.
+# A move-only value used in place by a temporary expression is dropped after that use.
 function Checker.noteTemporary(mut self, node: Node, ty: Type) {
     if (self.isMoveOnly(ty) and isTemporary(node)) { self.tables.temporaries.add(nodeId(node)) }
 }
@@ -3259,13 +3259,13 @@ function isPlace(node: Node): boolean {
     }
 }
 
-// The moves of a branch of an `if` or a `match`, and whether it ends the function or the loop.
+# The moves of a branch of an `if` or a `match`, and whether it ends the function or the loop.
 type Branch = {
     moved: Moves
     diverges: boolean
 }
 
-// A variable moved in any branch that continues is moved after the `if` or the `match`.
+# A variable moved in any branch that continues is moved after the `if` or the `match`.
 function Checker.mergeMoves(mut self, before: Moves, branches: Branch[]) {
     immut length = self.state.scopes.length()
     mut merged = before
@@ -3284,16 +3284,16 @@ function Checker.mergeMoves(mut self, before: Moves, branches: Branch[]) {
     self.state.moved = merged
 }
 
-// Statements
+# Statements
 
-// A variable declared at the start of a block (the `for` variable, a narrowed variable).
+# A variable declared at the start of a block (the `for` variable, a narrowed variable).
 type Binding = {
     name: string
     symbol: Symbol
 }
 
-// Checks a sequence of statements in the current scope; returns the type of its value (the last
-// statement, when it is an expression).
+# Checks a sequence of statements in the current scope; returns the type of its value (the last
+# statement, when it is an expression).
 function Checker.checkStatements(mut self, statements: Node[], expected: Option[Type]): Result[Type, string] {
     self.hoist(statements)?
     mut tail = VoidType
@@ -3304,7 +3304,7 @@ function Checker.checkStatements(mut self, statements: Node[], expected: Option[
         immut saved = self.savedState()
         immut checked = self.checkStatement(statement, if (isLast) { expected } else { None })
 
-        // An error: kept, and the check goes on with the next statement.
+        # An error: kept, and the check goes on with the next statement.
         match (checked) {
             Ok(found) => tail = found
             Err(message) => {
@@ -3322,14 +3322,14 @@ function Checker.checkStatements(mut self, statements: Node[], expected: Option[
         }
 
         if (not isLast and tail != NeverType) {
-            // The value of an expression statement is discarded.
+            # The value of an expression statement is discarded.
             if (not isStatement(statement)) { self.noteTemporary(statement, tail) }
 
             tail = VoidType
         }
     }
 
-    // A statement gives no value, but one that never ends (`while (true)`) leaves the block `never`.
+    # A statement gives no value, but one that never ends (`while (true)`) leaves the block `never`.
     if (statements.length() > 0 and isStatement(statements[statements.length() - 1]) and tail != NeverType) { return Ok(VoidType) }
 
     return Ok(tail)
@@ -3376,8 +3376,8 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
         }
         Export(declaration, _) => {
             match (unlocated(declaration).kind) {
-                // Only the code at the top of its module could change it, which runs before the
-                // importers read it: it is a constant for them.
+                # Only the code at the top of its module could change it, which runs before the
+                # importers read it: it is a constant for them.
                 VarDecl(name, _, _, false) => {
                     return Err(self.failure(`an exported variable cannot be 'mut' ('${name}'): only the code at the top of its module can change it, before other modules read it (export it as 'immut', or keep what changes in a 'task.shared' cell)`))
                 }
@@ -3453,7 +3453,7 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
                 None => return Err(self.failure(`unknown method '${full}'`))
             }
 
-            // Inside the body, the type parameters are opaque types.
+            # Inside the body, the type parameters are opaque types.
             immut opaque = self.opaqueParams(method.typeParams)?
             immut signature = substitute(method.ty, opaque)
             immut pushed = self.enterTypeParams(method.typeParams, opaque)
@@ -3463,7 +3463,7 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
         }
         ExternDecl(_, _, _, _, _) => return Ok(VoidType)
         FunctionDecl(name, None, typeParams, params, returns, body) => {
-            // A function declared inside another is a closure, as an anonymous function is.
+            # A function declared inside another is a closure, as an anonymous function is.
             if (self.state.functionScopes.length() > 0) {
                 if (typeParams.length() > 0) {
                     return Err(self.failure(`'${name}' is declared inside a function, so it cannot have type parameters: declare it at the top level`))
@@ -3495,7 +3495,7 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
             return Ok(VoidType)
         }
         TypeDecl(_, _, _) => return Ok(VoidType)
-        // Imports are processed when the block is hoisted.
+        # Imports are processed when the block is hoisted.
         ImportModule(_, _) => return Ok(VoidType)
         ImportNames(_, _) => return Ok(VoidType)
         Foreign(_, _, _, _) => return Ok(VoidType)
@@ -3507,8 +3507,8 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
             self.state.loopScopes.pop()
             immut broken = self.state.loopBreaks.pop() == Some(true)
 
-            // `while (true)` without a `break` of its own never ends: what follows it is not
-            // reached, as after a `return` (a function may end with it).
+            # `while (true)` without a `break` of its own never ends: what follows it is not
+            # reached, as after a `return` (a function may end with it).
             match (unlocated(condition).kind) {
                 BooleanLiteral(true) if (not broken) => return Ok(NeverType)
                 _ => return Ok(VoidType)
@@ -3521,12 +3521,12 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
             match (iterableType) {
                 ListType(inner) => item = inner
                 StringType => {
-                    // Its characters come from `chars` of std/koji/core.kj.
+                    # Its characters come from `chars` of std/koji/core.kj.
                     self.coreModule()?
                     item = CharType
                 }
                 UnknownType => item = UnknownType
-                // A map gives its keys; a set, its items.
+                # A map gives its keys; a set, its items.
                 NamedType(_, _) => {
                     match (self.mapParts(iterableType)) {
                         Some(parts) => item = parts.key
@@ -3551,7 +3551,7 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
             symbol.isImut = not isMut
             symbol.reason = Some("the 'for' variable is immut (use 'for mut' to change it)")
             symbol.borrowed = Some("the 'for' variable")
-            // `for mut` with the name of the list, when it has one (for the message).
+            # `for mut` with the name of the list, when it has one (for the message).
             immut list = match (unlocated(iterable).kind) {
                 Name(name) => name
                 _ => 'items'
@@ -3651,7 +3651,7 @@ function Checker.checkAssign(mut self, node: Node, target: Node, op: string, val
         Name(name) => {
             immut symbol = match (self.lookup(name)) {
                 Some(symbol) => symbol
-                // Declarations always have a keyword: `x = 1` only changes an existing `x`.
+                # Declarations always have a keyword: `x = 1` only changes an existing `x`.
                 None => {
                     return Err(self.failure(`'${name}' is not declared: declare it with 'mut ${name} = ...' (or 'immut' if it never changes)`))
                 }
@@ -3673,7 +3673,7 @@ function Checker.checkAssign(mut self, node: Node, target: Node, op: string, val
             self.noteChange(name)
 
             if (self.isMoveOnly(symbol.ty)) {
-                // The old value is dropped, and a moved variable gets a value again.
+                # The old value is dropped, and a moved variable gets a value again.
                 self.tables.replaces.add(nodeId(node))
 
                 match (self.scopeOf(name)) {
@@ -3720,7 +3720,7 @@ function Checker.checkAssign(mut self, node: Node, target: Node, op: string, val
             immut valueType = self.checkAssignedValue(element, op, value, 'element')?
             self.consume(value, valueType)?
 
-            // `counts = [:]` then `counts['a'] = 1`: the map becomes a Map[string, int].
+            # `counts = [:]` then `counts['a'] = 1`: the map becomes a Map[string, int].
             if (containsUnknown(container)) {
                 match (self.mapParts(container)) {
                     Some(parts) => {
@@ -3775,8 +3775,8 @@ function Checker.checkAssign(mut self, node: Node, target: Node, op: string, val
     }
 }
 
-// The value whose field or element an assignment changes (`points[i]` in `points[i].x = 1`):
-// the variable at its root is changed, not read.
+# The value whose field or element an assignment changes (`points[i]` in `points[i].x = 1`):
+# the variable at its root is changed, not read.
 function Checker.checkTargetValue(mut self, target: Node, inner: Node): Result[Type, string] {
     immut root = targetRoot(target)
     immut saved = self.writeRoot
@@ -3823,14 +3823,14 @@ function imutReason(symbol: Symbol): string {
     }
 }
 
-// Changing a field or an element (`person.age = 31`, `items[0] = 1`) is not allowed when the
-// variable that holds the value is `immut`.
+# Changing a field or an element (`person.age = 31`, `items[0] = 1`) is not allowed when the
+# variable that holds the value is `immut`.
 function Checker.ensureContentsMutable(self, target: Node): Result[void, string] {
     mut node = unlocated(target)
 
     while (true) {
         match (node.kind) {
-            // `module.items[0] = 1`: a variable of another module is read-only here.
+            # `module.items[0] = 1`: a variable of another module is read-only here.
             Member(object, name) => {
                 match (unlocated(object).kind) {
                     Name(module) => {
@@ -3882,13 +3882,13 @@ function cannotChange(name: string, receiver: Option[string]): string {
     }
 }
 
-// What can be passed as `mut`, or a `mut self` method called on (`receiver` is the method): a
-// `mut` variable, or a field or an element of one. Returns its type.
+# What can be passed as `mut`, or a `mut self` method called on (`receiver` is the method): a
+# `mut` variable, or a field or an element of one. Returns its type.
 function Checker.checkMutPlace(mut self, place: Node, receiver: Option[string]): Result[Type, string] {
     if (receiver is None) { return self.checkMutPlaceIn(place, receiver) }
 
-    // A method that changes the value (`items.push(x)`) changes the variable at its root, like an
-    // assignment, rather than reading it; one that also gives a value reads it (`noteResultRead`).
+    # A method that changes the value (`items.push(x)`) changes the variable at its root, like an
+    # assignment, rather than reading it; one that also gives a value reads it (`noteResultRead`).
     immut root = targetRoot(place)
     immut saved = self.writeRoot
 
@@ -3904,7 +3904,7 @@ function Checker.checkMutPlace(mut self, place: Node, receiver: Option[string]):
         Some(node) => {
             match (unlocated(node).kind) {
                 Name(name) => {
-                    // Its type was checked before, which read it: it was not.
+                    # Its type was checked before, which read it: it was not.
                     match (self.receiver) {
                         Some(noted) if (noted.object == nodeId(place) and noted.name == name) => {
                             match (noted.unread) {
@@ -3932,8 +3932,8 @@ function Checker.checkMutPlace(mut self, place: Node, receiver: Option[string]):
     return checked
 }
 
-// Whether the variable at the root of the object of a method call is unread, before checking its
-// type reads it (see `receiver`).
+# Whether the variable at the root of the object of a method call is unread, before checking its
+# type reads it (see `receiver`).
 function Checker.noteReceiver(mut self, object: Node) {
     self.receiver = None
 
@@ -3954,7 +3954,7 @@ function Checker.noteReceiver(mut self, object: Node) {
     }
 }
 
-// A method that changes the value it is called on and gives a value (`items.pop()`) reads it.
+# A method that changes the value it is called on and gives a value (`items.pop()`) reads it.
 function Checker.noteResultRead(mut self, object: Node, returned: Type) {
     if (returned == VoidType) { return }
 
@@ -3984,7 +3984,7 @@ function Checker.checkMutPlaceIn(mut self, place: Node, receiver: Option[string]
                 None => {}
             }
 
-            // Given to a function (which may read it): read.
+            # Given to a function (which may read it): read.
             if (receiver is None) { self.noteRead(name) }
             self.ensureNotCaptured(name)?
             self.ensureNotMoved(name)?
@@ -4029,14 +4029,14 @@ function Checker.checkMutPlaceIn(mut self, place: Node, receiver: Option[string]
     }
 }
 
-// Checks `target op= value` where the target has type `targetType`; returns the value type.
+# Checks `target op= value` where the target has type `targetType`; returns the value type.
 function Checker.checkAssignedValue(mut self, targetType: Type, op: string, value: Node, name: string): Result[Type, string] {
     mut valueType = UnknownType
 
     if (op == '=') {
         valueType = self.checkValue(value, Some(targetType))?
     } else {
-        // `b += 1`: the literal is a byte (or a `U128`) beside one.
+        # `b += 1`: the literal is a byte (or a `U128`) beside one.
         immut hint = if (targetType == ByteType or targetType == U128Type) { Some(targetType) } else { None }
         immut right = self.checkValue(value, hint)?
         valueType = self.binaryType(op[..op.length() - 1], targetType, right)?
@@ -4049,7 +4049,7 @@ function Checker.checkAssignedValue(mut self, targetType: Type, op: string, valu
     return Ok(valueType)
 }
 
-// Function bodies
+# Function bodies
 
 function Checker.checkFunction(mut self, name: string, params: Param[], signature: Type, body: Node): Result[Type, string] {
     immut parts = match (signatureParts(signature)) {
@@ -4071,18 +4071,18 @@ function Checker.checkFunction(mut self, name: string, params: Param[], signatur
             return Err(self.failure(`anonymous functions cannot have '${keyword}' parameters ('${param.name}')`))
         }
 
-        // Only `mut` parameters (and `mut self`) can be modified; the others are immut.
+        # Only `mut` parameters (and `mut self`) can be modified; the others are immut.
         mut symbol = valueSymbol(parts.params[i], not param.isMut)
         symbol.isImut = not param.isMut
         symbol.reason = Some("parameters can only be modified when declared 'mut'")
 
-        // A `take` parameter owns its value; the others only borrow it.
+        # A `take` parameter owns its value; the others only borrow it.
         if (not param.isTake) { symbol.borrowed = Some(if (param.name == 'self') { "'self'" } else { 'a parameter' }) }
 
         self.declare(param.name, symbol)?
     }
 
-    // Moves inside the function only concern its own variables.
+    # Moves inside the function only concern its own variables.
     immut savedMoved = self.state.moved
     immut savedLoops = self.state.loopScopes
     immut savedBreaks = self.state.loopBreaks
@@ -4108,14 +4108,14 @@ function Checker.checkFunction(mut self, name: string, params: Param[], signatur
             }
         }
         _ => {
-            // `() => print(x)`: an expression without a value is the body of a function without one.
+            # `() => print(x)`: an expression without a value is the body of a function without one.
             bodyType = self.checkExpression(inner, valueExpected)?
             tail = Some(inner)
         }
     }
 
-    // The value of the last expression is returned (moved out), or dropped when the function
-    // returns nothing.
+    # The value of the last expression is returned (moved out), or dropped when the function
+    # returns nothing.
     match (tail) {
         Some(last) => {
             if (declared == Some(VoidType)) {
@@ -4140,7 +4140,7 @@ function Checker.checkFunction(mut self, name: string, params: Param[], signatur
         Some(VoidType) => returned = VoidType
         Some(wanted) => {
             if (bodyType != NeverType) {
-                // Every path returns explicitly when the body is `never`.
+                # Every path returns explicitly when the body is `never`.
                 if (not endsWithExpression or bodyType == VoidType) {
                     return Err(self.failure(`'${name}' must return a value of type ${self.show(wanted)} (add a 'return' or end with an expression)`))
                 }
@@ -4177,9 +4177,9 @@ function Checker.checkFunction(mut self, name: string, params: Param[], signatur
     return Ok(FunctionType(parts.params, returned))
 }
 
-// Expressions
+# Expressions
 
-// Checks an expression whose value is used: it must not be `void`.
+# Checks an expression whose value is used: it must not be `void`.
 function Checker.checkValue(mut self, node: Node, expected: Option[Type]): Result[Type, string] {
     immut ty = self.checkExpression(node, expected)?
 
@@ -4195,7 +4195,7 @@ function Checker.checkValue(mut self, node: Node, expected: Option[Type]): Resul
     return Ok(ty)
 }
 
-// Checks an expression and records its type for the compiler.
+# Checks an expression and records its type for the compiler.
 function Checker.checkExpression(mut self, node: Node, expected: Option[Type]): Result[Type, string] {
     immut saved = self.state.span
 
@@ -4214,7 +4214,7 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
             self.state.line = line
             return self.checkExpression(statement, expected)
         }
-        // `255` is a byte where a byte is expected, and a `U128` where one is.
+        # `255` is a byte where a byte is expected, and a `U128` where one is.
         IntLiteral(value) => {
             if (expected == Some(U128Type)) {
                 if (value < 0) { return Err(self.failure(`${value} is not a U128 (it is negative)`)) }
@@ -4228,8 +4228,8 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
 
             return Ok(ByteType)
         }
-        // `1.5` is a decimal, exactly as written; a float is converted (`float(1.5)`) or written as
-        // it is stored (`0x1.8p0`).
+        # `1.5` is a decimal, exactly as written; a float is converted (`float(1.5)`) or written as
+        # it is stored (`0x1.8p0`).
         DecimalLiteral(text) => {
             if (expected == Some(FloatType)) {
                 return Err(self.failure(`${text} is a decimal: write float(${text}) for the nearest float, or the float in hexadecimal`))
@@ -4238,7 +4238,7 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
             return self.decimalLiteralType(text)
         }
         FloatLiteral(_, _) => return Ok(FloatType)
-        // `'a'` is a char where a char is expected.
+        # `'a'` is a char where a char is expected.
         StringNode(text) => {
             if (expected != Some(CharType)) { return Ok(StringType) }
 
@@ -4285,7 +4285,7 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
                 }
             }
 
-            // The expected item type wins (`float` for `[1, 2]`), unless it is still unknown.
+            # The expected item type wins (`float` for `[1, 2]`), unless it is still unknown.
             match (expectedItem) {
                 Some(wanted) => {
                     if (not containsUnknown(wanted) and assignable(wanted, itemType)) { itemType = wanted }
@@ -4293,7 +4293,7 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
                 None => {}
             }
 
-            // `[1, 2.5]` and `xs: float[] = [1]`: the ints are stored as floats.
+            # `[1, 2.5]` and `xs: float[] = [1]`: the ints are stored as floats.
             if (itemType == FloatType) {
                 for id in ints {
                     self.tables.toFloat.add(id)
@@ -4312,7 +4312,7 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
         ObjectLiteral(entries) => {
             immut ty = self.checkObject(entries, expected)?
 
-            // The fields are kept in the order of the type's declaration.
+            # The fields are kept in the order of the type's declaration.
             match (fieldsOf(self.table, ty)) {
                 Some(fields) => {
                     mut order: string[] = []
@@ -4326,7 +4326,7 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
                 None => {}
             }
 
-            // A value of a type with `drop` remembers its type, to call it.
+            # A value of a type with `drop` remembers its type, to call it.
             match (ty) {
                 NamedType(id, _) => {
                     match (self.methods.get(`${id} drop`)) {
@@ -4345,7 +4345,7 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
 
             if (nodeId(node) != self.writeRoot) { self.noteRead(name) }
 
-            // A generic function used as a value: the type arguments it takes.
+            # A generic function used as a value: the type arguments it takes.
             match (self.typeArgs) {
                 Some(args) => {
                     self.tables.typeArgs[nodeId(node)] = args
@@ -4378,7 +4378,7 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
             self.typeArgs = None
             immut ty = self.checkCall(node, callee, args, expected)?
 
-            // Set by a generic call (the calls in its arguments took theirs already).
+            # Set by a generic call (the calls in its arguments took theirs already).
             match (self.typeArgs) {
                 Some(typeArgs) => {
                     self.tables.typeArgs[nodeId(node)] = typeArgs
@@ -4387,7 +4387,7 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
                 None => {}
             }
 
-            // `print(person)` and `string(person)` use `Person.display`, if declared.
+            # `print(person)` and `string(person)` use `Person.display`, if declared.
             match (unlocated(callee).kind) {
                 Name(name) => {
                     immut isDisplay = match (self.lookup(name)) {
@@ -4508,7 +4508,7 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
     }
 }
 
-// What `x in collection` looks for: the item of a list or a set, the key of a map.
+# What `x in collection` looks for: the item of a list or a set, the key of a map.
 function Checker.containedItem(self, collection: Type): Option[Type] {
     match (collection) {
         ListType(item) => return Some(item)
@@ -4525,7 +4525,7 @@ function Checker.containedItem(self, collection: Type): Option[Type] {
 
 function Checker.checkBinary(mut self, op: string, left: Node, right: Node): Result[Type, string] {
     if (op == 'is') {
-        // Values have no identity: `is` only checks a variant.
+        # Values have no identity: `is` only checks a variant.
         return match (self.checkVariantTest(left, right)?) {
             Some(result) => Ok(result)
             None => Err(self.failure("'is' checks a variant ('result is Some'); to compare values, use '=='"))
@@ -4535,12 +4535,12 @@ function Checker.checkBinary(mut self, op: string, left: Node, right: Node): Res
     mut leftType = UnknownType
     mut rightType = UnknownType
 
-    // In `c == 'a'`, the literal takes the type of the other side (a char).
+    # In `c == 'a'`, the literal takes the type of the other side (a char).
     immut leftIsString = match (unlocated(left).kind) {
         StringNode(_) => true
         _ => false
     }
-    // In `1 + b`, the literal is a byte when the other side is one.
+    # In `1 + b`, the literal is a byte when the other side is one.
     immut leftIsInt = match (unlocated(left).kind) {
         IntLiteral(_) => true
         _ => false
@@ -4550,7 +4550,7 @@ function Checker.checkBinary(mut self, op: string, left: Node, right: Node): Res
         rightType = self.checkValue(right, None)?
         mut wanted = if (rightType == CharType or rightType == ByteType or rightType == U128Type) { Some(rightType) } else { None }
 
-        // `255 in bytes`: the item of a list, a set or a map of bytes.
+        # `255 in bytes`: the item of a list, a set or a map of bytes.
         if (leftIsInt and op == 'in') {
             immut item = self.containedItem(rightType)
 
@@ -4564,8 +4564,8 @@ function Checker.checkBinary(mut self, op: string, left: Node, right: Node): Res
             ListLiteral(_) => true
             _ => false
         }
-        // `floats + [3]`: a list literal takes the type of the other list. In `c in 'aeiou'`, the
-        // string is not a char. In `result == Ok()`, the other side tells the type arguments.
+        # `floats + [3]`: a list literal takes the type of the other list. In `c in 'aeiou'`, the
+        # string is not a char. In `result == Ok()`, the other side tells the type arguments.
         immut wanted = match (leftType) {
             CharType => if (op != 'in') { Some(CharType) } else { None }
             ByteType => Some(ByteType)
@@ -4577,7 +4577,7 @@ function Checker.checkBinary(mut self, op: string, left: Node, right: Node): Res
         rightType = self.checkValue(right, wanted)?
     }
 
-    // A type parameter only has the comparisons its constraint allows.
+    # A type parameter only has the comparisons its constraint allows.
     immut comparison = op in ['==', '!=', '<', '<=', '>', '>=', 'in']
 
     if (not comparison) {
@@ -4591,10 +4591,10 @@ function Checker.checkBinary(mut self, op: string, left: Node, right: Node): Res
     return self.binaryType(op, leftType, rightType)
 }
 
-// `value?` on a `Result` or an `Option`: its type is the `Ok` / `Some` value.
+# `value?` on a `Result` or an `Option`: its type is the `Ok` / `Some` value.
 function Checker.checkTry(mut self, node: Node, value: Node): Result[Type, string] {
     immut ty = self.checkValue(value, None)?
-    // `x?` takes the value out of `x`.
+    # `x?` takes the value out of `x`.
     self.consume(value, ty)?
     mut id = 0
     mut args: Type[] = []
@@ -4613,8 +4613,8 @@ function Checker.checkTry(mut self, node: Node, value: Node): Result[Type, strin
     immut kind = if (isResult) { 'a Result' } else { 'an Option' }
 
     if (self.state.returns.length() == 0) {
-        // At the top level of the main file, a failure stops the program, which shows the error
-        // as `print` would.
+        # At the top level of the main file, a failure stops the program, which shows the error
+        # as `print` would.
         if (self.state.isEntry) {
             if (isResult and args.length() > 1) { self.tables.templateDisplays[nodeId(node)] = self.displayMethod(args[1]) }
 
@@ -4644,8 +4644,8 @@ function Checker.checkTry(mut self, node: Node, value: Node): Result[Type, strin
     return Ok(inner)
 }
 
-// The automatic conversion of `?`: the variant of `target` (the function's error type) that holds
-// exactly one field of type `error`. It must be the only such variant.
+# The automatic conversion of `?`: the variant of `target` (the function's error type) that holds
+# exactly one field of type `error`. It must be the only such variant.
 function Checker.errorWrapper(self, error: Type, target: Type): Result[TryWrap, string] {
     immut useMapErr = `use '.mapErr(...)' to convert ${self.show(error)} into ${self.show(target)}`
     mut targetId = 0
@@ -4686,7 +4686,7 @@ function Checker.errorWrapper(self, error: Type, target: Type): Result[TryWrap, 
 
     immut chosen = candidates[0]
 
-    // The variant is built by name: find how it is reachable from here.
+    # The variant is built by name: find how it is reachable from here.
     match (self.lookup(chosen)) {
         Some(symbol) if (isConstructorOf(symbol, targetId)) => return Ok({ module: None, variant: chosen })
         _ => {}
@@ -4734,7 +4734,7 @@ function isConstructor(symbol: Symbol): boolean {
     }
 }
 
-// `x is Some` inside an `if` condition: in the `then` branch, `x` is known to be that variant.
+# `x is Some` inside an `if` condition: in the `then` branch, `x` is known to be that variant.
 function Checker.narrowing(self, condition: Node): Binding[] {
     match (unlocated(condition).kind) {
         Binary('is', left, right) => {
@@ -4779,7 +4779,7 @@ function Checker.narrowing(self, condition: Node): Binding[] {
     return []
 }
 
-// `value is Variant`: whether a sum-type value is a given variant.
+# `value is Variant`: whether a sum-type value is a given variant.
 function Checker.checkVariantTest(mut self, left: Node, right: Node): Result[Option[Type], string] {
     immut variantName = match (unlocated(right).kind) {
         Name(name) => name
@@ -4795,7 +4795,7 @@ function Checker.checkVariantTest(mut self, left: Node, right: Node): Result[Opt
         None => return Ok(None)
     }
     immut leftType = self.checkValue(left, None)?
-    // `make() is Some`: a move-only value checked in place is dropped after.
+    # `make() is Some`: a move-only value checked in place is dropped after.
     self.noteTemporary(left, leftType)
 
     if (leftType == UnknownType) { return Ok(Some(BooleanType)) }
@@ -4808,7 +4808,7 @@ function Checker.checkVariantTest(mut self, left: Node, right: Node): Result[Opt
     return Err(self.failure(`'${variantName}' is not a variant of ${self.show(leftType)}`))
 }
 
-// Why `left op ...` cannot compare: the type is not equatable.
+# Why `left op ...` cannot compare: the type is not equatable.
 function Checker.notEquatable(self, op: string, ty: Type): string {
     if (self.isTypeParam(ty)) {
         immut name = self.show(ty)
@@ -4827,15 +4827,15 @@ function Checker.binaryType(mut self, op: string, left: Type, right: Type): Resu
         return Ok(UnknownType)
     }
 
-    // A float and a decimal never mix: one is converted explicitly.
+    # A float and a decimal never mix: one is converted explicitly.
     immut numeric = isNumeric(left) and isNumeric(right) and not mixesFloatAndDecimal(left, right)
     immut bothInt = left == IntType and right == IntType
-    // Bytes only with bytes (a literal is one where the other side is).
+    # Bytes only with bytes (a literal is one where the other side is).
     immut bothBytes = left == ByteType and right == ByteType
     immut bothWide = left == U128Type and right == U128Type
-    // The type of `int`, `float` and `decimal` operands together.
+    # The type of `int`, `float` and `decimal` operands together.
     immut fraction = if (left == DecimalType or right == DecimalType) { DecimalType } else { FloatType }
-    // A float and a decimal are converted explicitly.
+    # A float and a decimal are converted explicitly.
     immut convert = if (mixesFloatAndDecimal(left, right)) { ': convert one of them with float(x) or decimal(x)' } else { '' }
     immut cannot: Result[Type, string] = Err(self.failure(`operator '${op}' cannot be applied to ${self.show(left)} and ${self.show(right)}${convert}`))
 
@@ -4868,8 +4868,25 @@ function Checker.binaryType(mut self, op: string, left: Type, right: Type): Resu
 
             return cannot
         }
-        // Like Go and Rust: dividing ints gives an int, dividing floats gives a float.
-        op if (op in ['-', '*', '/', '%', '**']) => {
+        # Integer division rounds toward negative infinity.
+        '//' => {
+            if (bothInt) { return Ok(IntType) }
+
+            if (bothBytes) { return Ok(ByteType) }
+
+            if (bothWide) { return Ok(U128Type) }
+
+            return cannot
+        }
+        # Division of integers produces a decimal.
+        '/' => {
+            if (bothInt) { return Ok(DecimalType) }
+
+            if (numeric) { return Ok(fraction) }
+
+            return cannot
+        }
+        op if (op in ['-', '*', '%', '**']) => {
             if (bothInt) { return Ok(IntType) }
 
             if (bothBytes) { return Ok(ByteType) }
@@ -4968,7 +4985,7 @@ function Checker.checkIdentifier(mut self, name: string, expected: Option[Type])
     match (symbol.kind) {
         BuiltinSymbol(builtin) => return Err(self.failure(`'${builtin}' is a built-in function and must be called`))
         ConstructorSymbol(id, _) => {
-            // `None` takes its generic arguments from the expected type, when known.
+            # `None` takes its generic arguments from the expected type, when known.
             match (expected) {
                 Some(NamedType(expectedId, args)) if (expectedId == id) => {
                     match (symbol.ty) {
@@ -4984,8 +5001,8 @@ function Checker.checkIdentifier(mut self, name: string, expected: Option[Type])
         ValueSymbol => {}
     }
 
-    // A generic function used as a value takes its type arguments from the expected type:
-    // `immut f: (int[]) => Option[int] = first`, or a parameter's type.
+    # A generic function used as a value takes its type arguments from the expected type:
+    # `immut f: (int[]) => Option[int] = first`, or a parameter's type.
     if (symbol.generics > 0) {
         mut generic = unknowns(symbol.generics)
 
@@ -5014,8 +5031,8 @@ function Checker.checkIdentifier(mut self, name: string, expected: Option[Type])
     return Ok(symbol.ty)
 }
 
-// The name of `ty` if it is an opaque type declared in another module: its fields cannot be read
-// or written here, and it cannot be built with a literal.
+# The name of `ty` if it is an opaque type declared in another module: its fields cannot be read
+# or written here, and it cannot be built with a literal.
 function Checker.hiddenType(self, ty: Type): Option[string] {
     return match (ty) {
         NamedType(id, _) => match (self.tables.opaque.get(id)) {
@@ -5044,7 +5061,7 @@ function Checker.checkObject(mut self, entries: ObjectEntry[], expected: Option[
             match (self.table[id].kind) {
                 ShapeKind(fields) => {
                     immut typeName = self.show(ty)
-                    // For a generic type, the unknown type arguments are learned from the fields.
+                    # For a generic type, the unknown type arguments are learned from the fields.
                     mut generic = args
 
                     for entry in entries {
@@ -5089,8 +5106,8 @@ function Checker.checkObject(mut self, entries: ObjectEntry[], expected: Option[
                 MapKind(_, _) => {
                     return Err(self.failure(`a map is written with brackets, not braces: ['key': value] (for ${self.show(ty)})`))
                 }
-                // Types are nominal: an object literal is always a value of a declared type, which
-                // comes from where it is used (an annotation, a parameter, a return type...).
+                # Types are nominal: an object literal is always a value of a declared type, which
+                # comes from where it is used (an annotation, a parameter, a return type...).
                 _ => return Err(self.failure(`an object literal cannot be a value of type ${self.show(ty)}`))
             }
         }
@@ -5107,7 +5124,7 @@ function Checker.checkMember(mut self, object: Node, name: string): Result[Type,
     immut objectType = self.checkValue(object, None)?
     self.noteTemporary(object, objectType)
 
-    // A variable whose declaration failed: its error is reported already.
+    # A variable whose declaration failed: its error is reported already.
     if (objectType == UnknownType) { return Ok(UnknownType) }
 
     match (objectType) {
@@ -5160,13 +5177,13 @@ function Checker.checkMember(mut self, object: Node, name: string): Result[Type,
     }
 }
 
-// Calls
+# Calls
 
-// The methods of lists (besides `length` and `join`); all but `indexOf` change the list.
+# The methods of lists (besides `length` and `join`); all but `indexOf` change the list.
 immut listMethods = ['push', 'pop', 'insert', 'removeAt', 'sort', 'sortBy', 'indexOf']
 
-// The methods of lists that take a function, written in Koji (`listMap`... of std/koji/core.kj):
-// none changes the list.
+# The methods of lists that take a function, written in Koji (`listMap`... of std/koji/core.kj):
+# none changes the list.
 export immut listFunctionMethods = ['map', 'filter', 'reduce', 'any', 'all', 'find']
 
 function Checker.checkCall(mut self, node: Node, callee: Node, args: Node[], expected: Option[Type]): Result[Type, string] {
@@ -5200,11 +5217,11 @@ function Checker.checkCall(mut self, node: Node, callee: Node, args: Node[], exp
             }
         }
         Member(object, name) => {
-            // `Person.create(...)`: an associated function.
+            # `Person.create(...)`: an associated function.
             match (self.typePath(object)) {
                 Some(id) => {
                     if (id == self.builtins.set and name == 'from') {
-                        // Run as the built-in `Set.from`.
+                        # Run as the built-in `Set.from`.
                         self.tables.methods[node.id] = { module: '', key: 'Set.from', hasSelf: false }
                         return self.checkSetFrom(args, expected)
                     }
@@ -5242,7 +5259,7 @@ function Checker.checkCall(mut self, node: Node, callee: Node, args: Node[], exp
                 None => {}
             }
 
-            // With `take self`, the method owns the value: it is not a temporary to drop.
+            # With `take self`, the method owns the value: it is not a temporary to drop.
             immut takesSelf = match (userMethod) {
                 Some(info) => info.modes.length() > 0 and info.modes[0] == 'take'
                 None => false
@@ -5267,7 +5284,7 @@ function Checker.checkCall(mut self, node: Node, callee: Node, args: Node[], exp
     }
 
     immut calleeType = self.checkValue(callee, None)?
-    // `f(...)` names the function in the messages; a value called otherwise has no name.
+    # `f(...)` names the function in the messages; a value called otherwise has no name.
     immut calleeName = match (target.kind) {
         Name(name) => name
         _ => ''
@@ -5275,7 +5292,7 @@ function Checker.checkCall(mut self, node: Node, callee: Node, args: Node[], exp
     return self.checkFunctionCallMut(calleeType, [], args, calleeName)
 }
 
-// The ownership rules for the value a method is called on.
+# The ownership rules for the value a method is called on.
 function Checker.checkReceiver(mut self, object: Node, ty: Type, name: string): Result[void, string] {
     immut id = match (namedParts(ty)) {
         Some(parts) => parts.id
@@ -5290,8 +5307,8 @@ function Checker.checkReceiver(mut self, object: Node, ty: Type, name: string): 
     return Ok()
 }
 
-// The type named by `Person` or `module.Person` when used before a `.`, if it is a type and not a
-// value.
+# The type named by `Person` or `module.Person` when used before a `.`, if it is a type and not a
+# value.
 function Checker.typePath(self, node: Node): Option[int] {
     mut found: Option[TypeRef] = None
 
@@ -5327,7 +5344,7 @@ function Checker.typePath(self, node: Node): Option[int] {
     }
 }
 
-// The `display` method declared for the type, used by `print` and interpolation.
+# The `display` method declared for the type, used by `print` and interpolation.
 function Checker.displayMethod(self, ty: Type): Option[MethodRef] {
     return match (namedParts(ty)) {
         Some(parts) => {
@@ -5344,9 +5361,9 @@ function Checker.methodName(self, id: int, name: string): string {
     return `${self.table[id].name}.${name}`
 }
 
-// A method of another module is seen only when it is exported.
+# A method of another module is seen only when it is exported.
 function Checker.ensureMethodExported(self, info: MethodInfo, full: string): Result[void, string] {
-    // `display` takes no `export`: a value is shown anywhere.
+    # `display` takes no `export`: a value is shown anywhere.
     if (info.exported or info.module == self.state.path or full.endsWith('.display')) { return Ok() }
 
     mut display = info.module
@@ -5358,7 +5375,7 @@ function Checker.ensureMethodExported(self, info: MethodInfo, full: string): Res
     return Err(self.failure(`'${full}' is not exported by '${display}': a method is seen outside its module when it is declared with 'export'`))
 }
 
-// `Person.create('Ana')`
+# `Person.create('Ana')`
 function Checker.checkAssociatedCall(mut self, node: Node, id: int, name: string, args: Node[], expected: Option[Type]): Result[Type, string] {
     immut full = self.methodName(id, name)
     immut info = match (self.methods.get(`${id} ${name}`)) {
@@ -5372,7 +5389,7 @@ function Checker.checkAssociatedCall(mut self, node: Node, id: int, name: string
 
     self.tables.methods[node.id] = { module: info.module, key: full, hasSelf: false }
 
-    // `Pair.create(1, 'a')`: the type arguments are inferred, like a generic function.
+    # `Pair.create(1, 'a')`: the type arguments are inferred, like a generic function.
     if (info.generics > 0) {
         return self.checkGenericCall(info.ty, unknowns(info.generics), info.constraints, info.modes, full, args, expected)
     }
@@ -5380,7 +5397,7 @@ function Checker.checkAssociatedCall(mut self, node: Node, id: int, name: string
     return self.checkFunctionCallMut(info.ty, info.modes, args, full)
 }
 
-// `person.greet()`
+# `person.greet()`
 function Checker.checkMethod(mut self, node: Node, object: Node, id: int, receiverArgs: Type[], name: string, info: MethodInfo, args: Node[], expected: Option[Type]): Result[Type, string] {
     immut full = self.methodName(id, name)
 
@@ -5390,7 +5407,7 @@ function Checker.checkMethod(mut self, node: Node, object: Node, id: int, receiv
 
     immut first = modeAt(info.modes, 0)
 
-    // `mut self`: the call needs no marker, but the value must be one that can change.
+    # `mut self`: the call needs no marker, but the value must be one that can change.
     if (first == 'mut') {
         self.checkMutPlace(object, Some(full))?
 
@@ -5400,7 +5417,7 @@ function Checker.checkMethod(mut self, node: Node, object: Node, id: int, receiv
         }
     }
 
-    // `take self`: the value is moved into the method.
+    # `take self`: the value is moved into the method.
     if (first == 'take' and isPlace(object)) {
         immut ty = self.checkValue(object, None)?
         self.consume(object, ty)?
@@ -5414,7 +5431,7 @@ function Checker.checkMethod(mut self, node: Node, object: Node, id: int, receiv
     immut modes = if (info.modes.length() > 1) { info.modes[1..] } else { [] }
 
     if (info.generics > 0) {
-        // The type arguments of the value (`Pair[int, string]`), then the method's own.
+        # The type arguments of the value (`Pair[int, string]`), then the method's own.
         mut generic = receiverArgs
 
         while (generic.length() < info.generics) {
@@ -5431,7 +5448,7 @@ function Checker.checkFunctionCall(mut self, calleeType: Type, args: Node[]): Re
     return self.checkFunctionCallMut(calleeType, [], args, '')
 }
 
-// A call of a function whose parameters are passed as `modes` (borrowed when empty).
+# A call of a function whose parameters are passed as `modes` (borrowed when empty).
 function Checker.checkFunctionCallMut(mut self, calleeType: Type, modes: string[], args: Node[], callee: string): Result[Type, string] {
     match (calleeType) {
         FunctionType(params, returns) => {
@@ -5449,7 +5466,7 @@ function Checker.checkFunctionCallMut(mut self, calleeType: Type, modes: string[
     }
 }
 
-// `argument 2 of 'f'` in a message (`argument 2` when the function has no name: a value called).
+# `argument 2 of 'f'` in a message (`argument 2` when the function has no name: a value called).
 function argumentOf(callee: string, index: int): string {
     if (callee == '') { return `argument ${index + 1}` }
 
@@ -5462,7 +5479,7 @@ function argumentCount(callee: string, expected: int, found: int): string {
     return `'${callee}' expects ${expected} argument(s), found ${found}`
 }
 
-// A member of a module in a message: `json.parse` for the standard library, `add` for a file.
+# A member of a module in a message: `json.parse` for the standard library, `add` for a file.
 function moduleMember(display: string, name: string): string {
     if (display.endsWith('.kj')) { return name }
 
@@ -5474,8 +5491,8 @@ function Checker.checkArgs(mut self, params: Type[], args: Node[]): Result[Type[
 }
 
 function Checker.checkArgsMut(mut self, given: Type[], modes: string[], args: Node[], callee: string): Result[Type[], string] {
-    // A last parameter of type `Location` (koji:unsafe) is the place of the call, which the
-    // compiler gives.
+    # A last parameter of type `Location` (koji:unsafe) is the place of the call, which the
+    # compiler gives.
     mut params = given
 
     if (given.length() == args.length() + 1 and given[given.length() - 1] == named(self.builtins.location)) { params = given[..args.length()] }
@@ -5498,8 +5515,8 @@ function Checker.checkArgsMut(mut self, given: Type[], modes: string[], args: No
 
                 immut ty = self.checkMutPlace(place, None)?
 
-                // The function may store any value of the parameter type in the variable, so the
-                // types must be the same.
+                # The function may store any value of the parameter type in the variable, so the
+                # types must be the same.
                 if (not assignable(param, ty) or not assignable(ty, param)) {
                     return Err(self.failureAt(args[i], `${argumentOf(callee, i)} is 'mut' and must be exactly ${self.show(param)}, found ${self.show(ty)}`))
                 }
@@ -5516,11 +5533,11 @@ function Checker.checkArgsMut(mut self, given: Type[], modes: string[], args: No
 
         immut ty = self.checkValue(arg, Some(param))?
 
-        // An `int` passed for a `float` is converted (`Some(1)` for an `Option[float]`).
+        # An `int` passed for a `float` is converted (`Some(1)` for an `Option[float]`).
         self.noteConversion(arg, param, ty)
 
         if (mode == 'take') {
-            // The argument moves into the function, which owns it from now on.
+            # The argument moves into the function, which owns it from now on.
             self.consume(arg, ty)?
         } else {
             self.noteTemporary(arg, ty)
@@ -5570,7 +5587,7 @@ function Checker.checkConstructor(mut self, id: int, variantName: string, args: 
 
     if (fields.length() == 0) { return Err(self.failure(`variant '${variantName}' has no fields and is used without '()'`)) }
 
-    // The generic arguments: from the expected type, then inferred from the arguments.
+    # The generic arguments: from the expected type, then inferred from the arguments.
     mut generic = unknowns(info.params)
 
     match (expected) {
@@ -5578,7 +5595,7 @@ function Checker.checkConstructor(mut self, id: int, variantName: string, args: 
         _ => {}
     }
 
-    // `Ok()`: a single field of type `void` is written without an argument.
+    # `Ok()`: a single field of type `void` is written without an argument.
     if (args.length() == 0 and fields.length() == 1) {
         match (fields[0].ty) {
             ParamType(index) if (containsUnknown(generic[index]) or generic[index] == VoidType) => {
@@ -5623,8 +5640,8 @@ function Checker.checkConstructor(mut self, id: int, variantName: string, args: 
     return Ok(NamedType(id, generic))
 }
 
-// `items.push(x)`, `items.pop()`... The methods that change the list need a variable that can
-// change (like `mut self`), and change it in place.
+# `items.push(x)`, `items.pop()`... The methods that change the list need a variable that can
+# change (like `mut self`), and change it in place.
 function Checker.checkListMethod(mut self, callee: Node, object: Node, item: Type, name: string, args: Node[]): Result[Type, string] {
     if (name != 'indexOf') {
         self.checkMutPlace(object, Some(name))?
@@ -5671,7 +5688,7 @@ function Checker.checkListMethod(mut self, callee: Node, object: Node, item: Typ
             return Ok(VoidType)
         }
         'sortBy' => {
-            // `(a, b) => a.age < b.age`: whether `a` goes before `b`.
+            # `(a, b) => a.age < b.age`: whether `a` goes before `b`.
             self.checkArgs([FunctionType([item, item], BooleanType)], args)?
             return Ok(VoidType)
         }
@@ -5686,9 +5703,9 @@ function Checker.checkListMethod(mut self, callee: Node, object: Node, item: Typ
     }
 }
 
-// `items.map((x) => x * 2)`, `items.filter(...)`, `items.reduce(0, (sum, x) => sum + x)`...: the
-// function takes the items (its parameters need no types), and the result of `map` and `reduce`
-// is the type it returns.
+# `items.map((x) => x * 2)`, `items.filter(...)`, `items.reduce(0, (sum, x) => sum + x)`...: the
+# function takes the items (its parameters need no types), and the result of `map` and `reduce`
+# is the type it returns.
 function Checker.checkListFunctionMethod(mut self, item: Type, name: string, args: Node[]): Result[Type, string] {
     self.coreModule()?
     immut count = if (name == 'reduce') { 2 } else { 1 }
@@ -5709,7 +5726,7 @@ function Checker.checkListFunctionMethod(mut self, item: Type, name: string, arg
             }
         }
         'reduce' => {
-            // The initial value tells the type of the result.
+            # The initial value tells the type of the result.
             immut initial = self.checkValue(args[0], None)?
 
             if (containsUnknown(initial)) { return Err(self.failureAt(args[0], "the type of the initial value of 'reduce' is not known here: write it (`immut start: int[] = []`)")) }
@@ -5724,7 +5741,7 @@ function Checker.checkListFunctionMethod(mut self, item: Type, name: string, arg
             return Ok(initial)
         }
         _ => {
-            // `filter` and `find` give items of the list: copies, which a move-only item has none of.
+            # `filter` and `find` give items of the list: copies, which a move-only item has none of.
             if ((name == 'filter' or name == 'find') and self.isMoveOnly(item)) {
                 return Err(self.failure(`'${name}' gives copies of the items, and ${self.show(item)} is move-only: it cannot be copied`))
             }
@@ -5752,7 +5769,7 @@ function Checker.positionArgument(mut self, arg: Node): Result[void, string] {
     return self.expectType(IntType, ty, 'the position')
 }
 
-// Gives the variable `object` the type `ty`, when its type is still partly unknown.
+# Gives the variable `object` the type `ty`, when its type is still partly unknown.
 function Checker.refineVariable(mut self, object: Node, ty: Type) {
     if (containsUnknown(ty)) { return }
 
@@ -5767,14 +5784,14 @@ function Checker.refineVariable(mut self, object: Node, ty: Type) {
     }
 }
 
-// Maps and sets
+# Maps and sets
 
 type MapParts = {
     key: Type
     value: Type
 }
 
-// The key and value types of a `Map[K, V]`.
+# The key and value types of a `Map[K, V]`.
 function Checker.mapParts(self, ty: Type): Option[MapParts] {
     return match (ty) {
         NamedType(id, args) => {
@@ -5787,7 +5804,7 @@ function Checker.mapParts(self, ty: Type): Option[MapParts] {
     }
 }
 
-// The item type of a `Set[T]`.
+# The item type of a `Set[T]`.
 function Checker.setItem(self, ty: Type): Option[Type] {
     return match (ty) {
         NamedType(id, args) => {
@@ -5804,7 +5821,7 @@ function Checker.mapOf(self, key: Type, value: Type): Type {
     return NamedType(self.builtins.map, [key, value])
 }
 
-// `['Ana': 30, 'Bia': 25]`, or `[:]`.
+# `['Ana': 30, 'Bia': 25]`, or `[:]`.
 function Checker.checkMapLiteral(mut self, entries: Entry[], expected: Option[Type]): Result[Type, string] {
     mut keyType = UnknownType
     mut valueType = UnknownType
@@ -5848,8 +5865,8 @@ function Checker.joinEntry(self, soFar: Type, actual: Type, what: string): Resul
     }
 }
 
-// The methods of maps and sets. `remove` (both) and `add` (sets) change the value, like `mut self`
-// methods.
+# The methods of maps and sets. `remove` (both) and `add` (sets) change the value, like `mut self`
+# methods.
 function Checker.checkCollectionMethod(mut self, callee: Node, object: Node, objectType: Type, name: string, args: Node[]): Result[Option[Type], string] {
     mut key = UnknownType
     mut value = VoidType
@@ -5869,7 +5886,7 @@ function Checker.checkCollectionMethod(mut self, callee: Node, object: Node, obj
         }
     }
 
-    // `get` and `values` give copies of the values, which a move-only value has none of.
+    # `get` and `values` give copies of the values, which a move-only value has none of.
     if (isMap and (name == 'get' or name == 'values') and self.isMoveOnly(value)) {
         return Err(self.failure(`'${name}' gives copies of the values, and ${self.show(value)} is move-only: use 'map[key]' in place, or take it out with 'remove'`))
     }
@@ -5914,7 +5931,7 @@ function Checker.checkCollectionMethod(mut self, callee: Node, object: Node, obj
 
     immut argTypes = self.checkArgs(params, args)?
 
-    // `seen = Set.from([])` then `seen.add(1)`: the set becomes a Set[int].
+    # `seen = Set.from([])` then `seen.add(1)`: the set becomes a Set[int].
     if (not isMap and name == 'add' and containsUnknown(key)) {
         self.refineVariable(object, NamedType(self.builtins.set, argTypes))
     }
@@ -5922,7 +5939,7 @@ function Checker.checkCollectionMethod(mut self, callee: Node, object: Node, obj
     return Ok(Some(returned))
 }
 
-// `Set.from([1, 2])`
+# `Set.from([1, 2])`
 function Checker.checkSetFrom(mut self, args: Node[], expected: Option[Type]): Result[Type, string] {
     mut wanted: Option[Type] = None
 
@@ -5952,7 +5969,7 @@ function Checker.checkSetFrom(mut self, args: Node[], expected: Option[Type]): R
     return Ok(NamedType(self.builtins.set, [item]))
 }
 
-// Built-in functions and methods
+# Built-in functions and methods
 
 function Checker.argTypes(mut self, args: Node[]): Result[Type[], string] {
     mut types: Type[] = []
@@ -5979,14 +5996,14 @@ function Checker.expectArg(self, name: string, index: int, expected: Type, actua
     return Err(self.argumentFailure(index, `argument ${index + 1} of '${name}' must be ${self.show(expected)}, found ${self.show(actual)}`))
 }
 
-// An `int`, a `float` or a `decimal`.
+# An `int`, a `float` or a `decimal`.
 function Checker.expectNumberArg(self, name: string, index: int, actual: Type): Result[void, string] {
     if (isNumeric(actual) or actual == UnknownType) { return Ok() }
 
     return Err(self.argumentFailure(index, `argument ${index + 1} of '${name}' must be a number, found ${self.show(actual)}`))
 }
 
-// The arguments must be exactly `expected`.
+# The arguments must be exactly `expected`.
 function Checker.checkExactly(self, name: string, types: Type[], expected: Type[]): Result[void, string] {
     self.arity(name, types, expected.length(), expected.length())?
 
@@ -6001,7 +6018,7 @@ function Checker.resultWith(self, ok: Type, error: int): Type {
     return NamedType(self.builtins.result, [ok, named(error)])
 }
 
-// A decimal literal: it must hold exactly in a decimal.
+# A decimal literal: it must hold exactly in a decimal.
 function Checker.decimalLiteralType(self, text: string): Result[Type, string] {
     return match (decimalLiteral(text)) {
         Ok(_) => Ok(DecimalType)
@@ -6009,7 +6026,7 @@ function Checker.decimalLiteralType(self, text: string): Result[Type, string] {
     }
 }
 
-// Records an `int` given where a `float` or a `decimal` is wanted: it is converted.
+# Records an `int` given where a `float` or a `decimal` is wanted: it is converted.
 function Checker.noteConversion(mut self, node: Node, wanted: Type, actual: Type) {
     if (actual != IntType) { return }
 
@@ -6018,13 +6035,13 @@ function Checker.noteConversion(mut self, node: Node, wanted: Type, actual: Type
     if (wanted == DecimalType) { self.tables.toDecimal.add(nodeId(node)) }
 }
 
-// Checks a call of a built-in function and returns its result type.
+# Checks a call of a built-in function and returns its result type.
 function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected: Option[Type]): Result[Type, string] {
     immut types = self.argTypes(args)?
-    // After the arguments, which may call built-in functions too.
+    # After the arguments, which may call built-in functions too.
     self.builtinArgs = args
 
-    // `float(1e400)`: a literal too large for a float.
+    # `float(1e400)`: a literal too large for a float.
     if (name == 'float' and args.length() == 1) {
         match (unlocated(args[0]).kind) {
             DecimalLiteral(text) => {
@@ -6049,7 +6066,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [s])?
             return Ok(NeverType)
         }
-        // `assert(condition)` or `assert(condition, message)`.
+        # `assert(condition)` or `assert(condition, message)`.
         'assert' => {
             self.arity(name, types, 1, 2)?
             self.expectArg(name, 0, BooleanType, types[0])?
@@ -6063,7 +6080,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
 
             if (types.length() > 0) { self.expectArg(name, 0, s, types[0])? }
 
-            // `readLine` of koji:core.
+            # `readLine` of koji:core.
             self.coreModule()?
 
             return Ok(self.optionOf(StringType))
@@ -6084,14 +6101,14 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.arity(name, types, 1, 1)?
             return Ok(StringType)
         }
-        // `char(72)`: the character with that code, or `None` if no character has it (`charOf` of
-        // std/koji/core.kj).
+        # `char(72)`: the character with that code, or `None` if no character has it (`charOf` of
+        # std/koji/core.kj).
         'char' => {
             self.coreModule()?
             self.checkExactly(name, types, [IntType])?
             return Ok(self.optionOf(CharType))
         }
-        // `byte(200)`: panics outside 0 to 255.
+        # `byte(200)`: panics outside 0 to 255.
         'byte' => {
             self.arity(name, types, 1, 1)?
 
@@ -6106,14 +6123,14 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.expectNumberArg(name, 0, types[0])?
             return Ok(types[0])
         }
-        // The root of an int or a decimal is a decimal (correctly rounded), of a float a float.
+        # The root of an int or a decimal is a decimal (correctly rounded), of a float a float.
         'math.sqrt' => {
             self.arity(name, types, 1, 1)?
             self.expectNumberArg(name, 0, types[0])?
             immut root = if (types[0] == FloatType) { FloatType } else { DecimalType }
             return Ok(self.resultWith(root, b.mathError))
         }
-        // Floats give a float, the others a decimal; a float and a decimal do not mix.
+        # Floats give a float, the others a decimal; a float and a decimal do not mix.
         'math.pow' => {
             self.arity(name, types, 2, 2)?
             self.expectNumberArg(name, 0, types[0])?
@@ -6134,49 +6151,49 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [named(b.address)])?
             return Ok(VoidType)
         }
-        // `resize(block, size)`: the block grown or shrunk to `size` bytes, its bytes kept (as
-        // `realloc` of C), maybe at another address; a null block is a new one.
+        # `resize(block, size)`: the block grown or shrunk to `size` bytes, its bytes kept (as
+        # `realloc` of C), maybe at another address; a null block is a new one.
         'unsafe.resize' => {
             self.checkExactly(name, types, [named(b.address), IntType])?
             return Ok(named(b.address))
         }
-        // `wide(low, high)`: the U128 of two words of 64 bits (as ints: the bits of `int` taken as
-        // unsigned); `lowWord` and `highWord` give them back.
+        # `wide(low, high)`: the U128 of two words of 64 bits (as ints: the bits of `int` taken as
+        # unsigned); `lowWord` and `highWord` give them back.
         'unsafe.wide' => {
             self.checkExactly(name, types, [IntType, IntType])?
             return Ok(U128Type)
         }
-        // The int of a float of C's conversion, toward zero (no check: the float is in range).
+        # The int of a float of C's conversion, toward zero (no check: the float is in range).
         'unsafe.truncate' => {
             self.checkExactly(name, types, [FloatType])?
             return Ok(IntType)
         }
-        // The character of a code that is one (no check).
+        # The character of a code that is one (no check).
         'unsafe.charOfCode' => {
             self.checkExactly(name, types, [IntType])?
             return Ok(CharType)
         }
-        // A new string of `size` bytes to write (`stringBytes`), with room for `capacity`.
+        # A new string of `size` bytes to write (`stringBytes`), with room for `capacity`.
         'unsafe.blankString' => {
             self.checkExactly(name, types, [IntType, IntType])?
             return Ok(StringType)
         }
-        // The references to a string, and the bytes its block holds.
+        # The references to a string, and the bytes its block holds.
         other if (other == 'unsafe.stringReferences' or other == 'unsafe.stringCapacity') => {
             self.checkExactly(name, types, [s])?
             return Ok(IntType)
         }
-        // The size of a string that grew in its block (no other reference sees it).
+        # The size of a string that grew in its block (no other reference sees it).
         'unsafe.setStringSize' => {
             self.checkExactly(name, types, [s, IntType])?
             return Ok(VoidType)
         }
-        // The nearest float of a U128.
+        # The nearest float of a U128.
         'unsafe.wideToFloat' => {
             self.checkExactly(name, types, [U128Type])?
             return Ok(FloatType)
         }
-        // The 64 bits of a float, and the float of 64 bits (a move between registers).
+        # The 64 bits of a float, and the float of 64 bits (a move between registers).
         'unsafe.floatBits' => {
             self.checkExactly(name, types, [FloatType])?
             return Ok(IntType)
@@ -6185,14 +6202,14 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [IntType])?
             return Ok(FloatType)
         }
-        // The square root of a float (0 or more), correctly rounded: an instruction of the
-        // processor (IEEE 754 asks it to round correctly).
+        # The square root of a float (0 or more), correctly rounded: an instruction of the
+        # processor (IEEE 754 asks it to round correctly).
         'unsafe.floatSqrt' => {
             self.checkExactly(name, types, [FloatType])?
             return Ok(FloatType)
         }
-        // The product of the low words of two U128 (one multiplication of 64 bits by 64), and the
-        // quotient of the low words (one unsigned division of 64 bits by 64; the divisor not 0).
+        # The product of the low words of two U128 (one multiplication of 64 bits by 64), and the
+        # quotient of the low words (one unsigned division of 64 bits by 64; the divisor not 0).
         other if (other == 'unsafe.wordProduct' or other == 'unsafe.wordQuotient') => {
             self.checkExactly(name, types, [U128Type, U128Type])?
             return Ok(U128Type)
@@ -6201,7 +6218,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [U128Type])?
             return Ok(IntType)
         }
-        // The two words of a decimal (see std/koji/decimal.kj), and the decimal of two words.
+        # The two words of a decimal (see std/koji/decimal.kj), and the decimal of two words.
         other if (other == 'unsafe.decimalLow' or other == 'unsafe.decimalHigh') => {
             self.checkExactly(name, types, [DecimalType])?
             return Ok(IntType)
@@ -6210,9 +6227,9 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [IntType, IntType])?
             return Ok(DecimalType)
         }
-        // Instructions of the processor (see "Instructions of the processor" in doc/internals.md): the
-        // switch between the stacks of two tasks (koji:task), where a new task starts, the control
-        // words of floating point (which a new task takes), a request to valgrind.
+        # Instructions of the processor (see "Instructions of the processor" in doc/internals.md): the
+        # switch between the stacks of two tasks (koji:task), where a new task starts, the control
+        # words of floating point (which a new task takes), a request to valgrind.
         'unsafe.switchStacks' => {
             self.checkExactly(name, types, [named(b.address), named(b.address)])?
             return Ok(VoidType)
@@ -6229,9 +6246,9 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [IntType, IntType, IntType, IntType])?
             return Ok(IntType)
         }
-        // A round of AES (aesenc: ShiftRows, SubBytes, MixColumns, then the round key), its last round
-        // (aesenclast, without MixColumns), the product without carries of two words (pclmulqdq), the
-        // bytes of a word in the other order (bswap), and whether the processor has them.
+        # A round of AES (aesenc: ShiftRows, SubBytes, MixColumns, then the round key), its last round
+        # (aesenclast, without MixColumns), the product without carries of two words (pclmulqdq), the
+        # bytes of a word in the other order (bswap), and whether the processor has them.
         other if (other == 'unsafe.aesRound' or other == 'unsafe.aesLastRound') => {
             self.checkExactly(name, types, [U128Type, U128Type])?
             return Ok(U128Type)
@@ -6244,16 +6261,16 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [IntType])?
             return Ok(IntType)
         }
-        // The word at an address plus a number, in one step that no other thread comes between: the
-        // new word (the counts of references of values that tasks share).
+        # The word at an address plus a number, in one step that no other thread comes between: the
+        # new word (the counts of references of values that tasks share).
         'unsafe.atomicAdd' => {
             self.checkExactly(name, types, [named(b.address), IntType])?
             return Ok(IntType)
         }
-        // The address at an address replaced by another, in one step that no other thread comes
-        // between: the address it held (the blocks that other threads give back to an allocator).
-        // The reads and writes of memory before it seen by every thread before those after it (a
-        // value made, then the address where other threads find it).
+        # The address at an address replaced by another, in one step that no other thread comes
+        # between: the address it held (the blocks that other threads give back to an allocator).
+        # The reads and writes of memory before it seen by every thread before those after it (a
+        # value made, then the address where other threads find it).
         'unsafe.fence' => {
             self.checkExactly(name, types, [])?
             return Ok(VoidType)
@@ -6262,8 +6279,8 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [named(b.address), named(b.address)])?
             return Ok(named(b.address))
         }
-        // Whether the address at an address was `expected`, then replaced by another, in one step
-        // that no other thread comes between (it is left as it was when it was not).
+        # Whether the address at an address was `expected`, then replaced by another, in one step
+        # that no other thread comes between (it is left as it was when it was not).
         'unsafe.atomicCompareSwap' => {
             self.checkExactly(name, types, [named(b.address), named(b.address), named(b.address)])?
             return Ok(BooleanType)
@@ -6272,36 +6289,36 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [])?
             return Ok(BooleanType)
         }
-        // The address 0, which C calls NULL.
+        # The address 0, which C calls NULL.
         'unsafe.nullAddress' => {
             self.checkExactly(name, types, [])?
             return Ok(named(b.address))
         }
-        // `reserve(items, 100)`: room for 100 more items, when the list is not shared.
+        # `reserve(items, 100)`: room for 100 more items, when the list is not shared.
         'unsafe.reserve' => {
             self.arity(name, types, 2, 2)?
             self.expectList(name, types[0])?
             self.expectArg(name, 1, IntType, types[1])?
             return Ok(VoidType)
         }
-        // The address of the items of a list (a word each, two for a decimal), valid while the
-        // list lives and does not grow.
+        # The address of the items of a list (a word each, two for a decimal), valid while the
+        # list lives and does not grow.
         'unsafe.listItems' => {
             self.arity(name, types, 1, 1)?
             self.expectList(name, types[0])?
             return Ok(named(b.address))
         }
-        // The number of items of a list that is not shared, whose items up to it were written
-        // (within its capacity).
+        # The number of items of a list that is not shared, whose items up to it were written
+        # (within its capacity).
         'unsafe.setListLength' => {
             self.arity(name, types, 2, 2)?
             self.expectList(name, types[0])?
             self.expectArg(name, 1, IntType, types[1])?
             return Ok(VoidType)
         }
-        // `sharedGet(items, 0)`: a copy of an item of a list that several values share, and
-        // `sharedSet(items, 0, value)` changes it in place, for all of them (the cells of
-        // std/task.kj: the list is never changed otherwise).
+        # `sharedGet(items, 0)`: a copy of an item of a list that several values share, and
+        # `sharedSet(items, 0, value)` changes it in place, for all of them (the cells of
+        # std/task.kj: the list is never changed otherwise).
         'unsafe.sharedGet' => {
             self.arity(name, types, 2, 2)?
             self.expectList(name, types[0])?
@@ -6315,13 +6332,13 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.expectArg(name, 2, listItem(types[0]), types[2])?
             return Ok(VoidType)
         }
-        // `markShared(work)`: a value of any type, and all it holds, now shared by tasks (see
-        // "Several threads" in doc/design.md).
+        # `markShared(work)`: a value of any type, and all it holds, now shared by tasks (see
+        # "Several threads" in doc/design.md).
         'unsafe.markShared' => {
             self.arity(name, types, 1, 1)?
             return Ok(VoidType)
         }
-        // The text of a place (`main.kj:12`), as C has it.
+        # The text of a place (`main.kj:12`), as C has it.
         'unsafe.locationAddress' => {
             self.checkExactly(name, types, [named(b.location)])?
             return Ok(named(b.address))
@@ -6330,17 +6347,17 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [named(b.address)])?
             return Ok(BooleanType)
         }
-        // `offset(address, 8)`: the address 8 bytes further.
+        # `offset(address, 8)`: the address 8 bytes further.
         'unsafe.offset' => {
             self.checkExactly(name, types, [named(b.address), IntType])?
             return Ok(named(b.address))
         }
-        // `distance(from, to)`: the bytes from one address to the other.
+        # `distance(from, to)`: the bytes from one address to the other.
         'unsafe.distance' => {
             self.checkExactly(name, types, [named(b.address), named(b.address)])?
             return Ok(IntType)
         }
-        // The UTF-8 bytes of a string, valid while the string lives, and their number.
+        # The UTF-8 bytes of a string, valid while the string lives, and their number.
         'unsafe.stringBytes' => {
             self.checkExactly(name, types, [s])?
             return Ok(named(b.address))
@@ -6349,17 +6366,17 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [s])?
             return Ok(IntType)
         }
-        // A new string with a copy of the bytes, which must be UTF-8.
+        # A new string with a copy of the bytes, which must be UTF-8.
         'unsafe.newString' => {
             self.checkExactly(name, types, [named(b.address), IntType])?
             return Ok(StringType)
         }
-        // A panic at the place of a call, which the function was given.
+        # A panic at the place of a call, which the function was given.
         'unsafe.panicAt' => {
             self.checkExactly(name, types, [named(b.location), s])?
             return Ok(NeverType)
         }
-        // `immut n: int = read(address, 8)`: the type read, and so its size, is the one expected.
+        # `immut n: int = read(address, 8)`: the type read, and so its size, is the one expected.
         'unsafe.read' => {
             self.checkExactly(name, types, [named(b.address), IntType])?
 
@@ -6392,11 +6409,11 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
     }
 }
 
-// `int(x)`, `float(x)` and `decimal(x)`.
+# `int(x)`, `float(x)` and `decimal(x)`.
 function Checker.conversion(mut self, name: string, types: Type[], target: Type): Result[Type, string] {
     self.arity(name, types, 1, 1)?
 
-    // The numbers of text are read by std/koji/core.kj (`intOf`...).
+    # The numbers of text are read by std/koji/core.kj (`intOf`...).
     if (types[0] == StringType) { self.coreModule()? }
 
     return match (types[0]) {
@@ -6412,7 +6429,7 @@ function Checker.conversion(mut self, name: string, types: Type[], target: Type)
 }
 
 function Checker.checkMethodCall(mut self, objectType: Type, name: string, args: Node[], expected: Option[Type]): Result[Type, string] {
-    // A variable whose declaration failed: its arguments are checked, the call is not.
+    # A variable whose declaration failed: its arguments are checked, the call is not.
     if (objectType == UnknownType) {
         self.argTypes(args)?
         return Ok(UnknownType)
@@ -6437,7 +6454,7 @@ function Checker.checkMethodCall(mut self, objectType: Type, name: string, args:
                 }
             }
         }
-        // `result.mapErr(f)`: converts the error with `f` (a function or a variant constructor).
+        # `result.mapErr(f)`: converts the error with `f` (a function or a variant constructor).
         NamedType(id, typeArgs) if (id == self.builtins.result and name == 'mapErr') => return self.checkMapErr(typeArgs, args)
         _ => {}
     }
@@ -6470,7 +6487,7 @@ function Checker.checkMethodCall(mut self, objectType: Type, name: string, args:
         ListType(item) => {
             if (name == 'length') { signature = Some({ params: [], returns: IntType }) }
 
-            // `['a', 'b'].join(', ')` gives 'a, b'.
+            # `['a', 'b'].join(', ')` gives 'a, b'.
             if (name == 'join') {
                 if (item != StringType and not containsUnknown(item)) {
                     return Err(self.failure(`'join' needs a list of strings, found ${self.show(objectType)}`))
@@ -6479,10 +6496,10 @@ function Checker.checkMethodCall(mut self, objectType: Type, name: string, args:
                 signature = Some({ params: [s], returns: StringType })
             }
 
-            // `[195, 169].text()` gives `Ok('é')`: the text of UTF-8 bytes.
+            # `[195, 169].text()` gives `Ok('é')`: the text of UTF-8 bytes.
             if (name == 'text') {
                 if (item != ByteType and not containsUnknown(item)) {
-                    // A list of literals is a list of ints unless a list of bytes is expected.
+                    # A list of literals is a list of ints unless a list of bytes is expected.
                     immut hint = if (item == IntType) { ` (for literals, declare the list: immut bytes: byte[] = [...])` } else { '' }
                     return Err(self.failure(`'text' needs a list of bytes, found ${self.show(objectType)}${hint}`))
                 }
@@ -6522,7 +6539,7 @@ function Checker.checkMethodCall(mut self, objectType: Type, name: string, args:
         None => {}
     }
 
-    // A field holding a function: `obj.callback(1)`.
+    # A field holding a function: `obj.callback(1)`.
     match (fieldsOf(self.table, objectType)) {
         Some(fields) => {
             match (findField(fields, name)) {
@@ -6533,7 +6550,7 @@ function Checker.checkMethodCall(mut self, objectType: Type, name: string, args:
         None => {}
     }
 
-    // Every value has `display()` (what `print` shows) and `debug()` (its structure).
+    # Every value has `display()` (what `print` shows) and `debug()` (its structure).
     if (name == 'display' or name == 'debug') {
         self.checkArgs([], args)?
         return Ok(StringType)
@@ -6542,14 +6559,14 @@ function Checker.checkMethodCall(mut self, objectType: Type, name: string, args:
     return Err(self.failure(`a value of type ${self.show(objectType)} has no method '${name}'`))
 }
 
-// `result.mapErr(f)` with `f: (E) => F` gives a `Result[T, F]`.
+# `result.mapErr(f)` with `f: (E) => F` gives a `Result[T, F]`.
 function Checker.checkMapErr(mut self, typeArgs: Type[], args: Node[]): Result[Type, string] {
     immut ok = if (typeArgs.length() > 0) { typeArgs[0] } else { UnknownType }
     immut error = if (typeArgs.length() > 1) { typeArgs[1] } else { UnknownType }
 
     if (args.length() != 1) { return Err(self.failure(`'mapErr' expects 1 argument, found ${args.length()}`)) }
 
-    // `(e) => ...` takes the type of the error.
+    # `(e) => ...` takes the type of the error.
     immut converter = self.checkValue(args[0], if (isComplete(error)) { Some(FunctionType([error], UnknownType)) } else { None })?
 
     match (converter) {
@@ -6566,11 +6583,11 @@ function Checker.checkMapErr(mut self, typeArgs: Type[], args: Node[]): Result[T
     }
 }
 
-// `match`: patterns and exhaustiveness
+# `match`: patterns and exhaustiveness
 
 function Checker.checkMatch(mut self, scrutinee: Node, arms: Arm[], expected: Option[Type]): Result[Type, string] {
     immut scrutineeType = self.checkValue(scrutinee, None)?
-    // On a move-only variable, the bindings borrow its parts; on a temporary, they own them.
+    # On a move-only variable, the bindings borrow its parts; on a temporary, they own them.
     immut moveOnly = self.isMoveOnly(scrutineeType)
     immut borrowing = moveOnly and isPlace(scrutinee)
 
@@ -6584,7 +6601,7 @@ function Checker.checkMatch(mut self, scrutinee: Node, arms: Arm[], expected: Op
         self.pushScope()
         self.state.borrowingMatch = borrowing
 
-        // The errors of a pattern name its line.
+        # The errors of a pattern name its line.
         immut matchLine = self.state.line
         self.state.line = arm.line
         self.checkPattern(arm.pattern, scrutineeType)?
@@ -6608,7 +6625,7 @@ function Checker.checkMatch(mut self, scrutinee: Node, arms: Arm[], expected: Op
     return self.branchTypes(armTypes, expected, 'match arm')
 }
 
-// The variant `name` of `ty`, if it is a sum type that has it (with its type arguments).
+# The variant `name` of `ty`, if it is a sum type that has it (with its type arguments).
 type FoundVariant = {
     args: Type[]
     info: VariantInfo
@@ -6639,7 +6656,7 @@ function Checker.isConstructorName(self, name: string): boolean {
     }
 }
 
-// The variants of an opaque type are matched only in its module.
+# The variants of an opaque type are matched only in its module.
 function Checker.ensureVisibleVariants(self, ty: Type): Result[void, string] {
     return match (self.hiddenType(ty)) {
         Some(name) => Err(self.failure(`${name} is opaque: its variants are not visible outside its module`))
@@ -6721,7 +6738,7 @@ function Checker.checkPattern(mut self, pattern: Pattern, ty: Type): Result[void
     }
 }
 
-// Whether the pattern matches every value of its type.
+# Whether the pattern matches every value of its type.
 function Checker.irrefutable(self, pattern: Pattern, ty: Type): boolean {
     return match (pattern) {
         Wildcard => true
@@ -6747,7 +6764,7 @@ function Checker.checkExhaustive(self, ty: Type, arms: Arm[]): Result[void, stri
     return Err(self.failure(`match is not exhaustive: ${witness} is not handled (add an arm for it or a wildcard '_ => ...')`))
 }
 
-// A constructor of a type with finitely many of them: its name and field types.
+# A constructor of a type with finitely many of them: its name and field types.
 type ConstructorInfo = {
     name: string
     fields: Type[]
@@ -6802,7 +6819,7 @@ function headName(pattern: Pattern): Option[string] {
     }
 }
 
-// Whether some row has a refutable head named `name`.
+# Whether some row has a refutable head named `name`.
 function Checker.mentioned(self, rows: Pattern[][], first: Type, name: string): boolean {
     for row in rows {
         if (not self.irrefutable(row[0], first) and headName(row[0]) == Some(name)) { return true }
@@ -6811,8 +6828,8 @@ function Checker.mentioned(self, rows: Pattern[][], first: Type, name: string): 
     return false
 }
 
-// The classic usefulness check on a pattern matrix: an example of values (one per column) that no
-// row matches, or `None` when the rows are exhaustive.
+# The classic usefulness check on a pattern matrix: an example of values (one per column) that no
+# row matches, or `None` when the rows are exhaustive.
 function Checker.missingPattern(self, types: Type[], rows: Pattern[][]): Option[string[]] {
     if (types.length() == 0) {
         if (rows.length() == 0) { return Some([]) }
@@ -6825,8 +6842,8 @@ function Checker.missingPattern(self, types: Type[], rows: Pattern[][]): Option[
 
     if (first == UnknownType) { return None }
 
-    // Split by constructor only when the column mentions all of them; otherwise the rows with an
-    // irrefutable head (the default matrix) must cover the rest.
+    # Split by constructor only when the column mentions all of them; otherwise the rows with an
+    # irrefutable head (the default matrix) must cover the rest.
     mut split: Option[ConstructorInfo[]] = None
 
     match (self.constructorsOf(first)) {
@@ -6910,7 +6927,7 @@ function Checker.missingPattern(self, types: Type[], rows: Pattern[][]): Option[
         None => {}
     }
 
-    // Only rows with an irrefutable head cover the values not mentioned in the column.
+    # Only rows with an irrefutable head cover the values not mentioned in the column.
     mut defaults: Pattern[][] = []
 
     for row in rows {
@@ -6956,11 +6973,11 @@ function Checker.missingPattern(self, types: Type[], rows: Pattern[][]): Option[
     }
 }
 
-// Programs
+# Programs
 
-// Checks the file at `path` and every module it imports.
-// The library of the runtime written in Koji: its modules, imported by a module of its own.
-// The library of the runtime (`kojic library`), with `koji:prelude`.
+# Checks the file at `path` and every module it imports.
+# The library of the runtime written in Koji: its modules, imported by a module of its own.
+# The library of the runtime (`kojic library`), with `koji:prelude`.
 export function checkLibrary(): Result[Program, string] {
     mut lines: string[] = []
 
@@ -6975,7 +6992,7 @@ export function checkLibrary(): Result[Program, string] {
     return checker.finished(result)
 }
 
-// The program checked, or the report of its errors.
+# The program checked, or the report of its errors.
 function Checker.finished(mut self, result: Result[int, string]): Result[Program, string] {
     mut stopped = false
 
@@ -6995,16 +7012,16 @@ function Checker.finished(mut self, result: Result[int, string]): Result[Program
     return Ok({ modules: self.loaded, table: self.table, tables: self.tables, packages: self.packages })
 }
 
-// What the checker found in a text (for `kojic lsp`, which checks what an editor holds, saved or
-// not): the program, whatever its errors (its tables hold the types of what was checked), and the
-// errors, each as `kojic check` shows it.
+# What the checker found in a text (for `kojic lsp`, which checks what an editor holds, saved or
+# not): the program, whatever its errors (its tables hold the types of what was checked), and the
+# errors, each as `kojic check` shows it.
 export type Checked = {
     program: Program
     errors: string[]
 }
 
 export function checkText(path: string, source: string): Checked {
-    // The packages already downloaded (the language server downloads nothing).
+    # The packages already downloaded (the language server downloads nothing).
     mut checker = Checker.create()
     checker.packages = match (preparePackages(path, false)) {
         Ok(packages) => packages
@@ -7054,7 +7071,7 @@ function methodsText(methods: Option[MethodRef][]): string {
     return `!displays=(${texts.join(' ')})`
 }
 
-// What `kojic dump types` prints after a node: its type and what the compiler needs to know about it.
+# What `kojic dump types` prints after a node: its type and what the compiler needs to know about it.
 function annotation(program: Program, node: Node): string {
     immut tables = program.tables
     immut id = node.id
@@ -7157,13 +7174,13 @@ function annotation(program: Program, node: Node): string {
     return text
 }
 
-// What the checker finds in the file at `path` and the modules it imports, as `kojic dump types`
-// prints it: each module (`module math.kj`), then its statements, each node followed by its type
-// and what the compiler needs to know about it. An error is a single line, `error: ...`.
+# What the checker finds in the file at `path` and the modules it imports, as `kojic dump types`
+# prints it: each module (`module math.kj`), then its statements, each node followed by its type
+# and what the compiler needs to know about it. An error is a single line, `error: ...`.
 export function dumpTypes(path: string): string[] {
     immut program = match (check(path)) {
         Ok(program) => program
-        // The first line: the line of the file shown after it is for people.
+        # The first line: the line of the file shown after it is for people.
         Err(message) => return [`error: ${message.split('\n')[0]}`]
     }
 

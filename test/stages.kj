@@ -1,22 +1,22 @@
-// What each stage of the compiler gives (`kojic dump tokens|ast|types|ir`) for the cases of the
-// tests, against the snapshots in test/snapshots/: a change of a stage shows as a change of its
-// snapshot (KOJI_UPDATE_SNAPSHOTS=1 writes them again: read the diff). And compiler/stdlib.kj, which
-// must be what bootstrap/generate/stdlib.kj writes.
+# What each stage of the compiler gives (`kojic dump tokens|ast|types|ir`) for the cases of the
+# tests, against the snapshots in test/snapshots/: a change of a stage shows as a change of its
+# snapshot (KOJI_UPDATE_SNAPSHOTS=1 writes them again: read the diff). And compiler/stdlib.kj, which
+# must be what bootstrap/generate/stdlib.kj writes.
 
 import file
 import path
 import system
 import { compiler, finish, readFile, removeAll, root, writeFile } from 'koji.kj'
 
-// A program of the tests: its name, the directory `kojic` runs in (the messages name the file as it
-// is given, relative to that directory) and its file.
+# A program of the tests: its name, the directory `kojic` runs in (the messages name the file as it
+# is given, relative to that directory) and its file.
 type Case = {
     name: string
     directory: string
     file: string
 }
 
-// The `.kj` files of `directory`, in order, run from the root of the repository.
+# The `.kj` files of `directory`, in order, run from the root of the repository.
 function files(directory: string): Case[] {
     mut found: Case[] = []
 
@@ -35,8 +35,8 @@ function files(directory: string): Case[] {
     return found
 }
 
-// The programs of a file of cases (after its header, separated by lines `----`), as files of a
-// directory of their own, `case` followed by their number.
+# The programs of a file of cases (after its header, separated by lines `----`), as files of a
+# directory of their own, `case` followed by their number.
 function cases(source: string): Case[] {
     immut text = readFile(source)
     immut parts = text.split('----\n')
@@ -59,14 +59,14 @@ function cases(source: string): Case[] {
     return found
 }
 
-// Checks the snapshot test/snapshots/<stage>.txt: what `kojic dump <stage>` prints for each case,
-// after a line `==== <case>`.
+# Checks the snapshot test/snapshots/<stage>.txt: what `kojic dump <stage>` prints for each case,
+# after a line `==== <case>`.
 function checkSnapshot(stage: string, all: Case[]) {
     mut text = ''
 
     for each in all {
-        // For one platform on every system: the modules of the system (`koji:host`) are those of
-        // Linux on x86-64, whatever runs the tests.
+        # For one platform on every system: the modules of the system (`koji:host`) are those of
+        # Linux on x86-64, whatever runs the tests.
         mut command = compiler(['dump', stage, each.file], each.directory)
         command.environment['KOJI_TARGET'] = 'x64'
         immut dumped = finish(command)
@@ -85,7 +85,7 @@ function checkSnapshot(stage: string, all: Case[]) {
 
     if (text == expected) { return }
 
-    // The first case that changed.
+    # The first case that changed.
     immut before = expected.split('==== ')
     immut now = text.split('==== ')
 

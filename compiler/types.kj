@@ -1,37 +1,37 @@
-// The types of the checker of the Koji compiler, and their compatibility rules.
+# The types of the checker of the Koji compiler, and their compatibility rules.
 
-// The static type of an expression.
+# The static type of an expression.
 export type Type = {
     IntType
     FloatType
-    // 34 significant digits in base 10 (std/koji/decimal.kj).
+    # 34 significant digits in base 10 (std/koji/decimal.kj).
     DecimalType
     StringType
-    // A Unicode character (a code point).
+    # A Unicode character (a code point).
     CharType
-    // An unsigned integer of 8 bits: 0 to 255.
+    # An unsigned integer of 8 bits: 0 to 255.
     ByteType
-    // An unsigned integer of 128 bits, whose arithmetic wraps around (`U128` of `koji:unsafe`).
+    # An unsigned integer of 128 bits, whose arithmetic wraps around (`U128` of `koji:unsafe`).
     U128Type
     BooleanType
     VoidType
-    // Not known yet (`None`, `[]`): compatible with anything and refined on later assignments.
+    # Not known yet (`None`, `[]`): compatible with anything and refined on later assignments.
     UnknownType
-    // An expression that never produces a value (`return`, `break`, `continue`).
+    # An expression that never produces a value (`return`, `break`, `continue`).
     NeverType
     ListType(item: Type)
     FunctionType(params: Type[], returns: Type)
-    // A declared type (sum type, shape, map, set or built-in object).
+    # A declared type (sum type, shape, map, set or built-in object).
     NamedType(id: int, args: Type[])
-    // A value of a sum type known to be one variant (inside `if (x is Some) { ... }`).
+    # A value of a sum type known to be one variant (inside `if (x is Some) { ... }`).
     VariantType(id: int, args: Type[], variant: string)
     ModuleType(id: int)
-    // A generic parameter in a signature (`T` in `Option[T]`).
+    # A generic parameter in a signature (`T` in `Option[T]`).
     ParamType(index: int)
 }
 
-// What a type parameter requires of its type argument; each level includes the previous one.
-// `movable` (`[take T]`) requires nothing, and also takes a move-only value.
+# What a type parameter requires of its type argument; each level includes the previous one.
+# `movable` (`[take T]`) requires nothing, and also takes a move-only value.
 export immut movable = -1
 export immut unconstrained = 0
 export immut equatable = 1
@@ -63,24 +63,24 @@ export type MethodSignature = {
 }
 
 export type TypeKind = {
-    // Declared but not resolved yet (between hoisting and resolution).
+    # Declared but not resolved yet (between hoisting and resolution).
     Pending
     SumKind(variants: VariantInfo[])
-    // A nominal type with fixed fields.
+    # A nominal type with fixed fields.
     ShapeKind(fields: FieldType[])
-    // The built-in `Map[K, V]` (`key` and `value` are `ParamType(0)` and `ParamType(1)`).
+    # The built-in `Map[K, V]` (`key` and `value` are `ParamType(0)` and `ParamType(1)`).
     MapKind(key: Type, value: Type)
-    // The built-in `Set[T]` (`item` is `ParamType(0)`).
+    # The built-in `Set[T]` (`item` is `ParamType(0)`).
     SetKind(item: Type)
-    // A type parameter seen from inside the generic function or type that declares it.
+    # A type parameter seen from inside the generic function or type that declares it.
     ParamKind(constraint: int)
-    // A built-in object (`File`, `DateTime`...): read-only fields and methods.
+    # A built-in object (`File`, `DateTime`...): read-only fields and methods.
     BuiltinKind(fields: FieldType[], methods: MethodSignature[])
 }
 
 export type TypeInfo = {
     name: string
-    // The number of generic parameters, and their constraints (empty: none).
+    # The number of generic parameters, and their constraints (empty: none).
     params: int
     constraints: int[]
     kind: TypeKind
@@ -90,7 +90,7 @@ export function isNumeric(ty: Type): boolean {
     return ty == IntType or ty == FloatType or ty == DecimalType
 }
 
-// Whether a float and a decimal meet (they never mix: converting is explicit).
+# Whether a float and a decimal meet (they never mix: converting is explicit).
 export function mixesFloatAndDecimal(a: Type, b: Type): boolean {
     return (a == FloatType and b == DecimalType) or (a == DecimalType and b == FloatType)
 }
@@ -114,7 +114,7 @@ export function anyUnknown(types: Type[]): boolean {
     return false
 }
 
-// Replaces the unknown parts with `with`.
+# Replaces the unknown parts with `with`.
 export function fillUnknown(ty: Type, with: Type): Type {
     return match (ty) {
         UnknownType => with
@@ -136,7 +136,7 @@ function fillAll(types: Type[], with: Type): Type[] {
     return result
 }
 
-// Replaces the generic parameters with `args`.
+# Replaces the generic parameters with `args`.
 export function substitute(ty: Type, args: Type[]): Type {
     return match (ty) {
         ParamType(index) => if (index < args.length()) { args[index] } else { UnknownType }
@@ -158,7 +158,7 @@ export function substituteAll(types: Type[], args: Type[]): Type[] {
     return result
 }
 
-// `ParamType(0..count)`, for a signature.
+# `ParamType(0..count)`, for a signature.
 export function signatureParams(count: int): Type[] {
     mut params: Type[] = []
 
@@ -169,13 +169,13 @@ export function signatureParams(count: int): Type[] {
     return params
 }
 
-// Whether a value of type `actual` can be used where `expected` is required. An `int` becomes a
-// `float` or a `decimal` only as a whole value: an `int[]` is not a `float[]`.
+# Whether a value of type `actual` can be used where `expected` is required. An `int` becomes a
+# `float` or a `decimal` only as a whole value: an `int[]` is not a `float[]`.
 export function assignable(expected: Type, actual: Type): boolean {
     return compatible(expected, actual, true)
 }
 
-// `assignable`, where `convert` allows an `int` for a `float` or a `decimal` (only at the top).
+# `assignable`, where `convert` allows an `int` for a `float` or a `decimal` (only at the top).
 function compatible(expected: Type, actual: Type, convert: boolean): boolean {
     if (actual == NeverType or actual == UnknownType or expected == UnknownType) { return true }
 
@@ -221,7 +221,7 @@ function compatible(expected: Type, actual: Type, convert: boolean): boolean {
     return expected == actual
 }
 
-// Pairwise, as far as the shorter list goes.
+# Pairwise, as far as the shorter list goes.
 function allCompatible(expected: Type[], actual: Type[]): boolean {
     for i in range(min(expected.length(), actual.length())) {
         if (not compatible(expected[i], actual[i], false)) { return false }
@@ -236,13 +236,13 @@ function min(a: int, b: int): int {
     return b
 }
 
-// The common type of two branches, if there is one.
+# The common type of two branches, if there is one.
 export function join(a: Type, b: Type): Option[Type] {
     return joinTypes(a, b, true)
 }
 
-// `join`, where `convert` lets `int` and `float` join as `float`, and `int` and `decimal` as
-// `decimal` (only at the top).
+# `join`, where `convert` lets `int` and `float` join as `float`, and `int` and `decimal` as
+# `decimal` (only at the top).
 function joinTypes(a: Type, b: Type, convert: boolean): Option[Type] {
     if (a == b) { return Some(a) }
 
@@ -306,7 +306,7 @@ function joinTypes(a: Type, b: Type, convert: boolean): Option[Type] {
     return None
 }
 
-// The id and arguments of a named type or a variant type.
+# The id and arguments of a named type or a variant type.
 export type NamedParts = {
     id: int
     args: Type[]
@@ -320,7 +320,7 @@ export function namedParts(ty: Type): Option[NamedParts] {
     }
 }
 
-// The type as messages show it: `int`, `Option[int]`, `(int) => string`, `?` when unknown.
+# The type as messages show it: `int`, `Option[int]`, `(int) => string`, `?` when unknown.
 export function display(table: TypeInfo[], ty: Type): string {
     return match (ty) {
         IntType => 'int'
@@ -334,7 +334,7 @@ export function display(table: TypeInfo[], ty: Type): string {
         VoidType => 'void'
         UnknownType => '?'
         NeverType => 'never'
-        // `((int) => int)[]`: a list of functions needs parentheses.
+        # `((int) => int)[]`: a list of functions needs parentheses.
         ListType(FunctionType(params, returns)) => `(${display(table, FunctionType(params, returns))})[]`
         ListType(item) => `${display(table, item)}[]`
         FunctionType(params, returns) => `(${displayAll(table, params)}) => ${display(table, returns)}`
@@ -361,7 +361,7 @@ function displayArgs(table: TypeInfo[], args: Type[]): string {
     return `[${displayAll(table, args)}]`
 }
 
-// The fields of a value of this type, with its generic arguments applied.
+# The fields of a value of this type, with its generic arguments applied.
 export function fieldsOf(table: TypeInfo[], ty: Type): Option[FieldType[]] {
     match (ty) {
         NamedType(id, args) => {
@@ -404,7 +404,7 @@ export function variantsOf(table: TypeInfo[], id: int): Option[VariantInfo[]] {
     }
 }
 
-// The field named `name`, if any.
+# The field named `name`, if any.
 export function findField(fields: FieldType[], name: string): Option[Type] {
     for field in fields {
         if (field.name == name) { return Some(field.ty) }

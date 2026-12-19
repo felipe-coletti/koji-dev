@@ -1,34 +1,34 @@
-// `koji:numbers`: the operators of ints and floats that need more than an expression of C, and the
-// text of a float, in the library of the runtime written in Koji (C calls these functions by
-// their names).
+# `koji:numbers`: the operators of ints and floats that need more than an expression of C, and the
+# text of a float, in the library of the runtime written in Koji (C calls these functions by
+# their names).
 
 import { Location, U128, decimalHigh, decimalLow, floatBits, lowWord, panicAt, truncate, wide, wordProduct } from 'koji:unsafe'
 
-// The functions of floats (std/koji/floats.kj).
+# The functions of floats (std/koji/floats.kj).
 extern function koji_float_power(base: float, exponent: float): float
 extern function koji_float_floor(x: float): float
 extern function koji_float_trunc(x: float): float
-// The shortest decimal of a float (std/koji/decimal.kj).
+# The shortest decimal of a float (std/koji/decimal.kj).
 extern function koji_decimal_from_float(value: float): decimal
 
-// The text of a float, as it is stored: in hexadecimal, `0x1.8p1` for 3.0 (a mantissa in base 16
-// and a power of 2), which is also how a float is written in code. Exact, and never mistaken for
-// a decimal.
+# The text of a float, as it is stored: in hexadecimal, `0x1.8p1` for 3.0 (a mantissa in base 16
+# and a power of 2), which is also how a float is written in code. Exact, and never mistaken for
+# a decimal.
 extern function koji_string_from_float(value: float): string {
     immut bits = bitsOf(value)
     immut sign = if (bits < 0) { '-' } else { '' }
     immut storedExponent = (bits >> 52) & 0x7FF
     immut fraction = bits & ((1 << 52) - 1)
 
-    // Not numbers of Koji, but a float of C may be one.
+    # Not numbers of Koji, but a float of C may be one.
     if (storedExponent == 0x7FF) { return if (fraction != 0) { 'NaN' } else { `${sign}inf` } }
 
     if (storedExponent == 0 and fraction == 0) { return `${sign}0x0p0` }
 
-    // A subnormal number has no leading 1: 0x0.0000000000001p-1022.
+    # A subnormal number has no leading 1: 0x0.0000000000001p-1022.
     immut lead = if (storedExponent == 0) { 0 } else { 1 }
     immut exponent = if (storedExponent == 0) { -1022 } else { storedExponent - 1023 }
-    // The 13 hexadecimal digits of the fraction, without the zeros at the end.
+    # The 13 hexadecimal digits of the fraction, without the zeros at the end.
     mut digits = ''
 
     for i in range(13) {
@@ -50,18 +50,18 @@ function hexDigit(n: int): string {
     return '0123456789abcdef'[n..n + 1]
 }
 
-// The 64 bits of a float, as an int.
+# The 64 bits of a float, as an int.
 function bitsOf(value: float): int {
     return floatBits(value)
 }
 
-// `base ** exponent` for ints; panics at `here` when there is no int result.
+# `base ** exponent` for ints; panics at `here` when there is no int result.
 extern function koji_int_pow(base: int, exponent: int, here: Location): int {
     if (base == 0 and exponent < 0) { panicAt(here, 'division by zero') }
 
     if (exponent < 0) { panicAt(here, 'negative exponent with int operands; use a decimal base') }
 
-    // As Rust's `checked_pow`, whose exponent has 32 bits.
+    # As Rust's `checked_pow`, whose exponent has 32 bits.
     if (exponent > 4294967295) { panicAt(here, 'integer overflow') }
 
     if (exponent == 0) { return 1 }
@@ -89,7 +89,7 @@ extern function koji_int_pow(base: int, exponent: int, here: Location): int {
     return result
 }
 
-// `a * b`, with `fits` false when it is beyond an int.
+# `a * b`, with `fits` false when it is beyond an int.
 function multiplied(a: int, b: int, mut fits: boolean): int {
     immut nothing: U128 = 0
     immut sizeA = if (a < 0) { nothing - wide(a, -1) } else { wide(a, 0) }
@@ -106,8 +106,8 @@ function multiplied(a: int, b: int, mut fits: boolean): int {
     return if (negative) { lowWord(nothing - product) } else { lowWord(product) }
 }
 
-// `base ** exponent` for floats, with real numbers only (`0 ** 0` is 1); panics at `here` when
-// there is no real result.
+# `base ** exponent` for floats, with real numbers only (`0 ** 0` is 1); panics at `here` when
+# there is no real result.
 extern function koji_float_pow(base: float, exponent: float, here: Location): float {
     if (base < 0 and koji_float_floor(exponent) != exponent) {
         panicAt(here, `${koji_string_from_float(base)} ** ${koji_string_from_float(exponent)} is not a real number (use math.pow to handle it)`)
@@ -123,15 +123,15 @@ extern function koji_float_pow(base: float, exponent: float, here: Location): fl
     return result
 }
 
-// `int(f)`: the int part of a float, or a panic when it does not fit.
+# `int(f)`: the int part of a float, or a panic when it does not fit.
 extern function koji_std_float_to_int(value: float, here: Location): int {
-    // `truncate` rounds toward 0, as the int part does.
+    # `truncate` rounds toward 0, as the int part does.
     if (value < float(9.2e18) and value > float(-9.2e18)) { return truncate(value) }
 
     panicAt(here, `integer overflow: ${plainText(koji_float_trunc(value))} does not fit in an int`)
 }
 
-// A float that is an integer, in full: its shortest digits, then zeros (as Rust shows floats).
+# A float that is an integer, in full: its shortest digits, then zeros (as Rust shows floats).
 function plainText(value: float): string {
     immut shortest = koji_decimal_from_float(value)
     immut high = decimalHigh(shortest)

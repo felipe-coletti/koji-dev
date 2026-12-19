@@ -15,8 +15,8 @@ mut b = a
 
 b[0] = 9
 
-print(a) // [1, 2, 3]
-print(b) // [9, 2, 3]
+print(a) # [1, 2, 3]
+print(b) # [9, 2, 3]
 ```
 
 Copies are cheap: the memory is shared until one of the copies changes (copy-on-write), and only then is the changed part copied.
@@ -26,7 +26,7 @@ A copy happens only when both copies are still needed after the change. In a loo
 ```koji
 for i in range(lines.length()) {
     immut line = lines[i]
-    lines[i].width = line.text.length() // copies the record: `line` is read below
+    lines[i].width = line.text.length() # copies the record: `line` is read below
     print(line.text)
 }
 ```
@@ -47,9 +47,9 @@ A move-only value has exactly one owner. Assigning it to another variable, retur
 import file
 
 immut f = file.open('notes.txt', file.Read)?
-immut g = f // the file moves to g
+immut g = f # the file moves to g
 
-print(f.read()) // Error! 'f' cannot be used here: its value was moved (or closed) on line 4
+print(f.read()) # Error! 'f' cannot be used here: its value was moved (or closed) on line 4
 ```
 
 A variable that was moved can get a new value (`f = file.open(...)?`), and a move inside a branch that ends with `return` does not count after the `if`.
@@ -66,7 +66,7 @@ function show(f: file.File) {
 immut f = file.open('notes.txt', file.Read)?
 
 show(f)
-show(f) // still usable: show only borrowed it
+show(f) # still usable: show only borrowed it
 ```
 
 ### Taking Ownership
@@ -83,9 +83,9 @@ function Logger.create(take out: file.File): Logger {
 }
 
 immut f = file.open('log.txt', file.Write)?
-immut logger = Logger.create(f) // the file moves into the logger
+immut logger = Logger.create(f) # the file moves into the logger
 
-f.write('x') // Error! 'f' cannot be used here: its value was moved (or closed) on line 10
+f.write('x') # Error! 'f' cannot be used here: its value was moved (or closed) on line 10
 ```
 
 A method can take its value with `take self`: after `value.finish()`, `value` cannot be used. Like `mut`, `take` cannot be used in anonymous functions, and a function with `take` parameters can only be called, not stored in a variable.
@@ -124,7 +124,7 @@ if (true) {
     immut db = Connection.open('db')
 
     print('working')
-} // closing db
+} # closing db
 ```
 
 -   `drop` is declared as `function Type.drop(mut self)`, and it cannot be called directly.
@@ -143,7 +143,7 @@ import file
 function readNotes(): Result[string, file.FileError] {
     immut f = file.open('notes.txt', file.Read)?
 
-    return f.read() // 'f' goes out of scope: the file is closed
+    return f.read() # 'f' goes out of scope: the file is closed
 }
 ```
 
