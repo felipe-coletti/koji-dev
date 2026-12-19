@@ -1,21 +1,21 @@
-// `koji:macoshost`: macOS for the public modules (file, path, time, system): the module `koji:host`
-// is on macOS (each system has one, with the same functions: koji:linuxhost, koji:windowshost).
-// Compiled with the programs: no globals.
+# `koji:macoshost`: macOS for the public modules (file, path, time, system): the module `koji:host`
+# is on macOS (each system has one, with the same functions: koji:linuxhost, koji:windowshost).
+# Compiled with the programs: no globals.
 
 import { Address, CInt, allocate, free, read, write } from 'koji:unsafe'
 import { posixArchitectureName, posixChangeMode, posixClock, posixClose, posixCloseDirectory, posixCurrentDirectory, posixIgnorePipeSignal, posixKernelName, posixOpenMode, posixPipe, posixReadVector, posixIsLink, posixRemoveDirectory, posixRestorePipeSignal, posixSpawn, posixWriteVector } from 'koji:posixhost'
 
 extern function executablePathInto(buffer: Address, size: Address): CInt from '_NSGetExecutablePath'
 extern function textLength(text: Address): int from 'koji_bytes_length'
-// The streams of the runtime (koji:macos).
+# The streams of the runtime (koji:macos).
 extern function koji_macos_fclose(stream: Address): CInt
 
 export function openMode(kind: string): string {
     return posixOpenMode(kind)
 }
 
-// Whether fopen of a directory fails with EACCES (where the others open it, and say EISDIR when
-// it is read).
+# Whether fopen of a directory fails with EACCES (where the others open it, and say EISDIR when
+# it is read).
 export function directoryRefused(): boolean {
     return false
 }
@@ -24,12 +24,12 @@ export function closeFile(handle: Address) {
     koji_macos_fclose(handle)
 }
 
-// The descriptor of a stream: its first word (koji:macos).
+# The descriptor of a stream: its first word (koji:macos).
 export function descriptor(handle: Address): int {
     return read(handle, 0)
 }
 
-// Where `d_name` is in a `struct dirent`.
+# Where `d_name` is in a `struct dirent`.
 export function entryNameAt(): int {
     return 21
 }
@@ -42,12 +42,12 @@ export function changeMode(cPath: Address, mode: int): boolean {
     return posixChangeMode(cPath, mode)
 }
 
-// Whether `\` separates parts too, and a drive starts a path (`C:\`).
+# Whether `\` separates parts too, and a drive starts a path (`C:\`).
 export function backslashes(): boolean {
     return false
 }
 
-// CLOCK_MONOTONIC (6 on macOS), CLOCK_REALTIME, in seconds.
+# CLOCK_MONOTONIC (6 on macOS), CLOCK_REALTIME, in seconds.
 export function monotonicSeconds(): decimal {
     return posixClock(6)
 }
@@ -56,8 +56,8 @@ export function realtimeSeconds(): decimal {
     return posixClock(0)
 }
 
-// The path of the executable in `buffer` (`size` bytes): its length, or -2 when the buffer is too
-// small (_NSGetExecutablePath).
+# The path of the executable in `buffer` (`size` bytes): its length, or -2 when the buffer is too
+# small (_NSGetExecutablePath).
 export function executableInto(buffer: Address, size: int): int {
     immut room = allocate(8)
     write(room, 0, size)
@@ -66,17 +66,17 @@ export function executableInto(buffer: Address, size: int): int {
     return if (failed != 0) { -2 } else { textLength(buffer) }
 }
 
-// The name of the processor (uname: fields of 256 bytes).
+# The name of the processor (uname: fields of 256 bytes).
 export function architectureName(): string {
     return posixArchitectureName(256)
 }
 
-// The name of the system (uname).
+# The name of the system (uname).
 export function kernelName(): string {
     return posixKernelName()
 }
 
-// The programs this one runs (system).
+# The programs this one runs (system).
 export function spawnProcess(argv: Address, variables: Address, directory: Address, input: int, output: int, errors: int): int {
     return posixSpawn(argv, variables, directory, input, output, errors)
 }
@@ -113,7 +113,7 @@ export function removeDirectory(cPath: Address): boolean {
     return posixRemoveDirectory(cPath)
 }
 
-// Whether the path is a symbolic link.
+# Whether the path is a symbolic link.
 export function isLinkAt(cPath: Address): boolean {
     return posixIsLink(cPath)
 }

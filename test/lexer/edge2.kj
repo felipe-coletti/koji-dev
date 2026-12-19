@@ -1,3 +1,2 @@
-/* block
-comment */ y = a ** b **= c => d -> e << f >>= g != h !i ~j $ @ # é ação_1 _x .. . ; ? %= /= *= -= += == = < > <= >= & | ^
-// end without newline
+y = a ** b **= c => d -> e << f >>= g != h !i ~j $ @ # é ação_1 _x .. . ; ? %= /= *= -= += == = < > <= >= & | ^
+# end without newline

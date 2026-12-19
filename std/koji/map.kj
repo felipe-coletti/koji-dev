@@ -1,14 +1,14 @@
-// `koji:map`: maps and sets, in the library of the runtime written in Koji (C calls these functions
-// by their names). The entries keep the order in which their keys were added, and a table of
-// positions finds a key by its hash (open addressing, at most half full); a set is a map without
-// values. Like lists, two variables share a map until one of them changes it.
-//
-// A map is a block of 9 words: its count of references (first, as the prelude counts them), the
-// types of its keys and of its values (none for a set), the address of its entries, their number
-// (fifth, as the prelude reads it), the entries the block holds, the address of the table, the
-// slots it has (a power of two, or none) and 64 less their bits (the shift of `startOf`). An entry is 5 words: the key and the value in two words
-// each (a decimal takes both), and the hash of the key, so that the table is built again without
-// hashing the keys. A slot of the table is the position of an entry plus one, or 0 for none.
+# `koji:map`: maps and sets, in the library of the runtime written in Koji (C calls these functions
+# by their names). The entries keep the order in which their keys were added, and a table of
+# positions finds a key by its hash (open addressing, at most half full); a set is a map without
+# values. Like lists, two variables share a map until one of them changes it.
+#
+# A map is a block of 9 words: its count of references (first, as the prelude counts them), the
+# types of its keys and of its values (none for a set), the address of its entries, their number
+# (fifth, as the prelude reads it), the entries the block holds, the address of the table, the
+# slots it has (a power of two, or none) and 64 less their bits (the shift of `startOf`). An entry is 5 words: the key and the value in two words
+# each (a decimal takes both), and the hash of the key, so that the table is built again without
+# hashing the keys. A slot of the table is the position of an entry plus one, or 0 for none.
 
 import { Address, CSize, Location, Never, U128, distance, isNull, lowWord, nullAddress, offset, panicAt, read, wide, wordProduct, write } from 'koji:unsafe'
 import { newList } from 'koji:list'
@@ -30,9 +30,9 @@ extern function setBytes(target: Address, value: int, size: CSize): Address from
 
 immut mapWords = 9
 immut entryWords = 5
-// A large odd number: the high bits of a hash times it depend on all the bits of the hash (an int
-// is its own hash).
-// (0x9E3779B97F4A7C15, written as the int of the same bits.)
+# A large odd number: the high bits of a hash times it depend on all the bits of the hash (an int
+# is its own hash).
+# (0x9E3779B97F4A7C15, written as the int of the same bits.)
 immut spread = -0x61C8864680B583EB
 
 function keyType(map: Address): Address {
@@ -65,7 +65,7 @@ function slotsOf(map: Address): int {
     return slots
 }
 
-// The key of the entry `index`; its value is 16 bytes further, and its hash 32.
+# The key of the entry `index`; its value is 16 bytes further, and its hash 32.
 function entryAt(map: Address, index: int): Address {
     return offset(entriesOf(map), index * entryWords * 8)
 }
@@ -89,7 +89,7 @@ function newMap(key: Address, value: Address): Address {
     return map
 }
 
-// Adds a reference to the key and the value of an entry.
+# Adds a reference to the key and the value of an entry.
 function retainEntry(map: Address, index: int) {
     immut entry = entryAt(map, index)
     koji_element_retain(keyType(map), entry)
@@ -104,8 +104,8 @@ function releaseEntry(map: Address, index: int) {
     if (not isNull(valueType(map))) { koji_element_release(valueType(map), offset(entry, 16)) }
 }
 
-// The keys and values of a map that tasks now share, marked as shared too (koji:prelude marked the
-// map).
+# The keys and values of a map that tasks now share, marked as shared too (koji:prelude marked the
+# map).
 extern function koji_map_mark(map: Address) {
     for index in range(countOf(map)) {
         immut entry = entryAt(map, index)
@@ -115,7 +115,7 @@ extern function koji_map_mark(map: Address) {
     }
 }
 
-// A copy of `block` (`words` of them), or none.
+# A copy of `block` (`words` of them), or none.
 function copyBlock(block: Address, words: int): Address {
     if (words == 0) { return nullAddress() }
 
@@ -124,7 +124,7 @@ function copyBlock(block: Address, words: int): Address {
     return copy
 }
 
-// The map in `variable`, made its own (copied when another variable shares it).
+# The map in `variable`, made its own (copied when another variable shares it).
 function unshared(variable: Address): Address {
     immut map: Address = read(variable, 0)
     immut references: int = read(map, 0)
@@ -134,7 +134,7 @@ function unshared(variable: Address): Address {
     return copiedInto(variable, map, references)
 }
 
-// A copy of the map for `variable`, which gives up its reference (of the count `references`).
+# A copy of the map for `variable`, which gives up its reference (of the count `references`).
 function copiedInto(variable: Address, map: Address, references: int): Address {
     immut count = countOf(map)
     immut copy = newMap(keyType(map), valueType(map))
@@ -162,13 +162,13 @@ function shiftOf(map: Address): int {
     return shift
 }
 
-// The first slot of the table to look at for `hash`: the high bits of the hash times `spread`.
+# The first slot of the table to look at for `hash`: the high bits of the hash times `spread`.
 function startOf(hash: int, shift: int, slots: int): int {
     immut product = lowWord(wordProduct(wide(hash, 0), wide(spread, 0)))
     return (product >> shift) & (slots - 1)
 }
 
-// The position of the entry of `key`, or -1.
+# The position of the entry of `key`, or -1.
 function find(map: Address, key: Address, hash: int): int {
     immut slots = slotsOf(map)
 
@@ -199,7 +199,7 @@ function positionOf(map: Address, key: Address): int {
     return find(map, key, koji_element_hash(keyType(map), key))
 }
 
-// Puts the entry `index` in the table, which has room for it.
+# Puts the entry `index` in the table, which has room for it.
 function place(map: Address, index: int) {
     immut slots = slotsOf(map)
     immut table = tableOf(map)
@@ -216,7 +216,7 @@ function place(map: Address, index: int) {
     write(table, slot * 8, index + 1)
 }
 
-// The table again, at least twice as large as the entries (8 slots at least).
+# The table again, at least twice as large as the entries (8 slots at least).
 function rebuild(map: Address) {
     immut count = countOf(map)
     mut slots = 8
@@ -227,7 +227,7 @@ function rebuild(map: Address) {
         shift -= 1
     }
 
-    // The same block when it has the same size (after a removal).
+    # The same block when it has the same size (after a removal).
     mut table = tableOf(map)
 
     if (slotsOf(map) != slots) {
@@ -261,15 +261,15 @@ function rebuild(map: Address) {
     }
 }
 
-// Puts a value of the generated code at `value` (its bytes, the rest of the two words 0) at
-// `slot`.
+# Puts a value of the generated code at `value` (its bytes, the rest of the two words 0) at
+# `slot`.
 function putValue(slot: Address, value: Address, element: Address) {
     write(slot, 0, 0)
     write(slot, 8, 0)
     moveBytes(slot, value, koji_element_size(element))
 }
 
-// Adds an entry, whose key is not in the map (the entries grow as Rust's vectors grow).
+# Adds an entry, whose key is not in the map (the entries grow as Rust's vectors grow).
 function add(map: Address, key: Address, value: Address, hash: int) {
     immut count = countOf(map)
     immut capacity: int = read(map, 40)
@@ -306,12 +306,12 @@ function missing(map: Address, key: Address, here: Location): Never {
     panicAt(here, `key ${koji_element_repr(keyType(map), key)} not found`)
 }
 
-// A new empty map (`value` is none for a set).
+# A new empty map (`value` is none for a set).
 extern function koji_map_new(key: Address, value: Address): Address {
     return newMap(key, value)
 }
 
-// Releases the entries of a map without references and frees it.
+# Releases the entries of a map without references and frees it.
 extern function koji_map_free(map: Address) {
     immut count = countOf(map)
     mut index = 0
@@ -332,7 +332,7 @@ extern function koji_map_free(map: Address) {
     koji_memory_give(map, mapWords)
 }
 
-// `map[key]`: the slot of the value (a panic when the key is missing).
+# `map[key]`: the slot of the value (a panic when the key is missing).
 extern function koji_map_get(map: Address, key: Address, here: Location): Address {
     immut index = positionOf(map, key)
 
@@ -341,7 +341,7 @@ extern function koji_map_get(map: Address, key: Address, here: Location): Addres
     return offset(entryAt(map, index), 16)
 }
 
-// The slot of the value of `key`, or none (`map.get(key)`).
+# The slot of the value of `key`, or none (`map.get(key)`).
 extern function koji_map_find(map: Address, key: Address): Address {
     immut index = positionOf(map, key)
 
@@ -350,12 +350,12 @@ extern function koji_map_find(map: Address, key: Address): Address {
     return offset(entryAt(map, index), 16)
 }
 
-// `key in map`, `set.has(item)`.
+# `key in map`, `set.has(item)`.
 extern function koji_map_contains(map: Address, key: Address): boolean {
     return positionOf(map, key) >= 0
 }
 
-// The slot of the value of `key`, to change it in place (`groups['a'].push(1)`).
+# The slot of the value of `key`, to change it in place (`groups['a'].push(1)`).
 extern function koji_map_slot(variable: Address, key: Address, here: Location): Address {
     immut map = unshared(variable)
     immut index = positionOf(map, key)
@@ -365,7 +365,7 @@ extern function koji_map_slot(variable: Address, key: Address, here: Location): 
     return offset(entryAt(map, index), 16)
 }
 
-// `map[key] = value` (adds or replaces), or `set.add(item)` with no value.
+# `map[key] = value` (adds or replaces), or `set.add(item)` with no value.
 extern function koji_map_set(variable: Address, key: Address, value: Address) {
     immut map = unshared(variable)
     immut hash = koji_element_hash(keyType(map), key)
@@ -386,8 +386,8 @@ extern function koji_map_set(variable: Address, key: Address, value: Address) {
     koji_element_retain(element, slot)
 }
 
-// `map.remove(key)`: copies the value to `out` (the caller now holds it), or false when the key is
-// missing. For a set, `out` is ignored.
+# `map.remove(key)`: copies the value to `out` (the caller now holds it), or false when the key is
+# missing. For a set, `out` is ignored.
 extern function koji_map_remove(variable: Address, key: Address, out: Address): boolean {
     immut map = unshared(variable)
     immut index = positionOf(map, key)
@@ -406,9 +406,9 @@ extern function koji_map_remove(variable: Address, key: Address, out: Address): 
     return true
 }
 
-// Takes the entry `index` out of the table: the entries after it in its run move back so that a
-// search finds them (linear probing), and the positions after `index` come down by one, as the
-// entries do.
+# Takes the entry `index` out of the table: the entries after it in its run move back so that a
+# search finds them (linear probing), and the positions after `index` come down by one, as the
+# entries do.
 function unplace(map: Address, index: int) {
     immut slots = slotsOf(map)
     immut table = tableOf(map)
@@ -435,7 +435,7 @@ function unplace(map: Address, index: int) {
         immut hash: int = read(entries, (position - 1) * (entryWords * 8) + 32)
         immut home = startOf(hash, shift, slots)
 
-        // It may fill the hole when the hole is between its first slot and where it is.
+        # It may fill the hole when the hole is between its first slot and where it is.
         if (((next - home) & mask) >= ((next - hole) & mask)) {
             write(table, hole * 8, position)
             hole = next
@@ -456,8 +456,8 @@ function unplace(map: Address, index: int) {
     }
 }
 
-// The keys (`map.keys()`, the items of a set), or the values (`map.values()`), in the order their
-// keys were added.
+# The keys (`map.keys()`, the items of a set), or the values (`map.values()`), in the order their
+# keys were added.
 function column(map: Address, values: boolean): Address {
     immut element = if (values) { valueType(map) } else { keyType(map) }
     immut count = countOf(map)
@@ -485,14 +485,14 @@ extern function koji_map_values(map: Address): Address {
     return column(map, true)
 }
 
-// `Set.from(list)`.
+# `Set.from(list)`.
 extern function koji_set_from_list(list: Address): Address {
     immut element: Address = read(list, 8)
     immut stride: int = read(list, 16)
     immut items: Address = read(list, 24)
     immut length: int = read(list, 32)
     immut set = newMap(element, nullAddress())
-    // The variable that holds the set, which `koji_map_set` takes.
+    # The variable that holds the set, which `koji_map_set` takes.
     immut variable = koji_memory_take(1)
     write(variable, 0, set)
     mut index = 0
@@ -507,7 +507,7 @@ extern function koji_set_from_list(list: Address): Address {
     return made
 }
 
-// Maps with the same entries, in any order.
+# Maps with the same entries, in any order.
 extern function koji_map_equal(a: Address, b: Address): boolean {
     if (distance(a, b) == 0) { return true }
 
@@ -532,8 +532,8 @@ extern function koji_map_equal(a: Address, b: Address): boolean {
     return true
 }
 
-// A hash that does not depend on the order of the entries: the sum of the hashes of the keys times
-// 31 plus the hashes of the values, in 64 bits.
+# A hash that does not depend on the order of the entries: the sum of the hashes of the keys times
+# 31 plus the hashes of the values, in 64 bits.
 extern function koji_map_hash(map: Address): int {
     immut count = countOf(map)
     immut element = valueType(map)
@@ -551,7 +551,7 @@ extern function koji_map_hash(map: Address): int {
     return lowWord(total)
 }
 
-// `['Ana': 30]`, `[:]` or `Set(['a', 'b'])`.
+# `['Ana': 30]`, `[:]` or `Set(['a', 'b'])`.
 extern function koji_map_repr(map: Address): string {
     immut count = countOf(map)
     immut element = valueType(map)

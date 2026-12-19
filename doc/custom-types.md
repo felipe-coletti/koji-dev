@@ -56,26 +56,26 @@ type Celsius = { value: decimal }
 type Fahrenheit = { value: decimal }
 
 immut celsius: Celsius = { value: 20.0 }
-mut fahrenheit: Fahrenheit = { value: 68.0 } // Ok
+mut fahrenheit: Fahrenheit = { value: 68.0 } # Ok
 
-fahrenheit = celsius // Error! Celsius is not Fahrenheit
+fahrenheit = celsius # Error! Celsius is not Fahrenheit
 ```
 
 So an object literal always needs a known type. Without one, it is an error:
 
 ```koji
-immut point = { x: 1, y: 2 } // Error! this object literal needs a type
+immut point = { x: 1, y: 2 } # Error! this object literal needs a type
 
 type Point = {
     x: int
     y: int
 }
 
-immut origin: Point = { x: 0, y: 0 } // Ok
+immut origin: Point = { x: 0, y: 0 } # Ok
 
 function move(point: Point) { ... }
 
-move({ x: 1, y: 2 }) // Ok: the parameter gives the type
+move({ x: 1, y: 2 }) # Ok: the parameter gives the type
 ```
 
 ## Dictionaries
@@ -99,9 +99,9 @@ Koji does not support untagged type unions (e.g. `string | int`).
 When a value can be one of several types, use a sum type (tagged union). Each variant is explicitly tagged, so the compiler can verify exhaustiveness and the programmer always knows which variant they are handling.
 
 ```koji
-type Value = string | int // Error! Untagged union is not allowed
+type Value = string | int # Error! Untagged union is not allowed
 
-// Tagged union: each variant is named
+# Tagged union: each variant is named
 type Value = {
     Text(value: string)
     Num(value: int)
@@ -135,8 +135,8 @@ function greet(animal: Animal) {
     print(animal.name)
 }
 
-greet(rex) // Error! argument 1 must be Animal, found Dog
-greet({ name: rex.name }) // Ok
+greet(rex) # Error! argument 1 must be Animal, found Dog
+greet({ name: rex.name }) # Ok
 ```
 
 ## Methods
@@ -158,7 +158,7 @@ immut person: Person = {
     age: 20
 }
 
-person.greet() // Hello, I'm John!
+person.greet() # Hello, I'm John!
 ```
 
 ```koji
@@ -176,7 +176,7 @@ immut rect: Rect = {
     height: 4
 }
 
-print(rect.area()) // 12
+print(rect.area()) # 12
 ```
 
 `self` has no type annotation (it is always the type) and, like every parameter, it is read-only.
@@ -190,7 +190,7 @@ function Rect.square(side: int): Rect {
     return { width: side, height: side }
 }
 
-print(Rect.square(3).area()) // 9
+print(Rect.square(3).area()) # 9
 ```
 
 ### Methods of Sum Types
@@ -210,7 +210,7 @@ function Shape.area(self): decimal {
     }
 }
 
-print(Square(2.0).area()) // 4
+print(Square(2.0).area()) # 4
 ```
 
 ### Methods That Change the Value
@@ -230,7 +230,7 @@ mut counter: Counter = { count: 0 }
 
 counter.increment()
 
-print(counter.count) // 1
+print(counter.count) # 1
 ```
 
 `mut self` can also give the value a new value, which is useful for a sum type that changes state:
@@ -252,7 +252,7 @@ mut light: Light = Off
 
 light.toggle()
 
-print(light) // On
+print(light) # On
 ```
 
 ### `drop`
@@ -281,9 +281,9 @@ function Person.display(self): string {
 
 immut ana: Person = { name: 'Ana', age: 30 }
 
-print(ana) // Ana (30)
-print(`Hi, ${ana}!`) // Hi, Ana (30)!
-print(ana.debug()) // { name: 'Ana', age: 30 }
+print(ana) # Ana (30)
+print(`Hi, ${ana}!`) # Hi, Ana (30)!
+print(ana.debug()) # { name: 'Ana', age: 30 }
 ```
 
 -   Every value has `display()` (the text `print` shows) and `debug()` (the structure of the value, as written in code). Without a `display` method, both show the structure, except for strings and standard library errors, whose `display()` is readable (`'abc' is not a valid number`).

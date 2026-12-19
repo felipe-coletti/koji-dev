@@ -1,15 +1,15 @@
-// The `file` module: files and directories (see doc/standard-library/file.md). A `File` is
-// move-only: it is closed when it is dropped, and `close()` drops it.
+# The `file` module: files and directories (see doc/standard-library/file.md). A `File` is
+# move-only: it is closed when it is dropped, and `close()` drops it.
 
 import { changeMode, closeDirectory, closeFile, descriptor, directoryRefused, entryNameAt, isLinkAt, openMode, removeDirectory } from 'koji:host'
 import { Address, CInt, Location, allocate, free, isNull, newString, offset, panicAt, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, hasNul, isUtf8, textOf } from 'koji:core'
 
-// The C library. A file is opened with `fopen` (which takes no variadic arguments, unlike
-// `open`), then read and written through its descriptor, without the buffers of `FILE`. The calls
-// that may wait are made by a thread that helps while other tasks run (`koji_blocking_*`).
+# The C library. A file is opened with `fopen` (which takes no variadic arguments, unlike
+# `open`), then read and written through its descriptor, without the buffers of `FILE`. The calls
+# that may wait are made by a thread that helps while other tasks run (`koji_blocking_*`).
 extern function koji_blocking_fopen(path: Address, mode: Address): Address
-// `read` and `write` of C, with one buffer (`read` and `write` are those of `koji:unsafe` here).
+# `read` and `write` of C, with one buffer (`read` and `write` are those of `koji:unsafe` here).
 extern function koji_blocking_readv(fd: CInt, buffers: Address, count: CInt): int
 extern function koji_blocking_writev(fd: CInt, buffers: Address, count: CInt): int
 extern function koji_blocking_opendir(path: Address): Address
@@ -17,17 +17,17 @@ extern function koji_blocking_readdir(directory: Address): Address
 extern function koji_blocking_access(path: Address, mode: CInt): CInt
 extern function koji_blocking_unlink(path: Address): CInt
 extern function koji_blocking_mkdir(path: Address, mode: CInt): CInt
-// The library (koji:windows: the jobs above are its own on Windows).
+# The library (koji:windows: the jobs above are its own on Windows).
 extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function koji_system_error(code: int): string
 extern function koji_system_errno(): CInt
 
 export type Mode = {
-    // Read.
+    # Read.
     Read
-    // Write (overwrites the content).
+    # Write (overwrites the content).
     Write
-    // Write at the end.
+    # Write at the end.
     Append
 }
 
@@ -35,9 +35,9 @@ export type FileError = {
     NotFound(path: string)
     PermissionDenied(path: string)
     IsDirectory(path: string)
-    // The content is not valid text.
+    # The content is not valid text.
     InvalidUtf8(path: string)
-    // Any other failure of the operating system.
+    # Any other failure of the operating system.
     Io(path: string, message: string)
 }
 
@@ -51,7 +51,7 @@ function FileError.display(self): string {
     }
 }
 
-// An open file: its `FILE` of C, with the path and the mode it was opened with.
+# An open file: its `FILE` of C, with the path and the mode it was opened with.
 export opaque type File = {
     handle: Address
     path: string
@@ -66,13 +66,13 @@ function File.drop(mut self) {
     closeFile(self.handle)
 }
 
-// Opens the file at `path` in `mode`.
+# Opens the file at `path` in `mode`.
 export function open(path: string, mode: Mode): Result[File, FileError] {
     if (hasNul(path)) { return Err(invalidPath(path)) }
 
     immut cPath = cString(path)
-    // The mode of fopen of the system (koji:host): `e` on Linux, the descriptor not given to the
-    // programs this one runs.
+    # The mode of fopen of the system (koji:host): `e` on Linux, the descriptor not given to the
+    # programs this one runs.
     immut cMode = cString(openMode(match (mode) {
         Read => 'r'
         Write => 'w'
@@ -83,8 +83,8 @@ export function open(path: string, mode: Mode): Result[File, FileError] {
     free(cMode)
 
     if (isNull(handle)) {
-        // Windows does not open a directory (EACCES), where the others say so when it is read:
-        // the same error everywhere (EISDIR).
+        # Windows does not open a directory (EACCES), where the others say so when it is read:
+        # the same error everywhere (EISDIR).
         immut directory = directoryRefused() and code == 13 and opensAsDirectory(cPath)
         free(cPath)
         return Err(failure(path, if (directory) { 21 } else { code }))
@@ -95,7 +95,7 @@ export function open(path: string, mode: Mode): Result[File, FileError] {
     return Ok({ handle: handle, path: path, mode: mode })
 }
 
-// The whole content of the file, from where it is (the start, after `open`).
+# The whole content of the file, from where it is (the start, after `open`).
 export function File.read(self, here: Location): Result[string, FileError] {
     if (self.mode != Read) { panicAt(here, `file '${self.path}' was not opened for reading (Read)`) }
 
@@ -115,7 +115,7 @@ export function File.read(self, here: Location): Result[string, FileError] {
         if (got < 0) {
             immut code = koji_system_errno()
 
-            // EINTR: a signal interrupted the read.
+            # EINTR: a signal interrupted the read.
             if (code == 4) { continue }
 
             free(buffer)
@@ -137,7 +137,7 @@ export function File.read(self, here: Location): Result[string, FileError] {
     return Ok(text)
 }
 
-// The bytes of the file, whatever they are (a file that is not text).
+# The bytes of the file, whatever they are (a file that is not text).
 export function File.readBytes(self, here: Location): Result[byte[], FileError] {
     if (self.mode != Read) { panicAt(here, `file '${self.path}' was not opened for reading (Read)`) }
 
@@ -169,14 +169,14 @@ export function File.readBytes(self, here: Location): Result[byte[], FileError] 
     return Ok(bytes)
 }
 
-// Writes `text` to the file.
+# Writes `text` to the file.
 export function File.write(self, text: string, here: Location): Result[void, FileError] {
     if (self.mode == Read) { panicAt(here, `file '${self.path}' was opened for reading; use Write or Append to write`) }
 
     return self.writeAt(stringBytes(text), stringSize(text))
 }
 
-// Writes the bytes to the file.
+# Writes the bytes to the file.
 export function File.writeBytes(self, bytes: byte[], here: Location): Result[void, FileError] {
     if (self.mode == Read) { panicAt(here, `file '${self.path}' was opened for reading; use Write or Append to write`) }
 
@@ -213,10 +213,10 @@ function File.writeAt(self, bytes: Address, size: int): Result[void, FileError] 
     return Ok()
 }
 
-// Closes the file (dropping it closes it).
+# Closes the file (dropping it closes it).
 export function File.close(take self) {}
 
-// The names of the entries of the directory at `path`, sorted.
+# The names of the entries of the directory at `path`, sorted.
 export function list(path: string): Result[string[], FileError] {
     if (hasNul(path)) { return Err(invalidPath(path)) }
 
@@ -227,7 +227,7 @@ export function list(path: string): Result[string[], FileError] {
 
     if (isNull(directory)) { return Err(failure(path, code)) }
 
-    // Where `d_name` is in a `struct dirent`.
+    # Where `d_name` is in a `struct dirent`.
     immut nameAt = entryNameAt()
     mut names: string[] = []
 
@@ -247,16 +247,16 @@ export function list(path: string): Result[string[], FileError] {
     return Ok(names)
 }
 
-// Whether a file or a directory is at `path`.
+# Whether a file or a directory is at `path`.
 export function exists(path: string): boolean {
     if (hasNul(path)) { return false }
 
     return reachable(path)
 }
 
-// Whether the path is a symbolic link (on Windows, also a junction), whatever it points to: a link
-// to a directory is listed like one, and a walk through directories that follows it can come back
-// where it started.
+# Whether the path is a symbolic link (on Windows, also a junction), whatever it points to: a link
+# to a directory is listed like one, and a walk through directories that follows it can come back
+# where it started.
 export function isLink(path: string): boolean {
     if (hasNul(path)) { return false }
 
@@ -266,7 +266,7 @@ export function isLink(path: string): boolean {
     return found
 }
 
-// Removes the file at `path` (not a directory).
+# Removes the file at `path` (not a directory).
 export function remove(path: string): Result[void, FileError] {
     if (hasNul(path)) { return Err(invalidPath(path)) }
 
@@ -280,7 +280,7 @@ export function remove(path: string): Result[void, FileError] {
     return Ok()
 }
 
-// Whether the path is a directory that can be read (Windows).
+# Whether the path is a directory that can be read (Windows).
 function opensAsDirectory(cPath: Address): boolean {
     immut directory = koji_blocking_opendir(cPath)
 
@@ -290,7 +290,7 @@ function opensAsDirectory(cPath: Address): boolean {
     return true
 }
 
-// Removes the directory at `path`, which must be empty.
+# Removes the directory at `path`, which must be empty.
 export function removeDir(path: string): Result[void, FileError] {
     if (hasNul(path)) { return Err(invalidPath(path)) }
 
@@ -304,7 +304,7 @@ export function removeDir(path: string): Result[void, FileError] {
     return Ok()
 }
 
-// Sets the permissions of the file at `path` (the bits of Unix: 0o755 is `0x1ED`).
+# Sets the permissions of the file at `path` (the bits of Unix: 0o755 is `0x1ED`).
 export function setPermissions(path: string, mode: int): Result[void, FileError] {
     if (hasNul(path)) { return Err(invalidPath(path)) }
 
@@ -318,14 +318,14 @@ export function setPermissions(path: string, mode: int): Result[void, FileError]
     return Ok()
 }
 
-// Creates the directory at `path`, and the directories missing before it.
+# Creates the directory at `path`, and the directories missing before it.
 export function createDir(path: string): Result[void, FileError] {
     if (hasNul(path)) { return Err(invalidPath(path)) }
 
     return createAll(path)
 }
 
-// As Rust's `create_dir_all`: a directory that already exists is no error.
+# As Rust's `create_dir_all`: a directory that already exists is no error.
 function createAll(path: string): Result[void, FileError] {
     if (path == '') { return Ok() }
 
@@ -333,7 +333,7 @@ function createAll(path: string): Result[void, FileError] {
 
     if (code == 0) { return Ok() }
 
-    // ENOENT: the directory before it is missing.
+    # ENOENT: the directory before it is missing.
     if (code != 2) {
         if (isDirectory(path)) { return Ok() }
 
@@ -348,7 +348,7 @@ function createAll(path: string): Result[void, FileError] {
     return Err(failure(path, again))
 }
 
-// `mkdir`: 0, or the error of the system.
+# `mkdir`: 0, or the error of the system.
 function makeDirectory(path: string): int {
     immut cPath = cString(path)
     immut made = koji_blocking_mkdir(cPath, 0x1FF) == 0
@@ -357,7 +357,7 @@ function makeDirectory(path: string): int {
     return if (made) { 0 } else { code }
 }
 
-// The path without its last part (`a/b/` gives `a`, `a` gives `''` and `/a` gives `/`).
+# The path without its last part (`a/b/` gives `a`, `a` gives `''` and `/a` gives `/`).
 function parentOf(path: string): string {
     immut bytes = stringBytes(path)
     mut end = stringSize(path)
@@ -381,7 +381,7 @@ function isDirectory(path: string): boolean {
     return reachable(`${path}/.`)
 }
 
-// `access(path, F_OK)`, by a thread that helps while other tasks run (koji:prelude).
+# `access(path, F_OK)`, by a thread that helps while other tasks run (koji:prelude).
 function reachable(path: string): boolean {
     immut cPath = cString(path)
     immut found = koji_blocking_access(cPath, 0) == 0
@@ -389,9 +389,9 @@ function reachable(path: string): boolean {
     return found
 }
 
-// The error of the system for `path` (`errno`).
+# The error of the system for `path` (`errno`).
 function failure(path: string, code: int): FileError {
-    // ENOENT; EPERM and EACCES; EISDIR.
+    # ENOENT; EPERM and EACCES; EISDIR.
     if (code == 2) { return NotFound(path) }
 
     if (code == 1 or code == 13) { return PermissionDenied(path) }
@@ -401,12 +401,12 @@ function failure(path: string, code: int): FileError {
     return Io(path, koji_system_error(code))
 }
 
-// A path with a NUL, which the system cannot take.
+# A path with a NUL, which the system cannot take.
 function invalidPath(path: string): FileError {
     return Io(path, 'file name contained an unexpected NUL byte')
 }
 
-// `readv` or `writev` of one buffer: the bytes read or written, or -1.
+# `readv` or `writev` of one buffer: the bytes read or written, or -1.
 function transfer(writing: boolean, fd: int, at: Address, size: int): int {
     immut vector = allocate(16)
     write(vector, 0, at)

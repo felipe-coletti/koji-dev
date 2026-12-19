@@ -1,5 +1,5 @@
-// The largest singular value of an infinite matrix, approximated on its first 2000 rows by the
-// power method (in billionths): floats in plain loops over lists.
+# The largest singular value of an infinite matrix, approximated on its first 2000 rows by the
+# power method (in billionths): floats in plain loops over lists.
 
 import math
 

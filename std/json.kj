@@ -1,7 +1,7 @@
-// The `json` module: JSON text to `Json` values and back (see doc/standard-library/json.md).
+# The `json` module: JSON text to `Json` values and back (see doc/standard-library/json.md).
 
-// A JSON value. A number without `.`, `e` or `E` is an `Int`; the others are `Decimal`, exactly as
-// written (rounded beyond 34 significant digits).
+# A JSON value. A number without `.`, `e` or `E` is an `Int`; the others are `Decimal`, exactly as
+# written (rounded beyond 34 significant digits).
 export type Json = {
     Null
     Boolean(value: boolean)
@@ -12,12 +12,12 @@ export type Json = {
     Object(fields: Map[string, Json])
 }
 
-// The fields of an object, in the order they first appear.
+# The fields of an object, in the order they first appear.
 export type JsonObject = Map[string, Json]
 
 export type JsonError = {
     Syntax(message: string, line: int, column: int)
-    // An integer too large for an int.
+    # An integer too large for an int.
     NumberOutOfRange(text: string, line: int, column: int)
 }
 
@@ -28,7 +28,7 @@ function JsonError.display(self): string {
     }
 }
 
-// Why a text is not JSON, and where (a position in its characters).
+# Why a text is not JSON, and where (a position in its characters).
 type Failure = {
     BadSyntax(message: string, position: int)
     BadNumber(text: string, position: int)
@@ -39,7 +39,7 @@ type Parser = {
     position: int
 }
 
-// The `Json` value that `text` writes.
+# The `Json` value that `text` writes.
 export function parse(text: string): Result[Json, JsonError] {
     mut parser: Parser = { chars: text.chars(), position: 0 }
 
@@ -55,7 +55,7 @@ export function parse(text: string): Result[Json, JsonError] {
     }
 }
 
-// The error of a failure, with the line and column of its position.
+# The error of a failure, with the line and column of its position.
 function located(chars: char[], failure: Failure): JsonError {
     immut position = match (failure) {
         BadSyntax(_, at) => at
@@ -84,7 +84,7 @@ function Parser.syntax(self, message: string): Failure {
     return BadSyntax(message, self.position)
 }
 
-// The character at the position, if there is one.
+# The character at the position, if there is one.
 function Parser.current(self): Option[char] {
     if (self.position < self.chars.length()) { return Some(self.chars[self.position]) }
 
@@ -145,7 +145,7 @@ function Parser.value(mut self): Result[Json, Failure] {
     return Err(self.syntax(`unexpected character '${c}'`))
 }
 
-// An object; a repeated key keeps its first position and its last value, like a map.
+# An object; a repeated key keeps its first position and its last value, like a map.
 function Parser.object(mut self): Result[Json, Failure] {
     self.position += 1
     mut fields: JsonObject = [:]
@@ -238,8 +238,8 @@ function isNumberChar(c: char): boolean {
     return (c >= '0' and c <= '9') or c == '-' or c == '+' or c == '.' or c == 'e' or c == 'E'
 }
 
-// Whether `text` is a number by the grammar of JSON:
-// `-? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?`.
+# Whether `text` is a number by the grammar of JSON:
+# `-? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?`.
 function jsonNumber(text: string): boolean {
     immut chars = text.chars()
     mut i = 0
@@ -272,7 +272,7 @@ function jsonNumber(text: string): boolean {
     return i == chars.length()
 }
 
-// The position after the digits from `start`.
+# The position after the digits from `start`.
 function digitsFrom(chars: char[], start: int): int {
     mut i = start
 
@@ -330,7 +330,7 @@ function Parser.string(mut self): Result[string, Failure] {
     return Ok(out)
 }
 
-// The character of `\uXXXX` (the `\u` read), with the low half of a surrogate pair after it.
+# The character of `\uXXXX` (the `\u` read), with the low half of a surrogate pair after it.
 function Parser.unicodeEscape(mut self): Result[char, Failure] {
     immut code = self.hex4()?
 
@@ -343,7 +343,7 @@ function Parser.unicodeEscape(mut self): Result[char, Failure] {
     return Ok(charOf(code))
 }
 
-// The character with `code`, or U+FFFD if there is none.
+# The character with `code`, or U+FFFD if there is none.
 function charOf(code: int): char {
     return match (char(code)) {
         Some(c) => c
@@ -354,7 +354,7 @@ function charOf(code: int): char {
     }
 }
 
-// Four hexadecimal digits.
+# Four hexadecimal digits.
 function Parser.hex4(mut self): Result[int, Failure] {
     mut text = ''
     mut value = 0
@@ -381,8 +381,8 @@ function Parser.hex4(mut self): Result[int, Failure] {
     return Ok(value)
 }
 
-// The JSON text of `value`. A `Decimal` always has a point or an exponent, so that it is read back
-// as a decimal.
+# The JSON text of `value`. A `Decimal` always has a point or an exponent, so that it is read back
+# as a decimal.
 export function stringify(value: Json): string {
     mut out = ''
     write(value, mut out)
@@ -430,7 +430,7 @@ function write(value: Json, mut out: string) {
     }
 }
 
-// A string in JSON, with its escapes.
+# A string in JSON, with its escapes.
 function writeString(text: string, mut out: string) {
     out += '"'
 
@@ -463,7 +463,7 @@ function escape(c: char): string {
     return string(c)
 }
 
-// The field `key` of an object, or `None`.
+# The field `key` of an object, or `None`.
 export function get(value: Json, key: string): Option[Json] {
     return match (value) {
         Object(fields) => fields.get(key)
@@ -485,7 +485,7 @@ export function asInt(value: Json): Option[int] {
     }
 }
 
-// The number of a `Decimal`, or of an `Int` (many writers write `3.0` as `3`).
+# The number of a `Decimal`, or of an `Int` (many writers write `3.0` as `3`).
 export function asDecimal(value: Json): Option[decimal] {
     return match (value) {
         Decimal(number) => Some(number)

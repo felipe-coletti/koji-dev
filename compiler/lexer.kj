@@ -1,39 +1,39 @@
-// The lexer of the Koji compiler: source text to tokens. `kojic dump tokens` prints the text of
-// `dump`.
+# The lexer of the Koji compiler: source text to tokens. `kojic dump tokens` prints the text of
+# `dump`.
 
 import { hexFloat, hexInt } from 'decimal.kj'
 
 export type Token = {
     Identifier(name: string)
     Int(value: int)
-    // A literal with a point or an exponent (`1.5`, `2e3`): a decimal, as written.
+    # A literal with a point or an exponent (`1.5`, `2e3`): a decimal, as written.
     Decimal(text: string)
-    // A float in hexadecimal (`0x1.8p1`), exactly the value it writes, and its text.
+    # A float in hexadecimal (`0x1.8p1`), exactly the value it writes, and its text.
     Float(value: float, text: string)
-    // A number that cannot be one (`0x1.fffffffffffff8p0` has more digits than a float), and why.
+    # A number that cannot be one (`0x1.fffffffffffff8p0` has more digits than a float), and why.
     BadNumber(text: string, reason: string)
     StringLiteral(value: string)
-    // The text between backticks, with its escapes and `${...}` (the parser splits it).
+    # The text between backticks, with its escapes and `${...}` (the parser splits it).
     TemplateString(raw: string)
     Boolean(value: boolean)
     Keyword(name: string)
     Symbol(text: string)
     Illegal(character: char)
-    // A string or a template string that the file ends in, without its closing quote: 'string' or
-    // 'template string'.
+    # A string or a template string that the file ends in, without its closing quote: 'string' or
+    # 'template string'.
     Unterminated(what: string)
     End
 }
 
-// A token, where it starts (its line and column), and the characters it takes in the source
-// (`start` to `end`: the text of an `assert` is shown from them).
+# A token, where it starts (its line and column), and the characters it takes in the source
+# (`start` to `end`: the text of an `assert` is shown from them).
 export type Spanned = {
     token: Token
     line: int
     column: int
     start: int
     end: int
-    // Where it ends: the line and the column after its last character.
+    # Where it ends: the line and the column after its last character.
     endLine: int
     endColumn: int
 }
@@ -51,9 +51,9 @@ immut keywords = Set.from([
     'match', 'default', 'break', 'continue', 'fallthrough', 'and', 'or', 'not'
 ])
 
-// Symbols of two or three characters, longest first.
+# Symbols of two or three characters, longest first.
 immut longSymbols = [
-    '**=', '<<=', '>>=', '**', '*=', '==', '=>', '->', '-=', '>=', '>>', '<=', '<<', '!=', '+=', '%=', '/=', '&=',
+    '**=', '//=', '<<=', '>>=', '**', '//', '*=', '/=', '==', '=>', '->', '-=', '>=', '>>', '<=', '<<', '!=', '+=', '%=', '/=', '&=',
     '|=', '^=', '..'
 ]
 
@@ -63,17 +63,17 @@ function Lexer.create(source: string): Lexer {
     return { chars: source.chars(), position: 0, line: 1, column: 1 }
 }
 
-// Whether there is a character `offset` characters after the current one.
+# Whether there is a character `offset` characters after the current one.
 function Lexer.has(self, offset: int): boolean {
     return self.position + offset < self.chars.length()
 }
 
-// The character `offset` characters after the current one (there must be one).
+# The character `offset` characters after the current one (there must be one).
 function Lexer.at(self, offset: int): char {
     return self.chars[self.position + offset]
 }
 
-// Whether the character `offset` characters after the current one is `c`.
+# Whether the character `offset` characters after the current one is `c`.
 function Lexer.is(self, offset: int, c: char): boolean {
     return self.has(offset) and self.at(offset) == c
 }
@@ -91,8 +91,8 @@ function Lexer.advance(mut self) {
     self.position += 1
 }
 
-// The character classes follow Unicode; ASCII characters, the most
-// common ones, are classified without building a string.
+# The character classes follow Unicode; ASCII characters, the most
+# common ones, are classified without building a string.
 function isSpace(c: char): boolean {
     if (c.code() < 128) { return c == ' ' or (c.code() >= 9 and c.code() <= 13) }
 
@@ -119,35 +119,16 @@ function continuesName(c: char): boolean {
     return string(c).isAlphaNumeric()
 }
 
-// Skips whitespace and comments.
+# Skips whitespace and comments.
 function Lexer.skipSpace(mut self) {
     while (true) {
         while (self.has(0) and isSpace(self.at(0))) {
             self.advance()
         }
 
-        immut block = self.is(0, '/') and self.is(1, '*')
-        immut line = self.is(0, '/') and self.is(1, '/')
+        if (not self.is(0, '#')) { break }
 
-        if (not block and not line) { break }
-
-        if (block) {
-            self.advance()
-            self.advance()
-
-            while (self.has(0) and not (self.is(0, '*') and self.is(1, '/'))) {
-                self.advance()
-            }
-
-            if (self.has(0)) {
-                self.advance()
-                self.advance()
-            }
-        } else {
-            while (self.has(0) and not self.is(0, '\n')) {
-                self.advance()
-            }
-
+        while (self.has(0) and not self.is(0, '\n')) {
             self.advance()
         }
     }
@@ -188,7 +169,7 @@ function Lexer.number(mut self): Token {
         self.advance()
     }
 
-    // Exponent: `1e308`, `2.5E-3`.
+    # Exponent: `1e308`, `2.5E-3`.
     mut hasExponent = false
 
     if (self.is(0, 'e') or self.is(0, 'E')) {
@@ -223,7 +204,7 @@ function isHexDigit(c: char): boolean {
     return isDigit(c) or string(c).lower() in ['a', 'b', 'c', 'd', 'e', 'f']
 }
 
-// `0xff`, an int, or `0x1.8p1`, a float: hexadecimal digits, a point, and a power of 2.
+# `0xff`, an int, or `0x1.8p1`, a float: hexadecimal digits, a point, and a power of 2.
 function Lexer.hexNumber(mut self): Token {
     mut text = `${self.at(0)}${self.at(1)}`
     self.advance()
@@ -268,7 +249,7 @@ function Lexer.hexNumber(mut self): Token {
     }
 }
 
-// The character with code 0, for the escape `\0`.
+# The character with code 0, for the escape `\0`.
 export function nul(): string {
     return match (char(0)) {
         Some(c) => string(c)
@@ -335,10 +316,10 @@ function Lexer.template(mut self): Token {
     return Unterminated('template string')
 }
 
-// The characters of each long symbol.
+# The characters of each long symbol.
 immut longSymbolChars = symbolChars()
 
-// The characters a long symbol starts with.
+# The characters a long symbol starts with.
 immut longSymbolStarts = '*<>=-!+%/&|^.'
 
 function symbolChars(): char[][] {
@@ -351,7 +332,7 @@ function symbolChars(): char[][] {
     return result
 }
 
-// Whether the text at the current position starts with the characters `parts`.
+# Whether the text at the current position starts with the characters `parts`.
 function Lexer.startsWith(self, parts: char[]): boolean {
     for i in range(parts.length()) {
         if (not self.is(i, parts[i])) { return false }
@@ -363,7 +344,7 @@ function Lexer.startsWith(self, parts: char[]): boolean {
 function Lexer.symbol(mut self): Token {
     immut first = self.at(0)
 
-    // Only some characters start a long symbol (`(` and `,` do not).
+    # Only some characters start a long symbol (`(` and `,` do not).
     if (first in longSymbolStarts) {
         for i in range(longSymbols.length()) {
             if (longSymbolChars[i][0] == first and self.startsWith(longSymbolChars[i])) {
@@ -400,7 +381,7 @@ function Lexer.token(mut self): Token {
     return self.symbol()
 }
 
-// The tokens of `source`, ending with `End`.
+# The tokens of `source`, ending with `End`.
 export function tokenize(source: string): Spanned[] {
     mut lexer = Lexer.create(source)
     mut tokens: Spanned[] = []
@@ -419,8 +400,8 @@ export function tokenize(source: string): Spanned[] {
     return tokens
 }
 
-// A token as `kojic dump tokens` prints it: `Identifier count`, `String 'hi'`, `Symbol +=`.
-// Whether the token is `.` (what follows it is a member).
+# A token as `kojic dump tokens` prints it: `Identifier count`, `String 'hi'`, `Symbol +=`.
+# Whether the token is `.` (what follows it is a member).
 export function isDot(token: Token): boolean {
     return token == Symbol('.')
 }

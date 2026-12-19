@@ -1,51 +1,51 @@
-// The register allocator of the machine IR (mir.kj): linear scan over the ranges of liveness. Each
-// virtual register is alive over a range of positions (its instructions in order, each block's
-// terminator after them), from the first to the last where it is alive; the ranges are taken by
-// their starts, each given a free register of its class: one that calls keep when its value is
-// alive across a call (a register of floats then never: none is kept), else one they do not keep
-// first. When none is free, the range of those it could take that ends last is spilled to a slot
-// of the frame (this one, if it ends after them all).
+# The register allocator of the machine IR (mir.kj): linear scan over the ranges of liveness. Each
+# virtual register is alive over a range of positions (its instructions in order, each block's
+# terminator after them), from the first to the last where it is alive; the ranges are taken by
+# their starts, each given a free register of its class: one that calls keep when its value is
+# alive across a call (a register of floats then never: none is kept), else one they do not keep
+# first. When none is free, the range of those it could take that ends last is spilled to a slot
+# of the frame (this one, if it ends after them all).
 
 import { MValue, MAddress, MInstruction, MTerminator, MFunctionCode } from 'mir.kj'
 import { addBit, removeBit, hasBit, bitMembers, liveness } from 'bits.kj'
 
-// The registers of a processor for the allocator (their numbers for its emitter).
+# The registers of a processor for the allocator (their numbers for its emitter).
 export type RegisterSet = {
-    // Of words: those calls keep, those they do not.
+    # Of words: those calls keep, those they do not.
     kept: int[]
     free: int[]
-    // Of floats (calls keep none).
+    # Of floats (calls keep none).
     floats: int[]
-    // The registers of the arguments of words, in order (by the convention).
+    # The registers of the arguments of words, in order (by the convention).
     arguments: int[]
-    // Of words that calls do not keep, which the emitter uses itself for some instructions (see
-    // `clobbers`): only for the ranges without one of them.
+    # Of words that calls do not keep, which the emitter uses itself for some instructions (see
+    # `clobbers`): only for the ranges without one of them.
     limited: int[]
 }
 
 export type Allocation = {
-    // For each virtual register, its register, or -1 when it is in a slot (`spills`).
+    # For each virtual register, its register, or -1 when it is in a slot (`spills`).
     registers: int[]
-    // For each virtual register in a slot, its number among the slots of spills, or -1.
+    # For each virtual register in a slot, its number among the slots of spills, or -1.
     spills: int[]
     spillCount: int
-    // The registers calls keep that the function uses (it saves them).
+    # The registers calls keep that the function uses (it saves them).
     used: int[]
-    // The ranges (positions) of the virtual registers, and where each block starts (see
-    // `positionOf`).
+    # The ranges (positions) of the virtual registers, and where each block starts (see
+    # `positionOf`).
     first: int[]
     last: int[]
     blockStarts: int[]
 }
 
-// The position of the instruction `index` of a block (its terminator after its instructions): odd
-// numbers, the even one before the first being where the values alive into the block start (so
-// that one alive across a call that comes first has the call inside its range).
+# The position of the instruction `index` of a block (its terminator after its instructions): odd
+# numbers, the even one before the first being where the values alive into the block start (so
+# that one alive across a call that comes first has the call inside its range).
 export function positionOf(allocation: Allocation, block: int, index: int): int {
     return allocation.blockStarts[block] + 2 * index
 }
 
-// The virtual registers an instruction reads and writes.
+# The virtual registers an instruction reads and writes.
 export function readOf(instruction: MInstruction): int[] {
     mut found: int[] = []
 
@@ -171,7 +171,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         empty.push(0)
     }
 
-    // The positions: each instruction, then each terminator (odd numbers, from 1).
+    # The positions: each instruction, then each terminator (odd numbers, from 1).
     mut blockStarts: int[] = []
     mut position = 1
 
@@ -180,7 +180,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         position += 2 * (block.instructions.length() + 1)
     }
 
-    // Liveness over the blocks: read before written in a block, and written there.
+    # Liveness over the blocks: read before written in a block, and written there.
     mut reads: int[][] = []
     mut writes: int[][] = []
 
@@ -215,10 +215,10 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     immut alive = liveness(reads, writes, following, words)
     immut liveIn = alive.into
     immut liveOut = alive.out
-    // The values alive across a call (read after it, not written by it): backwards over each
-    // block from what is alive out of it. Not the calls of cold blocks: they save the registers
-    // alive across them. (A range may hold a call where its value is not alive: a result written
-    // on another path, a value read only on another.)
+    # The values alive across a call (read after it, not written by it): backwards over each
+    # block from what is alive out of it. Not the calls of cold blocks: they save the registers
+    # alive across them. (A range may hold a call where its value is not alive: a result written
+    # on another path, a value read only on another.)
     mut across = empty
 
     for block in range(blocks) {
@@ -257,7 +257,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         }
     }
 
-    // The ranges, and the positions of the instructions that use the limited registers.
+    # The ranges, and the positions of the instructions that use the limited registers.
     mut first: int[] = []
     mut last: int[] = []
 
@@ -266,8 +266,8 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         last.push(-1)
     }
 
-    // Alive into or out of blocks: only the first block where each is alive into one, and the
-    // last where it is alive out of one, extend its range (one range a register).
+    # Alive into or out of blocks: only the first block where each is alive into one, and the
+    # last where it is alive out of one, extend its range (one range a register).
     mut met = empty
 
     for block in range(blocks) {
@@ -341,13 +341,13 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         }
     }
 
-    // The parameters are alive from the start.
+    # The parameters are alive from the start.
     for param in code.params {
         extend(mut first, mut last, param, 0)
     }
 
-    // How much each virtual register is used: its reads and writes, ten times as much in a loop
-    // (the blocks from the target of a jump back to the jump), a hundred in a loop in a loop...
+    # How much each virtual register is used: its reads and writes, ten times as much in a loop
+    # (the blocks from the target of a jump back to the jump), a hundred in a loop in a loop...
     mut depth: int[] = []
 
     for _ in range(blocks) {
@@ -388,8 +388,8 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         }
     }
 
-    // Hints: a virtual register first written by a copy of another one (or an operation on it)
-    // whose range ends there takes its register, when it is free for it (no move then).
+    # Hints: a virtual register first written by a copy of another one (or an operation on it)
+    # whose range ends there takes its register, when it is free for it (no move then).
     mut hints: int[] = []
 
     for _ in range(count) {
@@ -412,9 +412,9 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         }
     }
 
-    // Preferences: a parameter its register of the convention, a value read for the last time by a
-    // call the register of its argument there (no move then, when it is free). Words only, and not
-    // with values of two words about (they shift the registers).
+    # Preferences: a parameter its register of the convention, a value read for the last time by a
+    # call the register of its argument there (no move then, when it is free). Words only, and not
+    # with values of two words about (they shift the registers).
     mut preferred: int[] = []
 
     for _ in range(count) {
@@ -467,10 +467,10 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         }
     }
 
-    // For each position, how many instructions that use the limited registers are before it.
+    # For each position, how many instructions that use the limited registers are before it.
     immut clobbersBefore = countsBefore(clobbered, position)
 
-    // The ranges by their starts.
+    # The ranges by their starts.
     mut order: int[] = []
 
     for id in range(count) {
@@ -488,12 +488,12 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     }
 
     mut spillCount = 0
-    // The ranges alive, by register: their virtual registers.
+    # The ranges alive, by register: their virtual registers.
     mut active: int[] = []
     mut used: int[] = []
 
     for id in order {
-        // Those that ended free their registers.
+        # Those that ended free their registers.
         mut still: int[] = []
 
         for other in active {
@@ -501,8 +501,8 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         }
 
         active = still
-        // A call strictly inside the range (a call reads its arguments before and writes its
-        // results after).
+        # A call strictly inside the range (a call reads its arguments before and writes its
+        # results after).
         immut crossing = hasBit(across, id)
         immut limited = if (clobbersBefore[last[id] + 1] > clobbersBefore[first[id]]) { [] } else { set.limited }
         immut candidates = if (code.floats[id]) { if (crossing) { [] } else { set.floats } } else { if (crossing) { set.kept } else { set.free + limited + set.kept } }
@@ -545,8 +545,8 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         }
 
         if (chosen < 0) {
-            // The range alive in one of the candidates used the least for its length, spilled if
-            // this one is used more.
+            # The range alive in one of the candidates used the least for its length, spilled if
+            # this one is used more.
             mut victim = -1
 
             for other in active {
@@ -583,7 +583,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     return { registers: registers, spills: spills, spillCount: spillCount, used: used, first: first, last: last, blockStarts: blockStarts }
 }
 
-// For each position up to `end`, how many of the positions (in order) are before it.
+# For each position up to `end`, how many of the positions (in order) are before it.
 function countsBefore(positions: int[], end: int): int[] {
     mut counts: int[] = [0]
     mut seen = 0
@@ -601,9 +601,9 @@ function countsBefore(positions: int[], end: int): int[] {
     return counts
 }
 
-// Whether the emitter uses the limited registers for an instruction (on x86-64, rdx and r11: a
-// division, the arithmetic of 128 bits and the instructions of the processor, a call with two
-// results or through an address), so that no range across or at it may have them.
+# Whether the emitter uses the limited registers for an instruction (on x86-64, rdx and r11: a
+# division, the arithmetic of 128 bits and the instructions of the processor, a call with two
+# results or through an address), so that no range across or at it may have them.
 function clobbers(instruction: MInstruction): boolean {
     return match (instruction) {
         MBinary(_, op, _, _, _) => op == 'div' or op == 'rem' or op == 'udiv'
@@ -615,7 +615,7 @@ function clobbers(instruction: MInstruction): boolean {
     }
 }
 
-// Whether `a` is used less than `b` for the length of its range (a / la < b / lb).
+# Whether `a` is used less than `b` for the length of its range (a / la < b / lb).
 function lighter(a: int, b: int, uses: int[], first: int[], last: int[]): boolean {
     return uses[a] * (last[b] - first[b] + 1) < uses[b] * (last[a] - first[a] + 1)
 }
@@ -626,9 +626,9 @@ function extend(mut first: int[], mut last: int[], id: int, at: int) {
     if (at > last[id]) { last[id] = at }
 }
 
-// The virtual registers in registers that calls do not keep, met in the order of the positions
-// where they start, for the registers alive at each call (the positions only grow as the code is
-// emitted: see `liveAt`).
+# The virtual registers in registers that calls do not keep, met in the order of the positions
+# where they start, for the registers alive at each call (the positions only grow as the code is
+# emitted: see `liveAt`).
 export type LiveSweep = {
     order: int[]
     next: int
@@ -636,8 +636,8 @@ export type LiveSweep = {
     at: int
 }
 
-// `free`: the registers calls do not keep among those the allocator gives; `floats`: the first
-// register of floats (none is kept).
+# `free`: the registers calls do not keep among those the allocator gives; `floats`: the first
+# register of floats (none is kept).
 export function sweepOf(allocation: Allocation, free: int[], floats: int): LiveSweep {
     mut end = 0
 
@@ -682,10 +682,10 @@ export function sweepOf(allocation: Allocation, free: int[], floats: int): LiveS
     return { order: order, next: 0, active: [], at: -1 }
 }
 
-// The registers that calls do not keep and that hold a value alive at `position` (with `across`,
-// one alive before it and after it: not one a call there reads for the last time or writes).
+# The registers that calls do not keep and that hold a value alive at `position` (with `across`,
+# one alive before it and after it: not one a call there reads for the last time or writes).
 export function liveAt(mut sweep: LiveSweep, allocation: Allocation, position: int, across: boolean): int[] {
-    // From the start again should a position come before the last.
+    # From the start again should a position come before the last.
     if (position < sweep.at) {
         sweep.next = 0
         sweep.active = []

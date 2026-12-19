@@ -1,53 +1,51 @@
-// Checks the files of the repository (those git knows) for what a review can miss, and exits with 1
-// when one fails (the workflow Lint runs it). Run from the root, after bootstrap/build.sh:
-//
-//     build/kojic run bootstrap/lint.kj
-//
-// -   No characters that hide or reorder text: those of direction (U+202A to U+202E, U+2066 to
-//     U+2069, which can show code in another order than the compiler reads it), of zero width
-//     (U+200B to U+200F, U+2060, U+FEFF) and the soft hyphen (U+00AD).
-// -   A line break at the end of each file of text.
-// -   The programs of Koji in the style of `kojic fmt`.
-//
-// The files that break these on purpose (the tests of the lexer) must break as they are listed to.
+# Checks the files of the repository (those git knows) for what a review can miss, and exits with 1
+# when one fails (the workflow Lint runs it). Run from the root, after bootstrap/build.sh:
+#
+#     build/kojic run bootstrap/lint.kj
+#
+# -   No characters that hide or reorder text: those of direction (U+202A to U+202E, U+2066 to
+#     U+2069, which can show code in another order than the compiler reads it), of zero width
+#     (U+200B to U+200F, U+2060, U+FEFF) and the soft hyphen (U+00AD).
+# -   A line break at the end of each file of text.
+# -   The programs of Koji in the style of `kojic fmt`.
+#
+# The files that break these on purpose (the tests of the lexer) must break as they are listed to.
 
 import file
 import hash
 import system
 
-// Files of bytes, not text: the seeds, and the sessions of TLS that test/crypto.kj replays (which
-// fail it if a byte changes).
+# Files of bytes, not text: the seeds, and the sessions of TLS that test/crypto.kj replays (which
+# fail it if a byte changes).
 function binaryFile(path: string): boolean {
     if (path.startsWith('bootstrap/seed/')) { return true }
 
     return path.startsWith('test/tls/') and (path.endsWith('.client') or path.endsWith('.server'))
 }
 
-// The files broken on purpose (the lexer and the formatter on broken code, a file without its last
-// line break), each with what `kojic fmt --check` must say of it: one that breaks in another way,
-// or a new one, is a problem, so that nothing hides in them. Their tokens and trees are also in the
-// snapshots of test/stages.kj.
+# The files broken on purpose (the lexer and the formatter on broken code, a file without its last
+# line break), each with what `kojic fmt --check` must say of it: one that breaks in another way,
+# or a new one, is a problem, so that nothing hides in them. Their tokens and trees are also in the
+# snapshots of test/stages.kj.
 immut brokenOnPurpose = [
     'test/checker/lib/broken.kj': "test/checker/lib/broken.kj: line 1:20: expected parameter name, found '{'",
     'test/lexer/edge.kj': 'test/lexer/edge.kj: line 2:62: unterminated string: the file ends before it is closed',
-    'test/lexer/edge2.kj': "test/lexer/edge2.kj: line 2: unexpected character '$'",
+    'test/lexer/edge2.kj': "test/lexer/edge2.kj: line 1: unexpected character '$'",
     'test/lexer/edge3.kj': 'test/lexer/edge3.kj: line 1:5: unterminated string: the file ends before it is closed',
-    'test/lexer/edge4.kj': 'test/lexer/edge4.kj',
-    'test/lexer/edge6.kj': "test/lexer/edge6.kj: line 1:8: unexpected expression: '|='"
+    'test/lexer/edge5.kj': "test/lexer/edge5.kj: line 1:8: unexpected expression: '|='"
 ]
 
-// And the SHA-256 of each, so that nothing is added after the place where it breaks: a change of
-// one of them is a change of this file too, which a review sees (bootstrap/ needs the maintainer's).
+# And the SHA-256 of each, so that nothing is added after the place where it breaks: a change of
+# one of them is a change of this file too, which a review sees (bootstrap/ needs the maintainer's).
 immut pinned = [
     'test/checker/lib/broken.kj': 'fa6fb2ad6d8dd89b690180955c25853e1b49b9261a957b7738a5e18f29eb7b3f',
-    'test/lexer/edge.kj': '56dca49b6cb068bac1cc46533ab76c644d9210e4f1544717ef03d630dd76bdbc',
-    'test/lexer/edge2.kj': '2766eea56edb448a2861f4493673080a8035be72c37a3999ddd6dff070ab86c7',
+    'test/lexer/edge.kj': '7548e8fcbdff4dab67f4d78b56e9b553cffc4e994b89383861e910533ad00a9c',
+    'test/lexer/edge2.kj': 'b43e8eb79458720a45bb2547f7cf418fe4f4335dc2b0a76ff38340446712a8e6',
     'test/lexer/edge3.kj': 'e624178e19e866c4640fc2d00e94cd144d2dcdcbd827f32a4c517182d4eb5bf3',
-    'test/lexer/edge4.kj': '414b2487db87521e3c47009bbc849013ff38cea1420461e1513c53fb69dba2cb',
-    'test/lexer/edge6.kj': '141ec8d676ae408b039a015dc2d77e0a315c018a869d5199845acd9791a5b486'
+    'test/lexer/edge5.kj': '141ec8d676ae408b039a015dc2d77e0a315c018a869d5199845acd9791a5b486'
 ]
 
-// The name of a hidden character that starts at `at`, if one does (the bytes of its UTF-8).
+# The name of a hidden character that starts at `at`, if one does (the bytes of its UTF-8).
 function hiddenAt(bytes: byte[], at: int): Option[string] {
     immut first = int(bytes[at])
 
@@ -76,7 +74,7 @@ function hexByte(value: int): string {
     return `${digits[value >> 4]}${digits[value & 15]}`
 }
 
-// The problems of one file, as `path:line: problem`.
+# The problems of one file, as `path:line: problem`.
 function problemsOf(path: string): string[] {
     mut problems: string[] = []
 
@@ -128,8 +126,8 @@ for problem in problems {
     printError(problem)
 }
 
-// The compiler that checks the style: the one bootstrap/build.sh built. (Not system.executable(),
-// which under `kojic run` is this program.)
+# The compiler that checks the style: the one bootstrap/build.sh built. (Not system.executable(),
+# which under `kojic run` is this program.)
 immut kojic = 'build/kojic'
 
 immut formatted = match (system.capture(kojic, ['fmt', '--check'] + programs)) {

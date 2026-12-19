@@ -1,4 +1,4 @@
-// A module for the checker's tests: exported and private declarations.
+# A module for the checker's tests: exported and private declarations.
 
 export type Shape = {
     Circle(radius: float)

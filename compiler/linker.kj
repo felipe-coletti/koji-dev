@@ -1,19 +1,19 @@
-// The linker of Koji (see "A linker of Koji's own" in doc/internals.md): the executable of the objects
-// of ELF of a program and of its runtime library, for Linux on x86-64 or arm64, without the linker
-// of the system. A program that calls the kernel itself and no shared library is static; one that
-// calls shared libraries (`foreign`, or the C library) is linked dynamically with them, their
-// functions resolved by the dynamic loader when the program starts. Archives (`kojic library`) are
-// read and written here too.
-//
-// The executable is not position-independent: it is loaded at 0x400000, in four segments (the
-// headers and what the dynamic loader reads; the code; the constants; the data, the table of
-// addresses of the shared libraries and the zeros). Its entry, `_start`, calls the runtime's own
-// start (koji_linux_start), or `__libc_start_main` with `main`, as the start files of C do. The functions of the shared libraries are called through
-// stubs (`jmp [rip + entry]`; on arm64 `adrp`, `ldr` and `br`) and an entry each in the table of
-// addresses (the GOT), which the dynamic loader fills when the program starts (`BIND_NOW`). On
-// arm64 the segments are aligned for pages of 64 KB, the largest its systems use.
+# The linker of Koji (see "A linker of Koji's own" in doc/internals.md): the executable of the objects
+# of ELF of a program and of its runtime library, for Linux on x86-64 or arm64, without the linker
+# of the system. A program that calls the kernel itself and no shared library is static; one that
+# calls shared libraries (`foreign`, or the C library) is linked dynamically with them, their
+# functions resolved by the dynamic loader when the program starts. Archives (`kojic library`) are
+# read and written here too.
+#
+# The executable is not position-independent: it is loaded at 0x400000, in four segments (the
+# headers and what the dynamic loader reads; the code; the constants; the data, the table of
+# addresses of the shared libraries and the zeros). Its entry, `_start`, calls the runtime's own
+# start (koji_linux_start), or `__libc_start_main` with `main`, as the start files of C do. The functions of the shared libraries are called through
+# stubs (`jmp [rip + entry]`; on arm64 `adrp`, `ldr` and `br`) and an entry each in the table of
+# addresses (the GOT), which the dynamic loader fills when the program starts (`BIND_NOW`). On
+# arm64 the segments are aligned for pages of 64 KB, the largest its systems use.
 
-// A section of an object.
+# A section of an object.
 type InputSection = {
     name: string
     kind: int
@@ -21,8 +21,8 @@ type InputSection = {
     bytes: byte[]
     size: int
     alignment: int
-    // The section of the executable it goes in (`text`, `rodata`, `data`, `bss`, or '' for none),
-    // and where in it.
+    # The section of the executable it goes in (`text`, `rodata`, `data`, `bss`, or '' for none),
+    # and where in it.
     output: string
     at: int
 }
@@ -47,11 +47,11 @@ type InputObject = {
     sections: InputSection[]
     symbols: InputSymbol[]
     relocations: InputRelocation[]
-    // EM_X86_64 (62) or EM_AARCH64 (183).
+    # EM_X86_64 (62) or EM_AARCH64 (183).
     machine: int
 }
 
-// Where a global symbol is defined: its object and its index there.
+# Where a global symbol is defined: its object and its index there.
 type Definition = {
     object: int
     symbol: int
@@ -59,7 +59,7 @@ type Definition = {
 
 immut base = 0x400000
 
-// The objects of an archive of `ar` (but its tables of symbols and of long names).
+# The objects of an archive of `ar` (but its tables of symbols and of long names).
 export function archiveObjects(bytes: byte[]): Result[byte[][], string] {
     if (bytes.length() < 8 or text(bytes, 0, 8) != '!<arch>\n') { return Err('not an archive') }
 
@@ -76,7 +76,7 @@ export function archiveObjects(bytes: byte[]): Result[byte[][], string] {
 
         if (start + size > bytes.length()) { return Err('an archive cut short') }
 
-        if (name != '/' and name != '//' and not name.startsWith('/SYM64/')) { objects.push(bytes[start..start + size]) }
+        if (name != '/' and name != '#' and not name.startsWith('/SYM64/')) { objects.push(bytes[start..start + size]) }
 
         at = start + size + size % 2
     }
@@ -84,7 +84,7 @@ export function archiveObjects(bytes: byte[]): Result[byte[][], string] {
     return Ok(objects)
 }
 
-// An archive of objects (`ar` of GNU, with the table of the symbols they define that linkers read).
+# An archive of objects (`ar` of GNU, with the table of the symbols they define that linkers read).
 export function archive(objects: byte[][]): byte[] {
     mut names: string[][] = []
 
@@ -99,7 +99,7 @@ export function archive(objects: byte[][]): byte[] {
     return archiveNamed(objects, names)
 }
 
-// The same, with the global symbols of each object given (objects of COFF).
+# The same, with the global symbols of each object given (objects of COFF).
 export function archiveNamed(objects: byte[][], names: string[][]): byte[] {
     mut count = 0
 
@@ -107,8 +107,8 @@ export function archiveNamed(objects: byte[][], names: string[][]): byte[] {
         count += each.length()
     }
 
-    // The table: the number of symbols, the offset of the member of each (big-endian words of 4
-    // bytes), then their names, each ended by 0.
+    # The table: the number of symbols, the offset of the member of each (big-endian words of 4
+    # bytes), then their names, each ended by 0.
     mut table: byte[] = []
     mut strings: byte[] = []
 
@@ -187,7 +187,7 @@ function globalNames(object: InputObject): string[] {
     return found
 }
 
-// The symbols a shared library defines (its dynamic symbols that are not undefined).
+# The symbols a shared library defines (its dynamic symbols that are not undefined).
 export function sharedSymbols(bytes: byte[]): Result[Set[string], string] {
     if (bytes.length() < 64 or bytes[0] != 0x7F or bytes[1] != 0x45 or bytes[4] != 2 or bytes[5] != 1) { return Err('not a shared library of ELF of 64 bits') }
 
@@ -198,7 +198,7 @@ export function sharedSymbols(bytes: byte[]): Result[Set[string], string] {
     for i in range(count) {
         immut at = sectionsAt + 64 * i
 
-        // SHT_DYNSYM, its strings in the section `link`.
+        # SHT_DYNSYM, its strings in the section `link`.
         if (readNumber(bytes, at + 4, 4) != 11) { continue }
 
         immut symbolsAt = readNumber(bytes, at + 24, 8)
@@ -213,8 +213,8 @@ export function sharedSymbols(bytes: byte[]): Result[Set[string], string] {
     return Ok(found)
 }
 
-// The name of a shared library for the dynamic loader (its DT_SONAME, `libsqlite3.so.0`), or ''
-// when it has none.
+# The name of a shared library for the dynamic loader (its DT_SONAME, `libsqlite3.so.0`), or ''
+# when it has none.
 export function sharedName(bytes: byte[]): string {
     if (bytes.length() < 64 or bytes[0] != 0x7F or bytes[1] != 0x45 or bytes[4] != 2 or bytes[5] != 1) { return '' }
 
@@ -224,7 +224,7 @@ export function sharedName(bytes: byte[]): string {
     for i in range(count) {
         immut at = sectionsAt + 64 * i
 
-        // SHT_DYNAMIC, its strings in the section `link`: its entries of 16 bytes, a tag and a value.
+        # SHT_DYNAMIC, its strings in the section `link`: its entries of 16 bytes, a tag and a value.
         if (readNumber(bytes, at + 4, 4) != 6) { continue }
 
         immut entriesAt = readNumber(bytes, at + 24, 8)
@@ -232,7 +232,7 @@ export function sharedName(bytes: byte[]): string {
         immut stringsAt = readNumber(bytes, sectionsAt + 64 * readNumber(bytes, at + 40, 4) + 24, 8)
 
         for entry in range(entriesAt, entriesAt + size, 16) {
-            // DT_SONAME.
+            # DT_SONAME.
             if (readNumber(bytes, entry, 8) == 14) { return cString(bytes, stringsAt + readNumber(bytes, entry + 8, 8)) }
         }
     }
@@ -240,10 +240,10 @@ export function sharedName(bytes: byte[]): string {
     return ''
 }
 
-// The executable of the objects, linked with the shared libraries `libraries` (their names for the
-// dynamic loader, `libc.so.6`) that define the symbols `provided`, or why this linker cannot make
-// it (a symbol no object nor library defines among them). `unchecked`: the libraries were not all
-// read (those of another processor), and a symbol no object defines is taken to be in them.
+# The executable of the objects, linked with the shared libraries `libraries` (their names for the
+# dynamic loader, `libc.so.6`) that define the symbols `provided`, or why this linker cannot make
+# it (a symbol no object nor library defines among them). `unchecked`: the libraries were not all
+# read (those of another processor), and a symbol no object defines is taken to be in them.
 export function linkExecutable(objects: byte[][], libraries: string[], provided: Set[string], unchecked: boolean): Result[byte[], string] {
     mut inputs: InputObject[] = []
 
@@ -251,7 +251,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         inputs.push(parseObject(object)?)
     }
 
-    // x86-64 or arm64 (whose segments are aligned for pages of up to 64 KB).
+    # x86-64 or arm64 (whose segments are aligned for pages of up to 64 KB).
     immut arm = inputs[0].machine == 183
 
     for input in inputs {
@@ -260,14 +260,14 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
 
     immut page = if (arm) { 65536 } else { 4096 }
     immut interpreter = if (arm) { '/lib/ld-linux-aarch64.so.1' } else { '/lib64/ld-linux-x86-64.so.2' }
-    // The code of the start, the size of a stub; the relocations of an address in data, of an entry
-    // of the table of addresses, for the dynamic loader.
+    # The code of the start, the size of a stub; the relocations of an address in data, of an entry
+    # of the table of addresses, for the dynamic loader.
     immut startSize = if (arm) { 64 } else { 48 }
     immut stubSize = if (arm) { 16 } else { 8 }
     immut absolute = if (arm) { 257 } else { 1 }
     immut entryKind = if (arm) { 1025 } else { 6 }
 
-    // The global symbols each object defines (a strong one before a weak one).
+    # The global symbols each object defines (a strong one before a weak one).
     mut defined: Map[string, Definition] = [:]
 
     for object in range(inputs.length()) {
@@ -294,7 +294,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
 
     if (not defined.has('main')) { return Err("no 'main' to start") }
 
-    // The symbols of the shared libraries: those no object defines.
+    # The symbols of the shared libraries: those no object defines.
     mut called: string[] = []
     mut calledSet: Set[string] = Set.from([])
 
@@ -304,7 +304,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
 
             if (symbol.section != 0 or symbol.info >> 4 == 0 or defined.has(symbol.name) or calledSet.has(symbol.name)) { continue }
 
-            // A weak symbol may stay undefined; another must be in a library.
+            # A weak symbol may stay undefined; another must be in a library.
             if (not unchecked and not provided.has(symbol.name) and symbol.info >> 4 != 2) { return Err(`undefined symbol '${symbol.name}'`) }
 
             calledSet.add(symbol.name)
@@ -312,10 +312,10 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         }
     }
 
-    // A program whose runtime can start it (koji_linux_start, native.kj) and that calls no shared
-    // library is static: the kernel loads it and starts it, with no dynamic loader (no PT_INTERP,
-    // no PT_DYNAMIC, no library needed). Another is started by the C library (__libc_start_main,
-    // the first of the symbols of the libraries), which calls `main`.
+    # A program whose runtime can start it (koji_linux_start, native.kj) and that calls no shared
+    # library is static: the kernel loads it and starts it, with no dynamic loader (no PT_INTERP,
+    # no PT_DYNAMIC, no library needed). Another is started by the C library (__libc_start_main,
+    # the first of the symbols of the libraries), which calls `main`.
     immut alone = defined.has('koji_linux_start') and called.length() == 0
     mut externals: string[] = if (alone) { [] } else { ['__libc_start_main'] }
     mut externalIndex: Map[string, int] = if (alone) { [:] } else { ['__libc_start_main': 0] }
@@ -326,16 +326,16 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     }
     immut needed: string[] = if (alone) { [] } else { libraries }
 
-    // The sections of the objects in those of the executable, each at its alignment.
+    # The sections of the objects in those of the executable, each at its alignment.
     mut sizes: Map[string, int] = ['text': 0, 'rodata': 0, 'data': 0, 'bss': 0]
-    // The code first has `_start` and the stubs of the external functions.
+    # The code first has `_start` and the stubs of the external functions.
     sizes['text'] = startSize + stubSize * externals.length()
 
     for object in range(inputs.length()) {
         for index in range(inputs[object].sections.length()) {
             immut section = inputs[object].sections[index]
 
-            // SHF_ALLOC, and not of thread-local storage (SHF_TLS), which this linker does not make.
+            # SHF_ALLOC, and not of thread-local storage (SHF_TLS), which this linker does not make.
             if (section.flags & 2 == 0) { continue }
 
             if (section.flags & 0x400 != 0) { return Err(`the section '${section.name}' is thread-local`) }
@@ -350,14 +350,14 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
             inputs[object].sections[index].at = at
         }
 
-        // The common symbols, in the zeros (their value is their alignment).
+        # The common symbols, in the zeros (their value is their alignment).
         for index in range(inputs[object].symbols.length()) {
             immut symbol = inputs[object].symbols[index]
 
             if (symbol.section == 0xFFF2) {
                 immut alignment = if (symbol.value > 0) { symbol.value } else { 8 }
                 immut at = (sizes['bss'] + alignment - 1) / alignment * alignment
-                // A section of its own for it (after those of the object), in the zeros.
+                # A section of its own for it (after those of the object), in the zeros.
                 inputs[object].sections.push({ name: symbol.name, kind: 8, flags: 3, bytes: [], size: symbol.size, alignment: alignment, output: 'bss', at: at })
                 inputs[object].symbols[index].section = inputs[object].sections.length() - 1
                 inputs[object].symbols[index].value = 0
@@ -366,9 +366,9 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         }
     }
 
-    // What the dynamic loader reads: the names (the libraries, then the symbols), the symbols, their
-    // table of hashes, and the relocations of the table of addresses (and of words of data that hold
-    // the address of an external symbol).
+    # What the dynamic loader reads: the names (the libraries, then the symbols), the symbols, their
+    # table of hashes, and the relocations of the table of addresses (and of words of data that hold
+    # the address of an external symbol).
     mut dynstr: byte[] = [0]
     mut neededAt: int[] = []
 
@@ -385,7 +385,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         putInt32(mut dynsym, dynstr.length())
         append(mut dynstr, bytesOf(name))
         dynstr.push(0)
-        // STB_GLOBAL, STT_NOTYPE; undefined.
+        # STB_GLOBAL, STT_NOTYPE; undefined.
         dynsym.push(0x10)
         dynsym.push(0)
         putBytes(mut dynsym, 0, 2)
@@ -394,7 +394,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     }
 
     immut symbolCount = externals.length() + 1
-    // One bucket, all the symbols in its chain.
+    # One bucket, all the symbols in its chain.
     mut hash: byte[] = []
     putInt32(mut hash, 1)
     putInt32(mut hash, symbolCount)
@@ -405,7 +405,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         putInt32(mut hash, if (i + 1 < symbolCount) { i + 1 } else { 0 })
     }
 
-    // The relocations of data that hold external addresses (R_X86_64_64), counted first.
+    # The relocations of data that hold external addresses (R_X86_64_64), counted first.
     mut dataExternal = 0
 
     for input in inputs {
@@ -417,7 +417,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     }
 
     immut relaSize = 24 * (externals.length() + dataExternal)
-    // The headers: the ELF header, then 8 program headers (6 for a static program).
+    # The headers: the ELF header, then 8 program headers (6 for a static program).
     immut headerCount = if (alone) { 6 } else { 8 }
     immut headers = 64 + 56 * headerCount
     immut interpAt = headers
@@ -430,8 +430,8 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     immut rodataAt = align(textAt + sizes['text'], page)
     immut dataAt = align(rodataAt + sizes['rodata'] + 1, page)
     immut gotAt = align(dataAt + sizes['data'], 8)
-    // The table of addresses: an entry for each external symbol, then one for each defined symbol a
-    // GOTPCREL relocation names.
+    # The table of addresses: an entry for each external symbol, then one for each defined symbol a
+    # GOTPCREL relocation names.
     mut localGot: Map[string, int] = [:]
     mut localGotKeys: string[] = []
 
@@ -457,10 +457,10 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     immut bssAt = align(dataEnd, 16)
     immut bssEnd = bssAt + sizes['bss']
 
-    // The address of each section of the executable.
+    # The address of each section of the executable.
     immut starts: Map[string, int] = ['text': base + textAt, 'rodata': base + rodataAt, 'data': base + dataAt, 'bss': base + bssAt]
 
-    // The address of each symbol of each object (0 for an external one).
+    # The address of each symbol of each object (0 for an external one).
     mut addresses: int[][] = []
 
     for object in range(inputs.length()) {
@@ -473,7 +473,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         addresses.push(each)
     }
 
-    // The bytes of the sections of the executable.
+    # The bytes of the sections of the executable.
     mut text: byte[] = []
     putZeros(mut text, sizes['text'])
     mut rodata: byte[] = []
@@ -497,8 +497,8 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
 
     immut gotAddress = base + gotAt
     immut stubsAt = base + textAt + startSize
-    // The relocations of the dynamic loader: the table of addresses (R_X86_64_GLOB_DAT), then the
-    // words of data.
+    # The relocations of the dynamic loader: the table of addresses (R_X86_64_GLOB_DAT), then the
+    # words of data.
     mut rela: byte[] = []
 
     for i in range(externals.length()) {
@@ -507,7 +507,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         putWord(mut rela, 0)
     }
 
-    // The entries of defined symbols hold their addresses.
+    # The entries of defined symbols hold their addresses.
     mut got: byte[] = []
     putZeros(mut got, gotSize)
 
@@ -515,16 +515,16 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         patchWord(mut got, 8 * (externals.length() + i), keyAddress(localGotKeys[i], inputs, addresses, defined))
     }
 
-    // The code of the start, and the stubs.
+    # The code of the start, and the stubs.
     if (arm) {
-        // mov x29, 0; mov x30, 0; mov x5, x0 (rtld_fini); ldr x1, [sp] (argc); add x2, sp, 8 (argv);
-        // mov x6, sp (the end of the stack); mov x3, 0; mov x4, 0; adrp x0, main; add x0, x0,
-        // :lo12:main; bl __libc_start_main; brk 0
+        # mov x29, 0; mov x30, 0; mov x5, x0 (rtld_fini); ldr x1, [sp] (argc); add x2, sp, 8 (argv);
+        # mov x6, sp (the end of the stack); mov x3, 0; mov x4, 0; adrp x0, main; add x0, x0,
+        # :lo12:main; bl __libc_start_main; brk 0
         immut mainAddress = definedAddress('main', inputs, addresses, defined)
         immut startAt = base + textAt
         mut words = [0xD280001D, 0xD280001E, 0xAA0003E5, 0xF94003E1, 0x910023E2, 0x910003E6, 0xD2800003, 0xD2800004, adrp(0, startAt + 32, mainAddress), 0x91000000 | (mainAddress & 0xFFF) << 10, 0x94000000 | ((stubsAt - (startAt + 40)) >> 2 & 0x3FFFFFF), 0xD4200000]
 
-        // The start of the runtime: mov x29, 0; mov x30, 0; mov x0, sp; bl koji_linux_start; brk 0.
+        # The start of the runtime: mov x29, 0; mov x30, 0; mov x0, sp; bl koji_linux_start; brk 0.
         if (alone) {
             immut startCode = definedAddress('koji_linux_start', inputs, addresses, defined)
             words = [0xD280001D, 0xD280001E, 0x910003E0, 0x94000000 | ((startCode - (startAt + 12)) >> 2 & 0x3FFFFFF), 0xD4200000]
@@ -534,7 +534,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
             patch32(mut text, 4 * i, words[i])
         }
 
-        // adrp x16, entry; ldr x17, [x16, :lo12:entry]; br x17; nop
+        # adrp x16, entry; ldr x17, [x16, :lo12:entry]; br x17; nop
         for i in range(externals.length()) {
             immut at = startSize + stubSize * i
             immut entry = gotAddress + 8 * i
@@ -552,7 +552,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     putInt32(mut start, gotAddress - (base + textAt + start.length() + 4))
     start.push(0xF4)
 
-    // The start of the runtime: xor ebp, ebp; mov rdi, rsp; and rsp, -16; call koji_linux_start; hlt.
+    # The start of the runtime: xor ebp, ebp; mov rdi, rsp; and rsp, -16; call koji_linux_start; hlt.
     if (alone and not arm) {
         start = [0x31, 0xED, 0x48, 0x89, 0xE7, 0x48, 0x83, 0xE4, 0xF0, 0xE8]
         putInt32(mut start, definedAddress('koji_linux_start', inputs, addresses, defined) - (base + textAt + start.length() + 4))
@@ -574,7 +574,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         text[at + 7] = 0xCC
     }
 
-    // The relocations of the objects.
+    # The relocations of the objects.
     for object in range(inputs.length()) {
         immut input = inputs[object]
 
@@ -598,7 +598,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
             mut value = 0
             mut width = 4
 
-            // AArch64: the fields of the instructions.
+            # AArch64: the fields of the instructions.
             if (arm) {
                 immut address = target + relocation.addend
                 mut instruction = match (section.output) {
@@ -608,7 +608,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
                 }
 
                 match (relocation.kind) {
-                    // R_AARCH64_ABS64
+                    # R_AARCH64_ABS64
                     257 => {
                         width = 8
 
@@ -621,13 +621,13 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
                             value = address
                         }
                     }
-                    // R_AARCH64_PREL32, R_AARCH64_PREL64
+                    # R_AARCH64_PREL32, R_AARCH64_PREL64
                     261 => value = address - place
                     260 => {
                         width = 8
                         value = address - place
                     }
-                    // R_AARCH64_CALL26, R_AARCH64_JUMP26
+                    # R_AARCH64_CALL26, R_AARCH64_JUMP26
                     kind if (kind == 283 or kind == 282) => {
                         immut distance = address - place
 
@@ -635,20 +635,20 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
 
                         value = instruction | (distance >> 2 & 0x3FFFFFF)
                     }
-                    // R_AARCH64_ADR_PREL_PG_HI21, R_AARCH64_ADR_GOT_PAGE
+                    # R_AARCH64_ADR_PREL_PG_HI21, R_AARCH64_ADR_GOT_PAGE
                     kind if (kind == 275 or kind == 311) => {
                         immut pointed = if (kind == 311) { gotAddress + 8 * (if (external) { externalIndex[symbol.name] } else { localGot[symbolKey(object, relocation.symbol, symbol, defined)] }) } else { address }
                         value = adrp(instruction & 31, place, pointed) | (instruction & 0x9F00001F)
                     }
-                    // R_AARCH64_ADD_ABS_LO12_NC
+                    # R_AARCH64_ADD_ABS_LO12_NC
                     277 => value = instruction | (address & 0xFFF) << 10
-                    // R_AARCH64_LDST8, 16, 32, 64 and 128_ABS_LO12_NC: the offset scaled by the size.
+                    # R_AARCH64_LDST8, 16, 32, 64 and 128_ABS_LO12_NC: the offset scaled by the size.
                     278 => value = instruction | (address & 0xFFF) << 10
                     284 => value = instruction | ((address & 0xFFF) >> 1) << 10
                     285 => value = instruction | ((address & 0xFFF) >> 2) << 10
                     286 => value = instruction | ((address & 0xFFF) >> 3) << 10
                     299 => value = instruction | ((address & 0xFFF) >> 4) << 10
-                    // R_AARCH64_LD64_GOT_LO12_NC
+                    # R_AARCH64_LD64_GOT_LO12_NC
                     312 => {
                         immut entry = gotAddress + 8 * (if (external) { externalIndex[symbol.name] } else { localGot[symbolKey(object, relocation.symbol, symbol, defined)] })
                         value = instruction | ((entry & 0xFFF) >> 3) << 10
@@ -666,7 +666,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
             }
 
             match (relocation.kind) {
-                // R_X86_64_64
+                # R_X86_64_64
                 1 => {
                     width = 8
 
@@ -679,18 +679,18 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
                         value = target + relocation.addend
                     }
                 }
-                // R_X86_64_PC32, R_X86_64_PLT32
+                # R_X86_64_PC32, R_X86_64_PLT32
                 2 => value = target + relocation.addend - place
                 4 => value = target + relocation.addend - place
-                // R_X86_64_32, R_X86_64_32S
+                # R_X86_64_32, R_X86_64_32S
                 10 => value = target + relocation.addend
                 11 => value = target + relocation.addend
-                // R_X86_64_GOTPCREL and its relaxable forms: the entry of the symbol.
+                # R_X86_64_GOTPCREL and its relaxable forms: the entry of the symbol.
                 kind if (isGotRelocation(kind, false)) => {
                     immut entry = if (external) { externalIndex[symbol.name] } else { localGot[symbolKey(object, relocation.symbol, symbol, defined)] }
                     value = gotAddress + 8 * entry + relocation.addend - place
                 }
-                // R_X86_64_PC64
+                # R_X86_64_PC64
                 24 => {
                     width = 8
                     value = target + relocation.addend - place
@@ -708,7 +708,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         }
     }
 
-    // The dynamic section.
+    # The dynamic section.
     mut dynamic: byte[] = []
 
     for at in neededAt {
@@ -721,8 +721,8 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         putWord(mut dynamic, entry[1])
     }
 
-    // The symbols for debuggers and profilers (.symtab): those of the objects that name functions
-    // and data, at their addresses.
+    # The symbols for debuggers and profilers (.symtab): those of the objects that name functions
+    # and data, at their addresses.
     mut symtab: byte[] = []
     mut strtab: byte[] = [0]
     putZeros(mut symtab, 24)
@@ -760,10 +760,10 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         }
     }
 
-    // The file: the first segment, the code, the constants, the data, then the tables for tools.
+    # The file: the first segment, the code, the constants, the data, then the tables for tools.
     mut out: byte[] = []
     putZeros(mut out, dataAt + (dataEnd - dataAt))
-    // e_ident, then ET_EXEC, EM_X86_64, version, entry, program headers, section headers (patched).
+    # e_ident, then ET_EXEC, EM_X86_64, version, entry, program headers, section headers (patched).
     immut ident = [0x7F, 0x45, 0x4C, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
     for i in range(16) {
@@ -776,7 +776,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     putInt32(mut header, 1)
     putWord(mut header, base + textAt)
     putWord(mut header, 64)
-    // e_shoff, filled below.
+    # e_shoff, filled below.
     putWord(mut header, 0)
     putInt32(mut header, 0)
     putBytes(mut header, 64, 2)
@@ -787,8 +787,8 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     putBytes(mut header, 14, 2)
     place(mut out, 16, header)
 
-    // The program headers: type, flags, offset, address, physical address, size in the file, in
-    // memory, alignment.
+    # The program headers: type, flags, offset, address, physical address, size in the file, in
+    # memory, alignment.
     mut programs: byte[] = []
     programHeader(mut programs, 6, 4, 64, 56 * headerCount, 8)
 
@@ -801,7 +801,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
 
     if (not alone) { programHeader(mut programs, 2, 6, dynamicAt, dynamic.length(), 8) }
 
-    // PT_GNU_STACK: a stack that does not execute.
+    # PT_GNU_STACK: a stack that does not execute.
     mut stack: byte[] = []
     putInt32(mut stack, 0x6474E551)
     putInt32(mut stack, 6)
@@ -819,7 +819,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     place(mut out, gotAt, got)
     place(mut out, dynamicAt, dynamic)
 
-    // The tables for tools, then the headers of the sections.
+    # The tables for tools, then the headers of the sections.
     immut symtabAt = align(out.length(), 8)
     putZeros(mut out, symtabAt - out.length())
     append(mut out, symtab)
@@ -843,7 +843,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     immut sectionsAt = align(out.length(), 8)
     putZeros(mut out, sectionsAt - out.length())
     patchWord(mut out, 40, sectionsAt)
-    // name, type, flags, address, offset, size, link, info, alignment, size of an entry.
+    # name, type, flags, address, offset, size, link, info, alignment, size of an entry.
     immut table = [
         [0, 0, 0, 0, 0, 0, 0, 0, 0],
         [1, 2, base + interpAt, interpAt, interpreter.length() + 1, 0, 0, 1, 0],
@@ -880,20 +880,20 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
 }
 
 function isGotRelocation(kind: int, arm: boolean): boolean {
-    // R_AARCH64_ADR_GOT_PAGE, R_AARCH64_LD64_GOT_LO12_NC
+    # R_AARCH64_ADR_GOT_PAGE, R_AARCH64_LD64_GOT_LO12_NC
     if (arm) { return kind == 311 or kind == 312 }
 
-    // R_X86_64_GOTPCREL, R_X86_64_GOTPCRELX, R_X86_64_REX_GOTPCRELX
+    # R_X86_64_GOTPCREL, R_X86_64_GOTPCRELX, R_X86_64_REX_GOTPCRELX
     return kind == 9 or kind == 41 or kind == 42
 }
 
-// adrp register, the page of `target` from that of `place`.
+# adrp register, the page of `target` from that of `place`.
 function adrp(register: int, place: int, target: int): int {
     immut pages = ((target >> 12) - (place >> 12)) & 0x1FFFFF
     return 0x90000000 | (pages & 3) << 29 | (pages >> 2) << 5 | register
 }
 
-// The instruction (4 bytes, little-endian) at `at`.
+# The instruction (4 bytes, little-endian) at `at`.
 function read32(bytes: byte[], at: int): int {
     mut number = 0
 
@@ -904,8 +904,8 @@ function read32(bytes: byte[], at: int): int {
     return number
 }
 
-// A key for the defined symbol a relocation names (its global name, or the object and the index
-// of a local one), or '' for an external one.
+# A key for the defined symbol a relocation names (its global name, or the object and the index
+# of a local one), or '' for an external one.
 function symbolKey(object: int, index: int, symbol: InputSymbol, defined: Map[string, Definition]): string {
     if (symbol.section == 0 and symbol.info >> 4 != 0) { return if (defined.has(symbol.name)) { `global ${symbol.name}` } else { '' } }
 
@@ -935,7 +935,7 @@ function definedAddress(name: string, inputs: InputObject[], addresses: int[][],
 }
 
 function symbolAddress(input: InputObject, symbol: InputSymbol, starts: Map[string, int]): int {
-    // SHN_UNDEF, then SHN_ABS.
+    # SHN_UNDEF, then SHN_ABS.
     if (symbol.section == 0) { return 0 }
 
     if (symbol.section == 0xFFF1) { return symbol.value }
@@ -960,7 +960,7 @@ function programHeader(mut out: byte[], kind: int, flags: int, offset: int, size
     putWord(mut out, alignment)
 }
 
-// PT_LOAD, its pages readable (4), writable (2), executable (1).
+# PT_LOAD, its pages readable (4), writable (2), executable (1).
 function loadHeader(mut out: byte[], flags: int, offset: int, size: int, memory: int, page: int) {
     putInt32(mut out, 1)
     putInt32(mut out, flags)
@@ -972,7 +972,7 @@ function loadHeader(mut out: byte[], flags: int, offset: int, size: int, memory:
     putWord(mut out, page)
 }
 
-// An object of ELF (relocatable, 64 bits, little-endian): its sections, symbols and relocations.
+# An object of ELF (relocatable, 64 bits, little-endian): its sections, symbols and relocations.
 function parseObject(bytes: byte[]): Result[InputObject, string] {
     if (bytes.length() < 64 or bytes[0] != 0x7F or bytes[1] != 0x45 or bytes[4] != 2 or bytes[5] != 1) { return Err('not an object of ELF of 64 bits') }
 
@@ -1001,7 +1001,7 @@ function parseObject(bytes: byte[]): Result[InputObject, string] {
     mut relocations: InputRelocation[] = []
 
     for header in headers {
-        // SHT_SYMTAB, its strings in the section `link`.
+        # SHT_SYMTAB, its strings in the section `link`.
         if (header[1] == 2) {
             immut stringsAt = headers[header[5]][3]
 
@@ -1012,7 +1012,7 @@ function parseObject(bytes: byte[]): Result[InputObject, string] {
     }
 
     for header in headers {
-        // SHT_RELA, for the section `info`.
+        # SHT_RELA, for the section `info`.
         if (header[1] == 4) {
             for at in range(header[3], header[3] + header[4], 24) {
                 immut info = readNumber(bytes, at + 8, 8)
@@ -1020,14 +1020,14 @@ function parseObject(bytes: byte[]): Result[InputObject, string] {
             }
         }
 
-        // SHT_REL (no addends) is not of x86-64.
+        # SHT_REL (no addends) is not of x86-64.
         if (header[1] == 9) { return Err('relocations without addends') }
     }
 
     return Ok({ sections: sections, symbols: symbols, relocations: relocations, machine: readNumber(bytes, 18, 2) })
 }
 
-// A number of `size` bytes at `at`, little-endian (8 bytes: a word, signed).
+# A number of `size` bytes at `at`, little-endian (8 bytes: a word, signed).
 function readNumber(bytes: byte[], at: int, size: int): int {
     mut number = 0
 
@@ -1065,7 +1065,7 @@ function charOf(b: byte): char {
     }
 }
 
-// The bytes of a text in UTF-8.
+# The bytes of a text in UTF-8.
 function bytesOf(text: string): byte[] {
     mut bytes: byte[] = []
 

@@ -15,12 +15,12 @@ immut positions: int[][][] = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]
 Elements are accessed by their index, starting at `0`. An index out of range panics.
 
 ```koji
-print(numbers[0]) // 1
-print(coordinates[1][0]) // 3
-print(numbers.length()) // 3
-print(2 in numbers) // true
+print(numbers[0]) # 1
+print(coordinates[1][0]) # 3
+print(numbers.length()) # 3
+print(2 in numbers) # true
 
-numbers[0] = 10 // changes the first element
+numbers[0] = 10 # changes the first element
 ```
 
 Methods such as `push`, `pop`, `insert` and `sort` change a list (see [Built-in Methods](builtin-methods.md#list-methods)).
@@ -32,10 +32,10 @@ Methods such as `push`, `pop`, `insert` and `sort` change a list (see [Built-in 
 ```koji
 immut numbers = [10, 20, 30, 40]
 
-print(numbers[1..3]) // [20, 30]
-print(numbers[..2]) // [10, 20]
-print(numbers[2..]) // [30, 40]
-print('Hello, Koji'[7..]) // Koji
+print(numbers[1..3]) # [20, 30]
+print(numbers[..2]) # [10, 20]
+print(numbers[2..]) # [30, 40]
+print('Hello, Koji'[7..]) # Koji
 ```
 
 Bounds out of range, or a start after the end, panic.
@@ -48,20 +48,20 @@ To go through a list, use a [`for` loop](control-flow.md#for-loop).
 
 ```koji
 mut ages: Map[string, int] = ['Ana': 30, 'Bia': 25]
-immut names = [1: 'one', 2: 'two'] // Map[int, string]
+immut names = [1: 'one', 2: 'two'] # Map[int, string]
 mut empty: Map[string, int] = [:]
 
-print(ages['Ana']) // 30: a missing key panics
-print(ages.get('Carl')) // None
-print('Bia' in ages) // true
+print(ages['Ana']) # 30: a missing key panics
+print(ages.get('Carl')) # None
+print('Bia' in ages) # true
 
-ages['Carl'] = 41 // adds or replaces
+ages['Carl'] = 41 # adds or replaces
 ages['Ana'] += 1
 
 ages.remove('Bia')
 
 for name in ages {
-    print(name, ages[name]) // in the order the keys were added
+    print(name, ages[name]) # in the order the keys were added
 }
 ```
 
@@ -78,8 +78,8 @@ seen.add('c')
 
 seen.remove('a')
 
-print(seen.has('b'), 'c' in seen) // true true
-print(seen) // Set(['b', 'c'])
+print(seen.has('b'), 'c' in seen) # true true
+print(seen) # Set(['b', 'c'])
 ```
 
 `for item in seen` goes through the items, in the order they were added.

@@ -1,5 +1,5 @@
-// The permutations of n items: for each one, how many times its first items are reversed until
-// the first one is 0. Prints a checksum and the most reversals. Integers and lists.
+# The permutations of n items: for each one, how many times its first items are reversed until
+# the first one is 0. Prints a checksum and the most reversals. Integers and lists.
 
 function fannkuch(n: int): int[] {
     mut perm: int[] = []
@@ -50,7 +50,7 @@ function fannkuch(n: int): int[] {
 
         checksum += if (permCount % 2 == 0) { flips } else { -flips }
 
-        // The next permutation: rotates the first r + 1 items while their counter runs out.
+        # The next permutation: rotates the first r + 1 items while their counter runs out.
         while (true) {
             if (r == n) { return [checksum, maxFlips] }
 
