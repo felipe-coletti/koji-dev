@@ -1756,6 +1756,293 @@ while (i < 5) {
 4 2
 6 3
 8 4
+==== float_loops_run_two_rounds_as_one #1
+---- source
+type Body = {
+    x: float
+    y: float
+    vx: float
+    vy: float
+    mass: float
+}
+
+function pull(mut bodies: Body[], dt: float) {
+    immut count = bodies.length()
+
+    for i in range(count) {
+        for j in range(i + 1, count) {
+            immut dx = bodies[i].x - bodies[j].x
+            immut dy = bodies[i].y - bodies[j].y
+            immut squared = dx * dx + dy * dy
+            immut magnitude = dt / (squared * squared)
+            bodies[i].vx -= dx * bodies[j].mass * magnitude
+            bodies[i].vy -= dy * bodies[j].mass * magnitude
+            bodies[j].vx += dx * bodies[i].mass * magnitude
+            bodies[j].vy += dy * bodies[i].mass * magnitude
+        }
+    }
+}
+
+function speeds(bodies: Body[]): int {
+    mut total = float(0)
+
+    for b in bodies {
+        total += b.vx * float(3) + b.vy
+    }
+
+    return int(total * float(1000000))
+}
+
+function made(count: int): Body[] {
+    mut bodies: Body[] = []
+
+    for k in range(count) {
+        bodies.push({ x: float(k * k + 1), y: float(3 * k - 2), vx: float(0), vy: float(0), mass: float(k + 1) })
+    }
+
+    return bodies
+}
+
+for count in [1, 2, 3, 4, 5, 6, 7] {
+    mut bodies = made(count)
+
+    for _ in range(3) {
+        pull(mut bodies, float(0.01))
+    }
+
+    print(count, speeds(bodies))
+}
+---- output
+1 0
+2 1800
+3 3310
+4 4081
+5 4469
+6 4680
+7 4804
+==== float_loops_run_two_rounds_as_one #2
+---- source
+type Body = {
+    x: float
+    y: float
+    vx: float
+    vy: float
+    mass: float
+}
+
+function pull(mut bodies: Body[], dt: float) {
+    immut count = bodies.length()
+
+    for i in range(count) {
+        for j in range(i + 1, count) {
+            immut dx = bodies[i].x - bodies[j].x
+            immut dy = bodies[i].y - bodies[j].y
+            immut squared = dx * dx + dy * dy
+            immut magnitude = dt / (squared * squared)
+            bodies[i].vx -= dx * bodies[j].mass * magnitude
+            bodies[i].vy -= dy * bodies[j].mass * magnitude
+            bodies[j].vx += dx * bodies[i].mass * magnitude
+            bodies[j].vy += dy * bodies[i].mass * magnitude
+        }
+    }
+}
+
+function speeds(bodies: Body[]): int {
+    mut total = float(0)
+
+    for b in bodies {
+        total += b.vx * float(3) + b.vy
+    }
+
+    return int(total * float(1000000))
+}
+
+function made(count: int): Body[] {
+    mut bodies: Body[] = []
+
+    for k in range(count) {
+        bodies.push({ x: float(k * k + 1), y: float(3 * k - 2), vx: float(0), vy: float(0), mass: float(k + 1) })
+    }
+
+    return bodies
+}
+
+immut one = made(8)[7]
+mut bodies = made(4)
+bodies.push(one)
+bodies.push(made(9)[8])
+immut other = bodies
+pull(mut bodies, float(0.01))
+print(speeds(bodies), speeds(other), one.vx)
+---- output
+1378 0 0x0p0
+==== float_loops_run_two_rounds_as_one #3
+---- source
+type Body = {
+    x: float
+    y: float
+    vx: float
+    vy: float
+    mass: float
+}
+
+function pull(mut bodies: Body[], dt: float) {
+    immut count = bodies.length()
+
+    for i in range(count) {
+        for j in range(i + 1, count) {
+            immut dx = bodies[i].x - bodies[j].x
+            immut dy = bodies[i].y - bodies[j].y
+            immut squared = dx * dx + dy * dy
+            immut magnitude = dt / (squared * squared)
+            bodies[i].vx -= dx * bodies[j].mass * magnitude
+            bodies[i].vy -= dy * bodies[j].mass * magnitude
+            bodies[j].vx += dx * bodies[i].mass * magnitude
+            bodies[j].vy += dy * bodies[i].mass * magnitude
+        }
+    }
+}
+
+function speeds(bodies: Body[]): int {
+    mut total = float(0)
+
+    for b in bodies {
+        total += b.vx * float(3) + b.vy
+    }
+
+    return int(total * float(1000000))
+}
+
+function made(count: int): Body[] {
+    mut bodies: Body[] = []
+
+    for k in range(count) {
+        bodies.push({ x: float(k * k + 1), y: float(3 * k - 2), vx: float(0), vy: float(0), mass: float(k + 1) })
+    }
+
+    return bodies
+}
+
+immut one = made(1)[0]
+mut bodies = made(4)
+bodies.push(one)
+bodies.push(one)
+mut other = bodies
+pull(mut bodies, float(0.01))
+print(speeds(bodies), speeds(other))
+---- output
+---- panic
+test.kj:17: division by zero
+==== float_loops_run_two_rounds_as_one #4
+---- source
+type Body = {
+    x: float
+    y: float
+    vx: float
+    vy: float
+    mass: float
+}
+
+function pull(mut bodies: Body[], dt: float) {
+    immut count = bodies.length()
+
+    for i in range(count) {
+        for j in range(i + 1, count) {
+            immut dx = bodies[i].x - bodies[j].x
+            immut dy = bodies[i].y - bodies[j].y
+            immut squared = dx * dx + dy * dy
+            immut magnitude = dt / (squared * squared)
+            bodies[i].vx -= dx * bodies[j].mass * magnitude
+            bodies[i].vy -= dy * bodies[j].mass * magnitude
+            bodies[j].vx += dx * bodies[i].mass * magnitude
+            bodies[j].vy += dy * bodies[i].mass * magnitude
+        }
+    }
+}
+
+function speeds(bodies: Body[]): int {
+    mut total = float(0)
+
+    for b in bodies {
+        total += b.vx * float(3) + b.vy
+    }
+
+    return int(total * float(1000000))
+}
+
+function made(count: int): Body[] {
+    mut bodies: Body[] = []
+
+    for k in range(count) {
+        bodies.push({ x: float(k * k + 1), y: float(3 * k - 2), vx: float(0), vy: float(0), mass: float(k + 1) })
+    }
+
+    return bodies
+}
+
+mut bodies = made(5)
+bodies[3].mass = float(1e307)
+pull(mut bodies, float(1e300))
+print(speeds(bodies))
+---- output
+---- panic
+test.kj:18: float overflow
+==== float_loops_run_two_rounds_as_one #5
+---- source
+type Body = {
+    x: float
+    y: float
+    vx: float
+    vy: float
+    mass: float
+}
+
+function pull(mut bodies: Body[], dt: float) {
+    immut count = bodies.length()
+
+    for i in range(count) {
+        for j in range(i + 1, count) {
+            immut dx = bodies[i].x - bodies[j].x
+            immut dy = bodies[i].y - bodies[j].y
+            immut squared = dx * dx + dy * dy
+            immut magnitude = dt / (squared * squared)
+            bodies[i].vx -= dx * bodies[j].mass * magnitude
+            bodies[i].vy -= dy * bodies[j].mass * magnitude
+            bodies[j].vx += dx * bodies[i].mass * magnitude
+            bodies[j].vy += dy * bodies[i].mass * magnitude
+        }
+    }
+}
+
+function speeds(bodies: Body[]): int {
+    mut total = float(0)
+
+    for b in bodies {
+        total += b.vx * float(3) + b.vy
+    }
+
+    return int(total * float(1000000))
+}
+
+function made(count: int): Body[] {
+    mut bodies: Body[] = []
+
+    for k in range(count) {
+        bodies.push({ x: float(k * k + 1), y: float(3 * k - 2), vx: float(0), vy: float(0), mass: float(k + 1) })
+    }
+
+    return bodies
+}
+
+mut bodies = made(4)
+bodies.push(made(4)[2])
+print(speeds(bodies))
+pull(mut bodies, float(0.01))
+print(speeds(bodies))
+---- output
+0
+---- panic
+test.kj:17: division by zero
 ==== a_few_instructions_that_call_a_large_function_are_inlined #1
 ---- source
 function steps(n: int): int {

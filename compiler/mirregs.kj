@@ -6,7 +6,7 @@
 // first. When none is free, the range of those it could take that ends last is spilled to a slot
 // of the frame (this one, if it ends after them all).
 
-import { MValue, MAddress, MInstruction, MTerminator, MFunctionCode } from 'mir.kj'
+import { MValue, MAddress, MInstruction, MTerminator, MFunctionCode, laneRegisters, isLaneOperation } from 'mir.kj'
 import { addBit, removeBit, hasBit, bitMembers, liveness } from 'bits.kj'
 
 // The registers of a processor for the allocator (their numbers for its emitter).
@@ -402,6 +402,12 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
                 MMove(dest, MReg(source)) => [dest, source]
                 MBinary(dest, _, MReg(source), _, _) => [dest, source]
                 MUnary(dest, _, MReg(source), _) => [dest, source]
+                // Of floats in two lanes: the register of the first (`laneHigh` makes a float of
+                // the high lane, anywhere).
+                MMachine(dests, op, args) if (isLaneOperation(op) and op != 'laneHigh' and op != 'laneSqrt' and dests.length() == 1 and args.length() > 0) => match (args[0]) {
+                    MReg(source) => [dests[0], source]
+                    MImm(_) => []
+                }
                 _ => []
             }
 
@@ -414,6 +420,10 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
             // swap places when the code is made).
             match (instructions[index]) {
                 MBinary(dest, op, _, MReg(source), _) if ((op == 'fadd' or op == 'fmul') and first[dest] == at and last[source] == at and code.floats[source]) => hints[dest] = source
+                MMachine(dests, op, args) if ((op == 'laneAdd' or op == 'laneMul') and dests.length() == 1 and args.length() == 2) => match (args[1]) {
+                    MReg(source) if (first[dests[0]] == at and last[source] == at) => hints[dests[0]] = source
+                    _ => {}
+                }
                 _ => {}
             }
         }
@@ -495,6 +505,9 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     }
 
     mut spillCount = 0
+    // Those of two floats take two slots: the second (the lower word) their low lane, the first
+    // their high one, so that the low lane is where a float would be.
+    immut lanes = laneRegisters(code)
     // The ranges that hold their registers at the start of the one being allocated (`active`),
     // and those that have started and hold theirs again later, free between (`inactive`); for
     // each, the first of its pieces not ended before that start.
@@ -592,8 +605,8 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
             if (victim >= 0 and lighter(victim, id, uses, first, last)) {
                 chosen = registers[victim]
                 registers[victim] = -1
-                spills[victim] = spillCount
-                spillCount += 1
+                spills[victim] = spillCount + if (lanes[victim]) { 1 } else { 0 }
+                spillCount += if (lanes[victim]) { 2 } else { 1 }
                 mut kept: int[] = []
 
                 for other in active {
@@ -605,8 +618,8 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         }
 
         if (chosen < 0) {
-            spills[id] = spillCount
-            spillCount += 1
+            spills[id] = spillCount + if (lanes[id]) { 1 } else { 0 }
+            spillCount += if (lanes[id]) { 2 } else { 1 }
             continue
         }
 

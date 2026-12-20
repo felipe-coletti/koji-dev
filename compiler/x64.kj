@@ -11,7 +11,7 @@
 // with two results or through an address). The frame: rbp, the registers kept that the function uses, its
 // slots, then the slots of the spilled values, its size a multiple of 16.
 
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, EmittedWord, Emitted, threadPreempt } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, EmittedWord, Emitted, threadPreempt, isLaneOperation } from 'mir.kj'
 import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt, readOf, terminatorReads } from 'mirregs.kj'
 
 immut rax = 0
@@ -587,6 +587,11 @@ function Emitter.wide(mut self, dests: int[], op: string, left: MValue[], right:
 // An instruction of the processor (see `MMachine`), with the registers the allocator gives no
 // value: the result from rax (and rdx).
 function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
+    if (isLaneOperation(op)) {
+        self.lanes(if (dests.length() > 0) { dests[0] } else { -1 }, op, args)
+        return
+    }
+
     match (op) {
         // bswap rax
         'bswap' => {
@@ -667,6 +672,140 @@ function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
     if (dests.length() > 0) { self.finish(dests[0], rax) }
 
     if (dests.length() > 1) { self.finish(dests[1], rdx) }
+}
+
+// An operation on registers of two lanes (see `MMachine`): made in the register of the result (xmm0
+// when it lives in the frame, or holds the second value), the second value from its register (or
+// xmm1); in the frame, a register of two lanes takes 16 bytes from its offset (its low lane first).
+function Emitter.lanes(mut self, dest: int, op: string, given: MValue[]) {
+    // A sum or a product made in the register of its second value takes them the other way.
+    immut args = if ((op == 'laneAdd' or op == 'laneMul') and self.floatRegister(given[1]) == self.floatTarget(dest) and self.floatRegister(given[0]) != self.floatTarget(dest)) { [given[1], given[0]] } else { given }
+
+    match (op) {
+        // movq target, [first]; movhpd target, [second]
+        'laneLoad' => {
+            immut target = self.laneTarget(dest, MImm(0))
+            immut low = self.valueRegister(args[0], rax)
+            self.modrm([0xF3, 0x0F, 0x7E], target - xmm, OMemory(low, -1, 1, offsetOf(args[1])), false, 0)
+            immut high = self.valueRegister(args[2], rax)
+            self.modrm([0x66, 0x0F, 0x16], target - xmm, OMemory(high, -1, 1, offsetOf(args[3])), false, 0)
+            self.laneStore(dest, target)
+        }
+        // movhpd [base + offset], the register
+        'laneStoreHigh' => {
+            immut source = self.laneRegister(args[0], xmm + 1)
+            immut base = self.valueRegister(args[1], rax)
+            self.modrm([0x66, 0x0F, 0x17], source - xmm, OMemory(base, -1, 1, offsetOf(args[2])), false, 0)
+        }
+        // The first in the target; unpcklpd target, the second (movhpd target, its word of the frame).
+        'laneJoin' => {
+            immut target = self.laneTarget(dest, args[1])
+            self.floatValue(target, args[0])
+
+            match (args[1]) {
+                MReg(id) => match (self.place(id)) {
+                    InRegister(source) => self.modrm([0x66, 0x0F, 0x14], target - xmm, ORegister(source - xmm), false, 0)
+                    InFrame(offset) => self.modrm([0x66, 0x0F, 0x16], target - xmm, OMemory(rbp, -1, 1, offset), false, 0)
+                }
+                MImm(_) => {
+                    self.floatValue(xmm + 1, args[1])
+                    self.modrm([0x66, 0x0F, 0x14], target - xmm, ORegister(1), false, 0)
+                }
+            }
+
+            self.laneStore(dest, target)
+        }
+        // unpcklpd target, target
+        'laneSplat' => {
+            immut target = self.laneTarget(dest, MImm(0))
+            self.floatValue(target, args[0])
+            self.modrm([0x66, 0x0F, 0x14], target - xmm, ORegister(target - xmm), false, 0)
+            self.laneStore(dest, target)
+        }
+        // The high lane: movhlps target, the register (movq from the frame).
+        'laneHigh' => match (args[0]) {
+            MReg(id) => match (self.place(id)) {
+                InRegister(source) => {
+                    immut target = self.floatTarget(dest)
+                    self.modrm([0x0F, 0x12], target - xmm, ORegister(source - xmm), false, 0)
+                    self.storeFloat(dest, target)
+                }
+                InFrame(offset) => {
+                    immut target = self.floatTarget(dest)
+                    self.modrm([0xF3, 0x0F, 0x7E], target - xmm, OMemory(rbp, -1, 1, offset + 8), false, 0)
+                    self.storeFloat(dest, target)
+                }
+            }
+            MImm(_) => panic('a lane of a constant')
+        }
+        // sqrtpd target, the value
+        'laneSqrt' => {
+            immut target = self.laneTarget(dest, MImm(0))
+            immut source = self.laneRegister(args[0], xmm + 1)
+            self.modrm([0x66, 0x0F, 0x51], target - xmm, ORegister(source - xmm), false, 0)
+            self.laneStore(dest, target)
+        }
+        // The first in the target; addpd (subpd, mulpd, divpd) target, the second.
+        _ => {
+            immut code = match (op) {
+                'laneAdd' => 0x58
+                'laneSub' => 0x5C
+                'laneMul' => 0x59
+                _ => 0x5E
+            }
+            immut target = self.laneTarget(dest, args[1])
+            immut second = self.laneRegister(args[1], xmm + 1)
+            self.laneValue(target, args[0])
+            self.modrm([0x66, 0x0F, code], target - xmm, ORegister(second - xmm), false, 0)
+            self.laneStore(dest, target)
+        }
+    }
+}
+
+function offsetOf(value: MValue): int {
+    return match (value) {
+        MImm(number) => number
+        MReg(_) => panic('an offset in a register')
+    }
+}
+
+// The register a value of two lanes is made in: its own, unless it lives in the frame or holds
+// `other` (read after the first is put there): xmm0 then.
+function Emitter.laneTarget(self, dest: int, other: MValue): int {
+    immut own = self.floatTarget(dest)
+
+    return match (other) {
+        MReg(id) if (self.floatRegister(MReg(id)) == own) => xmm
+        _ => own
+    }
+}
+
+// The register of a value of two lanes: its own, or `spare` loaded with it (movupd).
+function Emitter.laneRegister(mut self, value: MValue, spare: int): int {
+    return match (value) {
+        MReg(id) => match (self.place(id)) {
+            InRegister(register) => register
+            InFrame(offset) => {
+                self.modrm([0x66, 0x0F, 0x10], spare - xmm, OMemory(rbp, -1, 1, offset), false, 0)
+                spare
+            }
+        }
+        MImm(_) => panic('two lanes of a constant')
+    }
+}
+
+// A value of two lanes into `register` (movaps, movupd from the frame).
+function Emitter.laneValue(mut self, register: int, value: MValue) {
+    immut source = self.laneRegister(value, register)
+    self.moveFloatRegister(register, source)
+}
+
+// A value of two lanes made in `register` into its place (movaps, movupd into the frame).
+function Emitter.laneStore(mut self, dest: int, register: int) {
+    match (self.place(dest)) {
+        InRegister(own) => self.moveFloatRegister(own, register)
+        InFrame(offset) => self.modrm([0x66, 0x0F, 0x11], register - xmm, OMemory(rbp, -1, 1, offset), false, 0)
+    }
 }
 
 // A value in a register: its own, or `spare` loaded with it.

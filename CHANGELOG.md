@@ -20,6 +20,7 @@
 
 ### Faster
 
+-   A loop whose rounds make the same operations on floats (the pairs of bodies of n-body) runs two rounds as one where it can, each operation on both values at once in the registers of two floats; its stores wait for the end of the two, and where one would panic or take a slow path the loop runs the round alone as before: n-body 14% fewer instructions, 10% faster.
 -   A conversion to `float` no longer waits for the one before it (`cvtsi2sd` kept the register of its last result): loops of floats about twice as fast (spectral norm from 1.45 s to 0.69 s).
 -   Division and remainder of an `int` by a constant power of two are shifts.
 -   A field of an item of a list is set in place when the list and the item have one owner, without a call.

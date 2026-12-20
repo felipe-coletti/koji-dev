@@ -99,7 +99,13 @@ export type MInstruction = {
     // `aesAvailable` (AES-NI, PCLMULQDQ and SSSE3), `aesRound`, `aesLastRound` (of a state and a key
     // of two words each), `carryless` (the product of two words without carries, two words),
     // `floatControl` (the controls of the floats, written at the address given), `valgrind` (a
-    // request at the address given, `otherwise` its answer when not under valgrind).
+    // request at the address given, `otherwise` its answer when not under valgrind). On two floats in
+    // one register (a register of two lanes: see `laneRegisters`), `laneJoin` (of two floats, the
+    // first the low lane), `laneSplat` (of one, in both), `laneAdd`, `laneSub`, `laneMul`,
+    // `laneDiv`, `laneSqrt` (lane by lane), `laneHigh` (the float of the high lane; any other
+    // instruction reads the low one), `laneLoad` (the floats at [base + offset] of its first two
+    // values and of its last two), `laneStoreHigh` (no result: the high lane of its first value to
+    // [base + offset] of the other two).
     MMachine(dests: int[], op: string, args: MValue[])
     // The arguments of the next call (their positions) that start a value of two words: by the
     // convention, one that does not fit whole in the registers goes on the stack whole; those of
@@ -167,6 +173,39 @@ export type MStep = {
     item: int
     next: int
     unit: int
+}
+
+// The operations of `MMachine` on registers of two lanes.
+immut laneOperations = ['laneJoin', 'laneSplat', 'laneAdd', 'laneSub', 'laneMul', 'laneDiv', 'laneSqrt', 'laneHigh', 'laneLoad', 'laneStoreHigh']
+
+export function isLaneOperation(op: string): boolean {
+    return op in laneOperations
+}
+
+// For each virtual register, whether it holds two floats (those `MMachine` makes but `laneHigh`):
+// two slots of the frame when it is spilled, its low lane first (where a float would be). Any other
+// instruction reads it as the float of its low lane.
+export function laneRegisters(code: MFunctionCode): boolean[] {
+    mut lanes: boolean[] = []
+
+    for _ in code.floats {
+        lanes.push(false)
+    }
+
+    for block in code.blocks {
+        for instruction in block.instructions {
+            match (instruction) {
+                MMachine(dests, op, _) if (op in laneOperations and op != 'laneHigh') => {
+                    for dest in dests {
+                        lanes[dest] = true
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    return lanes
 }
 
 // The text of a function of the machine IR (`kojic dump mir`).
