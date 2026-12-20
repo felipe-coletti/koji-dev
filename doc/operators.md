@@ -9,7 +9,7 @@
 | `*`      | Multiplication                    |
 | `/`      | Division                          |
 | `**`     | Exponentiation                    |
-| `//`     | Integer Division (floor division) |
+| `//`     | Root extraction                   |
 | `%`      | Modulus (remainder)               |
 
 Division follows the type of the operands: dividing two `int` values gives an `int` (truncated toward zero), and dividing `decimal` values gives a `decimal` (`7 / 2.0` is `3.5`); an `int` operand takes the type of the other one. A `decimal` and a `float` do not mix: one is converted with `decimal(x)` or `float(x)`. The remainder `%` has the sign of the dividend.
@@ -21,8 +21,6 @@ Division follows the type of the operands: dividing two `int` values gives an `i
 7 / 2.0 # 3.5
 -7 % 2 # -1
 ```
-
-`//` is always a comment (see [Comments](comments.md)).
 
 Operators cannot return a `Result`, so an invalid arithmetic operation panics:
 
@@ -100,20 +98,20 @@ if (age >= 18 and not hasTicket) {
 
 ## Compound Operators
 
-| Operator | Description               | Equivalent |
-| -------- | ------------------------- | ---------- |
-| `+=`     | Add and assign            | x = x + y  |
-| `-=`     | Subtract and assign       | x = x - y  |
-| `*=`     | Multiply and assign       | x = x * y  |
-| `/=`     | Divide and assign         | x = x / y  |
-| `**=`    | Exponentiate and assign   | x = x ** y |
-| `//=`    | Integer Divide and assign | x = x // y |
-| `%=`     | Modulus and assign        | x = x % y  |
-| `&=`     | AND and assign            | x = x & y  |
-| `\|=`    | OR and assign             | x = x \| y |
-| `^=`     | XOR and assign            | x = x ^ y  |
-| `<<=`    | Shift left and assign     | x = x << y |
-| `>>=`    | Shift right and assign    | x = x >> y |
+| Operator | Description                | Equivalent |
+| -------- | -------------------------- | ---------- |
+| `+=`     | Add and assign             | x = x + y  |
+| `-=`     | Subtract and assign        | x = x - y  |
+| `*=`     | Multiply and assign        | x = x * y  |
+| `/=`     | Divide and assign          | x = x / y  |
+| `**=`    | Exponentiate and assign    | x = x ** y |
+| `//=`    | Root extraction and assign | x = x // y |
+| `%=`     | Modulus and assign         | x = x % y  |
+| `&=`     | AND and assign             | x = x & y  |
+| `\|=`    | OR and assign              | x = x \| y |
+| `^=`     | XOR and assign             | x = x ^ y  |
+| `<<=`    | Shift left and assign      | x = x << y |
+| `>>=`    | Shift right and assign     | x = x >> y |
 
 ## String Operators
 
