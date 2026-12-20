@@ -1,0 +1,1057 @@
+// Loops of floats two rounds at a time, in registers of two floats (lanes: see `laneRegisters`), as
+// a compiler of C makes them: the pairs of bodies of n-body, or any loop whose rounds make the same
+// operations on floats, each of its own values.
+//
+// A loop it takes is one with no loop in it: a head with no instructions that branches on
+// `item < bound` (into the loop, or out of it), `item = add item, 1` in its last block and `bound`
+// written in none, its blocks from the head to the last (not cold) one after the other, each going
+// on to the next or branching to a cold one (a slow path, a check); with no calls, no stores but to
+// the fields of items of lists (records), and no operation that panics but by such a branch.
+//
+// Before its head, another runs the two rounds of `item` and `item + 1` while `item + 1 < bound`:
+// their instructions one after the other, the second's as soon as it has its values, the values
+// both make found once (the fields of a body both read), an operation of floats of the first with
+// the same of the second as one of two lanes. Its stores wait for the end: a load of the field a
+// store before it wrote takes the value stored (the same register of the same field), and one of
+// the same field of another item is made only if the two items differ, tested at the end. Where a
+// round would branch to a cold block, or the flags of floats tell that a value is not finite, it
+// goes to the loop as it was, which runs the round itself (and panics, or takes the slow path) and
+// comes back; since it stored nothing, none of it happened.
+import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
+import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
+
+export function laneRounds(code: MFunctionCode): MFunctionCode {
+    if (code.cold.length() < code.blocks.length()) { return code }
+
+    mut heads: int[] = []
+    mut lasts: int[] = []
+
+    for block in range(code.blocks.length()) {
+        if (code.cold[block]) { continue }
+
+        match (code.blocks[block].terminator) {
+            MJump(target) if (target <= block and floatsIn(code, target, block) >= 4) => {
+                heads.push(target)
+                lasts.push(block)
+            }
+            _ => {}
+        }
+    }
+
+    mut current = code
+
+    // From the last: the blocks made go in before its head, which moves only blocks after it.
+    for k in range(lasts.length()) {
+        immut i = lasts.length() - 1 - k
+        current = laned(current, heads[i], lasts[i])
+    }
+
+    return current
+}
+
+// The operations of floats of the blocks from the head to the last (not cold).
+function floatsIn(code: MFunctionCode, head: int, last: int): int {
+    mut found = 0
+
+    for block in range(head, last + 1) {
+        if (code.cold[block]) { continue }
+
+        for instruction in code.blocks[block].instructions {
+            if (laneOperationOf(instruction) != '') { found += 1 }
+        }
+    }
+
+    return found
+}
+
+// The operation of two lanes that makes an operation of floats on each, or ''.
+function laneOperationOf(instruction: MInstruction): string {
+    return match (instruction) {
+        MBinary(_, 'fadd', _, _, -1) => 'laneAdd'
+        MBinary(_, 'fsub', _, _, -1) => 'laneSub'
+        MBinary(_, 'fmul', _, _, -1) => 'laneMul'
+        MBinary(_, 'fdiv', _, _, -1) => 'laneDiv'
+        MUnary(_, 'fsqrt', _, -1) => 'laneSqrt'
+        _ => ''
+    }
+}
+
+// The instructions a round may hold (besides the step of the item, and the check for preemption of
+// its last block).
+function allowed(code: MFunctionCode, chain: int[], instruction: MInstruction): boolean {
+    return match (instruction) {
+        MMove(_, _) => true
+        MLoad(_, MBase(_, _), _) => true
+        MLoad(_, MIndexed(_, _, _, _), _) => true
+        MStore(MBase(base, offset), _, 8) => offset % 8 == 0 and itemRegister(code, chain, base)
+        MBinary(_, op, _, _, -1) => op != 'div' and op != 'rem' and op != 'udiv' and op != 'urem'
+        MUnary(_, op, _, -1) => op == 'fsqrt' or op == 'fneg' or op == 'not' or op == 'sext32' or op == 'itof'
+        MSet(_, _, _, _) => true
+        _ => false
+    }
+}
+
+// Whether every write of the register in the round loads an item of a list: the address of a block
+// (a record) of its own, never one of the words of a list or of its items.
+function itemRegister(code: MFunctionCode, chain: int[], id: int): boolean {
+    mut found = false
+
+    for block in chain {
+        for instruction in code.blocks[block].instructions {
+            if (not (id in writtenBy(instruction))) { continue }
+
+            match (instruction) {
+                MLoad(_, MIndexed(base, _, 8, 0), 8) if (base in code.buffers) => found = true
+                _ => return false
+            }
+        }
+    }
+
+    return found
+}
+
+function intsOf(count: int, value: int): int[] {
+    mut made: int[] = []
+
+    for _ in range(count) {
+        made.push(value)
+    }
+
+    return made
+}
+
+function flagsOf(count: int): boolean[] {
+    mut made: boolean[] = []
+
+    for _ in range(count) {
+        made.push(false)
+    }
+
+    return made
+}
+
+function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
+    immut count = code.blocks.length()
+
+    if (code.blocks[head].instructions.length() > 0) { return code }
+
+    mut item = -1
+    mut bound: MValue = MImm(0)
+    mut into = -1
+    mut exit = -1
+
+    match (code.blocks[head].terminator) {
+        MBranch('lt', MReg(left), right, thenBlock, elseBlock) if (thenBlock > head and thenBlock <= last and (elseBlock < head or elseBlock > last)) => {
+            item = left
+            bound = right
+            into = thenBlock
+            exit = elseBlock
+        }
+        _ => return code
+    }
+
+    // The blocks of a round one after the other, and the cold ones they branch to.
+    mut place = intsOf(count, -1)
+    mut chain: int[] = []
+    mut sides: int[] = []
+    mut sideFrom: int[] = []
+    mut at = into
+
+    while (true) {
+        if (at <= head or at > last or code.cold[at] or place[at] >= 0) { return code }
+
+        place[at] = chain.length()
+        chain.push(at)
+
+        if (at == last) {
+            match (code.blocks[at].terminator) {
+                MJump(target) if (target == head) => break
+                _ => return code
+            }
+        }
+
+        match (code.blocks[at].terminator) {
+            MJump(target) => at = target
+            MBranch(_, _, _, thenBlock, elseBlock) => {
+                immut thenHot = not code.cold[thenBlock]
+
+                if (thenHot == not code.cold[elseBlock]) { return code }
+
+                sides.push(if (thenHot) { elseBlock } else { thenBlock })
+                sideFrom.push(chain.length() - 1)
+                at = if (thenHot) { thenBlock } else { elseBlock }
+            }
+            _ => return code
+        }
+    }
+
+    // The cold blocks, each with the block of the round it comes from.
+    mut colds: int[] = []
+    mut coldFrom: int[] = []
+    mut pending = sides
+    mut pendingFrom = sideFrom
+
+    while (pending.length() > 0) {
+        immut block = pending[pending.length() - 1]
+        immut origin = pendingFrom[pendingFrom.length() - 1]
+        pending.pop()
+        pendingFrom.pop()
+
+        immut known = positionIn(colds, block)
+
+        if (known >= 0) {
+            if (coldFrom[known] != origin) { return code }
+
+            continue
+        }
+
+        colds.push(block)
+        coldFrom.push(origin)
+
+        for next in successorsOf(code.blocks[block].terminator) {
+            if (place[next] < 0 and code.cold[next]) {
+                pending.push(next)
+                pendingFrom.push(origin)
+            }
+        }
+    }
+
+    // The steps of a round: its instructions (but the check for preemption and the flags of floats
+    // a branch reads) and its branches to cold blocks (`stepIndex` -1), by their block in the round.
+    immut registers = code.floats.length()
+    mut stepBlock: int[] = []
+    mut stepIndex: int[] = []
+    mut hotWrites = intsOf(registers, 0)
+    mut lastWrite = intsOf(registers, -1)
+    mut itemStep = -1
+    mut flagSlot = -1
+
+    for p in range(chain.length()) {
+        immut each = code.blocks[chain[p]]
+        immut size = each.instructions.length()
+        mut flagged = false
+
+        match (each.terminator) {
+            MBranch('ne', MReg(flags), MImm(0), _, _) if (size > 0) => match (each.instructions[size - 1]) {
+                MUnary(dest, 'fflags', MImm(slot), _) if (dest == flags and (flagSlot < 0 or flagSlot == slot)) => {
+                    flagged = true
+                    flagSlot = slot
+                }
+                _ => {}
+            }
+            _ => {}
+        }
+
+        immut end = if (flagged) { size - 1 } else { size }
+
+        for i in range(end) {
+            immut instruction = each.instructions[i]
+
+            match (instruction) {
+                MPreempt if (p == chain.length() - 1) => continue
+                MBinary(dest, 'add', MReg(source), MImm(1), _) if (dest == item and source == item and p == chain.length() - 1 and itemStep < 0) => itemStep = stepBlock.length()
+                _ => if (not allowed(code, chain, instruction)) { return code }
+            }
+
+            for id in writtenBy(instruction) {
+                hotWrites[id] += 1
+                lastWrite[id] = stepBlock.length()
+            }
+
+            stepBlock.push(p)
+            stepIndex.push(i)
+        }
+
+        if (p < chain.length() - 1 and not flagged) {
+            match (each.terminator) {
+                MBranch(_, _, _, _, _) => {
+                    stepBlock.push(p)
+                    stepIndex.push(-1)
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if (itemStep < 0 or hotWrites[item] != 1 or stepBlock.length() > 200) { return code }
+
+    match (bound) {
+        MReg(id) if (hotWrites[id] > 0) => return code
+        _ => {}
+    }
+
+    // The registers a round writes that are read where it did not write them first: by the next
+    // round, by a cold block it goes to, or out of the loop. The two rounds give them their values
+    // of the second.
+    mut shared = flagsOf(registers)
+    mut written = flagsOf(registers)
+
+    for p in range(chain.length()) {
+        immut each = code.blocks[chain[p]]
+
+        for instruction in each.instructions {
+            for id in readOf(instruction) {
+                if (not written[id]) { shared[id] = true }
+            }
+
+            for id in writtenBy(instruction) {
+                written[id] = true
+            }
+        }
+
+        for id in terminatorReads(each.terminator) {
+            if (not written[id]) { shared[id] = true }
+        }
+
+        for s in range(colds.length()) {
+            if (coldFrom[s] != p) { continue }
+
+            immut cold = code.blocks[colds[s]]
+            mut also: int[] = []
+
+            for instruction in cold.instructions {
+                for id in readOf(instruction) {
+                    if (not written[id] and not (id in also)) { shared[id] = true }
+                }
+
+                for id in writtenBy(instruction) {
+                    if (not written[id]) { also.push(id) }
+                }
+            }
+
+            for id in terminatorReads(cold.terminator) {
+                if (not written[id] and not (id in also)) { shared[id] = true }
+            }
+        }
+    }
+
+    for block in range(count) {
+        if (place[block] >= 0 or block in colds) { continue }
+
+        immut each = code.blocks[block]
+
+        for instruction in each.instructions {
+            for id in readOf(instruction) {
+                shared[id] = true
+            }
+        }
+
+        for id in terminatorReads(each.terminator) {
+            shared[id] = true
+        }
+    }
+
+    // What each step reads and writes, and the field of an item it loads or stores (`fieldOffset` -1
+    // for none) with the register of the item.
+    mut rounds: Rounds = { chain: chain, item: item, stepBlock: stepBlock, stepIndex: stepIndex, reads: [], writes: [], fieldOffset: [], fieldWidth: [], fieldBase: [], stores: [], hotWrites: hotWrites, lastWrite: lastWrite }
+
+    for s in range(stepBlock.length()) {
+        immut each = code.blocks[chain[stepBlock[s]]]
+
+        if (stepIndex[s] < 0) {
+            rounds.reads.push(terminatorReads(each.terminator))
+            rounds.writes.push([])
+            rounds.fieldOffset.push(-1)
+            rounds.fieldWidth.push(0)
+            rounds.fieldBase.push(-1)
+            rounds.stores.push(false)
+            continue
+        }
+
+        immut instruction = each.instructions[stepIndex[s]]
+        rounds.reads.push(readOf(instruction))
+        rounds.writes.push(writtenBy(instruction))
+
+        match (instruction) {
+            MLoad(_, MBase(base, offset), width) => {
+                rounds.fieldOffset.push(offset)
+                rounds.fieldWidth.push(width)
+                rounds.fieldBase.push(base)
+                rounds.stores.push(false)
+            }
+            MStore(MBase(base, offset), _, width) => {
+                rounds.fieldOffset.push(offset)
+                rounds.fieldWidth.push(width)
+                rounds.fieldBase.push(base)
+                rounds.stores.push(true)
+            }
+            _ => {
+                rounds.fieldOffset.push(-1)
+                rounds.fieldWidth.push(0)
+                rounds.fieldBase.push(-1)
+                rounds.stores.push(false)
+            }
+        }
+    }
+
+    // Two rounds: the first's steps in order, and the second's as soon as they are ready (before
+    // those of it they need not follow), both of a step as one when they make the same operation of
+    // floats.
+    immut tested = registers
+    mut floats = code.floats
+    floats.push(false)
+    mut lanes: Lanes = { registers: registers, lists: code.lists, buffers: code.buffers, pendingBase: [], pendingOffset: [], kind: [], floats: floats, out: [], blocks: [], first: head + 2, scalar: [], hasScalar: [], lane: [], side: [], keys: [:], joined: [:], values: intsOf(2 * registers, -1), wrote: flagsOf(registers), storeRound: [], storeBase: [], storeOffset: [], storeWidth: [], storeValue: [], guardA: [], guardB: [], failed: false, packed: 0 }
+    immut tested1 = lanes.newValue(MReg(tested), -1, 0)
+    lanes.values[registers + item] = tested1
+    lanes.keys[`add ${lanes.input(item)} ${lanes.constant(1)}`] = tested1
+
+    immut steps = stepBlock.length()
+    mut done = flagsOf(steps)
+    mut second = 0
+
+    for first in range(steps + 1) {
+        for k in range(second, first) {
+            if (not done[k] and not blocked(rounds, done, second, k) and lanes.ready(rounds, k, first)) {
+                lanes.step(code, chain[stepBlock[k]], stepIndex[k], 1)
+                done[k] = true
+            }
+        }
+
+        while (second < steps and done[second]) {
+            second += 1
+        }
+
+        if (first == steps) { break }
+
+        if (stepIndex[first] >= 0 and not blocked(rounds, done, second, first) and lanes.ready(rounds, first, first)) {
+            if (lanes.pair(code.blocks[chain[stepBlock[first]]].instructions[stepIndex[first]])) {
+                done[first] = true
+                continue
+            }
+        }
+
+        if (first == itemStep) {
+            lanes.write(0, item, tested1)
+        } else {
+            lanes.step(code, chain[stepBlock[first]], stepIndex[first], 0)
+        }
+    }
+
+    if (second < steps) { return code }
+
+    if (lanes.failed or lanes.packed < 4) { return code }
+
+    // The items that must differ, the flags of floats, then the stores and the values of the
+    // registers the loop reads after.
+    for g in range(lanes.guardA.length()) {
+        immut left = lanes.scalarOf(lanes.guardA[g])
+        immut right = lanes.scalarOf(lanes.guardB[g])
+        lanes.close(MBranch('eq', left, right, -1, lanes.nextBlock()))
+    }
+
+    if (flagSlot >= 0) {
+        immut flags = lanes.fresh(false)
+        lanes.out.push(MUnary(flags, 'fflags', MImm(flagSlot), -1))
+        lanes.close(MBranch('ne', MReg(flags), MImm(0), -1, lanes.nextBlock()))
+    }
+
+    // The stores that stay (a later one to the same field of the same item replaces one), and what
+    // the loop reads after: their loads made before any store.
+    mut stays: int[] = []
+
+    for s in range(lanes.storeBase.length()) {
+        mut superseded = false
+
+        for later in range(s + 1, lanes.storeBase.length()) {
+            if (lanes.storeBase[later] == lanes.storeBase[s] and lanes.storeOffset[later] == lanes.storeOffset[s]) { superseded = true }
+        }
+
+        if (not superseded) {
+            stays.push(s)
+            lanes.loaded(lanes.storeBase[s])
+            lanes.loaded(lanes.storeValue[s])
+        }
+    }
+
+    // Through copies where a value is a register another of them gets.
+    mut kept: int[] = []
+    mut keptValues: MValue[] = []
+
+    for id in range(registers) {
+        if (hotWrites[id] == 0 or not shared[id]) { continue }
+
+        mut value = lanes.scalarOf(lanes.read(1, id))
+
+        match (value) {
+            MReg(source) if (source < registers and source != id) => {
+                immut copy = lanes.fresh(code.floats[id])
+                lanes.out.push(MMove(copy, value))
+                value = MReg(copy)
+            }
+            _ => {}
+        }
+
+        kept.push(id)
+        keptValues.push(value)
+    }
+
+    for s in stays {
+        immut value = lanes.storeValue[s]
+
+        match (lanes.scalarOf(lanes.storeBase[s])) {
+            MReg(base) => {
+                if (not lanes.hasScalar[value] and lanes.side[value] == 1) {
+                    lanes.out.push(MMachine([], 'laneStoreHigh', [MReg(lanes.lane[value]), MReg(base), MImm(lanes.storeOffset[s])]))
+                } else {
+                    lanes.out.push(MStore(MBase(base, lanes.storeOffset[s]), lanes.scalarOf(value), lanes.storeWidth[s]))
+                }
+            }
+            MImm(_) => return code
+        }
+    }
+
+    for k in range(kept.length()) {
+        lanes.out.push(MMove(kept[k], keptValues[k]))
+    }
+
+    lanes.out.push(MPreempt)
+    lanes.close(MJump(head))
+
+    // The blocks: the test of `item`, that of `item + 1`, the two rounds; the loop as it was after
+    // them (where the two rounds go back to), every jump to its head now to the first.
+    immut made = 2 + lanes.blocks.length()
+    immut original = head + made
+    mut blocks: MBlock[] = []
+    mut cold: boolean[] = []
+
+    for block in range(head) {
+        blocks.push({ instructions: code.blocks[block].instructions, terminator: moved(code.blocks[block].terminator, head, made) })
+        cold.push(code.cold[block])
+    }
+
+    blocks.push({ instructions: [], terminator: MBranch('lt', MReg(item), bound, head + 1, movedBlock(exit, head, made)) })
+    blocks.push({ instructions: [MBinary(tested, 'add', MReg(item), MImm(1), -1)], terminator: MBranch('lt', MReg(tested), bound, head + 2, original) })
+    cold.push(false)
+    cold.push(false)
+
+    for block in lanes.blocks {
+        blocks.push({ instructions: block.instructions, terminator: fallenTo(block.terminator, original) })
+        cold.push(false)
+    }
+
+    for block in range(head, count) {
+        blocks.push({ instructions: code.blocks[block].instructions, terminator: moved(code.blocks[block].terminator, head, made) })
+        cold.push(code.cold[block])
+    }
+
+    return { name: code.name, params: code.params, floats: lanes.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
+}
+
+function positionIn(ids: int[], id: int): int {
+    for i in range(ids.length()) {
+        if (ids[i] == id) { return i }
+    }
+
+    return -1
+}
+
+// The steps of a round, what they read and write, and the field of an item each loads or stores.
+type Rounds = {
+    chain: int[]
+    item: int
+    stepBlock: int[]
+    stepIndex: int[]
+    reads: int[][]
+    writes: int[][]
+    fieldOffset: int[]
+    fieldWidth: int[]
+    fieldBase: int[]
+    stores: boolean[]
+    hotWrites: int[]
+    lastWrite: int[]
+}
+
+function overlaps(rounds: Rounds, a: int, b: int): boolean {
+    return rounds.fieldOffset[a] >= 0 and rounds.fieldOffset[b] >= 0 and rounds.fieldOffset[a] < rounds.fieldOffset[b] + rounds.fieldWidth[b] and rounds.fieldOffset[b] < rounds.fieldOffset[a] + rounds.fieldWidth[a]
+}
+
+// Whether a step of the second round must wait for one before it not made yet (from `start`): a
+// branch, one that writes what it reads or reads or writes what it writes, a store to its field.
+function blocked(rounds: Rounds, done: boolean[], start: int, step: int): boolean {
+    for k in range(start, step) {
+        if (done[k]) { continue }
+
+        if (rounds.stepIndex[k] < 0) { return true }
+
+        for id in rounds.writes[k] {
+            if (id in rounds.reads[step] or id in rounds.writes[step]) { return true }
+        }
+
+        for id in rounds.writes[step] {
+            if (id in rounds.reads[k]) { return true }
+        }
+
+        if ((rounds.stores[k] or rounds.stores[step]) and overlaps(rounds, k, step)) { return true }
+    }
+
+    return false
+}
+
+// Whether a step of the second round is ready while the first is at its step `first`: the values
+// it reads made (by the second, or for good by the first), and every store of the first still to
+// come to its field of an item to another item, tested to differ (or this step waits).
+function Lanes.ready(mut self, rounds: Rounds, step: int, first: int): boolean {
+    for id in rounds.reads[step] {
+        if (id == rounds.item or self.wrote[id] or rounds.hotWrites[id] == 0) { continue }
+
+        if (rounds.lastWrite[id] >= first) { return false }
+    }
+
+    if (rounds.fieldOffset[step] < 0) { return true }
+
+    immut mine = self.read(1, rounds.fieldBase[step])
+    mut others: int[] = []
+
+    for s in range(first, rounds.stepBlock.length()) {
+        if (not rounds.stores[s] or not overlaps(rounds, s, step)) { continue }
+
+        immut base = rounds.fieldBase[s]
+
+        if (rounds.hotWrites[base] > 0 and rounds.lastWrite[base] >= first) { return false }
+
+        immut theirs = self.read(0, base)
+
+        if (theirs == mine) { return false }
+
+        others.push(theirs)
+    }
+
+    for other in others {
+        self.differ(mine, other)
+    }
+
+    return true
+}
+
+// Two items the rounds take to differ, tested before the stores (a list and an item of a list
+// always do).
+function Lanes.differ(mut self, a: int, b: int) {
+    if (self.kind[a] + self.kind[b] == 3) { return }
+
+    for g in range(self.guardA.length()) {
+        if ((self.guardA[g] == a and self.guardB[g] == b) or (self.guardA[g] == b and self.guardB[g] == a)) { return }
+    }
+
+    self.guardA.push(a)
+    self.guardB.push(b)
+}
+
+// A terminator of the loop's blocks, its blocks after those made before the head (`made` of them);
+// a jump to the head goes to the first of them.
+function moved(terminator: MTerminator, head: int, made: int): MTerminator {
+    return match (terminator) {
+        MJump(target) => MJump(movedBlock(target, head, made))
+        MBranch(condition, left, right, thenBlock, elseBlock) => MBranch(condition, left, right, movedBlock(thenBlock, head, made), movedBlock(elseBlock, head, made))
+        MSwitch(value, targets, otherwise) => MSwitch(value, targets.map((target) => movedBlock(target, head, made)), movedBlock(otherwise, head, made))
+        other => other
+    }
+}
+
+function movedBlock(block: int, head: int, made: int): int {
+    return if (block <= head) { block } else { block + made }
+}
+
+// A branch of the two rounds to the loop as it was (-1) goes to its head.
+function fallenTo(terminator: MTerminator, original: int): MTerminator {
+    return match (terminator) {
+        MBranch(condition, left, right, thenBlock, elseBlock) => MBranch(condition, left, right, if (thenBlock < 0) { original } else { thenBlock }, if (elseBlock < 0) { original } else { elseBlock })
+        other => other
+    }
+}
+
+// The two rounds as they are made: the values of their registers (numbers of values: a register,
+// a constant, or a lane of a register of two lanes), the values made once by what makes them
+// (`keys`), the stores for the end.
+type Lanes = {
+    registers: int
+    // The registers of lists and of the items of lists (`MFunctionCode`).
+    lists: int[]
+    buffers: int[]
+    // Of each value: the item and the field of a float loaded only once needed (`pendingBase` -1
+    // for none), and whether it is a list (1) or an item of one (2), or not known (0): a list's
+    // block is never an item of one.
+    pendingBase: int[]
+    pendingOffset: int[]
+    kind: int[]
+    floats: boolean[]
+    out: MInstruction[]
+    blocks: MBlock[]
+    // The number of the first block made.
+    first: int
+    // Of each value: the register or the constant that holds it (once `hasScalar`), and the
+    // register of two lanes that holds it in one of them (`side` 0 the low one), or -1.
+    scalar: MValue[]
+    hasScalar: boolean[]
+    lane: int[]
+    side: int[]
+    keys: Map[string, int]
+    // The registers of two lanes made of two values.
+    joined: Map[string, int]
+    // The value of each register in each round (the second's after the first's), -1 for none yet;
+    // and the registers the second wrote.
+    values: int[]
+    wrote: boolean[]
+    storeRound: int[]
+    storeBase: int[]
+    storeOffset: int[]
+    storeWidth: int[]
+    storeValue: int[]
+    // The items (values) that must differ.
+    guardA: int[]
+    guardB: int[]
+    failed: boolean
+    packed: int
+}
+
+function Lanes.newValue(mut self, scalar: MValue, lane: int, side: int): int {
+    self.pendingBase.push(-1)
+    self.pendingOffset.push(0)
+    self.kind.push(0)
+    self.scalar.push(scalar)
+    self.hasScalar.push(lane < 0)
+    self.lane.push(lane)
+    self.side.push(side)
+    return self.scalar.length() - 1
+}
+
+function Lanes.fresh(mut self, float: boolean): int {
+    self.floats.push(float)
+    return self.floats.length() - 1
+}
+
+// The value of a register before the rounds.
+function Lanes.input(mut self, id: int): int {
+    immut key = `r${id}`
+
+    match (self.keys.get(key)) {
+        Some(found) => return found
+        None => {}
+    }
+
+    immut made = self.newValue(MReg(id), -1, 0)
+    self.keys[key] = made
+
+    if (id in self.lists) { self.kind[made] = 1 }
+
+    return made
+}
+
+function Lanes.constant(mut self, number: int): int {
+    immut key = `#${number}`
+
+    match (self.keys.get(key)) {
+        Some(found) => return found
+        None => {}
+    }
+
+    immut made = self.newValue(MImm(number), -1, 0)
+    self.keys[key] = made
+    return made
+}
+
+// The value of a register in a round (0 or 1): the second has the first's of those it did not write.
+function Lanes.read(mut self, round: int, id: int): int {
+    immut known = self.values[round * self.registers + id]
+
+    if (known >= 0) { return known }
+
+    if (round == 1) { return self.read(0, id) }
+
+    return self.input(id)
+}
+
+function Lanes.value(mut self, round: int, value: MValue): int {
+    return match (value) {
+        MReg(id) => self.read(round, id)
+        MImm(number) => self.constant(number)
+    }
+}
+
+function Lanes.write(mut self, round: int, id: int, value: int) {
+    self.values[round * self.registers + id] = value
+
+    if (round == 1) { self.wrote[id] = true }
+}
+
+// A value in a register or a constant: the register of two lanes of its low lane (read as a float),
+// or its high lane taken out if it has no register yet.
+function Lanes.scalarOf(mut self, value: int): MValue {
+    if (self.hasScalar[value]) { return self.scalar[value] }
+
+    if (self.pendingBase[value] >= 0) {
+        immut loaded = self.fresh(true)
+        self.out.push(MLoad(loaded, MBase(self.pendingBase[value], self.pendingOffset[value]), 8))
+        self.scalar[value] = MReg(loaded)
+        self.hasScalar[value] = true
+        return MReg(loaded)
+    }
+
+    if (self.side[value] == 0) { return MReg(self.lane[value]) }
+
+    immut made = self.fresh(true)
+    self.out.push(MMachine([made], 'laneHigh', [MReg(self.lane[value])]))
+    self.scalar[value] = MReg(made)
+    self.hasScalar[value] = true
+    return MReg(made)
+}
+
+// A register of two lanes of two values (the first in the low one).
+function Lanes.lanesOf(mut self, low: int, high: int): int {
+    if (self.lane[low] >= 0 and self.lane[low] == self.lane[high] and self.side[low] == 0 and self.side[high] == 1) { return self.lane[low] }
+
+    immut key = `${low} ${high}`
+
+    match (self.joined.get(key)) {
+        Some(found) => return found
+        None => {}
+    }
+
+    immut made = self.fresh(true)
+
+    // Two floats not loaded yet: loaded into the lanes (movq, movhpd).
+    if (low != high and not self.hasScalar[low] and not self.hasScalar[high] and self.pendingBase[low] >= 0 and self.pendingBase[high] >= 0) {
+        self.out.push(MMachine([made], 'laneLoad', [MReg(self.pendingBase[low]), MImm(self.pendingOffset[low]), MReg(self.pendingBase[high]), MImm(self.pendingOffset[high])]))
+        self.joined[key] = made
+        return made
+    }
+
+    if (low == high) {
+        self.out.push(MMachine([made], 'laneSplat', [self.scalarOf(low)]))
+    } else {
+        immut first = self.scalarOf(low)
+        immut second = self.scalarOf(high)
+        self.out.push(MMachine([made], 'laneJoin', [first, second]))
+    }
+
+    self.joined[key] = made
+    return made
+}
+
+function Lanes.nextBlock(self): int {
+    return self.first + self.blocks.length() + 1
+}
+
+function Lanes.close(mut self, terminator: MTerminator) {
+    self.blocks.push({ instructions: self.out, terminator: terminator })
+    self.out = []
+}
+
+// The key of the value an operation makes of values, for the values made once.
+function operationKey(op: string, values: int[]): string {
+    if (values.length() == 2 and (op == 'add' or op == 'mul' or op == 'and' or op == 'or' or op == 'xor' or op == 'fadd' or op == 'fmul') and values[1] < values[0]) { return `${op} ${values[1]} ${values[0]}` }
+
+    mut key = op
+
+    for value in values {
+        key = `${key} ${value}`
+    }
+
+    return key
+}
+
+// The operation of floats of a step of the first round and of the second as one of two lanes, when
+// they make two values: false when they do not.
+function Lanes.pair(mut self, instruction: MInstruction): boolean {
+    immut op = laneOperationOf(instruction)
+
+    if (op == '') { return false }
+
+    mut dest = -1
+    mut name = ''
+    mut operands: MValue[] = []
+
+    match (instruction) {
+        MBinary(d, o, left, right, _) => {
+            dest = d
+            name = o
+            operands = [left, right]
+        }
+        MUnary(d, o, value, _) => {
+            dest = d
+            name = o
+            operands = [value]
+        }
+        _ => return false
+    }
+
+    mut firsts: int[] = []
+    mut seconds: int[] = []
+
+    for operand in operands {
+        firsts.push(self.value(0, operand))
+        seconds.push(self.value(1, operand))
+    }
+
+    immut firstKey = operationKey(name, firsts)
+    immut secondKey = operationKey(name, seconds)
+
+    if (firstKey == secondKey or self.keys.has(firstKey) or self.keys.has(secondKey)) { return false }
+
+    mut args: MValue[] = []
+
+    for k in range(firsts.length()) {
+        args.push(MReg(self.lanesOf(firsts[k], seconds[k])))
+    }
+
+    immut made = self.fresh(true)
+    self.out.push(MMachine([made], op, args))
+    immut low = self.newValue(MImm(0), made, 0)
+    immut high = self.newValue(MImm(0), made, 1)
+    self.keys[firstKey] = low
+    self.keys[secondKey] = high
+    self.write(0, dest, low)
+    self.write(1, dest, high)
+    self.packed += 1
+    return true
+}
+
+// A step of a round: an instruction (its index), or the branch of its block to a cold one (-1).
+function Lanes.step(mut self, code: MFunctionCode, block: int, index: int, round: int) {
+    immut each = code.blocks[block]
+
+    if (index < 0) {
+        match (each.terminator) {
+            MBranch(condition, left, right, thenBlock, _) => {
+                immut a = self.scalarOf(self.value(round, left))
+                immut b = self.scalarOf(self.value(round, right))
+                immut next = self.nextBlock()
+
+                if (code.cold[thenBlock]) {
+                    self.close(MBranch(condition, a, b, -1, next))
+                } else {
+                    self.close(MBranch(condition, a, b, next, -1))
+                }
+            }
+            _ => self.failed = true
+        }
+
+        return
+    }
+
+    match (each.instructions[index]) {
+        MMove(dest, value) => self.write(round, dest, self.value(round, value))
+        MLoad(dest, at, width) => self.load(round, dest, at, width, code.floats[dest])
+        MStore(MBase(base, offset), value, width) => {
+            self.storeRound.push(round)
+            self.storeBase.push(self.read(round, base))
+            self.storeOffset.push(offset)
+            self.storeWidth.push(width)
+            self.storeValue.push(self.value(round, value))
+        }
+        MBinary(dest, op, left, right, _) => {
+            immut values = [self.value(round, left), self.value(round, right)]
+            self.made(round, dest, operationKey(op, values), code.floats[dest], (made, a) => MBinary(made, op, a[0], a[1], -1), values)
+        }
+        MUnary(dest, op, value, _) => {
+            immut values = [self.value(round, value)]
+            self.made(round, dest, operationKey(op, values), code.floats[dest], (made, a) => MUnary(made, op, a[0], -1), values)
+        }
+        MSet(dest, condition, left, right) => {
+            immut values = [self.value(round, left), self.value(round, right)]
+            self.made(round, dest, operationKey(`set ${condition}`, values), code.floats[dest], (made, a) => MSet(made, condition, a[0], a[1]), values)
+        }
+        _ => self.failed = true
+    }
+}
+
+// The value of an operation: the one made before by the same, or a new register that `make` makes
+// of the values of the operands (in registers or constants).
+function Lanes.made(mut self, round: int, dest: int, key: string, float: boolean, make: (int, MValue[]) => MInstruction, values: int[]) {
+    match (self.keys.get(key)) {
+        Some(found) => {
+            self.write(round, dest, found)
+            return
+        }
+        None => {}
+    }
+
+    mut operands: MValue[] = []
+
+    for value in values {
+        operands.push(self.scalarOf(value))
+    }
+
+    immut register = self.fresh(float)
+    self.out.push(make(register, operands))
+    immut made = self.newValue(MReg(register), -1, 0)
+    self.keys[key] = made
+    self.write(round, dest, made)
+}
+
+// A load: the value a store before it of the round (or of the first, for the second) wrote to the
+// same field of the same item, else from memory (that field of another item tested to differ).
+function Lanes.load(mut self, round: int, dest: int, at: MAddress, width: int, float: boolean) {
+    match (at) {
+        MBase(base, offset) => {
+            immut item = self.read(round, base)
+
+            for k in range(self.storeBase.length()) {
+                immut s = self.storeBase.length() - 1 - k
+
+                if (self.storeRound[s] > round) { continue }
+
+                if (self.storeOffset[s] >= offset + width or offset >= self.storeOffset[s] + self.storeWidth[s]) { continue }
+
+                if (self.storeBase[s] == item) {
+                    if (self.storeOffset[s] == offset and self.storeWidth[s] == width) {
+                        self.write(round, dest, self.storeValue[s])
+                        return
+                    }
+
+                    self.failed = true
+                    return
+                }
+            }
+
+            for s in range(self.storeBase.length()) {
+                if (self.storeRound[s] > round or self.storeBase[s] == item) { continue }
+
+                if (self.storeOffset[s] >= offset + width or offset >= self.storeOffset[s] + self.storeWidth[s]) { continue }
+
+                self.differ(item, self.storeBase[s])
+            }
+
+            immut key = `load${width} ${item} ${offset}`
+
+            // A float loaded once needed: two of them are loaded into one register of two lanes.
+            if (float and width == 8 and not self.keys.has(key)) {
+                match (self.scalarOf(item)) {
+                    MReg(base) => {
+                        immut made = self.newValue(MImm(0), -1, 0)
+                        self.hasScalar[made] = false
+                        self.pendingBase[made] = base
+                        self.pendingOffset[made] = offset
+                        self.keys[key] = made
+                        self.write(round, dest, made)
+                        return
+                    }
+                    MImm(_) => {}
+                }
+            }
+
+            self.made(round, dest, key, float, (made, a) => MLoad(made, MBase(registerOf(a[0]), offset), width), [item])
+
+            if (dest in self.lists) { self.kind[self.read(round, dest)] = 1 }
+        }
+        MIndexed(base, index, scale, offset) => {
+            immut values = [self.read(round, base), self.read(round, index)]
+            immut key = `load${width} ${values[0]} ${values[1]} ${scale} ${offset}`
+            self.made(round, dest, key, float, (made, a) => MLoad(made, MIndexed(registerOf(a[0]), registerOf(a[1]), scale, offset), width), values)
+
+            if (base in self.buffers and scale == 8 and offset == 0 and width == 8) { self.kind[self.read(round, dest)] = 2 }
+        }
+        _ => self.failed = true
+    }
+}
+
+function registerOf(value: MValue): int {
+    return match (value) {
+        MReg(id) => id
+        MImm(_) => -1
+    }
+}
+
+// A float loaded once needed, loaded now (before the stores).
+function Lanes.loaded(mut self, value: int) {
+    if (self.pendingBase[value] >= 0 and not self.hasScalar[value]) { self.scalarOf(value) }
+}

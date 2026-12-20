@@ -11,7 +11,7 @@
 // (`a64Registers`). The frame: x29 and x30 at x29, then below it the registers kept that the
 // function uses, its slots and the slots of the spilled values, its size a multiple of 16.
 
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted, threadPreempt } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted, threadPreempt, isLaneOperation } from 'mir.kj'
 import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt } from 'mirregs.kj'
 
 // The registers: x0 to x30, then the floats from 32 (d0 is 32). 31 is the stack pointer or the zero
@@ -1325,6 +1325,11 @@ function Emitter.wide(mut self, dests: int[], op: string, left: MValue[], right:
 
 // An instruction of the processor (see `MMachine`): the result from x9 (and x8).
 function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
+    if (isLaneOperation(op)) {
+        self.lanes(if (dests.length() > 0) { dests[0] } else { -1 }, op, args)
+        return
+    }
+
     match (op) {
         // rev x9, x9
         'bswap' => {
@@ -1412,6 +1417,128 @@ function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
     if (dests.length() > 0) { self.finish(dests[0], sa) }
 
     if (dests.length() > 1) { self.finish(dests[1], sc) }
+}
+
+// An operation on registers of two lanes (see `MMachine`): made in d0 (v0), its values from their
+// registers (or d1 and d2); in the frame, a register of two lanes takes 16 bytes from its offset
+// (its low lane first).
+function Emitter.lanes(mut self, dest: int, op: string, args: MValue[]) {
+    match (op) {
+        // ldr d0, [first]; ldr d1, [second]; ins v0.d[1], v1.d[0]
+        'laneLoad' => {
+            immut low = self.valueRegister(args[0], sa)
+            self.access(true, true, 8, v, low, offsetOf(args[1]))
+            immut high = self.valueRegister(args[2], sa)
+            self.access(true, true, 8, v + 1, high, offsetOf(args[3]))
+            self.word32(0x6E180400 | 1 << 5)
+        }
+        // mov d0, v.d[1]; str d0, [base + offset]
+        'laneStoreHigh' => {
+            immut source = self.laneRegister(args[0], v)
+            self.word32(0x5E180400 | (source - v) << 5)
+            immut base = self.valueRegister(args[1], sa)
+            self.access(false, true, 8, v, base, offsetOf(args[2]))
+            return
+        }
+        // ins v0.d[1], v1.d[0], v0 with the first
+        'laneJoin' => {
+            immut second = self.floatRegister(args[1], v + 1)
+            immut first = self.floatRegister(args[0], v)
+            self.laneMove(v, first)
+            self.word32(0x6E180400 | (second - v) << 5)
+        }
+        // dup v0.2d, v.d[0]
+        'laneSplat' => {
+            immut source = self.floatRegister(args[0], v)
+            self.word32(0x4E080400 | (source - v) << 5)
+        }
+        // The high lane: mov d, v.d[1] (ldr d from the frame).
+        'laneHigh' => {
+            match (args[0]) {
+                MReg(id) => match (self.place(id)) {
+                    InRegister(source) => {
+                        immut target = match (self.place(dest)) {
+                            InRegister(own) if (own >= v) => own
+                            _ => v
+                        }
+                        self.word32(0x5E180400 | (source - v) << 5 | (target - v))
+                        self.storeFloat(dest, target)
+                    }
+                    InFrame(offset) => {
+                        self.loadFrame(v, offset + 8)
+                        self.storeFloat(dest, v)
+                    }
+                }
+                MImm(_) => panic('a lane of a constant')
+            }
+
+            return
+        }
+        // fsqrt v0.2d, v
+        'laneSqrt' => {
+            immut source = self.laneRegister(args[0], v)
+            self.word32(0x6EE1F800 | (source - v) << 5)
+        }
+        // fadd (fsub, fmul, fdiv) v0.2d, the first, the second
+        _ => {
+            immut code = match (op) {
+                'laneAdd' => 0x4E60D400
+                'laneSub' => 0x4EE0D400
+                'laneMul' => 0x6E60DC00
+                _ => 0x6E60FC00
+            }
+            immut first = self.laneRegister(args[0], v + 1)
+            immut second = self.laneRegister(args[1], v + 2)
+            self.word32(code | (second - v) << 16 | (first - v) << 5)
+        }
+    }
+
+    match (self.place(dest)) {
+        InRegister(own) => self.laneMove(own, v)
+        InFrame(offset) => self.laneAccess(false, v, offset)
+    }
+}
+
+function offsetOf(value: MValue): int {
+    return match (value) {
+        MImm(number) => number
+        MReg(_) => panic('an offset in a register')
+    }
+}
+
+// The register of a value of two lanes: its own, or `spare` loaded with it.
+function Emitter.laneRegister(mut self, value: MValue, spare: int): int {
+    return match (value) {
+        MReg(id) => match (self.place(id)) {
+            InRegister(own) => own
+            InFrame(offset) => {
+                self.laneAccess(true, spare, offset)
+                spare
+            }
+        }
+        MImm(_) => panic('two lanes of a constant')
+    }
+}
+
+// mov to.16b, source.16b (orr)
+function Emitter.laneMove(mut self, to: int, source: int) {
+    if (to == source) { return }
+
+    self.word32(0x4EA01C00 | (source - v) << 16 | (source - v) << 5 | (to - v))
+}
+
+// ldur (stur) q, [fp, offset], or ldr (str) q, [fp, x17] with the offset in x17.
+function Emitter.laneAccess(mut self, load: boolean, register: int, offset: int) {
+    immut unscaled = if (load) { 0x3CC00000 } else { 0x3C800000 }
+    immut indexed = if (load) { 0x3CE06800 } else { 0x3CA06800 }
+
+    if (offset >= -256 and offset <= 255) {
+        self.word32(unscaled | (offset & 0x1FF) << 12 | fp << 5 | (register - v))
+        return
+    }
+
+    self.moveConstant(offsetRegister, offset)
+    self.word32(indexed | offsetRegister << 16 | fp << 5 | (register - v))
 }
 
 // fmov dN, x9 (the low word); ins vN.d[1], x8 (the high one)

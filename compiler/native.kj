@@ -18,6 +18,7 @@ import { joinedBlocks, placedColdBlocks, reachedBlocks, sharedValues, unreadValu
 import { steppedLoops } from 'mirsteps.kj'
 import { coveredChecks, groupedChecks, signedComparisons, boundedSteps } from 'mirchecks.kj'
 import { versionedLoops, unrolledLoops } from 'mirloops.kj'
+import { laneRounds } from 'mirlanes.kj'
 import { Ty, IrProgram, IrExtern, IrForC } from 'ir.kj'
 import { globalsSeen } from 'globals.kj'
 import { borrowedParams, constantGlobals } from 'borrow.kj'
@@ -1594,7 +1595,7 @@ function Native.generateMir(mut self, id: int) {
 // A function of the machine IR, its registers allocated and encoded, put in the object: its code, its
 // relocations, its calls of functions of the program and its texts. Where it starts.
 function Native.emitCode(mut self, given: MFunctionCode): int {
-    immut code = placedColdBlocks(unrolledLoops(versionedLoops(steppedLoops(unreadValues(boundedSteps(propagatedCopies(hoistedLoads(reusedLoads(reachedBlocks(foldedCopies(groupedChecks(coveredChecks(joinedBlocks(signedComparisons(sharedValues(given)))), not self.arm))))))))))))
+    immut code = placedColdBlocks(laneRounds(unrolledLoops(versionedLoops(steppedLoops(unreadValues(boundedSteps(propagatedCopies(hoistedLoads(reusedLoads(reachedBlocks(foldedCopies(groupedChecks(coveredChecks(joinedBlocks(signedComparisons(sharedValues(given)))), not self.arm)))))))))))))
     immut emitted = if (self.arm) { emitA64(code, allocate(code, a64Registers), variadicsOnStack()) } else { emitX64(code, allocate(code, x64Registers), windowsCalls()) }
     immut start = self.code.length()
 
