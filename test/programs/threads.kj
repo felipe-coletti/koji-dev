@@ -1,8 +1,8 @@
-// Tasks on several threads (KOJI_THREADS), for test/compiler.kj: each makes the tables of the
-// library that are made the first time (cases, ranges, Ryu, logarithms, SHA, curves), changes a
-// shared value and passes values through a channel; the output is the same on any number of threads.
-// Changes that wait (a sleep) keep the others waiting longer than 1 ms, so the value is handed to
-// them in turn.
+# Tasks on several threads (KOJI_THREADS), for test/compiler.kj: each makes the tables of the
+# library that are made the first time (cases, ranges, Ryu, logarithms, SHA, curves), changes a
+# shared value and passes values through a channel; the output is the same on any number of threads.
+# Changes that wait (a sleep) keep the others waiting longer than 1 ms, so the value is handed to
+# them in turn.
 
 import hash
 import task

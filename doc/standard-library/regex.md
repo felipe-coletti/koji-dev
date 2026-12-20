@@ -18,19 +18,19 @@ A pattern is compiled once, and the resulting `Regex` is used as many times as n
 
 ```koji
 type RegexError = {
-    InvalidPattern(pattern: string, message: string) // the syntax is wrong: '(abc'
-    Unsupported(pattern: string, message: string) // valid, but not supported: backreferences, a capture group in a look-around
-    TooLarge(pattern: string) // too large to compile: 'a{1000}{1000}'
+    InvalidPattern(pattern: string, message: string) # the syntax is wrong: '(abc'
+    Unsupported(pattern: string, message: string) # valid, but not supported: backreferences, a capture group in a look-around
+    TooLarge(pattern: string) # too large to compile: 'a{1000}{1000}'
 }
 ```
 
 ```koji
 match (regex.compile('(abc')) {
     Ok(_) => print('valid')
-    Err(error) => print(error) // invalid regular expression '(abc': unclosed group
+    Err(error) => print(error) # invalid regular expression '(abc': unclosed group
 }
 
-// In a function that returns a Result, `?` is shorter:
+# In a function that returns a Result, `?` is shorter:
 function countWords(text: string): Result[int, regex.RegexError] {
     immut word = regex.compile('[a-z]+')?
 
@@ -58,28 +58,28 @@ import regex
 
 immut digits = regex.compile('[0-9]+')?
 
-print(digits.test('abc123')) // true
-print(digits.test('abc')) // false
+print(digits.test('abc123')) # true
+print(digits.test('abc')) # false
 
 match (digits.find('Order number: 12345')) {
-    Some(found) => print(found.value) // 12345
+    Some(found) => print(found.value) # 12345
     None => print('no number')
 }
 
 for found in digits.findAll('a1b22c333') {
     print(found.value)
 }
-// 1
-// 22
-// 333
+# 1
+# 22
+# 333
 
-print(digits.replace('a1b2', '#')) // a#b2
-print(digits.replaceAll('a1b2', '#')) // a#b#
-print(digits.split('a1b22c')) // ['a', 'b', 'c']
+print(digits.replace('a1b2', '#')) # a#b2
+print(digits.replaceAll('a1b2', '#')) # a#b#
+print(digits.split('a1b22c')) # ['a', 'b', 'c']
 
 immut date = regex.compile('([0-9]{4})-([0-9]{2})')?
 
-print(date.replaceAll('2025-10', '$2/$1')) // 10/2025
+print(date.replaceAll('2025-10', '$2/$1')) # 10/2025
 ```
 
 ## Type: Match

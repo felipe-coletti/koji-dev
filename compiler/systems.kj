@@ -1,11 +1,11 @@
-// The systems Koji builds for: the one place that names them. Each system describes itself in a
-// module of its own (linux.kj, macos.kj, windows.kj: a `SystemDescription` of platform.kj, in
-// capabilities: its formats, its linker, its conventions); this module only says which one the
-// target is, and gives the rest of the compiler the answers of that description, and the formats
-// of objects and archives it names. A new system is a variant of `System`, its line here and its
-// module (with new formats, if it needs some); a system dropped, the same removed.
-//
-// What differs by processor (x86-64, arm64) is another matter, the emitters' (x64.kj, a64.kj).
+# The systems Koji builds for: the one place that names them. Each system describes itself in a
+# module of its own (linux.kj, macos.kj, windows.kj: a `SystemDescription` of platform.kj, in
+# capabilities: its formats, its linker, its conventions); this module only says which one the
+# target is, and gives the rest of the compiler the answers of that description, and the formats
+# of objects and archives it names. A new system is a variant of `System`, its line here and its
+# module (with new formats, if it needs some); a system dropped, the same removed.
+#
+# What differs by processor (x86-64, arm64) is another matter, the emitters' (x64.kj, a64.kj).
 
 import { targetPlatform } from 'inline.kj'
 import { ObjectFile } from 'objects.kj'
@@ -18,26 +18,26 @@ import { linuxSystem } from 'linux.kj'
 import { macosSystem } from 'macos.kj'
 import { windowsSystem } from 'windows.kj'
 
-// The systems, in the order of the variants of `system.OperatingSystem` (the platforms of
-// target.kj: `system * 3 + architecture`).
+# The systems, in the order of the variants of `system.OperatingSystem` (the platforms of
+# target.kj: `system * 3 + architecture`).
 export type System = {
     Linux
     MacOS
     Windows
 }
 
-// The system compiled for: the one of KOJI_TARGET, else this one.
+# The system compiled for: the one of KOJI_TARGET, else this one.
 export function targetSystem(): System {
     immut index = targetPlatform() / 3
     return if (index == 1) { MacOS } else { if (index == 2) { Windows } else { Linux } }
 }
 
-// Whether the processor is arm64 (else x86-64).
+# Whether the processor is arm64 (else x86-64).
 export function targetArm(): boolean {
     return targetPlatform() % 3 == 1
 }
 
-// The description of the system compiled for, by its module.
+# The description of the system compiled for, by its module.
 export function target(): SystemDescription {
     return match (targetSystem()) {
         Linux => linuxSystem()
@@ -46,7 +46,7 @@ export function target(): SystemDescription {
     }
 }
 
-// The relocatable object of the code and the data, in the format of the system.
+# The relocatable object of the code and the data, in the format of the system.
 export function objectOf(file: ObjectFile): byte[] {
     return match (target().object) {
         Elf => elfObject(file)
@@ -55,7 +55,7 @@ export function objectOf(file: ObjectFile): byte[] {
     }
 }
 
-// The archive of the runtime library (`kojic library`), with the table of its symbols.
+# The archive of the runtime library (`kojic library`), with the table of its symbols.
 export function libraryArchive(object: byte[]): byte[] {
     return match (target().archive) {
         SystemVArchive => archive([object])
@@ -64,7 +64,7 @@ export function libraryArchive(object: byte[]): byte[] {
     }
 }
 
-// The answers of the description (see platform.kj).
+# The answers of the description (see platform.kj).
 export function targetLinker(): Linker {
     return target().linker
 }
@@ -113,7 +113,7 @@ export function ownCalls(): boolean {
     return target().ownCalls
 }
 
-// The name of the system for messages and for KOJI_TARGET (`windows-x64`).
+# The name of the system for messages and for KOJI_TARGET (`windows-x64`).
 export function systemName(): string {
     return target().name
 }

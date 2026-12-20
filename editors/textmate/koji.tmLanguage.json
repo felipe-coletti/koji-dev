@@ -23,8 +23,10 @@
         },
         "comments": {
             "patterns": [
-                { "name": "comment.line.double-slash.koji", "match": "//.*$" },
-                { "name": "comment.block.koji", "begin": "/\\*", "end": "\\*/" }
+                {
+                    "name": "comment.line.number-sign.koji",
+                    "match": "#.*$" 
+                }
             ]
         },
         "test": {
@@ -173,9 +175,9 @@
             "patterns": [
                 { "name": "keyword.operator.arrow.koji", "match": "=>|->" },
                 { "name": "keyword.operator.range.koji", "match": "\\.\\." },
-                { "name": "keyword.operator.assignment.compound.koji", "match": "\\*\\*=|<<=|>>=|[-+*/%&|^]=" },
+                { "name": "keyword.operator.assignment.compound.koji", "match": "\\*\\*=|//=|<<=|>>=|[-+*/%&|^]=" },
                 { "name": "keyword.operator.comparison.koji", "match": "==|!=|<=|>=|<|>" },
-                { "name": "keyword.operator.koji", "match": "\\*\\*|<<|>>|[-+*/%&|^~?]" },
+                { "name": "keyword.operator.koji", "match": "\\*\\*|//|<<|>>|[-+*/%&|^~?]" },
                 { "name": "keyword.operator.assignment.koji", "match": "=" }
             ]
         },

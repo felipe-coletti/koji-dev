@@ -1,5 +1,5 @@
-// A client of test/programs/server.kj, for test/compiler.kj: ten slow requests at once take the time
-// of one, and a handler that computes for long does not hold the others up.
+# A client of test/programs/server.kj, for test/compiler.kj: ten slow requests at once take the time
+# of one, and a handler that computes for long does not hold the others up.
 
 import http
 import system
@@ -30,6 +30,6 @@ task.group((others) => {
         Err(error) => print(error)
     }
 
-    // The server ends, and the request of /cpu with it.
+    # The server ends, and the request of /cpu with it.
     http.get(`http://127.0.0.1:${port}/quit`)
 })

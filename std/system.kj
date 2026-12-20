@@ -1,26 +1,26 @@
-// The `system` module: the command line, the environment, the exit code, other programs and the
-// operating system (see doc/standard-library/system.md). `exit` is checked by the compiler, which
-// calls `leave` here (a function of Koji cannot say that it never returns).
+# The `system` module: the command line, the environment, the exit code, other programs and the
+# operating system (see doc/standard-library/system.md). `exit` is checked by the compiler, which
+# calls `leave` here (a function of Koji cannot say that it never returns).
 
 import { Address, CInt, CSize, Location, Never, allocate, free, isNull, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, hasNul, isUtf8, textOf } from 'koji:core'
 import { architectureName, closeDescriptor, currentDirectoryInto, executableInto, ignorePipeSignal, kernelName, pipeEnds, readVector, restorePipeSignal, spawnProcess, writeVector } from 'koji:host'
 
-// The C library.
+# The C library.
 extern function textLength(text: Address): int from 'koji_bytes_length'
 extern function koji_system_error(code: int): string
 extern function koji_environment_value(name: Address): Address
 extern function koji_process_exit(code: int): Never
 extern function koji_blocking_waitpid(pid: CInt, status: Address, options: CInt): CInt
-// `read` of C, with one buffer (`read` is that of `koji:unsafe` here).
+# `read` of C, with one buffer (`read` is that of `koji:unsafe` here).
 extern function koji_blocking_poll(fds: Address, count: CSize, timeout: CInt): CInt
 
-// What the system gives in different ways: small inline functions of the prelude (koji:prelude).
+# What the system gives in different ways: small inline functions of the prelude (koji:prelude).
 extern function koji_system_argument_count(): int
 extern function koji_system_argument(index: int): Address
 extern function koji_system_errno(): CInt
 extern function koji_system_environment(): Address
-// Windows (kernel32).
+# Windows (kernel32).
 extern function CreateProcessW(application: Address, commandLine: Address, processAttributes: Address, threadAttributes: Address, inherit: CInt, flags: CInt, environment: Address, directory: Address, startup: Address, information: Address): CInt
 extern function MultiByteToWideChar(page: CInt, flags: CInt, text: Address, size: CInt, wide: Address, units: CInt): CInt
 extern function CreatePipe(reading: Address, writing: Address, attributes: Address, size: CInt): CInt
@@ -32,7 +32,7 @@ extern function PeekNamedPipe(pipe: Address, buffer: Address, size: CInt, read: 
 extern function ReadFile(file: Address, buffer: Address, size: CInt, read: Address, overlapped: Address): CInt
 extern function WriteFile(file: Address, buffer: Address, size: CInt, written: Address, overlapped: Address): CInt
 extern function Sleep(milliseconds: CInt)
-// The standard input and output, of the library (std/koji/output.kj): the buffer of `input`.
+# The standard input and output, of the library (std/koji/output.kj): the buffer of `input`.
 extern function koji_read_bytes(count: int, here: Location, status: Address): string
 extern function koji_write(text: string, here: Location)
 
@@ -40,23 +40,23 @@ export type OperatingSystem = {
     Linux
     MacOS
     Windows
-    // Another system, by its name: 'freebsd'.
+    # Another system, by its name: 'freebsd'.
     Other(name: string)
 }
 
 export type Architecture = {
     X64
     Arm64
-    // Another processor, by the name the system gives it: 'riscv64'.
+    # Another processor, by the name the system gives it: 'riscv64'.
     OtherArchitecture(name: string)
 }
 
 export type SystemError = {
-    // There is no such program.
+    # There is no such program.
     NotFound(command: string)
-    // It cannot be run.
+    # It cannot be run.
     PermissionDenied(command: string)
-    // Any other failure of the operating system.
+    # Any other failure of the operating system.
     Io(command: string, message: string)
 }
 
@@ -68,20 +68,20 @@ function SystemError.display(self): string {
     }
 }
 
-// What a program printed, and its exit code (-1 if a signal stopped it).
+# What a program printed, and its exit code (-1 if a signal stopped it).
 export type Output = {
     status: int
     stdout: string
     stderr: string
 }
 
-// The operating system the program runs on.
+# The operating system the program runs on.
 export immut os = systemNamed()
 
-// The processor the program runs on.
+# The processor the program runs on.
 export immut architecture = architectureNamed()
 
-// The command-line arguments of the program, after the program itself.
+# The command-line arguments of the program, after the program itself.
 export function args(): string[] {
     mut found: string[] = []
 
@@ -92,9 +92,9 @@ export function args(): string[] {
     return found
 }
 
-// The next `count` bytes of the standard input, as a text (fewer at its end; bytes that are not
-// UTF-8 become U+FFFD), or `None` when nothing is left. It reads from the same buffer as
-// `input()`: a protocol can read lines with one and a body of known size with the other.
+# The next `count` bytes of the standard input, as a text (fewer at its end; bytes that are not
+# UTF-8 become U+FFFD), or `None` when nothing is left. It reads from the same buffer as
+# `input()`: a protocol can read lines with one and a body of known size with the other.
 export function readInput(count: int, here: Location): Option[string] {
     immut status = allocate(8)
     write(status, 0, 0)
@@ -104,12 +104,12 @@ export function readInput(count: int, here: Location): Option[string] {
     return if (ended == 1) { None } else { Some(text) }
 }
 
-// Writes `text` on the standard output, without a line break after it (`print` adds one).
+# Writes `text` on the standard output, without a line break after it (`print` adds one).
 export function writeOutput(text: string, here: Location) {
     koji_write(text, here)
 }
 
-// The value of the environment variable `name` (`None` if it is not set, or not UTF-8).
+# The value of the environment variable `name` (`None` if it is not set, or not UTF-8).
 export function env(name: string): Option[string] {
     if (hasNul(name)) { return None }
 
@@ -126,7 +126,7 @@ export function env(name: string): Option[string] {
     return Some(newString(value, size))
 }
 
-// The current directory of this program, or `None` when the system cannot tell it.
+# The current directory of this program, or `None` when the system cannot tell it.
 export function currentDirectory(): Option[string] {
     mut size = 4096
 
@@ -146,8 +146,8 @@ export function currentDirectory(): Option[string] {
     return None
 }
 
-// The path of the executable of this program, or `None` where the system cannot tell it (read
-// when the program starts, as the system may say it no longer exists later).
+# The path of the executable of this program, or `None` where the system cannot tell it (read
+# when the program starts, as the system may say it no longer exists later).
 immut executableKnown = executablePath()
 
 export function executable(): Option[string] {
@@ -177,37 +177,37 @@ function executablePath(): Option[string] {
     return None
 }
 
-// `system.exit(code)`: ends the program (a code beyond those of C is the nearest one).
+# `system.exit(code)`: ends the program (a code beyond those of C is the nearest one).
 function leave(code: int) {
     immut clamped = if (code > 2147483647) { 2147483647 } else { if (code < -2147483648) { -2147483648 } else { code } }
     koji_process_exit(clamped)
 }
 
-// A program to run, and how: what it reads, in which directory, with which environment.
+# A program to run, and how: what it reads, in which directory, with which environment.
 export type Command = {
     program: string
     args: string[]
-    // What it reads on its standard input (with `capture`; empty: nothing).
+    # What it reads on its standard input (with `capture`; empty: nothing).
     input: string
-    // Its current directory ('': that of this program).
+    # Its current directory ('': that of this program).
     directory: string
-    // Variables of its environment, set over those of this program (or alone, when `cleared`).
+    # Variables of its environment, set over those of this program (or alone, when `cleared`).
     environment: Map[string, string]
     cleared: boolean
 }
 
-// The command that runs `program` with `args`, as `run` and `capture` do.
+# The command that runs `program` with `args`, as `run` and `capture` do.
 export function command(program: string, args: string[]): Command {
     return { program: program, args: args, input: '', directory: '', environment: [:], cleared: false }
 }
 
-// Runs the command with the terminal of this program and waits for it: its exit code.
+# Runs the command with the terminal of this program and waits for it: its exit code.
 export function Command.run(self): Result[int, SystemError] {
     immut started = spawn(self, false)?
     return Ok(wait(started.pid))
 }
 
-// Runs the command, gives it its input, and keeps what it prints.
+# Runs the command, gives it its input, and keeps what it prints.
 export function Command.capture(self): Result[Output, SystemError] {
     immut started = spawn(self, true)?
     immut printed = readBoth(started.stdout, started.stderr, started.stdin, self.input)
@@ -215,18 +215,18 @@ export function Command.capture(self): Result[Output, SystemError] {
     return Ok({ status: status, stdout: printed[0], stderr: printed[1] })
 }
 
-// Runs `command` with the terminal of this program and waits for it: its exit code.
+# Runs `command` with the terminal of this program and waits for it: its exit code.
 export function run(program: string, args: string[]): Result[int, SystemError] {
     return command(program, args).run()
 }
 
-// Runs `command` and keeps what it prints (it reads nothing).
+# Runs `command` and keeps what it prints (it reads nothing).
 export function capture(program: string, args: string[]): Result[Output, SystemError] {
     return command(program, args).capture()
 }
 
-// A program started, with the pipes of its outputs when they are kept, and of its input when it
-// is given one (-1 otherwise).
+# A program started, with the pipes of its outputs when they are kept, and of its input when it
+# is given one (-1 otherwise).
 type Started = {
     pid: int
     stdout: int
@@ -234,7 +234,7 @@ type Started = {
     stdin: int
 }
 
-// The variables of the environment of the command, `NAME=value`.
+# The variables of the environment of the command, `NAME=value`.
 function environmentOf(given: Command): string[] {
     mut found: string[] = []
 
@@ -278,7 +278,7 @@ function spawn(given: Command, captured: boolean): Result[Started, SystemError] 
         if (hasNul(text)) { return Err(Io(command, 'nul byte found in provided data')) }
     }
 
-    // The arguments of C: the program, then `args`, then NULL.
+    # The arguments of C: the program, then `args`, then NULL.
     immut argv = allocate((args.length() + 2) * 8)
     write(argv, 0, cString(command))
 
@@ -288,8 +288,8 @@ function spawn(given: Command, captured: boolean): Result[Started, SystemError] 
 
     write(argv, (args.length() + 1) * 8, nullAddress())
 
-    // The pipes of the child (which the programs it runs do not get: koji:host), for its outputs and
-    // its input (else /dev/null, -2), and its directory.
+    # The pipes of the child (which the programs it runs do not get: koji:host), for its outputs and
+    # its input (else /dev/null, -2), and its directory.
     immut pipes = allocate(24)
     mut stdout = -1
     mut stderr = -1
@@ -317,7 +317,7 @@ function spawn(given: Command, captured: boolean): Result[Started, SystemError] 
 
     immut directory = if (given.directory != '') { cString(given.directory) } else { nullAddress() }
 
-    // The environment: that of this program, or one of its own.
+    # The environment: that of this program, or one of its own.
     mut variables = koji_system_environment()
     mut written: string[] = []
     immut changed = given.cleared or given.environment.length() > 0
@@ -378,9 +378,9 @@ function spawn(given: Command, captured: boolean): Result[Started, SystemError] 
     return Ok({ pid: started, stdout: stdout, stderr: stderr, stdin: stdin })
 }
 
-// The error of a program that could not start, from the error of the system.
+# The error of a program that could not start, from the error of the system.
 function failure(command: string, code: int): SystemError {
-    // ENOENT; EPERM and EACCES.
+    # ENOENT; EPERM and EACCES.
     if (code == 2) { return NotFound(command) }
 
     if (code == 1 or code == 13) { return PermissionDenied(command) }
@@ -388,11 +388,11 @@ function failure(command: string, code: int): SystemError {
     return Io(command, koji_system_error(code))
 }
 
-// Waits for the program `pid` to end: its exit code, or -1 if a signal stopped it.
+# Waits for the program `pid` to end: its exit code, or -1 if a signal stopped it.
 function wait(pid: int): int {
     immut status = allocate(8)
 
-    // EINTR: a signal interrupted the wait.
+    # EINTR: a signal interrupted the wait.
     while (koji_blocking_waitpid(pid, status, 0) < 0 and koji_system_errno() == 4) {}
 
     immut code = readInt32(status, 0)
@@ -403,11 +403,11 @@ function wait(pid: int): int {
     return (code >> 8) & 0xFF
 }
 
-// Windows: the program by CreateProcessW (its texts in UTF-16, the environment too:
-// CREATE_UNICODE_ENVIRONMENT), its command line made of the arguments quoted as the C library of
-// Windows reads them (and koji_windows_arguments of koji:windows); captured, its outputs to pipes (their ends that read are not
-// inherited) and its input from NUL, or from a pipe large enough for the input given, written
-// whole before its outputs are read. The handle of the process stands for its number.
+# Windows: the program by CreateProcessW (its texts in UTF-16, the environment too:
+# CREATE_UNICODE_ENVIRONMENT), its command line made of the arguments quoted as the C library of
+# Windows reads them (and koji_windows_arguments of koji:windows); captured, its outputs to pipes (their ends that read are not
+# inherited) and its input from NUL, or from a pipe large enough for the input given, written
+# whole before its outputs are read. The handle of the process stands for its number.
 function windowsSpawn(given: Command, captured: boolean): Result[Started, SystemError] {
     immut command = given.program
     mut line = windowsQuoted(command)
@@ -416,7 +416,7 @@ function windowsSpawn(given: Command, captured: boolean): Result[Started, System
         line += ' ' + windowsQuoted(arg)
     }
 
-    // SECURITY_ATTRIBUTES (inherited), STARTUPINFOA, PROCESS_INFORMATION, the ends of two pipes.
+    # SECURITY_ATTRIBUTES (inherited), STARTUPINFOA, PROCESS_INFORMATION, the ends of two pipes.
     immut attributes = allocate(24)
     writeInt32(attributes, 0, 24)
     write(attributes, 8, 0)
@@ -447,12 +447,12 @@ function windowsSpawn(given: Command, captured: boolean): Result[Started, System
             input = read(ends, 32)
         } else {
             immut nul = cString('NUL')
-            // GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, OPEN_EXISTING.
+            # GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, OPEN_EXISTING.
             input = CreateFileA(nul, 0x80000000, 3, attributes, 3, 0, nullAddress())
             free(nul)
         }
 
-        // STARTF_USESTDHANDLES, and the handles.
+        # STARTF_USESTDHANDLES, and the handles.
         writeInt32(startup, 60, 0x100)
         write(startup, 80, input)
         immut stdoutWrite: Address = read(ends, 8)
@@ -461,7 +461,7 @@ function windowsSpawn(given: Command, captured: boolean): Result[Started, System
         write(startup, 96, stderrWrite)
     }
 
-    // The environment: NAME=value, each ended by 0, then 0.
+    # The environment: NAME=value, each ended by 0, then 0.
     mut block = nullAddress()
 
     if (given.cleared or given.environment.length() > 0) {
@@ -514,7 +514,7 @@ function windowsSpawn(given: Command, captured: boolean): Result[Started, System
         CloseHandle(stderrWrite)
         CloseHandle(input)
 
-        // The input, whole in the pipe, then its end.
+        # The input, whole in the pipe, then its end.
         if (fed) {
             immut stdinWrite: Address = read(ends, 40)
 
@@ -543,7 +543,7 @@ function windowsSpawn(given: Command, captured: boolean): Result[Started, System
             CloseHandle(windowsHandle(stderr))
         }
 
-        // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND; ERROR_ACCESS_DENIED.
+        # ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND; ERROR_ACCESS_DENIED.
         if (error == 2 or error == 3) { return Err(NotFound(command)) }
 
         if (error == 5) { return Err(PermissionDenied(command)) }
@@ -558,7 +558,7 @@ function windowsSpawn(given: Command, captured: boolean): Result[Started, System
     return Ok({ pid: process, stdout: stdout, stderr: stderr, stdin: -1 })
 }
 
-// The UTF-16 of `size` bytes of UTF-8 (CP_UTF8), in a block of the allocator.
+# The UTF-16 of `size` bytes of UTF-8 (CP_UTF8), in a block of the allocator.
 function wideOf(text: Address, size: int): Address {
     immut units = MultiByteToWideChar(65001, 0, text, size, nullAddress(), 0)
     immut wide = allocate(2 * units + 2)
@@ -566,7 +566,7 @@ function wideOf(text: Address, size: int): Address {
     return wide
 }
 
-// A text as Windows takes it: in UTF-16, ended by 0.
+# A text as Windows takes it: in UTF-16, ended by 0.
 function wideText(text: string): Address {
     immut cText = cString(text)
     immut wide = wideOf(cText, stringSize(text) + 1)
@@ -578,8 +578,8 @@ function windowsHandle(value: int): Address {
     return offset(nullAddress(), value)
 }
 
-// An argument as CommandLineToArgvW reads it back: in quotes when it has a space, a tab or a quote
-// (or is empty), its quotes and the backslashes before them escaped.
+# An argument as CommandLineToArgvW reads it back: in quotes when it has a space, a tab or a quote
+# (or is empty), its quotes and the backslashes before them escaped.
 function windowsQuoted(arg: string): string {
     if (arg != '' and not (' ' in arg) and not ('\t' in arg) and not ('"' in arg)) { return arg }
 
@@ -604,8 +604,8 @@ function windowsQuoted(arg: string): string {
     return out + '\\' * (2 * slashes) + '"'
 }
 
-// Windows: what the two pipes give until both end, read as they fill (PeekNamedPipe, then ReadFile
-// of what waits; a sleep of a millisecond when neither has anything).
+# Windows: what the two pipes give until both end, read as they fill (PeekNamedPipe, then ReadFile
+# of what waits; a sleep of a millisecond when neither has anything).
 function windowsReadBoth(stdout: int, stderr: int): string[] {
     mut buffers = [allocate(4096), allocate(4096)]
     mut sizes = [0, 0]
@@ -657,9 +657,9 @@ function windowsReadBoth(stdout: int, stderr: int): string[] {
     return texts
 }
 
-// What the two pipes give until both end, read as they fill (a program blocks on a full pipe),
-// while `input` is written to the pipe `stdin` (when it is not -1) as it takes it: a program that
-// stops reading makes the rest of it fail, not this one (SIGPIPE is ignored while it is written).
+# What the two pipes give until both end, read as they fill (a program blocks on a full pipe),
+# while `input` is written to the pipe `stdin` (when it is not -1) as it takes it: a program that
+# stops reading makes the rest of it fail, not this one (SIGPIPE is ignored while it is written).
 function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[] {
     match (os) {
         Linux => {}
@@ -676,12 +676,12 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
     immut pipes = [stdout, stderr]
     mut feeding = stdin >= 0
     mut fed = 0
-    // SIG_IGN, and the handler it replaces.
+    # SIG_IGN, and the handler it replaces.
     immut handler = if (feeding) { ignorePipeSignal() } else { nullAddress() }
 
     while (open[0] or open[1]) {
-        // A `struct pollfd` for each open pipe: its fd, POLLIN (or POLLOUT for the input) and the
-        // events that happened.
+        # A `struct pollfd` for each open pipe: its fd, POLLIN (or POLLOUT for the input) and the
+        # events that happened.
         mut count = 0
         mut which: int[] = []
 
@@ -708,13 +708,13 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
         }
 
         for slot in range(count) {
-            // revents: 16 bits after `events`.
+            # revents: 16 bits after `events`.
             if (readInt32(fds, slot * 8 + 4) >> 16 == 0) { continue }
 
             immut i = which[slot]
 
             if (i == 2) {
-                // At most 512 bytes, which a pipe that can be written takes without waiting.
+                # At most 512 bytes, which a pipe that can be written takes without waiting.
                 immut size = if (stringSize(input) - fed < 512) { stringSize(input) - fed } else { 512 }
                 immut vector = allocate(16)
                 write(vector, 0, offset(stringBytes(input), fed))
@@ -739,7 +739,7 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
                 buffers[i] = resize(buffers[i], capacities[i])
             }
 
-            // A `struct iovec`: where to read, and how much.
+            # A `struct iovec`: where to read, and how much.
             immut vector = allocate(16)
             write(vector, 0, offset(buffers[i], sizes[i]))
             write(vector, 8, capacities[i] - sizes[i])
@@ -773,9 +773,9 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
     return texts
 }
 
-// The system, from the name `uname` gives (the first field of its record, on every system).
+# The system, from the name `uname` gives (the first field of its record, on every system).
 function systemNamed(): OperatingSystem {
-    // Windows has no `uname` (the native backend knows the system it compiles for).
+    # Windows has no `uname` (the native backend knows the system it compiles for).
     if (os == Windows) { return Windows }
 
     immut name = kernelName()
@@ -787,7 +787,7 @@ function systemNamed(): OperatingSystem {
     }
 }
 
-// The processor, from its name (koji:host: `uname`, on the systems that have it).
+# The processor, from its name (koji:host: `uname`, on the systems that have it).
 function architectureNamed(): Architecture {
     immut name = architectureName()
 
@@ -800,7 +800,7 @@ function architectureNamed(): Architecture {
     }
 }
 
-// The int of 32 bits of C at `address + at` (both systems are little-endian).
+# The int of 32 bits of C at `address + at` (both systems are little-endian).
 function readInt32(address: Address, at: int): int {
     mut value = 0
 

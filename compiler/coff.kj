@@ -1,10 +1,10 @@
-// The relocatable object of COFF (Windows, x86-64) of the code and the data of the native backend
-// (native.kj), the counterpart of its objects of ELF and Mach-O: the sections .text, .rdata (the
-// constants), .data and .bss, the symbols (the sections, the functions of Koji, those defined for
-// others, those of other objects: the functions of the DLLs of Windows and of the library), and the
-// relocations of x86-64. A displacement counts from the end of its field (ELF's addend and 4, in
-// the code), an address of the data has its addend in its word; a relocation to a section is one
-// to the symbol of the section. Names keep no underscore (x86-64).
+# The relocatable object of COFF (Windows, x86-64) of the code and the data of the native backend
+# (native.kj), the counterpart of its objects of ELF and Mach-O: the sections .text, .rdata (the
+# constants), .data and .bss, the symbols (the sections, the functions of Koji, those defined for
+# others, those of other objects: the functions of the DLLs of Windows and of the library), and the
+# relocations of x86-64. A displacement counts from the end of its field (ELF's addend and 4, in
+# the code), an address of the data has its addend in its word; a relocation to a section is one
+# to the symbol of the section. Names keep no underscore (x86-64).
 
 import { ObjectFile, ObjectRelocation, ObjectSymbol } from 'objects.kj'
 
@@ -15,13 +15,13 @@ export function coffObject(file: ObjectFile): byte[] {
     return coffBytes(file.code, file.rodata, file.data, file.bss, file.symbols, file.relocations)
 }
 
-// `defined`: the symbols of the object (its section 1 to 4, its place); `relocations`: of the code
-// (section 1) or of the data (3), with a kind of ELF for x86-64.
+# `defined`: the symbols of the object (its section 1 to 4, its place); `relocations`: of the code
+# (section 1) or of the data (3), with a kind of ELF for x86-64.
 function coffBytes(given: byte[], rodata: byte[], givenData: byte[], bss: int, defined: ObjectSymbol[], relocations: ObjectRelocation[]): byte[] {
     mut text = given
     mut data = givenData
-    // The symbols: the four sections (with their records of definition), those defined, then those
-    // of other objects; their names in the table of strings when longer than 8 bytes.
+    # The symbols: the four sections (with their records of definition), those defined, then those
+    # of other objects; their names in the table of strings when longer than 8 bytes.
     mut strings: byte[] = []
     mut table: byte[] = []
     mut index: Map[string, int] = [:]
@@ -29,8 +29,8 @@ function coffBytes(given: byte[], rodata: byte[], givenData: byte[], bss: int, d
 
     for section in range(1, 5) {
         symbol(mut table, mut strings, sectionNames[section], 0, section, 3, 1)
-        // IMAGE_SYMBOL of its definition: its size, relocations, line numbers, checksum, number,
-        // selection.
+        # IMAGE_SYMBOL of its definition: its size, relocations, line numbers, checksum, number,
+        # selection.
         immut size = [0, given.length(), rodata.length(), givenData.length(), bss][section]
         putInt32(mut table, size)
         putBytes(mut table, 0, 2)
@@ -43,12 +43,12 @@ function coffBytes(given: byte[], rodata: byte[], givenData: byte[], bss: int, d
     }
 
     for each in defined {
-        // Relocations go to the global symbols (a function of Koji may have the name of one of
-        // C, `getcwd`, which a relocation names).
+        # Relocations go to the global symbols (a function of Koji may have the name of one of
+        # C, `getcwd`, which a relocation names).
         if (each.global) { index[each.name] = count }
 
-        // IMAGE_SYM_CLASS_EXTERNAL for those of others, STATIC for the functions of Koji; a
-        // function (0x20) in the code.
+        # IMAGE_SYM_CLASS_EXTERNAL for those of others, STATIC for the functions of Koji; a
+        # function (0x20) in the code.
         symbol(mut table, mut strings, each.name, each.value, each.section, if (each.global) { 2 } else { 3 }, 0)
         count += 1
     }
@@ -61,17 +61,17 @@ function coffBytes(given: byte[], rodata: byte[], givenData: byte[], bss: int, d
         count += 1
     }
 
-    // The relocations of the code and of the data: the place, the symbol, the type.
+    # The relocations of the code and of the data: the place, the symbol, the type.
     mut textRelocations: byte[] = []
     mut dataRelocations: byte[] = []
 
     for relocation in relocations {
         immut section = sectionOf(relocation.symbol)
-        // The symbol of a section is the one at 2 * (its number - 1).
+        # The symbol of a section is the one at 2 * (its number - 1).
         immut target = if (section > 0) { 2 * (section - 1) } else { index[relocation.symbol] }
 
         if (relocation.section == 3) {
-            // IMAGE_REL_AMD64_ADDR64: the addend in the word.
+            # IMAGE_REL_AMD64_ADDR64: the addend in the word.
             putWordAt(mut data, relocation.at, relocation.addend)
             putInt32(mut dataRelocations, relocation.at)
             putInt32(mut dataRelocations, target)
@@ -79,15 +79,15 @@ function coffBytes(given: byte[], rodata: byte[], givenData: byte[], bss: int, d
             continue
         }
 
-        // IMAGE_REL_AMD64_REL32: S + A - (P + 4), A in the field.
+        # IMAGE_REL_AMD64_REL32: S + A - (P + 4), A in the field.
         putInt32At(mut text, relocation.at, relocation.addend + 4)
         putInt32(mut textRelocations, relocation.at)
         putInt32(mut textRelocations, target)
         putBytes(mut textRelocations, 4, 2)
     }
 
-    // More than 65535 relocations in a section: IMAGE_SCN_LNK_NRELOC_OVFL, their number in a
-    // first one (counting itself).
+    # More than 65535 relocations in a section: IMAGE_SCN_LNK_NRELOC_OVFL, their number in a
+    # first one (counting itself).
     immut textCount = textRelocations.length() / 10
     immut dataCount = dataRelocations.length() / 10
     mut textFlags = 0x60500020
@@ -111,8 +111,8 @@ function coffBytes(given: byte[], rodata: byte[], givenData: byte[], bss: int, d
         dataFlags = dataFlags | 0x01000000
     }
 
-    // The layout: the header (20 bytes), the headers of the sections (40 each), the contents, the
-    // relocations, the symbols, the strings.
+    # The layout: the header (20 bytes), the headers of the sections (40 each), the contents, the
+    # relocations, the symbols, the strings.
     immut headers = 20 + 4 * 40
     immut textAt = align(headers, 16)
     immut rodataAt = align(textAt + text.length(), 16)
@@ -121,7 +121,7 @@ function coffBytes(given: byte[], rodata: byte[], givenData: byte[], bss: int, d
     immut dataRelocationsAt = textRelocationsAt + textRelocations.length()
     immut tableAt = dataRelocationsAt + dataRelocations.length()
     mut out: byte[] = []
-    // IMAGE_FILE_MACHINE_AMD64, the sections, no date, the symbols, no optional header nor flags.
+    # IMAGE_FILE_MACHINE_AMD64, the sections, no date, the symbols, no optional header nor flags.
     putBytes(mut out, 0x8664, 2)
     putBytes(mut out, 4, 2)
     putInt32(mut out, 0)
@@ -129,8 +129,8 @@ function coffBytes(given: byte[], rodata: byte[], givenData: byte[], bss: int, d
     putInt32(mut out, count)
     putBytes(mut out, 0, 2)
     putBytes(mut out, 0, 2)
-    // Code, executable, readable; initialized data, readable (and writable); zeros. All aligned on
-    // 16 bytes.
+    # Code, executable, readable; initialized data, readable (and writable); zeros. All aligned on
+    # 16 bytes.
     sectionHeader(mut out, '.text', text.length(), textAt, textRelocationsAt, if (textCount > 0xFFFF) { 0xFFFF } else { textCount }, textFlags)
     sectionHeader(mut out, '.rdata', rodata.length(), rodataAt, 0, 0, 0x40500040)
     sectionHeader(mut out, '.data', data.length(), dataAt, dataRelocationsAt, if (dataCount > 0xFFFF) { 0xFFFF } else { dataCount }, dataFlags)
@@ -143,12 +143,12 @@ function coffBytes(given: byte[], rodata: byte[], givenData: byte[], bss: int, d
     out = out + data
     pad(mut out, textRelocationsAt)
     out = out + textRelocations + dataRelocations + table
-    // The strings, after their size (which counts itself).
+    # The strings, after their size (which counts itself).
     putInt32(mut out, strings.length() + 4)
     return out + strings
 }
 
-// The global symbols an object of COFF defines (IMAGE_SYM_CLASS_EXTERNAL in a section).
+# The global symbols an object of COFF defines (IMAGE_SYM_CLASS_EXTERNAL in a section).
 export function coffGlobals(bytes: byte[]): string[] {
     immut tableAt = number(bytes, 8, 4)
     immut count = number(bytes, 12, 4)
@@ -191,7 +191,7 @@ function letter(value: byte): string {
     }
 }
 
-// A number of `size` bytes at `at`, little-endian.
+# A number of `size` bytes at `at`, little-endian.
 function number(bytes: byte[], at: int, size: int): int {
     mut value = 0
 
@@ -202,7 +202,7 @@ function number(bytes: byte[], at: int, size: int): int {
     return value
 }
 
-// The section of ELF a relocation names (1 to 4), or 0 for a symbol.
+# The section of ELF a relocation names (1 to 4), or 0 for a symbol.
 function sectionOf(name: string): int {
     for i in range(1, 5) {
         if (name == elfSections[i]) { return i }
@@ -211,8 +211,8 @@ function sectionOf(name: string): int {
     return 0
 }
 
-// An IMAGE_SYMBOL: its name (in place, or 0 and its place in the strings), value, section, type,
-// class, the records after it.
+# An IMAGE_SYMBOL: its name (in place, or 0 and its place in the strings), value, section, type,
+# class, the records after it.
 function symbol(mut table: byte[], mut strings: byte[], name: string, value: int, section: int, kind: int, records: int) {
     immut bytes = utf8(name)
 
@@ -241,7 +241,7 @@ function sectionHeader(mut out: byte[], name: string, size: int, at: int, reloca
         out.push(if (i < bytes.length()) { bytes[i] } else { 0 })
     }
 
-    // No virtual size nor address in an object.
+    # No virtual size nor address in an object.
     putInt32(mut out, 0)
     putInt32(mut out, 0)
     putInt32(mut out, size)
@@ -285,7 +285,7 @@ function putWordAt(mut out: byte[], at: int, number: int) {
     }
 }
 
-// The bytes of a text in UTF-8.
+# The bytes of a text in UTF-8.
 function utf8(text: string): byte[] {
     mut bytes: byte[] = []
 

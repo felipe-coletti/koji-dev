@@ -1,39 +1,39 @@
-// The `regex` module: regular expressions (see doc/standard-library/regex.md). A pattern is parsed
-// into a tree, compiled into a program for a Pike machine (a Thompson automaton run with one
-// thread per state), and matched in a time proportional to the length of the text: no
-// backtracking. The first match is the leftmost one, and among those the one that the pattern
-// prefers (the first branch of `|`, the longest repetition unless it is lazy). A look-around is a
-// program of its own, whose answer at every position of the text comes from one pass over it (a
-// table, made when the look-around is first tried): a look-behind matches before a position when
-// its program, started at every position, reaches its end there going forward; a look-ahead, when
-// its program reversed does, going backward. So a look-behind can have any length, and matching
-// stays proportional to the length of the text.
+# The `regex` module: regular expressions (see doc/standard-library/regex.md). A pattern is parsed
+# into a tree, compiled into a program for a Pike machine (a Thompson automaton run with one
+# thread per state), and matched in a time proportional to the length of the text: no
+# backtracking. The first match is the leftmost one, and among those the one that the pattern
+# prefers (the first branch of `|`, the longest repetition unless it is lazy). A look-around is a
+# program of its own, whose answer at every position of the text comes from one pass over it (a
+# table, made when the look-around is first tried): a look-behind matches before a position when
+# its program, started at every position, reaches its end there going forward; a look-ahead, when
+# its program reversed does, going backward. So a look-behind can have any length, and matching
+# stays proportional to the length of the text.
 
-// A compiled regular expression: built by `compile` only.
+# A compiled regular expression: built by `compile` only.
 export opaque type Regex = {
     pattern: string
     program: Instruction[]
-    // The capture groups, the whole match being group 0, and the names of the named ones.
+    # The capture groups, the whole match being group 0, and the names of the named ones.
     groups: int
     names: Map[string, int]
-    // The program can only match at the start of the text (`^...`, `\A...`).
+    # The program can only match at the start of the text (`^...`, `\A...`).
     anchored: boolean
-    // The instructions that can read the first character of a match, when every match reads one
-    // (`prefilter`): a search skips the positions where none of them matches.
+    # The instructions that can read the first character of a match, when every match reads one
+    # (`prefilter`): a search skips the positions where none of them matches.
     firsts: Instruction[]
     prefilter: boolean
-    // The programs of the look-arounds (`AroundIns`).
+    # The programs of the look-arounds (`AroundIns`).
     looks: Look[]
 }
 
-// The program of a look-around, which makes its table: for a look-ahead (`ahead`), its pattern
-// reversed, run backward over the text; for a look-behind, its pattern, run forward.
+# The program of a look-around, which makes its table: for a look-ahead (`ahead`), its pattern
+# reversed, run backward over the text; for a look-behind, its pattern, run forward.
 type Look = {
     program: Instruction[]
     ahead: boolean
 }
 
-// A match: its text and its positions in characters (`end` excluded).
+# A match: its text and its positions in characters (`end` excluded).
 export type Match = {
     value: string
     start: int
@@ -41,11 +41,11 @@ export type Match = {
 }
 
 export type RegexError = {
-    // The syntax is wrong: `(abc`.
+    # The syntax is wrong: `(abc`.
     InvalidPattern(pattern: string, message: string)
-    // Valid, but not supported: backreferences, a group that captures in a look-around.
+    # Valid, but not supported: backreferences, a group that captures in a look-around.
     Unsupported(pattern: string, message: string)
-    // Too large to compile: `a{1000}{1000}`.
+    # Too large to compile: `a{1000}{1000}`.
     TooLarge(pattern: string)
 }
 
@@ -61,25 +61,25 @@ function Regex.display(self): string {
     return `<regex '${self.pattern}'>`
 }
 
-// The tree of a pattern.
+# The tree of a pattern.
 type Node = {
     Empty
-    // A character, compared without case when `fold`.
+    # A character, compared without case when `fold`.
     Literal(c: char, fold: boolean)
-    // `.`: any character, or any but a line break.
+    # `.`: any character, or any but a line break.
     Dot(all: boolean)
     Set(set: CharClass, fold: boolean)
     Look(kind: int)
-    // A look-around: `(?=...)`, `(?!...)` (`ahead`), `(?<=...)`, `(?<!...)`; `negate` for `!`.
+    # A look-around: `(?=...)`, `(?!...)` (`ahead`), `(?<=...)`, `(?<!...)`; `negate` for `!`.
     Around(inner: Node, ahead: boolean, negate: boolean)
     Capture(index: int, inner: Node)
     Concat(items: Node[])
     Alternate(items: Node[])
-    // `max` -1 for no limit.
+    # `max` -1 for no limit.
     Repeat(inner: Node, min: int, max: int, greedy: boolean)
 }
 
-// The assertions (`Look`).
+# The assertions (`Look`).
 immut startText = 0
 immut endText = 1
 immut startLine = 2
@@ -89,8 +89,8 @@ immut notWordBoundary = 5
 immut wordStart = 6
 immut wordEnd = 7
 
-// A set of characters (`[a-z]`, `\d`): ranges of codes, classes of Unicode, and their unions,
-// intersections, differences and complements.
+# A set of characters (`[a-z]`, `\d`): ranges of codes, classes of Unicode, and their unions,
+# intersections, differences and complements.
 type CharClass = {
     Ranges(ranges: CharRange[])
     Category(kind: int)
@@ -106,7 +106,7 @@ type CharRange = {
     high: int
 }
 
-// The classes of Unicode (`Category`).
+# The classes of Unicode (`Category`).
 immut digitClass = 0
 immut wordClass = 1
 immut spaceClass = 2
@@ -115,23 +115,23 @@ immut upperClass = 4
 immut lowerClass = 5
 immut numberClass = 6
 
-// The instructions of the machine.
+# The instructions of the machine.
 type Instruction = {
-    // Consumes a character equal to `c` (without case when `fold`: `c` is lowercase).
+    # Consumes a character equal to `c` (without case when `fold`: `c` is lowercase).
     CharIns(c: char, fold: boolean)
     AnyIns(all: boolean)
     SetIns(set: CharClass, fold: boolean)
-    // Continues at both, `first` preferred.
+    # Continues at both, `first` preferred.
     SplitIns(first: int, second: int)
     JumpIns(target: int)
     SaveIns(slot: int)
     LookIns(kind: int)
-    // Goes on when the program `looks[index]` matches here (does not, when `negate`).
+    # Goes on when the program `looks[index]` matches here (does not, when `negate`).
     AroundIns(index: int, negate: boolean)
     MatchIns
 }
 
-// The modes of `(?imsxU)`.
+# The modes of `(?imsxU)`.
 type Flags = {
     fold: boolean
     multiline: boolean
@@ -146,14 +146,14 @@ type Parser = {
     position: int
     groups: int
     names: Map[string, int]
-    // How many look-arounds the parser is in (a group in one does not capture).
+    # How many look-arounds the parser is in (a group in one does not capture).
     looks: int
 }
 
-// The most instructions a program may have.
+# The most instructions a program may have.
 immut largest = 500000
 
-// The regular expression `pattern`, compiled.
+# The regular expression `pattern`, compiled.
 export function compile(pattern: string): Result[Regex, RegexError] {
     mut parser: Parser = { pattern: pattern, chars: pattern.chars(), position: 0, groups: 1, names: [:], looks: 0 }
     mut flags: Flags = { fold: false, multiline: false, dotAll: false, extended: false, lazy: false }
@@ -176,8 +176,8 @@ export function compile(pattern: string): Result[Regex, RegexError] {
     })
 }
 
-// The instructions that read the first character of a match, in `firsts`; false when a match can
-// read none (it is empty, or starts with an assertion).
+# The instructions that read the first character of a match, in `firsts`; false when a match can
+# read none (it is empty, or starts with an assertion).
 function firstInstructions(program: Instruction[], mut firsts: Instruction[]): boolean {
     mut seen: boolean[] = []
 
@@ -214,7 +214,7 @@ function firstInstructions(program: Instruction[], mut firsts: Instruction[]): b
     return true
 }
 
-// Parsing
+# Parsing
 
 function Parser.invalid(self, message: string): RegexError {
     return InvalidPattern(self.pattern, message)
@@ -236,7 +236,7 @@ function Parser.at(self, c: char): boolean {
     return self.position < self.chars.length() and self.chars[self.position] == c
 }
 
-// Spaces and `#` comments, in the extended mode `(?x)`.
+# Spaces and `#` comments, in the extended mode `(?x)`.
 function Parser.skipExtended(mut self, flags: Flags) {
     if (not flags.extended) { return }
 
@@ -257,7 +257,7 @@ function Parser.skipExtended(mut self, flags: Flags) {
     }
 }
 
-// `a|b|c` until `)` (inside a group, `depth` > 0) or the end.
+# `a|b|c` until `)` (inside a group, `depth` > 0) or the end.
 function Parser.alternation(mut self, mut flags: Flags, depth: int): Result[Node, RegexError] {
     mut branches = [self.concatenation(mut flags, depth)?]
 
@@ -313,7 +313,7 @@ function Parser.concatenation(mut self, mut flags: Flags, depth: int): Result[No
     return Ok(Concat(items))
 }
 
-// `*`, `+`, `?` or `{n,m}` after `node`, and `?` for a lazy one.
+# `*`, `+`, `?` or `{n,m}` after `node`, and `?` for a lazy one.
 function Parser.repetition(mut self, node: Node, flags: Flags): Result[Node, RegexError] {
     immut c = self.peek()
     self.position += 1
@@ -373,8 +373,8 @@ function Parser.decimal(mut self): Result[int, RegexError] {
     return Ok(value)
 }
 
-// One element: a character, a class, a group, an assertion. `None` for a group that only sets
-// flags (`(?i)`).
+# One element: a character, a class, a group, an assertion. `None` for a group that only sets
+# flags (`(?i)`).
 function Parser.atom(mut self, mut flags: Flags, depth: int): Result[Option[Node], RegexError] {
     immut c = self.peek()
     self.position += 1
@@ -415,7 +415,7 @@ function Parser.group(mut self, mut flags: Flags, depth: int): Result[Option[Nod
 
     immut c = self.peek()
 
-    // A look-ahead (`(?=...)`, `(?!...)`) or a look-behind (`(?<=...)`, `(?<!...)`).
+    # A look-ahead (`(?=...)`, `(?!...)`) or a look-behind (`(?<=...)`, `(?<!...)`).
     immut behind = c == '<' and self.position + 1 < self.chars.length() and (self.chars[self.position + 1] == '=' or self.chars[self.position + 1] == '!')
 
     if (c == '=' or c == '!' or behind) {
@@ -433,7 +433,7 @@ function Parser.group(mut self, mut flags: Flags, depth: int): Result[Option[Nod
         return Err(self.unsupported('backreferences are not supported'))
     }
 
-    // `(?P<name>...)` or `(?<name>...)`.
+    # `(?P<name>...)` or `(?<name>...)`.
     if (c == '<' or (c == 'P' and self.position + 1 < self.chars.length() and self.chars[self.position + 1] == '<')) {
         self.position += if (c == 'P') { 2 } else { 1 }
         immut name = self.groupName()?
@@ -448,7 +448,7 @@ function Parser.group(mut self, mut flags: Flags, depth: int): Result[Option[Nod
         return Ok(Some(Capture(index, self.groupBody(flags, depth)?)))
     }
 
-    // Flags, for the rest of the group (`(?i)`) or for a group of their own (`(?i:...)`).
+    # Flags, for the rest of the group (`(?i)`) or for a group of their own (`(?i:...)`).
     mut changed = flags
     mut negated = false
 
@@ -487,7 +487,7 @@ function Parser.group(mut self, mut flags: Flags, depth: int): Result[Option[Nod
     return Ok(None)
 }
 
-// The pattern of a group, until its `)`; its flags end with it.
+# The pattern of a group, until its `)`; its flags end with it.
 function Parser.groupBody(mut self, flags: Flags, depth: int): Result[Node, RegexError] {
     mut inner = flags
     immut body = self.alternation(mut inner, depth + 1)?
@@ -522,7 +522,7 @@ function Parser.groupName(mut self): Result[string, RegexError] {
     return Ok(name)
 }
 
-// After `\`, outside a class.
+# After `\`, outside a class.
 function Parser.escape(mut self, flags: Flags): Result[Node, RegexError] {
     if (self.done()) { return Err(self.invalid('incomplete escape sequence, reached end of pattern prematurely')) }
 
@@ -566,7 +566,7 @@ function Parser.escape(mut self, flags: Flags): Result[Node, RegexError] {
     return Ok(literal(self.escapedChar()?, flags.fold))
 }
 
-// `\d`, `\w`, `\s`, `\p{...}` and their complements, if the escape is one (after `\`).
+# `\d`, `\w`, `\s`, `\p{...}` and their complements, if the escape is one (after `\`).
 function Parser.classEscape(mut self): Result[Option[CharClass], RegexError] {
     immut c = self.peek()
     immut kind = match (c) {
@@ -591,7 +591,7 @@ function Parser.classEscape(mut self): Result[Option[CharClass], RegexError] {
     return Ok(Some(set))
 }
 
-// `{Letter}` or `L` after `\p`.
+# `{Letter}` or `L` after `\p`.
 function Parser.property(mut self): Result[CharClass, RegexError] {
     mut name = ''
 
@@ -641,7 +641,7 @@ function Parser.property(mut self): Result[CharClass, RegexError] {
     return Ok(Category(kind))
 }
 
-// The character of an escape that stands for one (after `\`).
+# The character of an escape that stands for one (after `\`).
 function Parser.escapedChar(mut self): Result[char, RegexError] {
     immut c = self.peek()
     self.position += 1
@@ -659,7 +659,7 @@ function Parser.escapedChar(mut self): Result[char, RegexError] {
         _ => {}
     }
 
-    // Any ASCII character that is not a letter or a digit stands for itself.
+    # Any ASCII character that is not a letter or a digit stands for itself.
     immut code = c.code()
 
     if (code < 128 and not isAsciiLetter(c) and not (c >= '0' and c <= '9') and code > 32) { return Ok(c) }
@@ -669,7 +669,7 @@ function Parser.escapedChar(mut self): Result[char, RegexError] {
     return Err(self.invalid('unrecognized escape sequence'))
 }
 
-// `\x41` (`digits` hexadecimal digits) or `\x{1F600}`.
+# `\x41` (`digits` hexadecimal digits) or `\x{1F600}`.
 function Parser.hexChar(mut self, digits: int): Result[char, RegexError] {
     mut text = ''
 
@@ -712,7 +712,7 @@ function Parser.hexChar(mut self, digits: int): Result[char, RegexError] {
     }
 }
 
-// A class `[...]` (after its `[`).
+# A class `[...]` (after its `[`).
 function Parser.charClass(mut self): Result[CharClass, RegexError] {
     mut negated = false
 
@@ -748,7 +748,7 @@ function Parser.charClass(mut self): Result[CharClass, RegexError] {
     return Ok(set)
 }
 
-// `&&`, `--` or `~~` at the position (read), or `''`.
+# `&&`, `--` or `~~` at the position (read), or `''`.
 function Parser.classOperator(mut self): string {
     if (self.position + 1 >= self.chars.length()) { return '' }
 
@@ -762,7 +762,7 @@ function Parser.classOperator(mut self): string {
     return ''
 }
 
-// The items of a class until `]` or an operator; a `]` first stands for itself.
+# The items of a class until `]` or an operator; a `]` first stands for itself.
 function Parser.classUnion(mut self, first: boolean): Result[CharClass, RegexError] {
     mut ranges: CharRange[] = []
     mut items: CharClass[] = []
@@ -783,7 +783,7 @@ function Parser.classUnion(mut self, first: boolean): Result[CharClass, RegexErr
 
         start = false
 
-        // `[:alpha:]`
+        # `[:alpha:]`
         if (c == '[' and self.position + 1 < self.chars.length() and self.chars[self.position + 1] == ':') {
             match (self.posixClass()) {
                 Some(set) => {
@@ -808,7 +808,7 @@ function Parser.classUnion(mut self, first: boolean): Result[CharClass, RegexErr
             ClassChar(found) => found
         }
 
-        // A range `a-z`; a `-` before `]` stands for itself.
+        # A range `a-z`; a `-` before `]` stands for itself.
         if (self.at('-') and self.position + 1 < self.chars.length() and self.chars[self.position + 1] != ']' and self.chars[self.position + 1] != '-') {
             self.position += 1
 
@@ -835,7 +835,7 @@ function Parser.classUnion(mut self, first: boolean): Result[CharClass, RegexErr
     return Ok(Union(items))
 }
 
-// A character of a class, or a class escape (`\d`).
+# A character of a class, or a class escape (`\d`).
 type ClassItem = {
     ClassChar(c: char)
     ClassSet(set: CharClass)
@@ -864,7 +864,7 @@ function Parser.classChar(mut self): Result[ClassItem, RegexError] {
     return Ok(ClassChar(self.escapedChar()?))
 }
 
-// `[:alpha:]` (ASCII) at the position, read if it is one.
+# `[:alpha:]` (ASCII) at the position, read if it is one.
 function Parser.posixClass(mut self): Option[CharClass] {
     mut end = self.position + 2
     mut name = ''
@@ -906,10 +906,10 @@ function span(low: char, high: char): CharRange {
     return { low: low.code(), high: high.code() }
 }
 
-// Compiling
+# Compiling
 
-// The instructions `node` compiles to (an upper bound, to refuse a pattern too large before
-// building it).
+# The instructions `node` compiles to (an upper bound, to refuse a pattern too large before
+# building it).
 function size(node: Node): int {
     return match (node) {
         Empty => 0
@@ -957,7 +957,7 @@ function emit(node: Node, mut program: Instruction[], mut looks: Look[]) {
         Set(set, fold) => program.push(SetIns(set, fold))
         Look(kind) => program.push(LookIns(kind))
         Around(inner, ahead, negate) => {
-            // Its own program: a look-ahead's reversed, to be run backward over the text.
+            # Its own program: a look-ahead's reversed, to be run backward over the text.
             mut own: Instruction[] = []
             emit(if (ahead) { reversed(inner) } else { inner }, mut own, mut looks)
             own.push(MatchIns)
@@ -990,7 +990,7 @@ function emit(node: Node, mut program: Instruction[], mut looks: Look[]) {
     }
 }
 
-// `items[index] | items[index + 1] | ...`: each branch preferred to the ones after it.
+# `items[index] | items[index + 1] | ...`: each branch preferred to the ones after it.
 function emitAlternation(items: Node[], index: int, mut program: Instruction[], mut looks: Look[]) {
     if (index == items.length() - 1) {
         emit(items[index], mut program, mut looks)
@@ -1008,7 +1008,7 @@ function emitAlternation(items: Node[], index: int, mut program: Instruction[], 
     program[jump] = JumpIns(program.length())
 }
 
-// `inner*`.
+# `inner*`.
 function emitStar(inner: Node, greedy: boolean, mut program: Instruction[], mut looks: Look[]) {
     immut split = program.length()
     program.push(SplitIns(0, 0))
@@ -1018,7 +1018,7 @@ function emitStar(inner: Node, greedy: boolean, mut program: Instruction[], mut 
     program[split] = if (greedy) { SplitIns(split + 1, after) } else { SplitIns(after, split + 1) }
 }
 
-// `(inner(inner(...)?)?)?`, `count` times.
+# `(inner(inner(...)?)?)?`, `count` times.
 function emitOptional(inner: Node, count: int, greedy: boolean, mut program: Instruction[], mut looks: Look[]) {
     mut splits: int[] = []
 
@@ -1035,7 +1035,7 @@ function emitOptional(inner: Node, count: int, greedy: boolean, mut program: Ins
     }
 }
 
-// The pattern that matches the reversed texts of `node`: what a look-ahead runs backward.
+# The pattern that matches the reversed texts of `node`: what a look-ahead runs backward.
 function reversed(node: Node): Node {
     return match (node) {
         Concat(items) => {
@@ -1050,13 +1050,13 @@ function reversed(node: Node): Node {
         Alternate(items) => Alternate(items.map((item) => reversed(item)))
         Repeat(inner, min, max, greedy) => Repeat(reversed(inner), min, max, greedy)
         Capture(index, inner) => Capture(index, reversed(inner))
-        // The rest reads one character, or none (an assertion, a look-around of its own, which is
-        // tried at a position whatever the direction).
+        # The rest reads one character, or none (an assertion, a look-around of its own, which is
+        # tried at a position whatever the direction).
         other => other
     }
 }
 
-// Whether every match of `node` starts at the start of the text.
+# Whether every match of `node` starts at the start of the text.
 function startsAnchored(node: Node): boolean {
     return match (node) {
         Look(kind) => kind == startText
@@ -1074,17 +1074,17 @@ function startsAnchored(node: Node): boolean {
     }
 }
 
-// Matching
+# Matching
 
-// A thread of the machine: where it is in the program, and the positions of the groups so far.
+# A thread of the machine: where it is in the program, and the positions of the groups so far.
 type Thread = {
     pc: int
     slots: int[]
 }
 
-// The slots (start and end of each group, -1 when it did not match) of the first match of the
-// program in `chars` from `start`, if there is one.
-// `tables` keeps the answers of the look-arounds over `chars` (see `noTables`).
+# The slots (start and end of each group, -1 when it did not match) of the first match of the
+# program in `chars` from `start`, if there is one.
+# `tables` keeps the answers of the look-arounds over `chars` (see `noTables`).
 function Regex.search(self, chars: char[], start: int, mut tables: boolean[][]): Option[int[]] {
     immut count = chars.length()
     mut empty: int[] = []
@@ -1093,7 +1093,7 @@ function Regex.search(self, chars: char[], start: int, mut tables: boolean[][]):
         empty.push(-1)
     }
 
-    // `seen[pc] == step`: the state is already in the list of the step.
+    # `seen[pc] == step`: the state is already in the list of the step.
     mut seen: int[] = []
 
     for _ in range(self.program.length()) {
@@ -1114,20 +1114,20 @@ function Regex.search(self, chars: char[], start: int, mut tables: boolean[][]):
     }
 
     while (true) {
-        // A new thread at each position, after the others: they started earlier.
+        # A new thread at each position, after the others: they started earlier.
         if (found is None and (not self.anchored or position == 0)) {
             self.follow(mut current, mut seen, step, { pc: 0, slots: empty }, chars, position, mut tables)
         }
 
         step += 1
 
-        // No thread here: the next position, unless a match is found or the text has ended.
+        # No thread here: the next position, unless a match is found or the text has ended.
         if (current.length() == 0) {
             if (found is Some or position >= count or self.anchored) { break }
 
             position += 1
 
-            // Up to a character that a match can start with.
+            # Up to a character that a match can start with.
             if (self.prefilter) {
                 while (position < count and not self.canStart(chars[position])) {
                     position += 1
@@ -1146,7 +1146,7 @@ function Regex.search(self, chars: char[], start: int, mut tables: boolean[][]):
 
             if (instruction is MatchIns) {
                 found = Some(thread.slots)
-                // The threads after this one are less preferred.
+                # The threads after this one are less preferred.
                 break
             }
 
@@ -1165,12 +1165,12 @@ function Regex.search(self, chars: char[], start: int, mut tables: boolean[][]):
     return found
 }
 
-// Adds `thread` to `list`, through the instructions that consume nothing, in the order of
-// preference. `seen` and `step` keep each state once per step.
+# Adds `thread` to `list`, through the instructions that consume nothing, in the order of
+# preference. `seen` and `step` keep each state once per step.
 function Regex.follow(self, mut list: Thread[], mut seen: int[], step: int, thread: Thread, chars: char[], position: int, mut tables: boolean[][]) {
     if (seen[thread.pc] == step) { return }
 
-    // Most often the next instruction reads a character: the thread waits for it.
+    # Most often the next instruction reads a character: the thread waits for it.
     if (readsChar(self.program[thread.pc])) {
         seen[thread.pc] = step
         list.push(thread)
@@ -1191,7 +1191,7 @@ function Regex.follow(self, mut list: Thread[], mut seen: int[], step: int, thre
 
         match (self.program[current.pc]) {
             JumpIns(target) => pending.push({ pc: target, slots: current.slots })
-            // The first is preferred: it is taken from the stack first.
+            # The first is preferred: it is taken from the stack first.
             SplitIns(first, second) => {
                 pending.push({ pc: second, slots: current.slots })
                 pending.push({ pc: first, slots: current.slots })
@@ -1212,7 +1212,7 @@ function Regex.follow(self, mut list: Thread[], mut seen: int[], step: int, thre
     }
 }
 
-// No answers of look-arounds yet: a table for each, made when it is first tried.
+# No answers of look-arounds yet: a table for each, made when it is first tried.
 function Regex.noTables(self): boolean[][] {
     mut tables: boolean[][] = []
 
@@ -1223,16 +1223,16 @@ function Regex.noTables(self): boolean[][] {
     return tables
 }
 
-// Whether the look-around `index` matches at `position` of `chars`, from its table.
+# Whether the look-around `index` matches at `position` of `chars`, from its table.
 function Regex.around(self, index: int, chars: char[], position: int, mut tables: boolean[][]): boolean {
     if (tables[index].length() == 0) { tables[index] = self.table(index, chars, mut tables) }
 
     return tables[index][position]
 }
 
-// The answers of the look-around `index` at every position of `chars`, in one pass: its program
-// (reversed for a look-ahead) started at every position, going forward for a look-behind and
-// backward for a look-ahead; it matches at a position where a thread reaches the end.
+# The answers of the look-around `index` at every position of `chars`, in one pass: its program
+# (reversed for a look-ahead) started at every position, going forward for a look-behind and
+# backward for a look-ahead; it matches at a position where a thread reaches the end.
 function Regex.table(self, index: int, chars: char[], mut tables: boolean[][]): boolean[] {
     immut look = self.looks[index]
     immut program = look.program
@@ -1255,7 +1255,7 @@ function Regex.table(self, index: int, chars: char[], mut tables: boolean[][]): 
         mut following: int[] = []
         mut matched = false
 
-        // The threads go on over the character between the last position and this one.
+        # The threads go on over the character between the last position and this one.
         if (k > 0) {
             immut c = if (look.ahead) { chars[position] } else { chars[position - 1] }
 
@@ -1264,7 +1264,7 @@ function Regex.table(self, index: int, chars: char[], mut tables: boolean[][]): 
             }
         }
 
-        // And one starts here.
+        # And one starts here.
         if (self.close(program, mut following, mut seen, k, 0, chars, position, mut tables)) { matched = true }
 
         answers[position] = matched
@@ -1274,8 +1274,8 @@ function Regex.table(self, index: int, chars: char[], mut tables: boolean[][]): 
     return answers
 }
 
-// Adds to `list` the states that reading can go on from, from `pc` through the instructions that
-// read nothing; whether one of them is the end of the program.
+# Adds to `list` the states that reading can go on from, from `pc` through the instructions that
+# read nothing; whether one of them is the end of the program.
 function Regex.close(self, program: Instruction[], mut list: int[], mut seen: int[], step: int, pc: int, chars: char[], position: int, mut tables: boolean[][]): boolean {
     mut pending = [pc]
     mut matched = false
@@ -1367,7 +1367,7 @@ function contains(set: CharClass, c: char): boolean {
     }
 }
 
-// The classes of Unicode, by the classifications of strings (exact for ASCII).
+# The classes of Unicode, by the classifications of strings (exact for ASCII).
 function inCategory(kind: int, c: char): boolean {
     immut code = c.code()
 
@@ -1423,15 +1423,15 @@ function isWord(c: char): boolean {
     return inCategory(wordClass, c)
 }
 
-// The methods
+# The methods
 
-// Whether the pattern matches anywhere in `input`.
+# Whether the pattern matches anywhere in `input`.
 export function Regex.test(self, input: string): boolean {
     mut tables = self.noTables()
     return self.search(input.chars(), 0, mut tables) is Some
 }
 
-// The first match.
+# The first match.
 export function Regex.find(self, input: string): Option[Match] {
     immut chars = input.chars()
     mut tables = self.noTables()
@@ -1446,8 +1446,8 @@ function matchOf(chars: char[], slots: int[]): Match {
     return { value: piece(chars, slots[0], slots[1]), start: slots[0], end: slots[1] }
 }
 
-// The text of `chars[start..end]` (from the characters: slicing the string would count them from
-// its start each time).
+# The text of `chars[start..end]` (from the characters: slicing the string would count them from
+# its start each time).
 function piece(chars: char[], start: int, end: int): string {
     mut text = ''
 
@@ -1458,8 +1458,8 @@ function piece(chars: char[], start: int, end: int): string {
     return text
 }
 
-// Every match, one after the other: an empty match right after the end of the previous one is
-// skipped.
+# Every match, one after the other: an empty match right after the end of the previous one is
+# skipped.
 function Regex.matches(self, chars: char[]): int[][] {
     mut found: int[][] = []
     mut position = 0
@@ -1485,7 +1485,7 @@ function Regex.matches(self, chars: char[]): int[][] {
     return found
 }
 
-// Every match.
+# Every match.
 export function Regex.findAll(self, input: string): Match[] {
     mut found: Match[] = []
     immut chars = input.chars()
@@ -1497,8 +1497,8 @@ export function Regex.findAll(self, input: string): Match[] {
     return found
 }
 
-// `input` with its first match replaced by `replacement`: `$1` or `${1}` is the text of a group,
-// `$name` or `${name}` that of a named group, `$$` a `$`.
+# `input` with its first match replaced by `replacement`: `$1` or `${1}` is the text of a group,
+# `$name` or `${name}` that of a named group, `$$` a `$`.
 export function Regex.replace(self, input: string, replacement: string): string {
     immut chars = input.chars()
     mut tables = self.noTables()
@@ -1509,7 +1509,7 @@ export function Regex.replace(self, input: string, replacement: string): string 
     }
 }
 
-// `input` with every match replaced by `replacement`.
+# `input` with every match replaced by `replacement`.
 export function Regex.replaceAll(self, input: string, replacement: string): string {
     mut out = ''
     mut last = 0
@@ -1531,7 +1531,7 @@ export function Regex.replaceAll(self, input: string, replacement: string): stri
     return out
 }
 
-// The pieces of `input` between its matches.
+# The pieces of `input` between its matches.
 export function Regex.split(self, input: string): string[] {
     mut pieces: string[] = []
     mut last = 0
@@ -1546,7 +1546,7 @@ export function Regex.split(self, input: string): string[] {
     return pieces
 }
 
-// `replacement` with its `$` references replaced by the groups of a match.
+# `replacement` with its `$` references replaced by the groups of a match.
 function Regex.expand(self, input: char[], slots: int[], replacement: string): string {
     immut chars = replacement.chars()
     mut out = ''
@@ -1601,7 +1601,7 @@ function Regex.expand(self, input: char[], slots: int[], replacement: string): s
     return out
 }
 
-// The text of the group `name` (a number or a name) of a match, or `''`.
+# The text of the group `name` (a number or a name) of a match, or `''`.
 function Regex.group(self, input: char[], slots: int[], name: string): string {
     immut index = match (int(name)) {
         Ok(number) => number
@@ -1616,7 +1616,7 @@ function Regex.group(self, input: char[], slots: int[], name: string): string {
     return piece(input, slots[index * 2], slots[index * 2 + 1])
 }
 
-// Characters
+# Characters
 
 function isAsciiLetter(c: char): boolean {
     return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z')

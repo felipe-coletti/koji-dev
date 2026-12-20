@@ -1,8 +1,8 @@
-// The memory of the allocator served again, for test/compiler.kj (on Linux): phases of texts of one
-// size, each dropped before the next, the sizes those of the arguments (`100 200 400`). It prints
-// the peak of its memory, VmHWM of /proc/self/status in kB: near that of the largest phase alone
-// when the pages of one size serve the next, near their sum when they do not; then the peak of its
-// addresses, VmPeak, which pages given back to the system and lost by the allocator would grow.
+# The memory of the allocator served again, for test/compiler.kj (on Linux): phases of texts of one
+# size, each dropped before the next, the sizes those of the arguments (`100 200 400`). It prints
+# the peak of its memory, VmHWM of /proc/self/status in kB: near that of the largest phase alone
+# when the pages of one size serve the next, near their sum when they do not; then the peak of its
+# addresses, VmPeak, which pages given back to the system and lost by the allocator would grow.
 
 import file
 import system
@@ -24,7 +24,7 @@ for argument in system.args() {
         texts.push(text)
     }
 
-    // Kept until here, the peak of the phase.
+    # Kept until here, the peak of the phase.
     if (texts.length() != 100000) { print('lost texts') }
 }
 

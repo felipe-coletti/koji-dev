@@ -1,25 +1,25 @@
-// Packages: a program in a directory with a `koji.mod` (or under one) is a module, which may require
-// the modules of others, by the paths of their repositories of git (`github.com/bia/toml`), at a
-// version, a tag (`v1.4.0`). The versions a program builds with are chosen by minimal version
-// selection (MVS, as Go does): each module asks for the least version it works with, and of a module
-// the greatest of the versions asked for is taken. The modules are downloaded with `git` into a
-// cache (`~/.cache/koji/packages/github.com/bia/toml@v1.4.0`), and `koji.sum` keeps the digest of
-// each: a module whose files are not those of its digest is refused.
-//
-//     module github.com/ana/agenda
-//
-//     require github.com/bia/toml v1.4.0
-//     allow foreign github.com/caio/sqlite
-//     replace github.com/bia/toml => ../toml
-//
-// From v2, the major version ends the path of a module (`github.com/bia/toml/v2`), so that two of
-// them are two modules. A module that a dependency gives with foreign functions (a `foreign`
-// block) is built only when the program allows it (`allow foreign`). `replace` takes a module from
-// a directory instead, for working on it (only in the `koji.mod` of the program).
-//
-// An import of a module (`import toml from 'github.com/bia/toml'`) is its file named as the last
-// part of its path (`toml.kj` at the root of the repository), and an import of a path in it is the
-// file of that path (`github.com/bia/toml/parser` is `parser.kj`).
+# Packages: a program in a directory with a `koji.mod` (or under one) is a module, which may require
+# the modules of others, by the paths of their repositories of git (`github.com/bia/toml`), at a
+# version, a tag (`v1.4.0`). The versions a program builds with are chosen by minimal version
+# selection (MVS, as Go does): each module asks for the least version it works with, and of a module
+# the greatest of the versions asked for is taken. The modules are downloaded with `git` into a
+# cache (`~/.cache/koji/packages/github.com/bia/toml@v1.4.0`), and `koji.sum` keeps the digest of
+# each: a module whose files are not those of its digest is refused.
+#
+#     module github.com/ana/agenda
+#
+#     require github.com/bia/toml v1.4.0
+#     allow foreign github.com/caio/sqlite
+#     replace github.com/bia/toml => ../toml
+#
+# From v2, the major version ends the path of a module (`github.com/bia/toml/v2`), so that two of
+# them are two modules. A module that a dependency gives with foreign functions (a `foreign`
+# block) is built only when the program allows it (`allow foreign`). `replace` takes a module from
+# a directory instead, for working on it (only in the `koji.mod` of the program).
+#
+# An import of a module (`import toml from 'github.com/bia/toml'`) is its file named as the last
+# part of its path (`toml.kj` at the root of the repository), and an import of a path in it is the
+# file of that path (`github.com/bia/toml/parser` is `parser.kj`).
 
 import file
 import hash
@@ -35,7 +35,7 @@ export type Replacement = {
     directory: string
 }
 
-// A `koji.mod`: its directory, and its lines as written (the commands rewrite them).
+# A `koji.mod`: its directory, and its lines as written (the commands rewrite them).
 export type ModFile = {
     directory: string
     module: string
@@ -45,16 +45,16 @@ export type ModFile = {
     lines: string[]
 }
 
-// A module of the build: its path, its version ('' for the program and one replaced), and its
-// directory.
+# A module of the build: its path, its version ('' for the program and one replaced), and its
+# directory.
 export type Root = {
     path: string
     version: string
     directory: string
 }
 
-// The modules of the program being built (none outside a module), and the paths of those allowed
-// to have foreign functions.
+# The modules of the program being built (none outside a module), and the paths of those allowed
+# to have foreign functions.
 export type Packages = {
     roots: Root[]
     allowed: string[]
@@ -64,7 +64,7 @@ export function noPackages(): Packages {
     return { roots: [], allowed: [] }
 }
 
-// The directory where the program runs.
+# The directory where the program runs.
 export function currentDirectory(): string {
     return match (system.currentDirectory()) {
         Some(found) => found
@@ -72,7 +72,7 @@ export function currentDirectory(): string {
     }
 }
 
-// `path`, absolute.
+# `path`, absolute.
 export function absolute(path: string): string {
     if (path.startsWith('/')) { return path }
 
@@ -104,7 +104,7 @@ function directoryOf(path: string): string {
     return parts[..parts.length() - 1].join('/')
 }
 
-// The `koji.mod` of the module of the file or directory `start`: in it or in one above.
+# The `koji.mod` of the module of the file or directory `start`: in it or in one above.
 export function findModFile(start: string): Option[string] {
     mut directory = absolute(start)
 
@@ -147,7 +147,7 @@ function writeFile(path: string, text: string): Result[void, file.FileError] {
     return output.write(text)
 }
 
-// Reads a `koji.mod`.
+# Reads a `koji.mod`.
 export function readModFile(path: string): Result[ModFile, string] {
     immut text = readText(path)?
     return parseModFile(path, text)
@@ -160,7 +160,7 @@ export function parseModFile(path: string, text: string): Result[ModFile, string
         immut line = mod.lines[i].trim()
         immut place = `${path}:${i + 1}`
 
-        if (line == '' or line.startsWith('//')) { continue }
+        if (line == '' or line.startsWith('#')) { continue }
 
         immut words = wordsOf(line)
 
@@ -215,7 +215,7 @@ function wordsOf(line: string): string[] {
     return words
 }
 
-// A path of a module: a host with a dot, then parts of letters, digits, `-`, `_` and `.`.
+# A path of a module: a host with a dot, then parts of letters, digits, `-`, `_` and `.`.
 function validPath(path: string, place: string): Result[void, string] {
     immut parts = path.split('/')
 
@@ -234,9 +234,9 @@ function validPath(path: string, place: string): Result[void, string] {
     return Ok()
 }
 
-// Versions
+# Versions
 
-// A version of semver: `v1.4.0`, `v2.0.0-beta.1`.
+# A version of semver: `v1.4.0`, `v2.0.0-beta.1`.
 type Version = {
     major: int
     minor: int
@@ -277,7 +277,7 @@ function versionOf(text: string): Option[Version] {
     return Some({ major: values[0], minor: values[1], patch: values[2], pre: pre })
 }
 
-// Whether `a` is before `b` (a pre-release before its release).
+# Whether `a` is before `b` (a pre-release before its release).
 function earlier(a: Version, b: Version): boolean {
     if (a.major != b.major) { return a.major < b.major }
 
@@ -304,7 +304,7 @@ function textEarlier(a: string, b: string): boolean {
     }
 }
 
-// The major version a path stands for: 2 for `.../v2`, 1 (or 0) without.
+# The major version a path stands for: 2 for `.../v2`, 1 (or 0) without.
 function pathMajor(path: string): int {
     immut parts = path.split('/')
     immut last = parts[parts.length() - 1]
@@ -341,8 +341,8 @@ function validVersion(path: string, version: string, place: string): Result[void
     return Ok()
 }
 
-// The repository of a module: its path without the major version (`github.com/bia/toml/v2` is in
-// `github.com/bia/toml`), at the address of `KOJI_GIT_URL` (for a mirror) or `https://`.
+# The repository of a module: its path without the major version (`github.com/bia/toml/v2` is in
+# `github.com/bia/toml`), at the address of `KOJI_GIT_URL` (for a mirror) or `https://`.
 function repositoryOf(path: string): string {
     mut repository = path
 
@@ -355,7 +355,7 @@ function repositoryOf(path: string): string {
     return `${base}${repository}`
 }
 
-// The cache
+# The cache
 
 function cacheDirectory(): string {
     match (system.env('KOJI_CACHE')) {
@@ -387,7 +387,7 @@ function makeDirectories(path: string) {
     }
 }
 
-// The directory of a module at a version in the cache, downloaded the first time.
+# The directory of a module at a version in the cache, downloaded the first time.
 function fetched(path: string, version: string): Result[string, string] {
     immut directory = `${cacheDirectory()}/packages/${path}@${version}`
 
@@ -407,8 +407,8 @@ function fetched(path: string, version: string): Result[string, string] {
     }
 }
 
-// The latest version of a module (of its major version): the greatest tag of semver of its
-// repository, a release rather than a pre-release.
+# The latest version of a module (of its major version): the greatest tag of semver of its
+# repository, a release rather than a pre-release.
 export function latestVersion(path: string): Result[string, string] {
     immut repository = repositoryOf(path)
     immut listed = match (system.capture('git', ['ls-remote', '--tags', '--refs', repository])) {
@@ -449,8 +449,8 @@ export function latestVersion(path: string): Result[string, string] {
     return Err(`${path} has no version: its repository (${repository}) has no tag of semver ('v1.0.0')`)
 }
 
-// The digest of the files of a module that its build reads (its `.kj` files and its `koji.mod`),
-// by their paths in order: `sha256:` and the hexadecimal.
+# The digest of the files of a module that its build reads (its `.kj` files and its `koji.mod`),
+# by their paths in order: `sha256:` and the hexadecimal.
 function digestOf(directory: string): Result[string, string] {
     mut files: string[] = []
     sourceFiles(directory, '', mut files)
@@ -477,7 +477,7 @@ function sourceFiles(directory: string, prefix: string, mut out: string[]) {
         immut relative = if (prefix == '') { name } else { `${prefix}/${name}` }
 
         if (file.exists(`${directory}/${relative}/`)) {
-            // A link to a directory is not followed: it may lead back up.
+            # A link to a directory is not followed: it may lead back up.
             if (not file.isLink(`${directory}/${relative}`)) { sourceFiles(directory, relative, mut out) }
 
             continue
@@ -487,10 +487,10 @@ function sourceFiles(directory: string, prefix: string, mut out: string[]) {
     }
 }
 
-// The build
+# The build
 
-// The requirements of a module at a version, from its `koji.mod` (none without one), checking that
-// it names the module it was required as.
+# The requirements of a module at a version, from its `koji.mod` (none without one), checking that
+# it names the module it was required as.
 function requirementsOf(path: string, directory: string): Result[Requirement[], string] {
     immut modPath = `${directory}/koji.mod`
 
@@ -503,7 +503,7 @@ function requirementsOf(path: string, directory: string): Result[Requirement[], 
     return Ok(mod.requires)
 }
 
-// The digests of `koji.sum`: a line `path version digest` for each module.
+# The digests of `koji.sum`: a line `path version digest` for each module.
 function readSums(path: string): Result[Map[string, string], string] {
     mut sums: Map[string, string] = [:]
 
@@ -524,8 +524,8 @@ function readSums(path: string): Result[Map[string, string], string] {
     return Ok(sums)
 }
 
-// Chooses the versions of the modules a program requires (MVS), downloads those missing, checks
-// them against `koji.sum` (and adds the new ones to it), and gives the modules for the imports.
+# Chooses the versions of the modules a program requires (MVS), downloads those missing, checks
+# them against `koji.sum` (and adds the new ones to it), and gives the modules for the imports.
 export function prepare(mod: ModFile): Result[Packages, string] {
     mut selected: Map[string, string] = [:]
     mut visited: Set[string] = Set.from([])
@@ -549,7 +549,7 @@ export function prepare(mod: ModFile): Result[Packages, string] {
             _ => selected[next.path] = next.version
         }
 
-        // A module replaced by a directory: its requirements are those of the directory.
+        # A module replaced by a directory: its requirements are those of the directory.
         mut replaced = ''
 
         for each in mod.replacements {
@@ -604,8 +604,8 @@ export function prepare(mod: ModFile): Result[Packages, string] {
     return Ok({ roots: found, allowed: mod.allowed })
 }
 
-// The modules of the program for its imports, without downloading anything (the language server):
-// those already in the cache.
+# The modules of the program for its imports, without downloading anything (the language server):
+# those already in the cache.
 export function prepareCached(mod: ModFile): Packages {
     mut found: Root[] = [{ path: mod.module, version: '', directory: mod.directory }]
 
@@ -622,10 +622,10 @@ export function prepareCached(mod: ModFile): Packages {
     return { roots: found, allowed: mod.allowed }
 }
 
-// Imports
+# Imports
 
-// Whether an import names a module of a package: a path that starts with a host (`github.com/...`),
-// not a file (`util.kj`) nor a module of the standard library (`json`).
+# Whether an import names a module of a package: a path that starts with a host (`github.com/...`),
+# not a file (`util.kj`) nor a module of the standard library (`json`).
 export function isPackagePath(path: string): boolean {
     if (path.endsWith('.kj') or path.startsWith('.') or path.startsWith('/')) { return false }
 
@@ -633,7 +633,7 @@ export function isPackagePath(path: string): boolean {
     return '.' in first and '/' in path
 }
 
-// The file of an import of a module of a package, or why there is none.
+# The file of an import of a module of a package, or why there is none.
 export function packageFile(packages: Packages, path: string): Result[string, string] {
     immut roots = packages.roots
     mut best = -1
@@ -658,7 +658,7 @@ export function packageFile(packages: Packages, path: string): Result[string, st
     return Ok(`${root.directory}${name}.kj`)
 }
 
-// The last part of the path of a module, but its major version: `toml` for `github.com/bia/toml/v2`.
+# The last part of the path of a module, but its major version: `toml` for `github.com/bia/toml/v2`.
 function lastName(path: string): string {
     immut parts = path.split('/')
 
@@ -667,8 +667,8 @@ function lastName(path: string): string {
     return parts[parts.length() - 1]
 }
 
-// Whether the file of a module may declare foreign functions: those of the program, and of the
-// modules it allows.
+# Whether the file of a module may declare foreign functions: those of the program, and of the
+# modules it allows.
 export function foreignAllowed(packages: Packages, path: string): Result[void, string] {
     immut roots = packages.roots
 
@@ -685,9 +685,9 @@ export function foreignAllowed(packages: Packages, path: string): Result[void, s
     return Ok()
 }
 
-// The commands
+# The commands
 
-// `kojic init <path>`: a koji.mod in the current directory.
+# `kojic init <path>`: a koji.mod in the current directory.
 export function initModule(path: string): Result[string, string] {
     validPath(path, 'kojic init')?
 
@@ -697,7 +697,7 @@ export function initModule(path: string): Result[string, string] {
     return Ok(`made koji.mod for the module ${path}`)
 }
 
-// The koji.mod of the current directory (or above).
+# The koji.mod of the current directory (or above).
 function currentModFile(): Result[ModFile, string] {
     immut found = match (findModFile(currentDirectory())) {
         Some(path) => path
@@ -707,7 +707,7 @@ function currentModFile(): Result[ModFile, string] {
     return readModFile(found)
 }
 
-// `kojic add <path>[@version]`: requires a module (at its latest version, or the one given).
+# `kojic add <path>[@version]`: requires a module (at its latest version, or the one given).
 export function addModule(given: string): Result[string, string] {
     mut mod = currentModFile()?
     immut at = match (given.indexOf('@')) {
@@ -722,7 +722,7 @@ export function addModule(given: string): Result[string, string] {
     return Ok(`added ${path} ${version}`)
 }
 
-// `kojic update [path]`: each module the program requires (or the one given) at its latest version.
+# `kojic update [path]`: each module the program requires (or the one given) at its latest version.
 export function updateModules(only: Option[string]): Result[string, string] {
     mut mod = currentModFile()?
     mut changed: string[] = []
@@ -759,8 +759,8 @@ export function updateModules(only: Option[string]): Result[string, string] {
     return Ok(changed.join('\n'))
 }
 
-// Writes the requirement in koji.mod (in place of the one of the module, or after the others), then
-// prepares the build, which downloads it and adds it to koji.sum.
+# Writes the requirement in koji.mod (in place of the one of the module, or after the others), then
+# prepares the build, which downloads it and adds it to koji.sum.
 function setRequirement(mut mod: ModFile, path: string, version: string): Result[void, string] {
     immut line = `require ${path} ${version}`
     mut lines = mod.lines
@@ -784,7 +784,7 @@ function setRequirement(mut mod: ModFile, path: string, version: string): Result
         if (last >= 0) {
             lines.insert(last + 1, line)
         } else {
-            // After the line of the module, with an empty line between.
+            # After the line of the module, with an empty line between.
             while (lines.length() > 0 and lines[lines.length() - 1].trim() == '') {
                 lines.pop()
             }
@@ -806,8 +806,8 @@ function setRequirement(mut mod: ModFile, path: string, version: string): Result
     return Ok()
 }
 
-// The packages of the program of the file `entry` (none outside a module): with `download`, as
-// `prepare` gives them; without, from the cache only (the language server).
+# The packages of the program of the file `entry` (none outside a module): with `download`, as
+# `prepare` gives them; without, from the cache only (the language server).
 export function preparePackages(entry: string, download: boolean): Result[Packages, string] {
     immut found = match (findModFile(entry)) {
         Some(path) => path

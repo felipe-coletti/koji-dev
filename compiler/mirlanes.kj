@@ -1,22 +1,22 @@
-// Loops of floats two rounds at a time, in registers of two floats (lanes: see `laneRegisters`), as
-// a compiler of C makes them: the pairs of bodies of n-body, or any loop whose rounds make the same
-// operations on floats, each of its own values.
-//
-// A loop it takes is one with no loop in it: a head with no instructions that branches on
-// `item < bound` (into the loop, or out of it), `item = add item, 1` in its last block and `bound`
-// written in none, its blocks from the head to the last (not cold) one after the other, each going
-// on to the next or branching to a cold one (a slow path, a check); with no calls, no stores but to
-// the fields of items of lists (records), and no operation that panics but by such a branch.
-//
-// Before its head, another runs the two rounds of `item` and `item + 1` while `item + 1 < bound`:
-// their instructions one after the other, the second's as soon as it has its values, the values
-// both make found once (the fields of a body both read), an operation of floats of the first with
-// the same of the second as one of two lanes. Its stores wait for the end: a load of the field a
-// store before it wrote takes the value stored (the same register of the same field), and one of
-// the same field of another item is made only if the two items differ, tested at the end. Where a
-// round would branch to a cold block, or the flags of floats tell that a value is not finite, it
-// goes to the loop as it was, which runs the round itself (and panics, or takes the slow path) and
-// comes back; since it stored nothing, none of it happened.
+# Loops of floats two rounds at a time, in registers of two floats (lanes: see `laneRegisters`), as
+# a compiler of C makes them: the pairs of bodies of n-body, or any loop whose rounds make the same
+# operations on floats, each of its own values.
+#
+# A loop it takes is one with no loop in it: a head with no instructions that branches on
+# `item < bound` (into the loop, or out of it), `item = add item, 1` in its last block and `bound`
+# written in none, its blocks from the head to the last (not cold) one after the other, each going
+# on to the next or branching to a cold one (a slow path, a check); with no calls, no stores but to
+# the fields of items of lists (records), and no operation that panics but by such a branch.
+#
+# Before its head, another runs the two rounds of `item` and `item + 1` while `item + 1 < bound`:
+# their instructions one after the other, the second's as soon as it has its values, the values
+# both make found once (the fields of a body both read), an operation of floats of the first with
+# the same of the second as one of two lanes. Its stores wait for the end: a load of the field a
+# store before it wrote takes the value stored (the same register of the same field), and one of
+# the same field of another item is made only if the two items differ, tested at the end. Where a
+# round would branch to a cold block, or the flags of floats tell that a value is not finite, it
+# goes to the loop as it was, which runs the round itself (and panics, or takes the slow path) and
+# comes back; since it stored nothing, none of it happened.
 import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
 import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
 
@@ -40,7 +40,7 @@ export function laneRounds(code: MFunctionCode): MFunctionCode {
 
     mut current = code
 
-    // From the last: the blocks made go in before its head, which moves only blocks after it.
+    # From the last: the blocks made go in before its head, which moves only blocks after it.
     for k in range(lasts.length()) {
         immut i = lasts.length() - 1 - k
         current = laned(current, heads[i], lasts[i])
@@ -49,7 +49,7 @@ export function laneRounds(code: MFunctionCode): MFunctionCode {
     return current
 }
 
-// The operations of floats of the blocks from the head to the last (not cold).
+# The operations of floats of the blocks from the head to the last (not cold).
 function floatsIn(code: MFunctionCode, head: int, last: int): int {
     mut found = 0
 
@@ -64,7 +64,7 @@ function floatsIn(code: MFunctionCode, head: int, last: int): int {
     return found
 }
 
-// The operation of two lanes that makes an operation of floats on each, or ''.
+# The operation of two lanes that makes an operation of floats on each, or ''.
 function laneOperationOf(instruction: MInstruction): string {
     return match (instruction) {
         MBinary(_, 'fadd', _, _, -1) => 'laneAdd'
@@ -76,8 +76,8 @@ function laneOperationOf(instruction: MInstruction): string {
     }
 }
 
-// The instructions a round may hold (besides the step of the item, and the check for preemption of
-// its last block).
+# The instructions a round may hold (besides the step of the item, and the check for preemption of
+# its last block).
 function allowed(code: MFunctionCode, chain: int[], instruction: MInstruction): boolean {
     return match (instruction) {
         MMove(_, _) => true
@@ -91,8 +91,8 @@ function allowed(code: MFunctionCode, chain: int[], instruction: MInstruction): 
     }
 }
 
-// Whether every write of the register in the round loads an item of a list: the address of a block
-// (a record) of its own, never one of the words of a list or of its items.
+# Whether every write of the register in the round loads an item of a list: the address of a block
+# (a record) of its own, never one of the words of a list or of its items.
 function itemRegister(code: MFunctionCode, chain: int[], id: int): boolean {
     mut found = false
 
@@ -150,7 +150,7 @@ function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
         _ => return code
     }
 
-    // The blocks of a round one after the other, and the cold ones they branch to.
+    # The blocks of a round one after the other, and the cold ones they branch to.
     mut place = intsOf(count, -1)
     mut chain: int[] = []
     mut sides: int[] = []
@@ -185,7 +185,7 @@ function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
         }
     }
 
-    // The cold blocks, each with the block of the round it comes from.
+    # The cold blocks, each with the block of the round it comes from.
     mut colds: int[] = []
     mut coldFrom: int[] = []
     mut pending = sides
@@ -216,8 +216,8 @@ function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
         }
     }
 
-    // The steps of a round: its instructions (but the check for preemption and the flags of floats
-    // a branch reads) and its branches to cold blocks (`stepIndex` -1), by their block in the round.
+    # The steps of a round: its instructions (but the check for preemption and the flags of floats
+    # a branch reads) and its branches to cold blocks (`stepIndex` -1), by their block in the round.
     immut registers = code.floats.length()
     mut stepBlock: int[] = []
     mut stepIndex: int[] = []
@@ -280,9 +280,9 @@ function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
         _ => {}
     }
 
-    // The registers a round writes that are read where it did not write them first: by the next
-    // round, by a cold block it goes to, or out of the loop. The two rounds give them their values
-    // of the second.
+    # The registers a round writes that are read where it did not write them first: by the next
+    # round, by a cold block it goes to, or out of the loop. The two rounds give them their values
+    # of the second.
     mut shared = flagsOf(registers)
     mut written = flagsOf(registers)
 
@@ -341,8 +341,8 @@ function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
         }
     }
 
-    // What each step reads and writes, and the field of an item it loads or stores (`fieldOffset` -1
-    // for none) with the register of the item.
+    # What each step reads and writes, and the field of an item it loads or stores (`fieldOffset` -1
+    # for none) with the register of the item.
     mut rounds: Rounds = { chain: chain, item: item, stepBlock: stepBlock, stepIndex: stepIndex, reads: [], writes: [], fieldOffset: [], fieldWidth: [], fieldBase: [], stores: [], hotWrites: hotWrites, lastWrite: lastWrite }
 
     for s in range(stepBlock.length()) {
@@ -384,9 +384,9 @@ function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
         }
     }
 
-    // Two rounds: the first's steps in order, and the second's as soon as they are ready (before
-    // those of it they need not follow), both of a step as one when they make the same operation of
-    // floats.
+    # Two rounds: the first's steps in order, and the second's as soon as they are ready (before
+    # those of it they need not follow), both of a step as one when they make the same operation of
+    # floats.
     immut tested = registers
     mut floats = code.floats
     floats.push(false)
@@ -431,8 +431,8 @@ function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
 
     if (lanes.failed or lanes.packed < 4) { return code }
 
-    // The items that must differ, the flags of floats, then the stores and the values of the
-    // registers the loop reads after.
+    # The items that must differ, the flags of floats, then the stores and the values of the
+    # registers the loop reads after.
     for g in range(lanes.guardA.length()) {
         immut left = lanes.scalarOf(lanes.guardA[g])
         immut right = lanes.scalarOf(lanes.guardB[g])
@@ -445,8 +445,8 @@ function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
         lanes.close(MBranch('ne', MReg(flags), MImm(0), -1, lanes.nextBlock()))
     }
 
-    // The stores that stay (a later one to the same field of the same item replaces one), and what
-    // the loop reads after: their loads made before any store.
+    # The stores that stay (a later one to the same field of the same item replaces one), and what
+    # the loop reads after: their loads made before any store.
     mut stays: int[] = []
 
     for s in range(lanes.storeBase.length()) {
@@ -463,7 +463,7 @@ function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
         }
     }
 
-    // Through copies where a value is a register another of them gets.
+    # Through copies where a value is a register another of them gets.
     mut kept: int[] = []
     mut keptValues: MValue[] = []
 
@@ -507,8 +507,8 @@ function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
     lanes.out.push(MPreempt)
     lanes.close(MJump(head))
 
-    // The blocks: the test of `item`, that of `item + 1`, the two rounds; the loop as it was after
-    // them (where the two rounds go back to), every jump to its head now to the first.
+    # The blocks: the test of `item`, that of `item + 1`, the two rounds; the loop as it was after
+    # them (where the two rounds go back to), every jump to its head now to the first.
     immut made = 2 + lanes.blocks.length()
     immut original = head + made
     mut blocks: MBlock[] = []
@@ -545,7 +545,7 @@ function positionIn(ids: int[], id: int): int {
     return -1
 }
 
-// The steps of a round, what they read and write, and the field of an item each loads or stores.
+# The steps of a round, what they read and write, and the field of an item each loads or stores.
 type Rounds = {
     chain: int[]
     item: int
@@ -565,8 +565,8 @@ function overlaps(rounds: Rounds, a: int, b: int): boolean {
     return rounds.fieldOffset[a] >= 0 and rounds.fieldOffset[b] >= 0 and rounds.fieldOffset[a] < rounds.fieldOffset[b] + rounds.fieldWidth[b] and rounds.fieldOffset[b] < rounds.fieldOffset[a] + rounds.fieldWidth[a]
 }
 
-// Whether a step of the second round must wait for one before it not made yet (from `start`): a
-// branch, one that writes what it reads or reads or writes what it writes, a store to its field.
+# Whether a step of the second round must wait for one before it not made yet (from `start`): a
+# branch, one that writes what it reads or reads or writes what it writes, a store to its field.
 function blocked(rounds: Rounds, done: boolean[], start: int, step: int): boolean {
     for k in range(start, step) {
         if (done[k]) { continue }
@@ -587,9 +587,9 @@ function blocked(rounds: Rounds, done: boolean[], start: int, step: int): boolea
     return false
 }
 
-// Whether a step of the second round is ready while the first is at its step `first`: the values
-// it reads made (by the second, or for good by the first), and every store of the first still to
-// come to its field of an item to another item, tested to differ (or this step waits).
+# Whether a step of the second round is ready while the first is at its step `first`: the values
+# it reads made (by the second, or for good by the first), and every store of the first still to
+# come to its field of an item to another item, tested to differ (or this step waits).
 function Lanes.ready(mut self, rounds: Rounds, step: int, first: int): boolean {
     for id in rounds.reads[step] {
         if (id == rounds.item or self.wrote[id] or rounds.hotWrites[id] == 0) { continue }
@@ -623,8 +623,8 @@ function Lanes.ready(mut self, rounds: Rounds, step: int, first: int): boolean {
     return true
 }
 
-// Two items the rounds take to differ, tested before the stores (a list and an item of a list
-// always do).
+# Two items the rounds take to differ, tested before the stores (a list and an item of a list
+# always do).
 function Lanes.differ(mut self, a: int, b: int) {
     if (self.kind[a] + self.kind[b] == 3) { return }
 
@@ -636,8 +636,8 @@ function Lanes.differ(mut self, a: int, b: int) {
     self.guardB.push(b)
 }
 
-// A terminator of the loop's blocks, its blocks after those made before the head (`made` of them);
-// a jump to the head goes to the first of them.
+# A terminator of the loop's blocks, its blocks after those made before the head (`made` of them);
+# a jump to the head goes to the first of them.
 function moved(terminator: MTerminator, head: int, made: int): MTerminator {
     return match (terminator) {
         MJump(target) => MJump(movedBlock(target, head, made))
@@ -651,7 +651,7 @@ function movedBlock(block: int, head: int, made: int): int {
     return if (block <= head) { block } else { block + made }
 }
 
-// A branch of the two rounds to the loop as it was (-1) goes to its head.
+# A branch of the two rounds to the loop as it was (-1) goes to its head.
 function fallenTo(terminator: MTerminator, original: int): MTerminator {
     return match (terminator) {
         MBranch(condition, left, right, thenBlock, elseBlock) => MBranch(condition, left, right, if (thenBlock < 0) { original } else { thenBlock }, if (elseBlock < 0) { original } else { elseBlock })
@@ -659,36 +659,36 @@ function fallenTo(terminator: MTerminator, original: int): MTerminator {
     }
 }
 
-// The two rounds as they are made: the values of their registers (numbers of values: a register,
-// a constant, or a lane of a register of two lanes), the values made once by what makes them
-// (`keys`), the stores for the end.
+# The two rounds as they are made: the values of their registers (numbers of values: a register,
+# a constant, or a lane of a register of two lanes), the values made once by what makes them
+# (`keys`), the stores for the end.
 type Lanes = {
     registers: int
-    // The registers of lists and of the items of lists (`MFunctionCode`).
+    # The registers of lists and of the items of lists (`MFunctionCode`).
     lists: int[]
     buffers: int[]
-    // Of each value: the item and the field of a float loaded only once needed (`pendingBase` -1
-    // for none), and whether it is a list (1) or an item of one (2), or not known (0): a list's
-    // block is never an item of one.
+    # Of each value: the item and the field of a float loaded only once needed (`pendingBase` -1
+    # for none), and whether it is a list (1) or an item of one (2), or not known (0): a list's
+    # block is never an item of one.
     pendingBase: int[]
     pendingOffset: int[]
     kind: int[]
     floats: boolean[]
     out: MInstruction[]
     blocks: MBlock[]
-    // The number of the first block made.
+    # The number of the first block made.
     first: int
-    // Of each value: the register or the constant that holds it (once `hasScalar`), and the
-    // register of two lanes that holds it in one of them (`side` 0 the low one), or -1.
+    # Of each value: the register or the constant that holds it (once `hasScalar`), and the
+    # register of two lanes that holds it in one of them (`side` 0 the low one), or -1.
     scalar: MValue[]
     hasScalar: boolean[]
     lane: int[]
     side: int[]
     keys: Map[string, int]
-    // The registers of two lanes made of two values.
+    # The registers of two lanes made of two values.
     joined: Map[string, int]
-    // The value of each register in each round (the second's after the first's), -1 for none yet;
-    // and the registers the second wrote.
+    # The value of each register in each round (the second's after the first's), -1 for none yet;
+    # and the registers the second wrote.
     values: int[]
     wrote: boolean[]
     storeRound: int[]
@@ -696,7 +696,7 @@ type Lanes = {
     storeOffset: int[]
     storeWidth: int[]
     storeValue: int[]
-    // The items (values) that must differ.
+    # The items (values) that must differ.
     guardA: int[]
     guardB: int[]
     failed: boolean
@@ -719,7 +719,7 @@ function Lanes.fresh(mut self, float: boolean): int {
     return self.floats.length() - 1
 }
 
-// The value of a register before the rounds.
+# The value of a register before the rounds.
 function Lanes.input(mut self, id: int): int {
     immut key = `r${id}`
 
@@ -749,7 +749,7 @@ function Lanes.constant(mut self, number: int): int {
     return made
 }
 
-// The value of a register in a round (0 or 1): the second has the first's of those it did not write.
+# The value of a register in a round (0 or 1): the second has the first's of those it did not write.
 function Lanes.read(mut self, round: int, id: int): int {
     immut known = self.values[round * self.registers + id]
 
@@ -773,8 +773,8 @@ function Lanes.write(mut self, round: int, id: int, value: int) {
     if (round == 1) { self.wrote[id] = true }
 }
 
-// A value in a register or a constant: the register of two lanes of its low lane (read as a float),
-// or its high lane taken out if it has no register yet.
+# A value in a register or a constant: the register of two lanes of its low lane (read as a float),
+# or its high lane taken out if it has no register yet.
 function Lanes.scalarOf(mut self, value: int): MValue {
     if (self.hasScalar[value]) { return self.scalar[value] }
 
@@ -795,7 +795,7 @@ function Lanes.scalarOf(mut self, value: int): MValue {
     return MReg(made)
 }
 
-// A register of two lanes of two values (the first in the low one).
+# A register of two lanes of two values (the first in the low one).
 function Lanes.lanesOf(mut self, low: int, high: int): int {
     if (self.lane[low] >= 0 and self.lane[low] == self.lane[high] and self.side[low] == 0 and self.side[high] == 1) { return self.lane[low] }
 
@@ -808,7 +808,7 @@ function Lanes.lanesOf(mut self, low: int, high: int): int {
 
     immut made = self.fresh(true)
 
-    // Two floats not loaded yet: loaded into the lanes (movq, movhpd).
+    # Two floats not loaded yet: loaded into the lanes (movq, movhpd).
     if (low != high and not self.hasScalar[low] and not self.hasScalar[high] and self.pendingBase[low] >= 0 and self.pendingBase[high] >= 0) {
         self.out.push(MMachine([made], 'laneLoad', [MReg(self.pendingBase[low]), MImm(self.pendingOffset[low]), MReg(self.pendingBase[high]), MImm(self.pendingOffset[high])]))
         self.joined[key] = made
@@ -836,7 +836,7 @@ function Lanes.close(mut self, terminator: MTerminator) {
     self.out = []
 }
 
-// The key of the value an operation makes of values, for the values made once.
+# The key of the value an operation makes of values, for the values made once.
 function operationKey(op: string, values: int[]): string {
     if (values.length() == 2 and (op == 'add' or op == 'mul' or op == 'and' or op == 'or' or op == 'xor' or op == 'fadd' or op == 'fmul') and values[1] < values[0]) { return `${op} ${values[1]} ${values[0]}` }
 
@@ -849,8 +849,8 @@ function operationKey(op: string, values: int[]): string {
     return key
 }
 
-// The operation of floats of a step of the first round and of the second as one of two lanes, when
-// they make two values: false when they do not.
+# The operation of floats of a step of the first round and of the second as one of two lanes, when
+# they make two values: false when they do not.
 function Lanes.pair(mut self, instruction: MInstruction): boolean {
     immut op = laneOperationOf(instruction)
 
@@ -905,7 +905,7 @@ function Lanes.pair(mut self, instruction: MInstruction): boolean {
     return true
 }
 
-// A step of a round: an instruction (its index), or the branch of its block to a cold one (-1).
+# A step of a round: an instruction (its index), or the branch of its block to a cold one (-1).
 function Lanes.step(mut self, code: MFunctionCode, block: int, index: int, round: int) {
     immut each = code.blocks[block]
 
@@ -954,8 +954,8 @@ function Lanes.step(mut self, code: MFunctionCode, block: int, index: int, round
     }
 }
 
-// The value of an operation: the one made before by the same, or a new register that `make` makes
-// of the values of the operands (in registers or constants).
+# The value of an operation: the one made before by the same, or a new register that `make` makes
+# of the values of the operands (in registers or constants).
 function Lanes.made(mut self, round: int, dest: int, key: string, float: boolean, make: (int, MValue[]) => MInstruction, values: int[]) {
     match (self.keys.get(key)) {
         Some(found) => {
@@ -978,8 +978,8 @@ function Lanes.made(mut self, round: int, dest: int, key: string, float: boolean
     self.write(round, dest, made)
 }
 
-// A load: the value a store before it of the round (or of the first, for the second) wrote to the
-// same field of the same item, else from memory (that field of another item tested to differ).
+# A load: the value a store before it of the round (or of the first, for the second) wrote to the
+# same field of the same item, else from memory (that field of another item tested to differ).
 function Lanes.load(mut self, round: int, dest: int, at: MAddress, width: int, float: boolean) {
     match (at) {
         MBase(base, offset) => {
@@ -1013,7 +1013,7 @@ function Lanes.load(mut self, round: int, dest: int, at: MAddress, width: int, f
 
             immut key = `load${width} ${item} ${offset}`
 
-            // A float loaded once needed: two of them are loaded into one register of two lanes.
+            # A float loaded once needed: two of them are loaded into one register of two lanes.
             if (float and width == 8 and not self.keys.has(key)) {
                 match (self.scalarOf(item)) {
                     MReg(base) => {
@@ -1051,7 +1051,7 @@ function registerOf(value: MValue): int {
     }
 }
 
-// A float loaded once needed, loaded now (before the stores).
+# A float loaded once needed, loaded now (before the stores).
 function Lanes.loaded(mut self, value: int) {
     if (self.pendingBase[value] >= 0 and not self.hasScalar[value]) { self.scalarOf(value) }
 }

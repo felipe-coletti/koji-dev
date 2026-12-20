@@ -1,8 +1,8 @@
-// The bits of constants, as the processors hold them: a float of 64 bits (IEEE 754) and a decimal
-// (koji_decimal_literal of the prelude), for the native backend and its machine IR.
+# The bits of constants, as the processors hold them: a float of 64 bits (IEEE 754) and a decimal
+# (koji_decimal_literal of the prelude), for the native backend and its machine IR.
 
-// `magnitude` (above 0) as a fraction in [0.5, 1) times 2 to `exponent` (frexp of C): halved or
-// doubled until it is there, which is exact.
+# `magnitude` (above 0) as a fraction in [0.5, 1) times 2 to `exponent` (frexp of C): halved or
+# doubled until it is there, which is exact.
 function fractionOf(magnitude: float, mut exponent: int): float {
     mut fraction = magnitude
     immut half = float(0.5)
@@ -22,7 +22,7 @@ function fractionOf(magnitude: float, mut exponent: int): float {
     return fraction
 }
 
-// The 8 bytes of a float (IEEE 754, little-endian), from its mantissa and exponent.
+# The 8 bytes of a float (IEEE 754, little-endian), from its mantissa and exponent.
 export function floatBits(number: float): byte[] {
     mut bytes: byte[] = []
 
@@ -38,19 +38,19 @@ export function floatBits(number: float): byte[] {
     immut magnitude = if (negative) { -number } else { number }
     mut exponent = 0
     immut fraction = fractionOf(magnitude, mut exponent)
-    // magnitude = fraction * 2^exponent, fraction in [0.5, 1): 1.f * 2^(exponent - 1).
+    # magnitude = fraction * 2^exponent, fraction in [0.5, 1): 1.f * 2^(exponent - 1).
     mut biased = exponent - 1 + 1023
     mut mantissa = int(fraction * float(9007199254740992))
 
     if (biased <= 0) {
-        // Subnormal: the mantissa shifted, the exponent 0.
+        # Subnormal: the mantissa shifted, the exponent 0.
         mantissa = int(fraction * float(9007199254740992)) >> (1 - biased)
         biased = 0
     } else {
         mantissa -= 4503599627370496
     }
 
-    // The 52 bits of the mantissa, then 11 of the exponent, then the sign.
+    # The 52 bits of the mantissa, then 11 of the exponent, then the sign.
     for i in range(6) {
         bytes.push(byte(mantissa >> (8 * i) & 0xFF))
     }
@@ -60,7 +60,7 @@ export function floatBits(number: float): byte[] {
     return bytes
 }
 
-// The bits of a float as a word.
+# The bits of a float as a word.
 export function floatWord(number: float): int {
     immut bytes = floatBits(number)
     mut word = 0
@@ -72,12 +72,12 @@ export function floatWord(number: float): int {
     return word
 }
 
-// The 16 bytes of a decimal constant (koji_decimal_literal of the prelude): the coefficient
-// (high * 10^17 + low) in its low 113 bits, then the exponent plus 6176, then the sign; computed in
-// limbs of 16 bits.
+# The 16 bytes of a decimal constant (koji_decimal_literal of the prelude): the coefficient
+# (high * 10^17 + low) in its low 113 bits, then the exponent plus 6176, then the sign; computed in
+# limbs of 16 bits.
 export function decimalBits(negative: boolean, high: int, low: int, exponent: int): byte[] {
     mut limbs = [0, 0, 0, 0, 0, 0, 0, 0]
-    // 10^17 in limbs of 16 bits.
+    # 10^17 in limbs of 16 bits.
     immut ten17 = limbsOf(100000000000000000)
     immut highLimbs = limbsOf(high)
 
@@ -111,8 +111,8 @@ export function decimalBits(negative: boolean, high: int, low: int, exponent: in
         carry = sum >> 16
     }
 
-    // The exponent (14 bits) from bit 49 of the high word, then the sign: in limbs 7 (bits 112
-    // to 127) and 6 (bits 96 to 111).
+    # The exponent (14 bits) from bit 49 of the high word, then the sign: in limbs 7 (bits 112
+    # to 127) and 6 (bits 96 to 111).
     immut biased = exponent + 6176
     limbs[7] = (limbs[7] & 0x1) | (biased & 0x3FFF) << 1 | (if (negative) { 0x8000 } else { 0 })
     mut bytes: byte[] = []

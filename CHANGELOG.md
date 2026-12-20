@@ -2,29 +2,20 @@
 
 ## Unreleased
 
-### Added
-
--   The benchmarks of the generated code (`bench/run.sh`): binary trees, fannkuch, n-body, spectral norm and a count of words, each in Koji and in safe Rust (`rustc -O`, its standard library only), checked to print the same and timed. Koji takes 0.55 to 1.2 times Rust's time on four of them (binary trees are faster, by Koji's allocator) and 1.5 on n-body, where Rust checks no float; the goal of 1.0 is 1.2 at most.
-
 ### Changed
 
--   `kojic test` shows the exit status of a test that ends with nothing on its standard error output (as one stopped by an exception of the processor on Windows), in decimal and in hexadecimal.
--   A `while (true)` with no `break` of its own never ends, as `panic` does: a function can end with one whose body returns, with no `return` after it.
+-   Koji takes 0.55 to 1.2 times Rust's time on four of the benchmarks (`bench/run.sh`) and 1.5 on n-body, where Rust checks no float.
 -   A function, a method, a type or a variable of the top level that its module neither uses nor exports is an error, as an unread local variable and an unused import are: code that compiles has nothing left over. A function used only by itself, or by declarations that are not used either (as two functions that only call each other), is not used; a move-only value held until the end is, and so are `drop` and `display`, which the compiler calls. The compiler and the library lost the 15 such declarations they had.
--   The seeds of the compiler (`bootstrap/seed/`) are kept as they are, not compressed: building Koji needs nothing but the repository (no `gzip`, no PowerShell on Windows). Git compresses them itself, so the repository weighs about the same.
 
 ### Fixed
 
+-   Texts that 0.6.0 took for comments when `//` became `#` are as they were: the URIs `file://` of the language server, the target of a request in absolute form that `http.serve` reads (`http://host/path`), and the table of long names of an archive (`//`) that the linker skips.
 -   A task is no longer preempted while it holds a lock of the runtime: one preempted in the lock of an `exclusive` block left the tasks that wanted it spinning on every thread, and the program never ended (on one thread, most of the time).
 -   An operation on floats whose result is never read checks it again: `mut s = x * y` overflowing, then `s = z`, panics, as an `int` does (the checks of one line made one counted a result read nowhere as covered).
 
 ### Faster
 
 -   A loop whose rounds make the same operations on floats (the pairs of bodies of n-body) runs two rounds as one where it can, each operation on both values at once in the registers of two floats; its stores wait for the end of the two, and where one would panic or take a slow path the loop runs the round alone as before: n-body 14% fewer instructions, 10% faster.
--   A conversion to `float` no longer waits for the one before it (`cvtsi2sd` kept the register of its last result): loops of floats about twice as fast (spectral norm from 1.45 s to 0.69 s).
--   Division and remainder of an `int` by a constant power of two are shifts.
--   A field of an item of a list is set in place when the list and the item have one owner, without a call.
--   A loop no longer drops again, at each round, the values that died before it.
 -   An item read or set at an index of `range(list.length())` (or of a range that starts at 0 or above and ends at the length) checks no bounds while nothing changes the length of the list: n-body 13% fewer instructions.
 -   The compiler finds what is live in each function once instead of three times: building the compiler takes 19% fewer instructions.
 -   Small functions of other files and of the standard library are inlined too (the messages of their panics still name their files and lines), and a `Result` or an `Option` an inlined function returns is not made when the `match` after the call takes it apart: `math.sqrt` of a float is the instruction of the processor, with no record allocated (n-body 12% fewer instructions).
@@ -79,6 +70,34 @@
 -   A small loop with no loop in it (16 instructions) runs two rounds at a time: its blocks once more after it, each round with its own test, and only the second checks for preemption; the values of a round only get registers of their own in the second. Fannkuch from 0.23 s to 0.21 s (7% fewer instructions), spectralnorm 4% fewer instructions; building the compiler takes 1.6% more.
 -   A function of up to 8 instructions that calls one too large to inline (more than 8 blocks or 40 instructions) is inlined, with that call: the lookups of maps go through `noted` and `positionOf` without their calls. The count of words from 0.107 s to 0.099 s (4% fewer instructions); building the compiler takes 0.5% more.
 -   A small function that reads the bytes of a string or the items of a list by their address is inlined too: the string or the list it is given lives until the inlined body ends, as it would for a call. The count of words splits its lines with no call (2% fewer instructions); building the compiler takes 1% more.
+
+## 0.6.0 (preview)
+
+### Breaking changes
+
+-   Line comments now begin with `#` instead of `//`.
+-   Block comments (`/* ... */`) have been removed.
+-   `//` is now the root operator.
+
+### Added
+
+-   Root and compound root assignment operators (`//` and `//=`).
+-   `math.root` for computing roots and handling mathematical errors.
+-   The benchmarks of the generated code (`bench/run.sh`): binary trees, fannkuch, n-body, spectral norm and a count of words, each in Koji and in safe Rust (`rustc -O`, its standard library only), checked to print the same and timed. Koji takes 0.5 to 9 times Rust's time on them for now (binary trees are faster, by Koji's allocator); the goal of 1.0 is 1.2 at most.
+
+### Changed
+
+-   The lexer, formatter, language server and syntax highlighting now support the new comment syntax.
+-   `kojic test` shows the exit status of a test that ends with nothing on its standard error output (as one stopped by an exception of the processor on Windows), in decimal and in hexadecimal.
+-   A `while (true)` with no `break` of its own never ends, as `panic` does: a function can end with one whose body returns, with no `return` after it.
+-   The seeds of the compiler (`bootstrap/seed/`) are kept as they are, not compressed: building Koji needs nothing but the repository (no `gzip`, no PowerShell on Windows). Git compresses them itself, so the repository weighs about the same.
+
+### Faster
+
+-   A conversion to `float` no longer waits for the one before it (`cvtsi2sd` kept the register of its last result): loops of floats about twice as fast (spectral norm from 1.45 s to 0.69 s).
+-   Division and remainder of an `int` by a constant power of two are shifts.
+-   A field of an item of a list is set in place when the list and the item have one owner, without a call.
+-   A loop no longer drops again, at each round, the values that died before it.
 
 ## 0.5.0 (preview)
 

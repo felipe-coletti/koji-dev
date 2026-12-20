@@ -1,7 +1,7 @@
-// Programs built by `kojic build` and run, with other files (test/cases.kj): as
-// test/cases/compiler.txt, and `---- main <name>` names the program's file, `---- file <path>`
-// writes another file next to it, and `---- stderr` is what the program must print on its standard
-// error output.
+# Programs built by `kojic build` and run, with other files (test/cases.kj): as
+# test/cases/compiler.txt, and `---- main <name>` names the program's file, `---- file <path>`
+# writes another file next to it, and `---- stderr` is what the program must print on its standard
+# error output.
 
 ==== objects_sum_types_and_match
 ---- main records.kj
@@ -249,7 +249,7 @@ import task
 
 print('counter loaded')
 
-// What the functions of the module change: in a cell, as tasks may call them at the same time.
+# What the functions of the module change: in a cell, as tasks may call them at the same time.
 export immut count = task.shared(0)
 
 export function increment(): int {

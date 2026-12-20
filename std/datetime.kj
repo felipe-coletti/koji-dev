@@ -1,11 +1,11 @@
-// The `datetime` module: dates and times in UTC, and their text (see
-// doc/standard-library/datetime.md). A timestamp is a number of seconds since 0000-01-01 00:00:00
-// UTC, the epoch of Koji, in the proleptic Gregorian calendar (see `time`).
+# The `datetime` module: dates and times in UTC, and their text (see
+# doc/standard-library/datetime.md). A timestamp is a number of seconds since 0000-01-01 00:00:00
+# UTC, the epoch of Koji, in the proleptic Gregorian calendar (see `time`).
 
 import time
 import math
 
-// The days from 0000-01-01 to 1970-01-01, where the computations of the calendar count from.
+# The days from 0000-01-01 to 1970-01-01, where the computations of the calendar count from.
 immut unixDays = 719528
 
 export type DateTime = {
@@ -17,15 +17,15 @@ export type DateTime = {
     second: int
 }
 
-// `2025-04-20 14:30:00`.
+# `2025-04-20 14:30:00`.
 function DateTime.display(self): string {
     return `${padded(self.year, 4)}-${padded(self.month, 2)}-${padded(self.day, 2)} ${padded(self.hour, 2)}:${padded(self.minute, 2)}:${padded(self.second, 2)}`
 }
 
 export type DateError = {
-    // The text does not follow the pattern.
+    # The text does not follow the pattern.
     PatternMismatch(text: string, pattern: string)
-    // A date that does not exist: `2025-02-30`.
+    # A date that does not exist: `2025-02-30`.
     InvalidDate(text: string)
 }
 
@@ -36,19 +36,19 @@ function DateError.display(self): string {
     }
 }
 
-// The current date and time.
+# The current date and time.
 export function now(): DateTime {
     return dateOf(math.floor(time.now()))
 }
 
-// The current date: `2025-04-20`.
+# The current date: `2025-04-20`.
 export function today(): string {
     immut date = now()
     return `${padded(date.year, 4)}-${padded(date.month, 2)}-${padded(date.day, 2)}`
 }
 
-// The date of `timestamp` as `pattern` writes it: `yyyy`, `mm`, `dd`, `hh`, `min` and `ss` (in any
-// case) are its parts, any other character stands for itself.
+# The date of `timestamp` as `pattern` writes it: `yyyy`, `mm`, `dd`, `hh`, `min` and `ss` (in any
+# case) are its parts, any other character stands for itself.
 export function format(timestamp: decimal, pattern: string): string {
     immut date = dateOf(math.floor(timestamp))
     mut out = ''
@@ -68,8 +68,8 @@ export function format(timestamp: decimal, pattern: string): string {
     return out
 }
 
-// The timestamp of the date that `text` writes as `pattern` does (the parts it leaves out are
-// those of 1970-01-01 00:00:00).
+# The timestamp of the date that `text` writes as `pattern` does (the parts it leaves out are
+# those of 1970-01-01 00:00:00).
 export function parse(text: string, pattern: string): Result[int, DateError] {
     immut chars = text.chars()
     mut position = 0
@@ -115,7 +115,7 @@ export function parse(text: string, pattern: string): Result[int, DateError] {
     return Ok((daysFromCivil(date.year, date.month, date.day) + unixDays) * 86400 + date.hour * 3600 + date.minute * 60 + date.second)
 }
 
-// The parts of a pattern.
+# The parts of a pattern.
 type Token = {
     Year
     Month
@@ -180,7 +180,7 @@ function startsWith(chars: char[], start: int, word: string): boolean {
     return true
 }
 
-// The date and time of `timestamp`.
+# The date and time of `timestamp`.
 function dateOf(timestamp: int): DateTime {
     immut days = floorDiv(timestamp, 86400) - unixDays
     immut seconds = timestamp - (days + unixDays) * 86400
@@ -188,7 +188,7 @@ function dateOf(timestamp: int): DateTime {
     return { year: civil[0], month: civil[1], day: civil[2], hour: seconds / 3600, minute: seconds % 3600 / 60, second: seconds % 60 }
 }
 
-// The year, month and day of a number of days since 1970-01-01 (Howard Hinnant's algorithm).
+# The year, month and day of a number of days since 1970-01-01 (Howard Hinnant's algorithm).
 function civilFromDays(days: int): int[] {
     immut z = days + 719468
     immut era = floorDiv(z, 146097)
@@ -223,13 +223,13 @@ function daysInMonth(year: int, month: int): int {
     return 31
 }
 
-// `a / b` rounded down (for a positive `b`).
+# `a / b` rounded down (for a positive `b`).
 function floorDiv(a: int, b: int): int {
     immut quotient = a / b
     return if (a % b < 0) { quotient - 1 } else { quotient }
 }
 
-// `n` with zeros before it, `width` characters in all (the sign counts): `-005`.
+# `n` with zeros before it, `width` characters in all (the sign counts): `-005`.
 function padded(n: int, width: int): string {
     if (n < 0) { return `-${padded(-n, width - 1)}` }
 

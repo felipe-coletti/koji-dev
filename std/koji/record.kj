@@ -1,9 +1,9 @@
-// `koji:record`: the records (the values of declared types: objects and the variants of sum types,
-// `Option` and `Result` among them), in the library of the runtime written in Koji (C calls these
-// functions by their names). A record is 3 words, its count of references, its type (a
-// `KojiRecordType`) and its variant, then the words of its fields (the generated code makes
-// records, sets and reads their fields and counts their references inline). Two variables share a
-// record until one of them changes it.
+# `koji:record`: the records (the values of declared types: objects and the variants of sum types,
+# `Option` and `Result` among them), in the library of the runtime written in Koji (C calls these
+# functions by their names). A record is 3 words, its count of references, its type (a
+# `KojiRecordType`) and its variant, then the words of its fields (the generated code makes
+# records, sets and reads their fields and counts their references inline). Two variables share a
+# record until one of them changes it.
 
 import { Address, CSize, distance, isNull, lowWord, offset, read, wide, write } from 'koji:unsafe'
 import { cText, dropped } from 'koji:core'
@@ -30,7 +30,7 @@ extern function koji_record_type_name(record: Address): Address
 extern function koji_record_opaque(record: Address): boolean
 extern function koji_record_shown(record: Address): string
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
-// The text of a string as written in code (std/koji/text.kj).
+# The text of a string as written in code (std/koji/text.kj).
 extern function koji_string_repr(text: string): string
 
 function tagOf(record: Address): int {
@@ -38,15 +38,15 @@ function tagOf(record: Address): int {
     return tag
 }
 
-// The fields of a record that tasks now share, marked as shared too (koji:prelude marked the
-// record).
+# The fields of a record that tasks now share, marked as shared too (koji:prelude marked the
+# record).
 extern function koji_record_mark(record: Address) {
     for index in range(koji_record_field_count(record)) {
         koji_element_mark(koji_record_field_type(record, index), koji_record_field_slot(record, index))
     }
 }
 
-// The record in `variable`, made its own (copied when another variable shares it).
+# The record in `variable`, made its own (copied when another variable shares it).
 function unshared(variable: Address): Address {
     immut record: Address = read(variable, 0)
     immut references: int = read(record, 0)
@@ -56,7 +56,7 @@ function unshared(variable: Address): Address {
     return copiedInto(variable, record, references)
 }
 
-// A copy of the record for `variable`, which gives up its reference (of the count `references`).
+# A copy of the record for `variable`, which gives up its reference (of the count `references`).
 function copiedInto(variable: Address, record: Address, references: int): Address {
     immut words = koji_record_words(record)
     immut copy = koji_memory_take(3 + words)
@@ -70,7 +70,7 @@ function copiedInto(variable: Address, record: Address, references: int): Addres
         koji_element_retain(koji_record_field_type(copy, index), koji_record_field_slot(copy, index))
     }
 
-    // The reference given up: the last one when the tasks that shared it let it go meanwhile.
+    # The reference given up: the last one when the tasks that shared it let it go meanwhile.
     if (dropped(record, references)) {
         write(record, 0, 1)
         koji_record_drop(record)
@@ -80,24 +80,24 @@ function copiedInto(variable: Address, record: Address, references: int): Addres
     return copy
 }
 
-// Makes the record in `variable` its own, for the generated code that changes a field in place (it
-// calls this only when the record is shared).
+# Makes the record in `variable` its own, for the generated code that changes a field in place (it
+# calls this only when the record is shared).
 extern function koji_record_unshare(variable: Address) {
     unshared(variable)
 }
 
-// The slot of a field, to change what it holds in place (`people[0].tags.push('a')`).
+# The slot of a field, to change what it holds in place (`people[0].tags.push('a')`).
 extern function koji_record_slot(variable: Address, index: CSize): Address {
     return koji_record_field_slot(unshared(variable), index)
 }
 
-// `record.field = value`.
+# `record.field = value`.
 extern function koji_record_set(variable: Address, index: CSize, value: Address) {
     immut record = unshared(variable)
     immut field = koji_record_field_type(record, index)
     immut slot = koji_record_field_slot(record, index)
     immut size = koji_element_size(field)
-    // Read first: `value` may be inside the old value of the field.
+    # Read first: `value` may be inside the old value of the field.
     immut kept = koji_memory_take(2)
     moveBytes(kept, value, size)
     koji_element_release(field, slot)
@@ -118,7 +118,7 @@ extern function koji_record_equal(a: Address, b: Address): boolean {
     return true
 }
 
-// The value as written in code: `{ x: 1, y: 2 }`, `Some(1)`, `None`.
+# The value as written in code: `{ x: 1, y: 2 }`, `Some(1)`, `None`.
 extern function koji_record_repr(record: Address): string {
     if (koji_record_opaque(record)) { return koji_record_shown(record) }
 
@@ -161,7 +161,7 @@ function fieldRepr(record: Address, index: int): string {
     return koji_element_repr(koji_record_field_type(record, index), koji_record_field_slot(record, index))
 }
 
-// A name as code writes it: a letter or `_`, then letters, digits and `_` (as Unicode has them).
+# A name as code writes it: a letter or `_`, then letters, digits and `_` (as Unicode has them).
 function isIdentifier(name: string): boolean {
     mut first = true
 
@@ -177,8 +177,8 @@ function isIdentifier(name: string): boolean {
     return not first
 }
 
-// The text `print` shows: a readable message for an error of the standard library (`'x' is not a
-// valid number`), the text of an opaque type, or else the value as written in code.
+# The text `print` shows: a readable message for an error of the standard library (`'x' is not a
+# valid number`), the text of an opaque type, or else the value as written in code.
 extern function koji_record_display(record: Address): string {
     if (koji_record_opaque(record)) { return koji_record_shown(record) }
 
@@ -197,9 +197,9 @@ extern function koji_record_display(record: Address): string {
     return koji_record_repr(record)
 }
 
-// The message of an error of the standard library, from the texts of its fields, or '' for another
-// value (`ParseError` and `TextError`, which the compiler declares; the errors of the modules
-// written in Koji have `display` methods).
+# The message of an error of the standard library, from the texts of its fields, or '' for another
+# value (`ParseError` and `TextError`, which the compiler declares; the errors of the modules
+# written in Koji have `display` methods).
 function errorMessage(typeName: string, variant: string, record: Address): string {
     if (typeName == 'TextError' and variant == 'InvalidUtf8') { return `the bytes are not UTF-8 from byte ${fieldText(record, 0)}` }
 
@@ -212,14 +212,14 @@ function errorMessage(typeName: string, variant: string, record: Address): strin
     }
 }
 
-// The text of a field, as `print` shows it ('' for a field the variant does not have).
+# The text of a field, as `print` shows it ('' for a field the variant does not have).
 function fieldText(record: Address, index: int): string {
     if (index >= koji_record_field_count(record)) { return '' }
 
     return koji_element_text(koji_record_field_type(record, index), koji_record_field_slot(record, index))
 }
 
-// A hash of the variant and the fields.
+# A hash of the variant and the fields.
 extern function koji_record_hash(record: Address): int {
     mut hash = mixed(0, wide(tagOf(record), 0))
 

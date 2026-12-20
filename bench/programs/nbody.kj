@@ -1,5 +1,5 @@
-// The orbits of the Sun and the four giant planets, step by step: the energy of the system before
-// and after (in billionths). Floats, and a list of records changed in place.
+# The orbits of the Sun and the four giant planets, step by step: the energy of the system before
+# and after (in billionths). Floats, and a list of records changed in place.
 
 import math
 
@@ -91,7 +91,7 @@ mut bodies: Body[] = [
     planet([15.3796971148509165, -25.9193146099879641, 0.179258772950371181], [0.00268067772490389322, 0.00162824170038242295, -0.0000951592254519715870], 0.0000515138902046611451)
 ]
 
-// The Sun moves against the planets, so that the system as a whole does not.
+# The Sun moves against the planets, so that the system as a whole does not.
 mut px = float(0)
 mut py = float(0)
 mut pz = float(0)

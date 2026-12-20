@@ -1,19 +1,19 @@
-// The `cli` module: the arguments of a program of the command line, read as its options and
-// arguments declare them, with the help made from them (see doc/standard-library/cli.md).
-//
-//     immut command = cli.command('greet', 'Greets someone.')
-//         .flag('-l, --loud', 'Shout the greeting')
-//         .option('-t, --times <n>', 'How many times', '1')
-//         .argument('<name>', 'Who to greet')
-//     immut parsed = cli.parse(command)
-//
-// A declaration is written as a help shows it: `-l, --loud` (a flag), `-t, --times <n>` (an option
-// with a value), `<name>` (an argument), `[name]` (one that may be left out), `<names...>` (the
-// arguments left, at least one; `[names...]`, any).
+# The `cli` module: the arguments of a program of the command line, read as its options and
+# arguments declare them, with the help made from them (see doc/standard-library/cli.md).
+#
+#     immut command = cli.command('greet', 'Greets someone.')
+#         .flag('-l, --loud', 'Shout the greeting')
+#         .option('-t, --times <n>', 'How many times', '1')
+#         .argument('<name>', 'Who to greet')
+#     immut parsed = cli.parse(command)
+#
+# A declaration is written as a help shows it: `-l, --loud` (a flag), `-t, --times <n>` (an option
+# with a value), `<name>` (an argument), `[name]` (one that may be left out), `<names...>` (the
+# arguments left, at least one; `[names...]`, any).
 
 import system
 
-// What kind of value a declaration takes.
+# What kind of value a declaration takes.
 type Kind = {
     Flag
     Text
@@ -36,7 +36,7 @@ type Positional = {
     many: boolean
 }
 
-// A command: its options, its arguments and its subcommands.
+# A command: its options, its arguments and its subcommands.
 export opaque type Command = {
     name: string
     description: string
@@ -46,8 +46,8 @@ export opaque type Command = {
     subcommands: Command[]
 }
 
-// What the arguments of a command were: the values of its options and arguments, and the
-// subcommand chosen.
+# What the arguments of a command were: the values of its options and arguments, and the
+# subcommand chosen.
 export opaque type Parsed = {
     commandName: string
     flags: Set[string]
@@ -56,7 +56,7 @@ export opaque type Parsed = {
     declared: Command
 }
 
-// Why the arguments were not read: `--help` or `--version` (the text to show), or a mistake.
+# Why the arguments were not read: `--help` or `--version` (the text to show), or a mistake.
 export type CliError = {
     Help(text: string)
     Version(text: string)
@@ -71,27 +71,27 @@ function CliError.display(self): string {
     }
 }
 
-// A command named `name` (the name of the program, or of a subcommand), described in its help.
+# A command named `name` (the name of the program, or of a subcommand), described in its help.
 export function command(name: string, description: string): Command {
     return { name: name, description: description, versionText: '', options: [], positionals: [], subcommands: [] }
 }
 
-// `-l, --loud`: an option without a value, true when it is given.
+# `-l, --loud`: an option without a value, true when it is given.
 export function Command.flag(self, spec: string, help: string): Command {
     return self.declare(spec, help, Flag, '')
 }
 
-// `-o, --output <file>`: an option with a value, `fallback` when it is not given ('' for none).
+# `-o, --output <file>`: an option with a value, `fallback` when it is not given ('' for none).
 export function Command.option(self, spec: string, help: string, fallback: string): Command {
     return self.declare(spec, help, Text, fallback)
 }
 
-// `-n, --times <n>`: an option whose value is an int, `fallback` when it is not given.
+# `-n, --times <n>`: an option whose value is an int, `fallback` when it is not given.
 export function Command.number(self, spec: string, help: string, fallback: int): Command {
     return self.declare(spec, help, Number, `${fallback}`)
 }
 
-// `<name>`, `[name]`, `<names...>` or `[names...]`: an argument, in the order declared.
+# `<name>`, `[name]`, `<names...>` or `[names...]`: an argument, in the order declared.
 export function Command.argument(self, spec: string, help: string): Command {
     immut required = spec.startsWith('<') and spec.endsWith('>')
     immut optional = spec.startsWith('[') and spec.endsWith(']')
@@ -116,14 +116,14 @@ export function Command.argument(self, spec: string, help: string): Command {
     return changed
 }
 
-// A subcommand (`git add`): its own options and arguments, after its name.
+# A subcommand (`git add`): its own options and arguments, after its name.
 export function Command.subcommand(self, sub: Command): Command {
     mut changed = self
     changed.subcommands.push(sub)
     return changed
 }
 
-// The version that `--version` shows.
+# The version that `--version` shows.
 export function Command.version(self, version: string): Command {
     mut changed = self
     changed.versionText = version
@@ -185,11 +185,11 @@ function isName(text: string): boolean {
     return text != ''
 }
 
-// Reading
+# Reading
 
-// The arguments of the program, read as `command` declares them. `--help` shows the help and
-// `--version` the version, and the program ends; a mistake is shown with how to get the help, and
-// the program ends with the code 2.
+# The arguments of the program, read as `command` declares them. `--help` shows the help and
+# `--version` the version, and the program ends; a mistake is shown with how to get the help, and
+# the program ends with the code 2.
 export function parse(command: Command): Parsed {
     return match (parseArgs(command, system.args())) {
         Ok(parsed) => parsed
@@ -208,7 +208,7 @@ export function parse(command: Command): Parsed {
     }
 }
 
-// The arguments given (without the name of the program), read as `command` declares them.
+# The arguments given (without the name of the program), read as `command` declares them.
 export function parseArgs(command: Command, args: string[]): Result[Parsed, CliError] {
     mut parsed: Parsed = { commandName: '', flags: Set.from([]), values: [:], lists: [:], declared: command }
     readInto(command, command.name, args, mut parsed)?
@@ -225,7 +225,7 @@ function readInto(command: Command, path: string, args: string[], mut parsed: Pa
         i += 1
 
         if (onlyArguments or arg == '-' or not arg.startsWith('-')) {
-            // The first argument may be a subcommand, which reads the rest.
+            # The first argument may be a subcommand, which reads the rest.
             if (positionals.length() == 0 and command.subcommands.length() > 0 and not onlyArguments) {
                 immut sub = match (subcommandNamed(command, arg)) {
                     Some(found) => found
@@ -250,7 +250,7 @@ function readInto(command: Command, path: string, args: string[], mut parsed: Pa
 
         if (arg == '--version' and command.versionText != '') { return Err(Version(`${path} ${command.versionText}`)) }
 
-        // `--name`, `--name=value`, `--name value`.
+        # `--name`, `--name=value`, `--name value`.
         if (arg.startsWith('--')) {
             immut equals = match (arg.indexOf('=')) {
                 Some(at) => at
@@ -284,7 +284,7 @@ function readInto(command: Command, path: string, args: string[], mut parsed: Pa
             continue
         }
 
-        // `-l`, `-lv` (flags together), `-t 3`, `-t3`.
+        # `-l`, `-lv` (flags together), `-t 3`, `-t3`.
         mut at = 1
 
         while (at < arg.length()) {
@@ -314,7 +314,7 @@ function readInto(command: Command, path: string, args: string[], mut parsed: Pa
         }
     }
 
-    // The arguments, in order: the last may take those left.
+    # The arguments, in order: the last may take those left.
     mut next = 0
 
     for each in command.positionals {
@@ -356,7 +356,7 @@ function minOf(a: int, b: int): int {
     return b
 }
 
-// The value of an option, checked for its kind.
+# The value of an option, checked for its kind.
 function store(option: Declared, value: string, path: string, mut parsed: Parsed): Result[void, CliError] {
     if (option.kind == Number) {
         match (int(value)) {
@@ -369,7 +369,7 @@ function store(option: Declared, value: string, path: string, mut parsed: Parsed
     return Ok()
 }
 
-// The options not given take their fallbacks.
+# The options not given take their fallbacks.
 function setDefaults(command: Command, mut parsed: Parsed) {
     for each in command.options {
         if (each.kind != Flag and not parsed.values.has(each.long)) { parsed.values[each.long] = each.fallback }
@@ -428,12 +428,12 @@ function subcommandNames(command: Command): string[] {
     return names
 }
 
-// A mistake, with how to get the help.
+# A mistake, with how to get the help.
 function mistake(path: string, message: string): string {
     return `${path}: ${message}\nRun '${path} --help' for help.`
 }
 
-// ` (did you mean '--loud'?)` when a name is close to what was written.
+# ` (did you mean '--loud'?)` when a name is close to what was written.
 function suggestion(written: string, names: string[]): string {
     mut best = ''
     mut bestDistance = 3
@@ -452,7 +452,7 @@ function suggestion(written: string, names: string[]): string {
     return ` (did you mean '${best}'?)`
 }
 
-// The edits (a character added, removed or changed) from one text to the other.
+# The edits (a character added, removed or changed) from one text to the other.
 function editDistance(a: string, b: string): int {
     immut first = a.chars()
     immut second = b.chars()
@@ -476,7 +476,7 @@ function editDistance(a: string, b: string): int {
     return previous[second.length()]
 }
 
-// The help
+# The help
 
 function helpOf(command: Command, path: string): string {
     mut usage = `Usage: ${path} [options]`
@@ -522,7 +522,7 @@ function helpOf(command: Command, path: string): string {
 
     if (command.versionText != '') { options.push(['    --version', 'Show the version']) }
 
-    // The descriptions in one column.
+    # The descriptions in one column.
     mut width = 0
 
     for row in rows + commands + options {
@@ -564,16 +564,16 @@ function firstLine(text: string): string {
     }
 }
 
-// The values
+# The values
 
-// Whether the flag `name` (its long name) was given.
+# Whether the flag `name` (its long name) was given.
 export function Parsed.flag(self, name: string): boolean {
     self.check(name, 'flag')
     return self.flags.has(name)
 }
 
-// The value of the option or argument `name`: what was given, or its fallback ('' for an argument
-// left out).
+# The value of the option or argument `name`: what was given, or its fallback ('' for an argument
+# left out).
 export function Parsed.value(self, name: string): string {
     return match (self.values.get(name)) {
         Some(found) => found
@@ -581,7 +581,7 @@ export function Parsed.value(self, name: string): string {
     }
 }
 
-// The value of an option declared with `number`.
+# The value of an option declared with `number`.
 export function Parsed.number(self, name: string): int {
     self.check(name, 'number')
     return match (int(self.value(name))) {
@@ -590,7 +590,7 @@ export function Parsed.number(self, name: string): int {
     }
 }
 
-// The arguments of `<names...>` or `[names...]`.
+# The arguments of `<names...>` or `[names...]`.
 export function Parsed.list(self, name: string): string[] {
     return match (self.lists.get(name)) {
         Some(found) => found
@@ -598,12 +598,12 @@ export function Parsed.list(self, name: string): string[] {
     }
 }
 
-// The subcommand chosen ('' for none; `remote add` for one inside another).
+# The subcommand chosen ('' for none; `remote add` for one inside another).
 export function Parsed.command(self): string {
     return self.commandName
 }
 
-// Whether `name` is declared as a flag (or a number) in the command or its subcommands.
+# Whether `name` is declared as a flag (or a number) in the command or its subcommands.
 function Parsed.check(self, name: string, kind: string) {
     if (not declaresKind(self.declared, name, kind)) { panic(`'${name}' is not a ${kind} of the command`) }
 }

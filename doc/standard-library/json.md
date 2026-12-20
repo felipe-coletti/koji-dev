@@ -45,7 +45,7 @@ type Json = {
 ```koji
 type JsonError = {
     Syntax(message: string, line: int, column: int)
-    NumberOutOfRange(text: string, line: int, column: int) // an integer too large for int
+    NumberOutOfRange(text: string, line: int, column: int) # an integer too large for int
 }
 ```
 
@@ -58,7 +58,7 @@ immut text: string = '{"name": "koji", "year": 2025}'
 
 match (json.parse(text)) {
     Ok(Object(fields)) => match (fields['name']) {
-        String(name) => print(name) // koji
+        String(name) => print(name) # koji
         _ => print('name is not a string')
     }
     Ok(_) => print('expected an object')
@@ -74,11 +74,11 @@ import json
 match (json.parse('{"name": "koji", "year": 2025}')) {
     Ok(data) => {
         match (json.get(data, 'year')) {
-            Some(year) => print(json.asInt(year)) // Some(2025)
+            Some(year) => print(json.asInt(year)) # Some(2025)
             None => print('no year')
         }
 
-        print(json.stringify(data)) // {"name":"koji","year":2025}
+        print(json.stringify(data)) # {"name":"koji","year":2025}
     }
     Err(error) => print(error)
 }
@@ -89,5 +89,5 @@ Building a value to convert:
 ```koji
 import json
 
-print(json.stringify(json.Array([json.Int(1), json.Decimal(2.0), json.Null]))) // [1,2.0,null]
+print(json.stringify(json.Array([json.Int(1), json.Decimal(2.0), json.Null]))) # [1,2.0,null]
 ```

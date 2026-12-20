@@ -1,9 +1,9 @@
-// `koji:linux`: Linux for the runtime, the module `koji:os` is on Linux (each system has one, with
-// the same functions: koji:macos, koji:windows; the compiler takes the one of its target, and the
-// common modules know no system). Its poller is epoll. It calls the kernel itself, never the C
-// library (`koji_system_call`: the calls of Linux are its stable interface; see "The C library only
-// where the system asks for it" in doc/internals.md); of koji:posix it takes only the start of the
-// stack of a task, which calls nothing.
+# `koji:linux`: Linux for the runtime, the module `koji:os` is on Linux (each system has one, with
+# the same functions: koji:macos, koji:windows; the compiler takes the one of its target, and the
+# common modules know no system). Its poller is epoll. It calls the kernel itself, never the C
+# library (`koji_system_call`: the calls of Linux are its stable interface; see "The C library only
+# where the system asks for it" in doc/internals.md); of koji:posix it takes only the start of the
+# stack of a task, which calls nothing.
 
 import system
 import { SocketNumbers } from 'koji:sockets'
@@ -12,33 +12,33 @@ import { cString, cText, linuxErrorText } from 'koji:core'
 import { Address, CInt, CSize, Never, allocate, charOfCode, distance, free, nullAddress, offset, read, valgrind, write } from 'koji:unsafe'
 
 extern function koji_system_errno(): CInt
-// errno: a word of the program's own (native.kj), no C library's.
+# errno: a word of the program's own (native.kj), no C library's.
 extern function errnoLocation(): Address from 'koji_errno_place'
-// A call of the kernel: its number and up to six arguments (words), its result or minus the error
-// (written by the compiler: native.kj).
+# A call of the kernel: its number and up to six arguments (words), its result or minus the error
+# (written by the compiler: native.kj).
 extern function koji_system_call(number: int, a: int, b: int, c: int, d: int, e: int, f: int): int
-// The call that does not return (exit_group).
+# The call that does not return (exit_group).
 extern function koji_system_end(number: int, a: int, b: int, c: int, d: int, e: int, f: int): Never from 'koji_system_call'
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function findByte(bytes: Address, value: int, size: CSize): Address from 'koji_bytes_find'
 extern function textLength(text: Address): int from 'koji_bytes_length'
-// A thread of the kernel running `code` with `state` (native.kj): its id, or minus the error.
+# A thread of the kernel running `code` with `state` (native.kj): its id, or minus the error.
 extern function koji_thread_clone(flags: int, stack: Address, code: Address, state: Address): int
-// A thread of the C library (pthread_create: 0 or an error) where the program calls shared
-// libraries, else -1 (native.kj, in the object of the program).
+# A thread of the C library (pthread_create: 0 or an error) where the program calls shared
+# libraries, else -1 (native.kj, in the object of the program).
 extern function koji_c_thread_start(code: Address, state: Address, place: Address): int
 extern function koji_environment_value(name: Address): Address
-// The vDSO: its address and its clock_gettime (native.kj), and a call of one of its functions.
+# The vDSO: its address and its clock_gettime (native.kj), and a call of one of its functions.
 extern function vdsoPlace(): Address from 'koji_vdso_place'
 extern function koji_vdso_call(code: int, a: int, b: int): int
 extern function koji_task_wait_fd(fd: int, writing: boolean, deadline: int): int
 extern function koji_monotonic_nanoseconds(): int
 
-// The calls of the kernel.
+# The calls of the kernel.
 
-// What differs by processor: on x86-64, or on arm64. The numbers of the calls (arm64 has the generic
-// table of Linux, which has none of the old calls that newer ones made needless: epoll_wait, pipe,
-// poll...), and a few flags.
+# What differs by processor: on x86-64, or on arm64. The numbers of the calls (arm64 has the generic
+# table of Linux, which has none of the old calls that newer ones made needless: epoll_wait, pipe,
+# poll...), and a few flags.
 function forProcessor(x64: int, arm64: int): int {
     return match (system.architecture) {
         X64 => x64
@@ -46,11 +46,11 @@ function forProcessor(x64: int, arm64: int): int {
     }
 }
 
-// The result of a call as the C library gives it: an error (from -4095 to -1) in errno, and -1.
+# The result of a call as the C library gives it: an error (from -4095 to -1) in errno, and -1.
 function kernel(result: int): int {
     if (result >= 0 or result < -4095) { return result }
 
-    // errno is an int of C, of 4 bytes: written as a char, which has 4.
+    # errno is an int of C, of 4 bytes: written as a char, which has 4.
     write(errnoLocation(), 0, charOfCode(-result))
     return -1
 }
@@ -63,7 +63,7 @@ function addressOf(word: int): Address {
     return offset(nullAddress(), word)
 }
 
-// mmap of `size` bytes (PROT_READ | PROT_WRITE, the flags given, no file), or none.
+# mmap of `size` bytes (PROT_READ | PROT_WRITE, the flags given, no file), or none.
 function mapped(size: int, flags: int): Address {
     immut block = kernel(koji_system_call(forProcessor(9, 222), 0, size, 3, flags, -1, 0))
     return if (block == -1) { nullAddress() } else { addressOf(block) }
@@ -73,13 +73,13 @@ function unmapped(block: Address, size: int) {
     kernel(koji_system_call(forProcessor(11, 215), word(block), size, 0, 0, 0, 0))
 }
 
-// fcntl with an argument.
+# fcntl with an argument.
 function control(fd: int, command: int, argument: int): int {
     return kernel(koji_system_call(forProcessor(72, 25), fd, command, argument, 0, 0, 0))
 }
 
-// clock_gettime of `clock`, a `struct timespec` at `words`: its nanoseconds. By the vDSO, which reads
-// the clock without entering the kernel, where it has the function; else by the kernel.
+# clock_gettime of `clock`, a `struct timespec` at `words`: its nanoseconds. By the vDSO, which reads
+# the clock without entering the kernel, where it has the function; else by the kernel.
 function clockNanoseconds(clock: int, words: Address): int {
     immut fast = vdsoClock()
 
@@ -90,8 +90,8 @@ function clockNanoseconds(clock: int, words: Address): int {
     return seconds * 1000000000 + nanoseconds
 }
 
-// The clock_gettime of the vDSO (__vdso_clock_gettime; __kernel_clock_gettime on arm64), looked for
-// once: its address, or 0 where the kernel gave no vDSO (valgrind gives none) or it has none.
+# The clock_gettime of the vDSO (__vdso_clock_gettime; __kernel_clock_gettime on arm64), looked for
+# once: its address, or 0 where the kernel gave no vDSO (valgrind gives none) or it has none.
 function vdsoClock(): int {
     immut place = vdsoPlace()
     immut known: int = read(place, 8)
@@ -104,15 +104,15 @@ function vdsoClock(): int {
     return found
 }
 
-// The address of a function the vDSO at `base` (an object of ELF, in memory) defines, by its table of
-// symbols and their hashes (DT_HASH, which the vDSO of x86-64 and of arm64 have): `which` 0 for
-// __vdso_clock_gettime, 1 for __kernel_clock_gettime. 0 when it has none.
+# The address of a function the vDSO at `base` (an object of ELF, in memory) defines, by its table of
+# symbols and their hashes (DT_HASH, which the vDSO of x86-64 and of arm64 have): `which` 0 for
+# __vdso_clock_gettime, 1 for __kernel_clock_gettime. 0 when it has none.
 function vdsoSymbol(base: int, which: int): int {
     immut elf = addressOf(base)
     immut headers: int = read(elf, 32)
     immut count = unsignedAt(elf, 56, 2)
-    // The difference between the addresses of the object and those its headers say (from the
-    // segment loaded at the start of the file), and its dynamic section.
+    # The difference between the addresses of the object and those its headers say (from the
+    # segment loaded at the start of the file), and its dynamic section.
     mut bias = -1
     mut dynamic = 0
 
@@ -154,8 +154,8 @@ function vdsoSymbol(base: int, which: int): int {
     immut wanted = if (which == 0) { '__vdso_clock_gettime' } else { '__kernel_clock_gettime' }
     immut total = unsignedAt(addressOf(hashes), 4, 4)
 
-    // Each symbol (an Elf64_Sym: its name at 0, its type and binding at 4, its section at 6, its
-    // value at 8): a function, defined, of the name.
+    # Each symbol (an Elf64_Sym: its name at 0, its type and binding at 4, its section at 6, its
+    # value at 8): a function, defined, of the name.
     for i in range(1, total) {
         immut symbol = addressOf(symbols + 24 * i)
         immut info = unsignedAt(symbol, 4, 1)
@@ -172,7 +172,7 @@ function vdsoSymbol(base: int, which: int): int {
     return 0
 }
 
-// An unsigned number of `width` bytes (little-endian) at `at`.
+# An unsigned number of `width` bytes (little-endian) at `at`.
 function unsignedAt(block: Address, at: int, width: int): int {
     mut value = 0
 
@@ -184,22 +184,22 @@ function unsignedAt(block: Address, at: int, width: int): int {
     return value
 }
 
-// O_NONBLOCK.
+# O_NONBLOCK.
 immut nonBlocking = 0x800
-// AT_FDCWD: a path from the current directory.
+# AT_FDCWD: a path from the current directory.
 immut currentDirectory = -100
-// The errors of the names of hosts (those of getaddrinfo): EAI_NONAME, EAI_AGAIN, EAI_SERVICE.
+# The errors of the names of hosts (those of getaddrinfo): EAI_NONAME, EAI_AGAIN, EAI_SERVICE.
 immut noName = -2
 immut tryAgain = -3
 immut noService = -8
 
-// O_DIRECTORY, whose number differs on arm64 (0x10000 is O_DIRECT there); the other flags of open
-// are the same.
+# O_DIRECTORY, whose number differs on arm64 (0x10000 is O_DIRECT there); the other flags of open
+# are the same.
 function directoryFlag(): int {
     return forProcessor(0x10000, 0x4000)
 }
 
-// The memory of the allocator (koji:memory): pages, MAP_PRIVATE | MAP_ANONYMOUS.
+# The memory of the allocator (koji:memory): pages, MAP_PRIVATE | MAP_ANONYMOUS.
 export function pagesNew(size: int): Address {
     return mapped(size, 2 | 0x20)
 }
@@ -208,27 +208,27 @@ export function pagesFree(block: Address, size: int) {
     unmapped(block, size)
 }
 
-// The memory of pages given back to the system, their addresses kept (MADV_DONTNEED: the pages are new ones, of zeros, when next touched); nothing to do
-// before they are used again.
+# The memory of pages given back to the system, their addresses kept (MADV_DONTNEED: the pages are new ones, of zeros, when next touched); nothing to do
+# before they are used again.
 export function pagesRelease(block: Address, size: int) {
     kernel(koji_system_call(forProcessor(28, 233), word(block), size, 4, 0, 0, 0))
 }
 
 export function pagesReuse(block: Address, size: int) {}
 
-// Pages grown or shrunk by the system, moved if it must (mremap, MREMAP_MAYMOVE), their bytes kept;
-// none when it cannot, and the allocator copies them.
+# Pages grown or shrunk by the system, moved if it must (mremap, MREMAP_MAYMOVE), their bytes kept;
+# none when it cannot, and the allocator copies them.
 export function pagesResize(block: Address, size: int, newSize: int): Address {
     immut moved = kernel(koji_system_call(forProcessor(25, 216), word(block), size, newSize, 1, 0, 0))
     return if (moved == -1) { nullAddress() } else { addressOf(moved) }
 }
 
-// The tasks (koji:task).
+# The tasks (koji:task).
 
-// A stack of `size` bytes (MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE: its memory given as it is
-// first used) above a guard of `guard` that the program cannot touch (mprotect, PROT_NONE).
-// Valgrind is told of it (VG_USERREQ__STACK_REGISTER), which keeps the number it gives in the last
-// word of the stack.
+# A stack of `size` bytes (MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE: its memory given as it is
+# first used) above a guard of `guard` that the program cannot touch (mprotect, PROT_NONE).
+# Valgrind is told of it (VG_USERREQ__STACK_REGISTER), which keeps the number it gives in the last
+# word of the stack.
 export function stackNew(size: int, guard: int): Address {
     immut block = mapped(size + guard, 2 | 0x20 | 0x4000)
 
@@ -255,29 +255,29 @@ export function stackStart(stack: Address, size: int, task: int): Address {
     return posixStackStart(stack, size, task)
 }
 
-// The nanoseconds of CLOCK_MONOTONIC (1), a `struct timespec` at `words`.
+# The nanoseconds of CLOCK_MONOTONIC (1), a `struct timespec` at `words`.
 export function monotonicNanoseconds(words: Address): int {
     return clockNanoseconds(1, words)
 }
 
-// Sleeps `nanoseconds` (nanosleep; a signal may end it early), with a `struct timespec` at `words`.
+# Sleeps `nanoseconds` (nanosleep; a signal may end it early), with a `struct timespec` at `words`.
 export function sleepFor(nanoseconds: int, words: Address) {
     write(words, 0, nanoseconds / 1000000000)
     write(words, 8, nanoseconds % 1000000000)
     kernel(koji_system_call(forProcessor(35, 101), word(words), 0, 0, 0, 0, 0))
 }
 
-// The poller: epoll (epoll_create1, EPOLL_CLOEXEC).
+# The poller: epoll (epoll_create1, EPOLL_CLOEXEC).
 export function pollerNew(): int {
     return kernel(koji_system_call(forProcessor(291, 20), 0x80000, 0, 0, 0, 0, 0))
 }
 
-// epoll_ctl.
+# epoll_ctl.
 function epollControl(poller: int, operation: int, fd: int, event: Address): int {
     return kernel(koji_system_call(forProcessor(233, 21), poller, operation, fd, word(event), 0, 0))
 }
 
-// The place of `data` in a `struct epoll_event` (after `events`, of 4 bytes): packed on x86-64.
+# The place of `data` in a `struct epoll_event` (after `events`, of 4 bytes): packed on x86-64.
 function epollData(): int {
     return match (system.architecture) {
         X64 => 4
@@ -285,9 +285,9 @@ function epollData(): int {
     }
 }
 
-// Watches `fd` until it is ready to read (or to write), with a `struct epoll_event` at `words`:
-// EPOLLIN or EPOLLOUT, with EPOLLONESHOT; EPOLL_CTL_MOD, or EPOLL_CTL_ADD for a socket not
-// watched yet (ENOENT). 0, or -1 (errno says why).
+# Watches `fd` until it is ready to read (or to write), with a `struct epoll_event` at `words`:
+# EPOLLIN or EPOLLOUT, with EPOLLONESHOT; EPOLL_CTL_MOD, or EPOLL_CTL_ADD for a socket not
+# watched yet (ENOENT). 0, or -1 (errno says why).
 export function pollerWatch(poller: int, fd: int, writing: boolean, words: Address): int {
     write(words, 0, (if (writing) { 4 } else { 1 }) | 1 << 30)
     write(words, epollData(), fd)
@@ -299,12 +299,12 @@ export function pollerWatch(poller: int, fd: int, writing: boolean, words: Addre
     return epollControl(poller, 1, fd, words)
 }
 
-// Waits at most `milliseconds` (-1: as long as it takes) for at most `most` sockets, their events
-// at `events`: how many are ready (0 for a signal, EINTR), their numbers at `ready`, or -1. The
-// pipe of the jobs done (`jobsDone`) is watched as a socket.
+# Waits at most `milliseconds` (-1: as long as it takes) for at most `most` sockets, their events
+# at `events`: how many are ready (0 for a signal, EINTR), their numbers at `ready`, or -1. The
+# pipe of the jobs done (`jobsDone`) is watched as a socket.
 export function pollerWait(poller: int, milliseconds: int, ready: Address, most: int, events: Address, words: Address, jobsDone: int): int {
     immut size = epollData() + 8
-    // epoll_pwait, with no mask of signals (arm64 has no epoll_wait).
+    # epoll_pwait, with no mask of signals (arm64 has no epoll_wait).
     immut count = kernel(koji_system_call(forProcessor(281, 22), poller, word(events), most, milliseconds, 0, 8))
 
     if (count < 0) { return if (koji_system_errno() == 4) { 0 } else { -1 } }
@@ -317,7 +317,7 @@ export function pollerWait(poller: int, milliseconds: int, ready: Address, most:
     return count
 }
 
-// The sockets (koji:net).
+# The sockets (koji:net).
 
 export function socketNumbers(): SocketNumbers {
     return { level: 1, reuseAddress: 2, socketError: 4, wouldBlock: 11, inProgress: 115, timedOut: 110, addressAt: 24, addressLength: false }
@@ -329,7 +329,7 @@ export function socketError(): int {
     return koji_system_errno()
 }
 
-// O_NONBLOCK cleared or set (F_GETFL, F_SETFL).
+# O_NONBLOCK cleared or set (F_GETFL, F_SETFL).
 export function setWaiting(fd: int, waiting: boolean) {
     immut flags = control(fd, 3, 0)
     control(fd, 4, if (waiting) { flags & ~nonBlocking } else { flags | nonBlocking })
@@ -339,23 +339,23 @@ export function closeSocket(fd: int) {
     kernel(koji_system_call(forProcessor(3, 57), fd, 0, 0, 0, 0, 0))
 }
 
-// A socket that the programs a program runs do not get (F_SETFD, FD_CLOEXEC).
+# A socket that the programs a program runs do not get (F_SETFD, FD_CLOEXEC).
 export function privateSocket(fd: int) {
     if (fd >= 0) { control(fd, 2, 1) }
 }
 
-// sendto, with no address: MSG_NOSIGNAL | MSG_DONTWAIT.
+# sendto, with no address: MSG_NOSIGNAL | MSG_DONTWAIT.
 export function sendNow(fd: int, bytes: Address, size: int): int {
     return kernel(koji_system_call(forProcessor(44, 206), fd, word(bytes), size, 0x4000 | 0x40, 0, 0))
 }
 
-// recvfrom, with no address: MSG_DONTWAIT.
+# recvfrom, with no address: MSG_DONTWAIT.
 export function receiveNow(fd: int, bytes: Address, size: int): int {
     return kernel(koji_system_call(forProcessor(45, 207), fd, word(bytes), size, 0x40, 0, 0))
 }
 
-// The calls of the sockets, by the kernel: socket, connect, bind, listen, accept4 (with no address
-// and no flags: arm64 has no accept), setsockopt, getsockopt.
+# The calls of the sockets, by the kernel: socket, connect, bind, listen, accept4 (with no address
+# and no flags: arm64 has no accept), setsockopt, getsockopt.
 export function socketOpen(domain: int, kind: int, protocol: int): int {
     return kernel(koji_system_call(forProcessor(41, 198), domain, kind, protocol, 0, 0, 0))
 }
@@ -384,21 +384,21 @@ export function socketOptionGet(fd: int, level: int, name: int, value: Address, 
     return kernel(koji_system_call(forProcessor(55, 209), fd, level, name, word(value), word(length), 0))
 }
 
-// The error of a call of the sockets, already in errno.
+# The error of a call of the sockets, already in errno.
 export function keepSocketError(error: int) {}
 
-// After a connection: the socket waits again (MSG_DONTWAIT does not).
+# After a connection: the socket waits again (MSG_DONTWAIT does not).
 export function afterConnect(fd: int) {
     setWaiting(fd, true)
 }
 
-// A socket accepted: its flags are its own.
+# A socket accepted: its flags are its own.
 export function accepted(fd: int) {}
 
-// A write to a closed connection: MSG_NOSIGNAL says it.
+# A write to a closed connection: MSG_NOSIGNAL says it.
 export function noPipeSignal(fd: int) {}
 
-// The message of an error of the names (those of glibc's gai_strerror), a text of C.
+# The message of an error of the names (those of glibc's gai_strerror), a text of C.
 export function dnsMessage(code: int): Address {
     immut text = match (code) {
         -2 => 'Name or service not known'
@@ -409,15 +409,15 @@ export function dnsMessage(code: int): Address {
     return cString(text)
 }
 
-// The system and the program (koji:prelude, koji:output, koji:start).
+# The system and the program (koji:prelude, koji:output, koji:start).
 
 export function errnoPlace(): Address {
     return errnoLocation()
 }
 
-// Whether a write to `fd` would not wait: ppoll with no time (a `struct timespec` of 0 after the
-// `struct pollfd` at `place`, of three words) says POLLOUT at once. The `struct pollfd`: the descriptor (4 bytes),
-// the events (2), the events that came (2).
+# Whether a write to `fd` would not wait: ppoll with no time (a `struct timespec` of 0 after the
+# `struct pollfd` at `place`, of three words) says POLLOUT at once. The `struct pollfd`: the descriptor (4 bytes),
+# the events (2), the events that came (2).
 export function outputReady(fd: int, place: Address): boolean {
     write(place, 0, fd & 0xFFFFFFFF | 4 << 32)
     write(place, 8, 0)
@@ -427,14 +427,14 @@ export function outputReady(fd: int, place: Address): boolean {
     return answer == 1 and (events >> 48) & 4 != 0
 }
 
-// A pipe, its two ends (ints of C) at `ends`, which the programs a program runs do not get
-// (pipe2, O_CLOEXEC): whether the system made it.
-// Lets the other threads run first (sched_yield).
+# A pipe, its two ends (ints of C) at `ends`, which the programs a program runs do not get
+# (pipe2, O_CLOEXEC): whether the system made it.
+# Lets the other threads run first (sched_yield).
 export function threadYield() {
     koji_system_call(forProcessor(24, 124), 0, 0, 0, 0, 0, 0)
 }
 
-// The processors the program may run on (sched_getaffinity: the bits of its mask), 1 at least.
+# The processors the program may run on (sched_getaffinity: the bits of its mask), 1 at least.
 export function processorCount(): int {
     immut mask = allocate(128)
     immut size = koji_system_call(forProcessor(204, 123), 0, 128, word(mask), 0, 0, 0)
@@ -457,12 +457,12 @@ export function pipeOf(ends: Address): boolean {
     return kernel(koji_system_call(forProcessor(293, 59), word(ends), 0x80000, 0, 0, 0, 0)) == 0
 }
 
-// A thread that helps (or ticks), running `code` with `state`. In a program that calls shared
-// libraries, a thread of the C library (its handle at `place`): the code of those libraries runs on
-// it and needs its storage. Else on a stack of its own (1 MB, given as it is used): CLONE_VM |
-// CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM. It runs only code that
-// calls the kernel and touches no memory of a thread (no errno, no storage of a thread: native.kj),
-// so it needs none.
+# A thread that helps (or ticks), running `code` with `state`. In a program that calls shared
+# libraries, a thread of the C library (its handle at `place`): the code of those libraries runs on
+# it and needs its storage. Else on a stack of its own (1 MB, given as it is used): CLONE_VM |
+# CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM. It runs only code that
+# calls the kernel and touches no memory of a thread (no errno, no storage of a thread: native.kj),
+# so it needs none.
 export function threadStart(code: Address, state: Address, place: Address): boolean {
     immut started = koji_c_thread_start(code, state, place)
 
@@ -480,31 +480,31 @@ export function writeNow(fd: int, bytes: Address, size: int): int {
     return kernel(koji_system_call(forProcessor(1, 64), fd, word(bytes), size, 0, 0, 0))
 }
 
-// The pipe of the jobs done reads without waiting.
+# The pipe of the jobs done reads without waiting.
 export function pipeWithoutWaiting(fd: int) {
     setWaiting(fd, false)
 }
 
-// The jobs done waiting in the pipe `fd`, at most `capacity` (their addresses at `out`): how many.
+# The jobs done waiting in the pipe `fd`, at most `capacity` (their addresses at `out`): how many.
 export function jobsDone(fd: int, out: Address, capacity: int, waiting: Address): int {
     immut got = kernel(koji_system_call(forProcessor(0, 63), fd, word(out), capacity * 8, 0, 0, 0))
     return if (got <= 0) { 0 } else { got / 8 }
 }
 
-// writev of `count` buffers (an address and a size each).
+# writev of `count` buffers (an address and a size each).
 export function writevNow(fd: int, buffers: Address, count: int): int {
     return kernel(koji_system_call(forProcessor(20, 66), fd, word(buffers), count, 0, 0, 0))
 }
 
-// A stream of `fd` (fdopen).
+# A stream of `fd` (fdopen).
 export function inputStream(fd: int, mode: Address): Address {
     return streamOf(fd)
 }
 
-// Certificates and randomness (koji:x509, koji:tls).
+# Certificates and randomness (koji:x509, koji:tls).
 
-// A file read whole (the certificates of TLS): opened to read (openat, O_RDONLY | O_CLOEXEC), its
-// descriptor or -1; read; closed.
+# A file read whole (the certificates of TLS): opened to read (openat, O_RDONLY | O_CLOEXEC), its
+# descriptor or -1; read; closed.
 export function fileOpen(path: Address): int {
     return kernel(koji_system_call(forProcessor(257, 56), currentDirectory, word(path), 0x80000, 0, 0, 0))
 }
@@ -517,7 +517,7 @@ export function fileClose(fd: int) {
     closeSocket(fd)
 }
 
-// The seconds since 1970, now (CLOCK_REALTIME).
+# The seconds since 1970, now (CLOCK_REALTIME).
 export function seconds(): int {
     immut words = allocate(16)
     immut now = clockNanoseconds(0, words)
@@ -525,18 +525,18 @@ export function seconds(): int {
     return now / 1000000000
 }
 
-// `size` random bytes at `bytes` (at most 256): whether the system gave them all (getrandom).
+# `size` random bytes at `bytes` (at most 256): whether the system gave them all (getrandom).
 export function systemRandom(bytes: Address, size: int): boolean {
     return kernel(koji_system_call(forProcessor(318, 278), word(bytes), size, 0, 0, 0, 0)) == size
 }
 
-// The files of a directory of certificates, but those that start with a dot: its entries read by
-// getdents64 (a `struct linux_dirent64` each: its size of 2 bytes at 16, its name at 19), the
-// directory opened by openat (O_RDONLY | O_DIRECTORY | O_CLOEXEC); none when it cannot be read.
+# The files of a directory of certificates, but those that start with a dot: its entries read by
+# getdents64 (a `struct linux_dirent64` each: its size of 2 bytes at 16, its name at 19), the
+# directory opened by openat (O_RDONLY | O_DIRECTORY | O_CLOEXEC); none when it cannot be read.
 export function certificateFiles(path: string): string[] {
     mut names: string[] = []
     immut cPath = cString(path)
-    // AT_FDCWD.
+    # AT_FDCWD.
     immut fd = kernel(koji_system_call(forProcessor(257, 56), -100, word(cPath), directoryFlag() | 0x80000, 0, 0, 0))
     free(cPath)
 
@@ -567,13 +567,13 @@ export function certificateFiles(path: string): string[] {
     return names
 }
 
-// The jobs of the calls that block (native.kj: koji_job_* calls these on a thread that helps, or on
-// the thread of the program when its task is alone), and the streams and directories they read.
-// They are given the job, where they keep the error of a call (its word at 64), and give what the
-// function of C gives (-1 or none when it fails); they touch no global, and their memory is pages
-// of their own (`mapped`), never the allocator's (koji:memory), which is the program's thread's.
+# The jobs of the calls that block (native.kj: koji_job_* calls these on a thread that helps, or on
+# the thread of the program when its task is alone), and the streams and directories they read.
+# They are given the job, where they keep the error of a call (its word at 64), and give what the
+# function of C gives (-1 or none when it fails); they touch no global, and their memory is pages
+# of their own (`mapped`), never the allocator's (koji:memory), which is the program's thread's.
 
-// The result of a call of the kernel in a job: an error kept in the job, and -1.
+# The result of a call of the kernel in a job: an error kept in the job, and -1.
 function failing(job: Address, result: int): int {
     if (result >= 0 or result < -4095) { return result }
 
@@ -581,9 +581,9 @@ function failing(job: Address, result: int): int {
     return -1
 }
 
-// A stream (the FILE of C, for the public modules: file, and the standard input): a page of its
-// own with its descriptor, its flags (1 an error, 2 its end), where its bytes read and not yet given
-// start and end, then those bytes.
+# A stream (the FILE of C, for the public modules: file, and the standard input): a page of its
+# own with its descriptor, its flags (1 an error, 2 its end), where its bytes read and not yet given
+# start and end, then those bytes.
 immut streamBytes = 16384
 immut streamBuffer = 32
 
@@ -599,8 +599,8 @@ function streamOf(fd: int): Address {
     return stream
 }
 
-// fopen: the mode `r`, `w` or `a`, `+` to read and write, `e` for O_CLOEXEC (openat, the mode of a
-// new file 0666).
+# fopen: the mode `r`, `w` or `a`, `+` to read and write, `e` for O_CLOEXEC (openat, the mode of a
+# new file 0666).
 extern function koji_linux_fopen(job: Address, path: Address, mode: Address): Address {
     immut kind: byte = read(mode, 0)
     mut flags = if (kind == 119) { 1 | 0x40 | 0x200 } else { if (kind == 97) { 1 | 0x40 | 0x400 } else { 0 } }
@@ -629,8 +629,8 @@ extern function koji_linux_fopen(job: Address, path: Address, mode: Address): Ad
     return stream
 }
 
-// read of the stream's descriptor, again when a signal ends it (EINTR): its bytes, 0 at the end,
-// or minus the error.
+# read of the stream's descriptor, again when a signal ends it (EINTR): its bytes, 0 at the end,
+# or minus the error.
 function readAgain(fd: int, bytes: Address, size: int): int {
     while (true) {
         immut got = koji_system_call(forProcessor(0, 63), fd, word(bytes), size, 0, 0, 0)
@@ -641,8 +641,8 @@ function readAgain(fd: int, bytes: Address, size: int): int {
     return 0
 }
 
-// fread of `count` items of `size` bytes: the bytes read and not yet given first, then from the
-// descriptor; the items read (fewer at the end of the stream, or on an error, which its flags say).
+# fread of `count` items of `size` bytes: the bytes read and not yet given first, then from the
+# descriptor; the items read (fewer at the end of the stream, or on an error, which its flags say).
 extern function koji_linux_fread(job: Address, bytes: Address, size: int, count: int, stream: Address): int {
     immut total = size * count
     immut start: int = read(stream, 16)
@@ -668,9 +668,9 @@ extern function koji_linux_fread(job: Address, bytes: Address, size: int, count:
     return if (size > 0) { done / size } else { 0 }
 }
 
-// getline: a line with its line break, in the block at `*line` of `*capacity` bytes, pages grown by
-// mremap (or new ones the first time), ended by 0: its size, or -1 at the end of the stream (or on
-// an error, which its flags and the job say).
+# getline: a line with its line break, in the block at `*line` of `*capacity` bytes, pages grown by
+# mremap (or new ones the first time), ended by 0: its size, or -1 at the end of the stream (or on
+# an error, which its flags and the job say).
 extern function koji_linux_getline(job: Address, line: Address, capacity: Address, stream: Address): int {
     mut block: Address = read(line, 0)
     mut room: int = read(capacity, 0)
@@ -698,7 +698,7 @@ extern function koji_linux_getline(job: Address, line: Address, capacity: Addres
             write(stream, 24, end)
         }
 
-        // The bytes up to a line break, or all of them.
+        # The bytes up to a line break, or all of them.
         immut found = findByte(offset(stream, streamBuffer + start), 10, end - start)
         immut taken = if (word(found) == 0) { end - start } else { distance(offset(stream, streamBuffer + start), found) + 1 }
 
@@ -729,13 +729,13 @@ extern function koji_linux_getline(job: Address, line: Address, capacity: Addres
     return size
 }
 
-// waitpid: wait4, with no account of the resources.
+# waitpid: wait4, with no account of the resources.
 extern function koji_linux_waitpid(job: Address, pid: int, status: Address, options: int): int {
     return failing(job, koji_system_call(forProcessor(61, 260), pid, word(status), options, 0, 0, 0))
 }
 
-// poll: ppoll, its time (in milliseconds, -1 for as long as it takes) a `struct timespec` in the
-// job (its own words, at 88 and 96).
+# poll: ppoll, its time (in milliseconds, -1 for as long as it takes) a `struct timespec` in the
+# job (its own words, at 88 and 96).
 extern function koji_linux_poll(job: Address, fds: Address, count: int, milliseconds: int): int {
     mut time = 0
 
@@ -756,13 +756,13 @@ extern function koji_linux_writev(job: Address, fd: int, buffers: Address, count
     return failing(job, koji_system_call(forProcessor(20, 66), fd, word(buffers), count, 0, 0, 0))
 }
 
-// A directory (the DIR of C): a page of its own with its descriptor, where its entries read and not
-// yet given start and end, then those entries (of getdents64: a `struct linux_dirent64` each, its
-// name at 19 as in the `struct dirent` of C).
+# A directory (the DIR of C): a page of its own with its descriptor, where its entries read and not
+# yet given start and end, then those entries (of getdents64: a `struct linux_dirent64` each, its
+# name at 19 as in the `struct dirent` of C).
 immut directoryBytes = 16384
 immut directoryBuffer = 24
 
-// opendir: openat (O_RDONLY | O_DIRECTORY | O_CLOEXEC).
+# opendir: openat (O_RDONLY | O_DIRECTORY | O_CLOEXEC).
 extern function koji_linux_opendir(job: Address, path: Address): Address {
     immut fd = failing(job, koji_system_call(forProcessor(257, 56), currentDirectory, word(path), directoryFlag() | 0x80000, 0, 0, 0))
 
@@ -781,8 +781,8 @@ extern function koji_linux_opendir(job: Address, path: Address): Address {
     return directory
 }
 
-// readdir: the next entry, entries read again by getdents64 when those read are given; none at the
-// end (or on an error, which the job says).
+# readdir: the next entry, entries read again by getdents64 when those read are given; none at the
+# end (or on an error, which the job says).
 extern function koji_linux_readdir(job: Address, directory: Address): Address {
     mut start: int = read(directory, 8)
     immut end: int = read(directory, 16)
@@ -803,23 +803,23 @@ extern function koji_linux_readdir(job: Address, directory: Address): Address {
     return entry
 }
 
-// access: faccessat.
+# access: faccessat.
 extern function koji_linux_access(job: Address, path: Address, mode: int): int {
     return failing(job, koji_system_call(forProcessor(269, 48), currentDirectory, word(path), mode, 0, 0, 0))
 }
 
-// unlink: unlinkat.
+# unlink: unlinkat.
 extern function koji_linux_unlink(job: Address, path: Address): int {
     return failing(job, koji_system_call(forProcessor(263, 35), currentDirectory, word(path), 0, 0, 0, 0))
 }
 
-// mkdir: mkdirat.
+# mkdir: mkdirat.
 extern function koji_linux_mkdir(job: Address, path: Address, mode: int): int {
     return failing(job, koji_system_call(forProcessor(258, 34), currentDirectory, word(path), mode, 0, 0, 0))
 }
 
-// The streams and directories, for the public modules (koji:linuxhost: fclose, fileno, closedir)
-// and the runtime (`streamClearError`, `streamFailed`: clearerr and ferror).
+# The streams and directories, for the public modules (koji:linuxhost: fclose, fileno, closedir)
+# and the runtime (`streamClearError`, `streamFailed`: clearerr and ferror).
 extern function koji_linux_fclose(stream: Address): int {
     immut fd: int = read(stream, 0)
     immut closed = kernel(koji_system_call(forProcessor(3, 57), fd, 0, 0, 0, 0, 0))
@@ -847,18 +847,18 @@ export function streamFailed(stream: Address): boolean {
     return flags & 1 != 0
 }
 
-// The text of an error of the system: those of the C library on Linux (glibc's), by their numbers.
+# The text of an error of the system: those of the C library on Linux (glibc's), by their numbers.
 export function errorText(code: int): string {
     return linuxErrorText(code)
 }
 
-// uname, for the public modules (koji:linuxhost): its record at `buffer`.
+# uname, for the public modules (koji:linuxhost): its record at `buffer`.
 extern function koji_linux_uname(buffer: Address): int {
     return kernel(koji_system_call(forProcessor(63, 160), word(buffer), 0, 0, 0, 0, 0))
 }
 
-// The end of the process (exit_group), and its end by SIGABRT (kill of itself, then exit_group
-// with 134, should the signal be caught).
+# The end of the process (exit_group), and its end by SIGABRT (kill of itself, then exit_group
+# with 134, should the signal be caught).
 export function exitProcess(code: int): Never {
     koji_system_end(forProcessor(231, 94), code, 0, 0, 0, 0, 0)
 }
@@ -869,17 +869,17 @@ export function abortProcess(): Never {
     exitProcess(134)
 }
 
-// For the public modules (koji:linuxhost, compiled with the programs, which cannot import this
-// module): the programs a program runs, its pipes and descriptors, its directory, SIGPIPE, the mode
-// of a file, the path of a link and the clocks, by the kernel.
+# For the public modules (koji:linuxhost, compiled with the programs, which cannot import this
+# module): the programs a program runs, its pipes and descriptors, its directory, SIGPIPE, the mode
+# of a file, the path of a link and the clocks, by the kernel.
 
-// A program started: its arguments of C, its environment, its directory (or none), the descriptor
-// of its input (-1 this one's, -2 /dev/null), of its output and of its errors (-1 this one's); its
-// pid, or minus the error. A child (clone, as fork: its own copy of the memory) goes to its
-// directory, takes its descriptors (dup3) and runs the program (execve), from each directory of the
-// PATH of this program when its name has no `/` (as execvp does: the paths made before the child is,
-// so that it allocates nothing); when it cannot, it writes its error to a pipe that execve would
-// have closed (O_CLOEXEC), and ends.
+# A program started: its arguments of C, its environment, its directory (or none), the descriptor
+# of its input (-1 this one's, -2 /dev/null), of its output and of its errors (-1 this one's); its
+# pid, or minus the error. A child (clone, as fork: its own copy of the memory) goes to its
+# directory, takes its descriptors (dup3) and runs the program (execve), from each directory of the
+# PATH of this program when its name has no `/` (as execvp does: the paths made before the child is,
+# so that it allocates nothing); when it cannot, it writes its error to a pipe that execve would
+# have closed (O_CLOEXEC), and ends.
 extern function koji_linux_spawn(argv: Address, variables: Address, directory: Address, input: int, output: int, errors: int): int {
     immut program: Address = read(argv, 0)
     immut size = textLength(program)
@@ -908,7 +908,7 @@ extern function koji_linux_spawn(argv: Address, variables: Address, directory: A
     immut both: int = read(ends, 0)
     immut errorRead = both & 0xFFFFFFFF
     immut errorWrite = (both >> 32) & 0xFFFFFFFF
-    // clone, SIGCHLD alone.
+    # clone, SIGCHLD alone.
     immut pid = koji_system_call(forProcessor(56, 220), 17, 0, 0, 0, 0, 0)
 
     if (pid == 0) {
@@ -929,7 +929,7 @@ extern function koji_linux_spawn(argv: Address, variables: Address, directory: A
         if (error == 0 and errors >= 0) { koji_system_call(forProcessor(292, 24), errors, 2, 0, 0, 0, 0) }
 
         if (error == 0) {
-            // ENOENT until a directory has the program; EACCES is kept over it, as execvp does.
+            # ENOENT until a directory has the program; EACCES is kept over it, as execvp does.
             error = 2
 
             for candidate in candidates {
@@ -959,7 +959,7 @@ extern function koji_linux_spawn(argv: Address, variables: Address, directory: A
         if (got == 4) {
             immut code: char = read(reported, 0)
             result = -code.code()
-            // The child is gone: its end collected (wait4).
+            # The child is gone: its end collected (wait4).
             koji_system_call(forProcessor(61, 260), pid, word(offset(reported, 4)), 0, 0, 0, 0)
         }
     }
@@ -978,7 +978,7 @@ extern function koji_linux_spawn(argv: Address, variables: Address, directory: A
     return result
 }
 
-// A pipe whose ends the programs this one runs do not get (pipe2, O_CLOEXEC): 0, or -1.
+# A pipe whose ends the programs this one runs do not get (pipe2, O_CLOEXEC): 0, or -1.
 extern function koji_linux_pipe(ends: Address): int {
     return kernel(koji_system_call(forProcessor(293, 59), word(ends), 0x80000, 0, 0, 0, 0))
 }
@@ -995,13 +995,13 @@ extern function koji_linux_write_vector(fd: int, buffers: Address, count: int): 
     return kernel(koji_system_call(forProcessor(20, 66), fd, word(buffers), count, 0, 0, 0))
 }
 
-// getcwd: its length, or -1.
+# getcwd: its length, or -1.
 extern function koji_linux_current_directory(buffer: Address, size: int): int {
     return kernel(koji_system_call(forProcessor(79, 17), word(buffer), size, 0, 0, 0, 0))
 }
 
-// The handler of SIGPIPE set (rt_sigaction: a `struct sigaction` of the kernel, the handler, no
-// flags, no mask), the one it replaced given (0 SIG_DFL, 1 SIG_IGN).
+# The handler of SIGPIPE set (rt_sigaction: a `struct sigaction` of the kernel, the handler, no
+# flags, no mask), the one it replaced given (0 SIG_DFL, 1 SIG_IGN).
 extern function koji_linux_pipe_signal(handler: int): int {
     immut actions = allocate(64)
 
@@ -1016,17 +1016,17 @@ extern function koji_linux_pipe_signal(handler: int): int {
     return old
 }
 
-// fchmodat: 0, or -1.
+# fchmodat: 0, or -1.
 extern function koji_linux_change_mode(path: Address, mode: int): int {
     return kernel(koji_system_call(forProcessor(268, 53), currentDirectory, word(path), mode, 0, 0, 0))
 }
 
-// readlinkat: the bytes of the path, or -1.
+# readlinkat: the bytes of the path, or -1.
 extern function koji_linux_read_link(path: Address, buffer: Address, size: int): int {
     return kernel(koji_system_call(forProcessor(267, 78), currentDirectory, word(path), word(buffer), size, 0, 0))
 }
 
-// clock_gettime of `clock`, in nanoseconds.
+# clock_gettime of `clock`, in nanoseconds.
 extern function koji_linux_clock(clock: int): int {
     immut words = allocate(16)
     immut now = clockNanoseconds(clock, words)
@@ -1034,27 +1034,27 @@ extern function koji_linux_clock(clock: int): int {
     return now
 }
 
-// rmdir: unlinkat with AT_REMOVEDIR.
+# rmdir: unlinkat with AT_REMOVEDIR.
 extern function koji_linux_remove_directory(path: Address): int {
     return kernel(koji_system_call(forProcessor(263, 35), currentDirectory, word(path), 0x200, 0, 0, 0))
 }
 
-// The names of hosts (koji:net), without the C library: the addresses of a host for a stream, as a
-// list of `struct addrinfo` (its family at 4, its kind at 8, its protocol at 12, the size of its
-// address at 16, its address at 24, the next at 40), each with its address after it. A name that is
-// an address is that address; else the addresses /etc/hosts gives it; else those that DNS gives: A
-// and AAAA, asked by UDP (by TCP when the answer does not fit) of each server of /etc/resolv.conf in
-// turn, for the name and with its domains of search (as glibc: first when the name has no dot),
-// while the other tasks go on. What `nsswitch` adds (LDAP, mDNS) is not seen (see "The C library
-// only where the system asks for it" in doc/internals.md). The errors are those of getaddrinfo.
+# The names of hosts (koji:net), without the C library: the addresses of a host for a stream, as a
+# list of `struct addrinfo` (its family at 4, its kind at 8, its protocol at 12, the size of its
+# address at 16, its address at 24, the next at 40), each with its address after it. A name that is
+# an address is that address; else the addresses /etc/hosts gives it; else those that DNS gives: A
+# and AAAA, asked by UDP (by TCP when the answer does not fit) of each server of /etc/resolv.conf in
+# turn, for the name and with its domains of search (as glibc: first when the name has no dot),
+# while the other tasks go on. What `nsswitch` adds (LDAP, mDNS) is not seen (see "The C library
+# only where the system asks for it" in doc/internals.md). The errors are those of getaddrinfo.
 
-// An address of the network: AF_INET (2) and its 4 bytes, or AF_INET6 (10) and its 16.
+# An address of the network: AF_INET (2) and its 4 bytes, or AF_INET6 (10) and its 16.
 type NetAddress = {
     family: int
     bytes: byte[]
 }
 
-// The contents of a file, or none.
+# The contents of a file, or none.
 function textOfFile(path: string): Option[string] {
     immut cPath = cString(path)
     immut fd = fileOpen(cPath)
@@ -1081,7 +1081,7 @@ function textOfFile(path: string): Option[string] {
     return Some(text)
 }
 
-// The 4 bytes of an IPv4 address (`a.b.c.d`), or none.
+# The 4 bytes of an IPv4 address (`a.b.c.d`), or none.
 function ipv4Of(text: string): Option[byte[]] {
     immut parts = text.split('.')
 
@@ -1105,7 +1105,7 @@ function ipv4Of(text: string): Option[byte[]] {
     return Some(bytes)
 }
 
-// The value of a hexadecimal digit, or -1.
+# The value of a hexadecimal digit, or -1.
 function hexDigit(c: string): int {
     immut digits = '0123456789abcdef'
 
@@ -1115,8 +1115,8 @@ function hexDigit(c: string): int {
     }
 }
 
-// The 16 bytes of an IPv6 address (groups of hexadecimal digits, `::` for zeros, an IPv4 address
-// at the end), or none.
+# The 16 bytes of an IPv6 address (groups of hexadecimal digits, `::` for zeros, an IPv4 address
+# at the end), or none.
 function ipv6Of(given: string): Option[byte[]] {
     immut text = if (given.startsWith('[') and given.endsWith(']')) { given[1..given.length() - 1] } else { given }
 
@@ -1133,7 +1133,7 @@ function ipv6Of(given: string): Option[byte[]] {
 
         if (half != '') {
             for group in half.split(':') {
-                // An IPv4 address at the end: two groups.
+                # An IPv4 address at the end: two groups.
                 match (ipv4Of(group)) {
                     Some(four) => {
                         values.push(int(four[0]) << 8 | int(four[1]))
@@ -1186,7 +1186,7 @@ function ipv6Of(given: string): Option[byte[]] {
     return Some(bytes)
 }
 
-// A name that is an address: that address.
+# A name that is an address: that address.
 function addressOfText(text: string): Option[NetAddress] {
     match (ipv4Of(text)) {
         Some(bytes) => return Some({ family: 2, bytes: bytes })
@@ -1199,8 +1199,8 @@ function addressOfText(text: string): Option[NetAddress] {
     }
 }
 
-// The words of a line of a file of configuration, without its comment (`#`, and `;` in
-// resolv.conf).
+# The words of a line of a file of configuration, without its comment (`#`, and `;` in
+# resolv.conf).
 function wordsOf(line: string): string[] {
     mut words: string[] = []
 
@@ -1213,7 +1213,7 @@ function wordsOf(line: string): string[] {
     return words
 }
 
-// The addresses /etc/hosts gives the name (its names ignore case).
+# The addresses /etc/hosts gives the name (its names ignore case).
 function hostsAddresses(name: string): NetAddress[] {
     mut found: NetAddress[] = []
     immut text = match (textOfFile('/etc/hosts')) {
@@ -1241,8 +1241,8 @@ function hostsAddresses(name: string): NetAddress[] {
     return found
 }
 
-// What /etc/resolv.conf says: its servers (127.0.0.1 when it names none), its domains of search,
-// the seconds to wait for an answer and how many times to ask each server.
+# What /etc/resolv.conf says: its servers (127.0.0.1 when it names none), its domains of search,
+# the seconds to wait for an answer and how many times to ask each server.
 type Resolving = {
     servers: NetAddress[]
     search: string[]
@@ -1295,8 +1295,8 @@ function resolving(): Resolving {
     return settings
 }
 
-// A question of DNS for `name` of `kind` (A 1, AAAA 28): its header (the id, recursion desired, one
-// question), its name in labels, its kind, the class IN; or none, for a name DNS cannot ask.
+# A question of DNS for `name` of `kind` (A 1, AAAA 28): its header (the id, recursion desired, one
+# question), its name in labels, its kind, the class IN; or none, for a name DNS cannot ask.
 function question(id: int, name: string, kind: int): Option[byte[]] {
     mut bytes: byte[] = [byte(id >> 8), byte(id & 0xFF), 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]
     immut trimmed = if (name.endsWith('.')) { name[0..name.length() - 1] } else { name }
@@ -1318,7 +1318,7 @@ function question(id: int, name: string, kind: int): Option[byte[]] {
     return Some(bytes)
 }
 
-// The bytes of a text (its labels are ASCII, else DNS cannot ask them).
+# The bytes of a text (its labels are ASCII, else DNS cannot ask them).
 function stringSizeOf(text: string): int {
     for c in text.chars() {
         if (c.code() > 127) { return 0 }
@@ -1327,8 +1327,8 @@ function stringSizeOf(text: string): int {
     return text.length()
 }
 
-// The answer of DNS to a question: its code (0, 3 NXDOMAIN...; -1 none, -2 cut, for TCP), and the
-// addresses of its records of the kind asked.
+# The answer of DNS to a question: its code (0, 3 NXDOMAIN...; -1 none, -2 cut, for TCP), and the
+# addresses of its records of the kind asked.
 type Answer = {
     code: int
     addresses: NetAddress[]
@@ -1338,7 +1338,7 @@ function byteAt(bytes: byte[], at: int): int {
     return if (at < bytes.length()) { int(bytes[at]) } else { 0 }
 }
 
-// Where a name of a message ends (its labels, or a pointer of two bytes).
+# Where a name of a message ends (its labels, or a pointer of two bytes).
 function afterName(bytes: byte[], start: int): int {
     mut at = start
 
@@ -1355,13 +1355,13 @@ function afterName(bytes: byte[], start: int): int {
     return at
 }
 
-// The answer in a message of DNS to the question `id` of `kind`.
+# The answer in a message of DNS to the question `id` of `kind`.
 function answerOf(bytes: byte[], id: int, kind: int): Answer {
     mut answer: Answer = { code: -1, addresses: [] }
 
     if (bytes.length() < 12 or (byteAt(bytes, 0) << 8 | byteAt(bytes, 1)) != id) { return answer }
 
-    // TC: the answer was cut, and TCP asks again.
+    # TC: the answer was cut, and TCP asks again.
     if (byteAt(bytes, 2) & 2 != 0) {
         answer.code = -2
         return answer
@@ -1397,7 +1397,7 @@ function answerOf(bytes: byte[], id: int, kind: int): Answer {
     return answer
 }
 
-// A `struct sockaddr_in` or `sockaddr_in6` of the address at `port`, at `place`: its size.
+# A `struct sockaddr_in` or `sockaddr_in6` of the address at `port`, at `place`: its size.
 function writeSocketAddress(place: Address, address: NetAddress, port: int): int {
     immut size = if (address.family == 2) { 16 } else { 28 }
 
@@ -1417,8 +1417,8 @@ function writeSocketAddress(place: Address, address: NetAddress, port: int): int
     return size
 }
 
-// The bytes a socket that waits not gives, the task waiting for them until `deadline`: none when
-// the time runs out or it fails.
+# The bytes a socket that waits not gives, the task waiting for them until `deadline`: none when
+# the time runs out or it fails.
 function received(fd: int, buffer: Address, capacity: int, deadline: int): int {
     while (true) {
         immut got = receiveNow(fd, buffer, capacity)
@@ -1433,11 +1433,11 @@ function received(fd: int, buffer: Address, capacity: int, deadline: int): int {
     return -1
 }
 
-// Asks `server` the question (by UDP, or by TCP: its size first, in two bytes), waiting at most
-// `seconds`: the bytes of its answer, or none.
+# Asks `server` the question (by UDP, or by TCP: its size first, in two bytes), waiting at most
+# `seconds`: the bytes of its answer, or none.
 function asked(server: NetAddress, query: byte[], seconds: int, tcp: boolean): byte[] {
     mut answer: byte[] = []
-    // SOCK_DGRAM or SOCK_STREAM, SOCK_NONBLOCK, SOCK_CLOEXEC.
+    # SOCK_DGRAM or SOCK_STREAM, SOCK_NONBLOCK, SOCK_CLOEXEC.
     immut fd = socketOpen(server.family, (if (tcp) { 1 } else { 2 }) | 0x800 | 0x80000, 0)
 
     if (fd < 0) { return answer }
@@ -1447,7 +1447,7 @@ function asked(server: NetAddress, query: byte[], seconds: int, tcp: boolean): b
     immut deadline = koji_monotonic_nanoseconds() + seconds * 1000000000
     mut ready = socketConnect(fd, place, length) == 0
 
-    // EINPROGRESS: the connection of TCP made when the socket can be written.
+    # EINPROGRESS: the connection of TCP made when the socket can be written.
     if (not ready and koji_system_errno() == 115) { ready = koji_task_wait_fd(fd, true, deadline) == 0 }
 
     free(place)
@@ -1461,7 +1461,7 @@ function asked(server: NetAddress, query: byte[], seconds: int, tcp: boolean): b
     if (ready and sendNow(fd, buffer, message.length()) == message.length()) {
         mut got = received(fd, buffer, 65536, deadline)
 
-        // By TCP, until the size it said is there.
+        # By TCP, until the size it said is there.
         if (tcp and got >= 2) {
             immut high: byte = read(buffer, 0)
             immut low: byte = read(buffer, 1)
@@ -1492,8 +1492,8 @@ function asked(server: NetAddress, query: byte[], seconds: int, tcp: boolean): b
     return answer
 }
 
-// The answer of the servers to the question of `name` of `kind`: each server in turn, `attempts`
-// times, until one answers; by TCP again when the answer was cut.
+# The answer of the servers to the question of `name` of `kind`: each server in turn, `attempts`
+# times, until one answers; by TCP again when the answer was cut.
 function lookup(settings: Resolving, name: string, kind: int, id: int): Answer {
     immut query = match (question(id, name, kind)) {
         Some(bytes) => bytes
@@ -1506,7 +1506,7 @@ function lookup(settings: Resolving, name: string, kind: int, id: int): Answer {
 
             if (answer.code == -2) { answer = answerOf(asked(server, query, settings.seconds, true), id, kind) }
 
-            // SERVFAIL, REFUSED: the next server.
+            # SERVFAIL, REFUSED: the next server.
             if (answer.code == 0 or answer.code == 3) { return answer }
         }
     }
@@ -1514,8 +1514,8 @@ function lookup(settings: Resolving, name: string, kind: int, id: int): Answer {
     return { code: -1, addresses: [] }
 }
 
-// The addresses of `name`: those it is, or that /etc/hosts gives, or that DNS gives (A then AAAA,
-// for each of the names to try); or the error of getaddrinfo.
+# The addresses of `name`: those it is, or that /etc/hosts gives, or that DNS gives (A then AAAA,
+# for each of the names to try); or the error of getaddrinfo.
 function addressesOf(name: string): Result[NetAddress[], int] {
     match (addressOfText(name)) {
         Some(address) => return Ok([address])
@@ -1562,8 +1562,8 @@ function addressesOf(name: string): Result[NetAddress[], int] {
     return Err(if (answered) { noName } else { tryAgain })
 }
 
-// The addresses of `host` at `port` (texts of C) for a stream: their list of `struct addrinfo` at
-// `found`, and 0, or the error of getaddrinfo.
+# The addresses of `host` at `port` (texts of C) for a stream: their list of `struct addrinfo` at
+# `found`, and 0, or the error of getaddrinfo.
 export function namesFind(host: Address, port: Address, found: Address): int {
     immut portText = cText(port)
 

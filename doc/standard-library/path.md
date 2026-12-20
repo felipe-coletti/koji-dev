@@ -32,7 +32,7 @@ import path
 immut source = 'src/main.kj'
 
 match (path.stem(source)) {
-    Some(stem) => print(path.join('build', `${stem}.c`)) // build/main.c
+    Some(stem) => print(path.join('build', `${stem}.c`)) # build/main.c
     None => print('no file name')
 }
 ```

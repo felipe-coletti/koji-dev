@@ -1,6 +1,6 @@
-// One task makes values and another, on another thread, gives them back (test/compiler.kj): the
-// blocks it gives back go to the threads that make values, so the memory stays small. Prints the
-// peak of the memory of the process in kB (Linux).
+# One task makes values and another, on another thread, gives them back (test/compiler.kj): the
+# blocks it gives back go to the threads that make values, so the memory stays small. Prints the
+# peak of the memory of the process in kB (Linux).
 
 import file
 import task

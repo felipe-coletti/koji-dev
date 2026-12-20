@@ -12,7 +12,7 @@ foreign 'sqlite3' {
     blocking function sqlite3_exec(database: Database, sql: string, callback: int, argument: int, error: int): CInt
 }
 
-print(sqlite3_libversion()) // 3.45.1
+print(sqlite3_libversion()) # 3.45.1
 
 mut opened: Option[Database] = None
 sqlite3_open('notes.db', mut opened)
@@ -24,7 +24,7 @@ match (opened) {
         }
     }
     None => print('no memory for a database')
-} // the database is closed here: `sqlite3_close` runs when `db` is dropped
+} # the database is closed here: `sqlite3_close` runs when `db` is dropped
 ```
 
 -   The string is the name of the library: the program is linked with it (`libsqlite3.so`, by Koji's linker, in the directories of libraries of the system or of `LIBRARY_PATH`; `sqlite3.dll` on Windows; `libsqlite3.dylib` on macOS, or its stub in the SDK of macOS for a library of the system; for a library found only as an archive, by the linker of the system). `'c'` is the C library, which every program has.

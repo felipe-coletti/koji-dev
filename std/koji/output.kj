@@ -1,7 +1,7 @@
-// `koji:output`: what a program writes (`print`, `printError`) and reads (`input`), and how it ends
-// on a panic or on an error that reached its top level, in the library of the runtime written in
-// Koji (C calls these functions by their names). The writes go to the system at once, a line in
-// one call, as Rust's output flushed at each line did.
+# `koji:output`: what a program writes (`print`, `printError`) and reads (`input`), and how it ends
+# on a panic or on an error that reached its top level, in the library of the runtime written in
+# Koji (C calls these functions by their names). The writes go to the system at once, a line in
+# one call, as Rust's output flushed at each line did.
 
 import { Address, CInt, CSize, Location, Never, allocate, free, isNull, locationAddress, newString, nullAddress, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
 import { cString, cText, isUtf8 } from 'koji:core'
@@ -9,8 +9,8 @@ import { errnoPlace, errorText, exitProcess, inputStream, streamClearError, stre
 
 extern function koji_blocking_getline(line: Address, capacity: Address, stream: Address): int
 extern function koji_blocking_fread(target: Address, size: CSize, count: CSize, file: Address): CSize
-// The place of errno (under names of their own: <errno.h> declares them otherwise).
-// With other tasks alive (koji:task), a write that could wait is made by a thread that helps.
+# The place of errno (under names of their own: <errno.h> declares them otherwise).
+# With other tasks alive (koji:task), a write that could wait is made by a thread that helps.
 extern function koji_task_alone(): boolean
 extern function koji_task_current(): int
 extern function koji_task_suspend()
@@ -20,21 +20,21 @@ extern function koji_blocking_writev(fd: CInt, buffers: Address, count: CInt): i
 extern function koji_task_lock(place: Address)
 extern function koji_task_unlock(place: Address)
 
-// Two buffers for `writev` (their addresses and sizes), and a line break.
+# Two buffers for `writev` (their addresses and sizes), and a line break.
 immut buffers = allocate(32)
 immut lineBreak = cString('\n')
 immut readMode = cString('r')
-// Safety: used by the task that has the turn of reading (`takeTurn`).
-// The standard input, opened when a program first reads it, and the block `getline` fills (its
-// address, then its capacity).
+# Safety: used by the task that has the turn of reading (`takeTurn`).
+# The standard input, opened when a program first reads it, and the block `getline` fills (its
+# address, then its capacity).
 unsafe mut input = nullAddress()
 immut line = zeroed(16)
-// The bytes at most that a write to a pipe ready for it takes without waiting, all at once (PIPE_BUF).
+# The bytes at most that a write to a pipe ready for it takes without waiting, all at once (PIPE_BUF).
 immut atomicWrite = 4096
-// Safety: read and written with `turnLock` held.
-// The turns that a task has (with other tasks alive, one task at a time writes, so that their texts
-// neither mix nor change order, and one reads): a bit for each (`writingTurn`, `readingTurn`); and
-// the tasks waiting for one, each as its id times 2 plus the turn.
+# Safety: read and written with `turnLock` held.
+# The turns that a task has (with other tasks alive, one task at a time writes, so that their texts
+# neither mix nor change order, and one reads): a bit for each (`writingTurn`, `readingTurn`); and
+# the tasks waiting for one, each as its id times 2 plus the turn.
 unsafe mut turns = 0
 unsafe mut waiting: int[] = []
 immut turnLock = zeroed(8)
@@ -51,27 +51,27 @@ function zeroed(size: int): Address {
     return block
 }
 
-// `print(text)`.
+# `print(text)`.
 extern function koji_print(text: string, here: Location) {
     immut code = written(1, text, true)
 
     if (code != 0) { end('panic', here, `cannot write output: ${message(code)}`) }
 }
 
-// `printError(text)`, on the standard error.
+# `printError(text)`, on the standard error.
 extern function koji_print_error(text: string, here: Location) {
     immut code = written(2, text, true)
 
     if (code != 0) { end('panic', here, `cannot write output: ${message(code)}`) }
 }
 
-// `panic(message)`, and the panics of the library.
+# `panic(message)`, and the panics of the library.
 extern function koji_std_panic(text: string, here: Location): Never {
     end('panic', here, text)
 }
 
-// An `assert` that failed: the condition as written, the message given (or ''), and the values of
-// the two sides of a comparison (`details`, or '').
+# An `assert` that failed: the condition as written, the message given (or ''), and the values of
+# the two sides of a comparison (`details`, or '').
 extern function koji_std_assert(condition: string, message: string, details: string, here: Location): Never {
     mut text = 'assertion failed'
 
@@ -82,33 +82,33 @@ extern function koji_std_assert(condition: string, message: string, details: str
     end('panic', here, text + details)
 }
 
-// The panics of the generated code (overflow, division by zero...), with a text of C.
+# The panics of the generated code (overflow, division by zero...), with a text of C.
 extern function koji_panic(here: Location, text: Address): Never {
     end('panic', here, cText(text))
 }
 
-// `a << b` or `a >> b` with a shift outside 0..64.
+# `a << b` or `a >> b` with a shift outside 0..64.
 extern function koji_panic_shift(here: Location, amount: int): Never {
     end('panic', here, `invalid shift amount ${amount}`)
 }
 
-// An `Err` or a `None` that reached the top level of the program with `?`.
+# An `Err` or a `None` that reached the top level of the program with `?`.
 extern function koji_fail(here: Location, text: string): Never {
     end('error', here, text)
 }
 
-// Ends the program with `panic: main.kj:12: message` (or `error: ...`) on the standard error, and
-// the exit code 1. It writes on this thread, never by one that helps: a panic of the scheduler holds
-// its lock, which a task that waits for a thread that helps takes.
+# Ends the program with `panic: main.kj:12: message` (or `error: ...`) on the standard error, and
+# the exit code 1. It writes on this thread, never by one that helps: a panic of the scheduler holds
+# its lock, which a task that waits for a thread that helps takes.
 function end(kind: string, here: Location, text: string): Never {
     writtenNow(2, `${kind}: ${cText(locationAddress(here))}: ${text}`, true, false)
     exitProcess(1)
 }
 
-// Writes the bytes of `text`, and a line break when `ending`, to `fd`: 0, or the error of the
-// system (-1 when it wrote nothing). With other tasks alive, a text waits for those before it, and a
-// write that could wait (the output is a pipe that is full, or the text is long) is made by a thread
-// that helps, so the other tasks go on.
+# Writes the bytes of `text`, and a line break when `ending`, to `fd`: 0, or the error of the
+# system (-1 when it wrote nothing). With other tasks alive, a text waits for those before it, and a
+# write that could wait (the output is a pipe that is full, or the text is long) is made by a thread
+# that helps, so the other tasks go on.
 function written(fd: int, text: string, ending: boolean): int {
     if (koji_task_alone() and turns == 0) { return writtenNow(fd, text, ending, true) }
 
@@ -118,15 +118,15 @@ function written(fd: int, text: string, ending: boolean): int {
     return code
 }
 
-// Waits for the turn (`writingTurn` or `readingTurn`) and takes it; a task woken in `giveTurn`
-// looks again, as another may have taken it first.
+# Waits for the turn (`writingTurn` or `readingTurn`) and takes it; a task woken in `giveTurn`
+# looks again, as another may have taken it first.
 function takeTurn(turn: int) {
     koji_task_lock(turnLock)
 
     while (((turns >> turn) & 1) == 1) {
         waiting.push(koji_task_current() * 2 + turn)
         koji_task_unlock(turnLock)
-        // A wake given between the two returns at once.
+        # A wake given between the two returns at once.
         koji_task_suspend()
         koji_task_lock(turnLock)
     }
@@ -135,7 +135,7 @@ function takeTurn(turn: int) {
     koji_task_unlock(turnLock)
 }
 
-// Gives the turn back, and wakes the tasks waiting for it.
+# Gives the turn back, and wakes the tasks waiting for it.
 function giveTurn(turn: int) {
     koji_task_lock(turnLock)
     turns &= ~(1 << turn)
@@ -158,7 +158,7 @@ function giveTurn(turn: int) {
     }
 }
 
-// Writes as `written` says, a write that could wait by a thread that helps only when `helped`.
+# Writes as `written` says, a write that could wait by a thread that helps only when `helped`.
 function writtenNow(fd: int, text: string, ending: boolean, helped: boolean): int {
     mut at = stringBytes(text)
     mut size = stringSize(text)
@@ -185,10 +185,10 @@ function writtenNow(fd: int, text: string, ending: boolean, helped: boolean): in
         if (done < 0) {
             immut code = koji_system_errno()
 
-            // Interrupted by a signal: again.
+            # Interrupted by a signal: again.
             if (code == 4) { continue }
 
-            // A standard output that is closed takes everything, as in Rust.
+            # A standard output that is closed takes everything, as in Rust.
             if (code == 9) { return 0 }
 
             return code
@@ -209,20 +209,20 @@ function writtenNow(fd: int, text: string, ending: boolean, helped: boolean): in
     return 0
 }
 
-// The text of an error of the system, as Rust shows it.
+# The text of an error of the system, as Rust shows it.
 function message(code: int): string {
     if (code == -1) { return 'failed to write whole buffer' }
 
     return `${errorText(code)} (os error ${code})`
 }
 
-// The text of an error of the system, for the public modules (file, system, http).
+# The text of an error of the system, for the public modules (file, system, http).
 extern function koji_system_error(code: int): string {
     return message(code)
 }
 
-// `input(prompt)`: a line of the standard input without its line break; `status` becomes 1 at the
-// end of the input.
+# `input(prompt)`: a line of the standard input without its line break; `status` becomes 1 at the
+# end of the input.
 extern function koji_read_line(prompt: string, here: Location, status: Address): string {
     if (stringSize(prompt) > 0) {
         immut code = written(1, prompt, false)
@@ -239,7 +239,7 @@ extern function koji_read_line(prompt: string, here: Location, status: Address):
 function lineRead(here: Location, status: Address): string {
     if (isNull(input)) { input = inputStream(0, readMode) }
 
-    // A standard input that is closed is empty, as in Rust.
+    # A standard input that is closed is empty, as in Rust.
     if (isNull(input)) {
         write(status, 0, 1)
         return ''
@@ -270,9 +270,9 @@ function lineRead(here: Location, status: Address): string {
     return newString(bytes, last)
 }
 
-// `system.readInput(count)`: up to `count` bytes of the standard input (fewer at its end), from the
-// buffer `input` reads too, as a text (bytes that are not UTF-8 become U+FFFD); `status` becomes 1
-// when nothing is left.
+# `system.readInput(count)`: up to `count` bytes of the standard input (fewer at its end), from the
+# buffer `input` reads too, as a text (bytes that are not UTF-8 become U+FFFD); `status` becomes 1
+# when nothing is left.
 extern function koji_read_bytes(count: int, here: Location, status: Address): string {
     takeTurn(readingTurn)
     immut text = bytesRead(count, here, status)
@@ -312,7 +312,7 @@ function bytesRead(count: int, here: Location, status: Address): string {
     return text
 }
 
-// `system.writeOutput(text)`: the text on the standard output, without a line break after it.
+# `system.writeOutput(text)`: the text on the standard output, without a line break after it.
 extern function koji_write(text: string, here: Location) {
     immut code = written(1, text, false)
 
@@ -324,8 +324,8 @@ function isLineEnd(bytes: Address, at: int): boolean {
     return b == 10 or b == 13
 }
 
-// errno, the error of the last call of the system that failed (for every module: C calls it by its
-// name): the int of C at the place each system gives.
+# errno, the error of the last call of the system that failed (for every module: C calls it by its
+# name): the int of C at the place each system gives.
 extern function koji_system_errno(): CInt {
     immut place = errnoPlace()
     mut value = 0
@@ -338,7 +338,7 @@ extern function koji_system_errno(): CInt {
     return if (value >= 0x80000000) { value - 0x100000000 } else { value }
 }
 
-// The end of the process with `code`, for the public modules (system.exit).
+# The end of the process with `code`, for the public modules (system.exit).
 extern function koji_process_exit(code: int): Never {
     exitProcess(code)
 }

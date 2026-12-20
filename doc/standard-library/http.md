@@ -98,7 +98,7 @@ immut failed = http.serve(8080, (request) => {
     return http.text(404, 'not found')
 })
 
-print(failed) // only when port 8080 is taken
+print(failed) # only when port 8080 is taken
 ```
 
 A request has these fields:

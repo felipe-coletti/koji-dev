@@ -1,16 +1,16 @@
-// Values of the machine IR (mir.kj) computed again in a block: an operation (MBinary, MUnary, MSet)
-// of the same operands as one before it, none of them written between, is a copy of its result,
-// which the allocator then often coalesces. In `(i + j) * (i + j + 1)`, `i + j` is added once.
-// A check goes with it: an operation that is checked reuses one that was checked too (the same
-// operation of the same values overflows the same), and one that is not reuses either. A block that
-// only one block before it goes to starts with the values of that one (the side of an `if` reuses
-// what the code before it computed), and adding 0 (`offset(nullAddress(), x)`) is a copy.
+# Values of the machine IR (mir.kj) computed again in a block: an operation (MBinary, MUnary, MSet)
+# of the same operands as one before it, none of them written between, is a copy of its result,
+# which the allocator then often coalesces. In `(i + j) * (i + j + 1)`, `i + j` is added once.
+# A check goes with it: an operation that is checked reuses one that was checked too (the same
+# operation of the same values overflows the same), and one that is not reuses either. A block that
+# only one block before it goes to starts with the values of that one (the side of an `if` reuses
+# what the code before it computed), and adding 0 (`offset(nullAddress(), x)`) is a copy.
 
 import { MValue, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
 import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
 
-// An operation seen in the block: the register of its result, its version then, and whether it
-// was checked.
+# An operation seen in the block: the register of its result, its version then, and whether it
+# was checked.
 type Seen = {
     dest: int
     version: int
@@ -18,17 +18,17 @@ type Seen = {
 }
 
 export function sharedValues(code: MFunctionCode): MFunctionCode {
-    // The version of each register: a new one at each write, so that an operand written since does
-    // not match.
+    # The version of each register: a new one at each write, so that an operand written since does
+    # not match.
     mut versions: int[] = []
 
     for _ in range(code.floats.length()) {
         versions.push(0)
     }
 
-    // The blocks that go to each block, and the values seen at the end of each. A write in the
-    // blocks between the two changes a version, so a value is only reused if no block wrote its
-    // operands since: one on another path only misses it.
+    # The blocks that go to each block, and the values seen at the end of each. A write in the
+    # blocks between the two changes a version, so a value is only reused if no block wrote its
+    # operands since: one on another path only misses it.
     mut entries: int[] = []
 
     for _ in code.blocks {
@@ -82,8 +82,8 @@ export function sharedValues(code: MFunctionCode): MFunctionCode {
                 versions[id] = stamp
             }
 
-            // The versions of the operands in the key are older than any after: a result that is
-            // its own operand (`x = x + 1`) is never found again.
+            # The versions of the operands in the key are older than any after: a result that is
+            # its own operand (`x = x + 1`) is never found again.
             match (kept) {
                 MMove(_, _) => {}
                 _ if (key != '') => {
@@ -105,7 +105,7 @@ export function sharedValues(code: MFunctionCode): MFunctionCode {
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
-// `x + 0`, `x - 0`, `x | 0` and `x ^ 0`: a copy of `x`.
+# `x + 0`, `x - 0`, `x | 0` and `x ^ 0`: a copy of `x`.
 function simplified(instruction: MInstruction): MInstruction {
     match (instruction) {
         MBinary(dest, op, left, MImm(0), _) if (op in ['add', 'sub', 'or', 'xor']) => return MMove(dest, left)
@@ -114,7 +114,7 @@ function simplified(instruction: MInstruction): MInstruction {
     }
 }
 
-// The operation and its operands with their versions, '' for an instruction that is not a value.
+# The operation and its operands with their versions, '' for an instruction that is not a value.
 function keyOf(instruction: MInstruction, versions: int[]): string {
     return match (instruction) {
         MBinary(_, op, left, right, _) => {
@@ -157,9 +157,9 @@ function checkOf(instruction: MInstruction): int {
     }
 }
 
-// Without the values never read: an operation that cannot panic, a copy, a load or an address
-// whose register nothing reads (as the 0 a comparison dropped by `signedComparisons` was made for),
-// and then those that only these read.
+# Without the values never read: an operation that cannot panic, a copy, a load or an address
+# whose register nothing reads (as the 0 a comparison dropped by `signedComparisons` was made for),
+# and then those that only these read.
 export function unreadValues(code: MFunctionCode): MFunctionCode {
     mut blocks = code.blocks
     mut reads = readCounts(code)
@@ -219,7 +219,7 @@ function hasUnread(blocks: MBlock[], reads: int[]): boolean {
     return false
 }
 
-// The register an instruction with no other effect writes, or -1.
+# The register an instruction with no other effect writes, or -1.
 function pureDest(instruction: MInstruction): int {
     return match (instruction) {
         MMove(dest, _) => dest
@@ -232,9 +232,9 @@ function pureDest(instruction: MInstruction): int {
     }
 }
 
-// Blocks joined to the only block that jumps to them (as the jump `signedComparisons` made of the
-// branch to a panic, before a square root): the code of both is one block, whose checks of floats
-// can be one group (`groupedChecks`). The block joined is left empty, and no path reaches it.
+# Blocks joined to the only block that jumps to them (as the jump `signedComparisons` made of the
+# branch to a panic, before a square root): the code of both is one block, whose checks of floats
+# can be one group (`groupedChecks`). The block joined is left empty, and no path reaches it.
 export function joinedBlocks(code: MFunctionCode): MFunctionCode {
     immut count = code.blocks.length()
     mut predecessors: int[] = []
@@ -251,7 +251,7 @@ export function joinedBlocks(code: MFunctionCode): MFunctionCode {
     mut joined = false
 
     for index in range(count) {
-        // A block already joined to one before it is empty, and goes nowhere.
+        # A block already joined to one before it is empty, and goes nowhere.
         mut target = joinTarget(blocks[index].terminator, index, predecessors, code.cold)
 
         while (target >= 0) {
@@ -268,8 +268,8 @@ export function joinedBlocks(code: MFunctionCode): MFunctionCode {
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
-// The block the terminator jumps to, when only it does (not the first block, nor the block
-// itself), and it is as rarely run as the block; else -1.
+# The block the terminator jumps to, when only it does (not the first block, nor the block
+# itself), and it is as rarely run as the block; else -1.
 function joinTarget(terminator: MTerminator, index: int, predecessors: int[], cold: boolean[]): int {
     return match (terminator) {
         MJump(target) if (target != 0 and target != index and predecessors[target] == 1 and coldOf(cold, target) == coldOf(cold, index)) => target
@@ -281,8 +281,8 @@ function coldOf(cold: boolean[], block: int): boolean {
     return block < cold.length() and cold[block]
 }
 
-// Without the blocks no path reaches (as the panic of a comparison `signedComparisons` made a
-// jump): the code goes on without a jump over them.
+# Without the blocks no path reaches (as the panic of a comparison `signedComparisons` made a
+# jump): the code goes on without a jump over them.
 export function reachedBlocks(code: MFunctionCode): MFunctionCode {
     immut count = code.blocks.length()
     mut reached: boolean[] = []
@@ -349,9 +349,9 @@ function movedTo(terminator: MTerminator, place: int[]): MTerminator {
     }
 }
 
-// The cold blocks (slow paths, panics) moved after the next block that does not go on into the one
-// after it (a jump elsewhere, a return), so that the code they followed goes on without a jump over
-// them, and they stay near it (the values they read alive across little).
+# The cold blocks (slow paths, panics) moved after the next block that does not go on into the one
+# after it (a jump elsewhere, a return), so that the code they followed goes on without a jump over
+# them, and they stay near it (the values they read alive across little).
 export function placedColdBlocks(code: MFunctionCode): MFunctionCode {
     immut count = code.blocks.length()
 
@@ -402,7 +402,7 @@ export function placedColdBlocks(code: MFunctionCode): MFunctionCode {
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
-// Whether the end of a block goes to the block, as the one after it would without a jump.
+# Whether the end of a block goes to the block, as the one after it would without a jump.
 function goesOnInto(terminator: MTerminator, block: int): boolean {
     return match (terminator) {
         MJump(target) => target == block

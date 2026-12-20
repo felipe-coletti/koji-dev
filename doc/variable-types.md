@@ -10,10 +10,10 @@ Every variable is declared with one of two keywords:
 ```koji
 mut count = 0
 immut name = 'Ana'
-mut items: int[] = [] // with a type annotation
+mut items: int[] = [] # with a type annotation
 
 count += 1
-name = 'Bia' // Error! cannot modify 'name': it is immut
+name = 'Bia' # Error! cannot modify 'name': it is immut
 
 items.push(2)
 ```
@@ -23,7 +23,7 @@ A declaration always has its keyword: `x = 1` only changes an existing `mut` var
 ```koji
 mut count = 0
 
-cuont = 1 // Error! 'cuont' is not declared: declare it with 'mut cuont = ...' (or 'immut' if it never changes)
+cuont = 1 # Error! 'cuont' is not declared: declare it with 'mut cuont = ...' (or 'immut' if it never changes)
 ```
 
 `var`, `const` and `let`, which other languages use, are reserved words: using one gives an error that points to `mut` and `immut`.
@@ -40,8 +40,8 @@ type Person = {
 
 mut person: Person = { name: 'Ana', age: 30 }
 
-person.age = 31 // changes a field
-person = { name: 'Bia', age: 25 } // gives it a new value
+person.age = 31 # changes a field
+person = { name: 'Bia', age: 25 } # gives it a new value
 ```
 
 ## `immut`
@@ -51,11 +51,11 @@ An `immut` variable never changes: giving it a new value is an error, and so is 
 ```koji
 immut person: Person = { name: 'Ana', age: 30 }
 
-person.age = 31 // Error! cannot modify 'person': it is immut
+person.age = 31 # Error! cannot modify 'person': it is immut
 
 immut matrix = [[1, 2], [3, 4]]
 
-matrix[0][0] = 5 // Error! cannot modify 'matrix': it is immut
+matrix[0][0] = 5 # Error! cannot modify 'matrix': it is immut
 ```
 
 Values are copied when they are assigned (see [Values and Memory](memory.md)), so changing a `mut` copy of an `immut` value is fine: the `immut` one does not change.
@@ -66,7 +66,7 @@ mut copy = original
 
 copy.push(3)
 
-print(original, copy) // [1, 2] [1, 2, 3]
+print(original, copy) # [1, 2] [1, 2, 3]
 ```
 
 Prefer `immut` for values that do not need to change: it tells the reader that the value stays the same.
@@ -78,11 +78,11 @@ The type of a variable comes from its value, or from an annotation (`mut items: 
 ```koji
 mut items = []
 
-items.push(1) // items is an int[]
+items.push(1) # items is an int[]
 
-mut names = [] // Error! the type of 'names' cannot be inferred (it is ?[]): annotate it, as in 'mut names: int[] = ...'
+mut names = [] # Error! the type of 'names' cannot be inferred (it is ?[]): annotate it, as in 'mut names: int[] = ...'
 
-mut found: Option[string] = None // the annotation gives the type
+mut found: Option[string] = None # the annotation gives the type
 ```
 
 ## Scope
@@ -90,16 +90,16 @@ mut found: Option[string] = None // the annotation gives the type
 A variable belongs to the block where it is declared: the file, a function, or any `{ ... }` block such as the body of an `if` or a loop. It is visible in that block and in the blocks inside it.
 
 ```koji
-immut rate = 2 // in the file
+immut rate = 2 # in the file
 
 function scaled(n: int): int {
-    immut result = n * rate // in the function
+    immut result = n * rate # in the function
 
     return result
 }
 
-print(scaled(1)) // 2
-print(result) // Error! 'result' is not declared
+print(scaled(1)) # 2
+print(result) # Error! 'result' is not declared
 ```
 
 A `mut` variable of the file belongs to the code at the top of the file: functions cannot read or change it (see [Functions](functions.md#capturing-variables)).
@@ -110,10 +110,10 @@ Assigning to a variable of an outer block changes it:
 mut count = 0
 
 if (true) {
-    count = 1 // changes the outer 'count'
+    count = 1 # changes the outer 'count'
 }
 
-print(count) // 1
+print(count) # 1
 ```
 
 ## Other Read-Only Variables
@@ -131,7 +131,7 @@ A variable that is never read is an error: it is left over, or a mistake. Changi
 ```koji
 function total(prices: int[]): int {
     mut sum = 0
-    immut count = prices.length() // Error! 'count' is declared but never read
+    immut count = prices.length() # Error! 'count' is declared but never read
 
     for price in prices {
         sum += price

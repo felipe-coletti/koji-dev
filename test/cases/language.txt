@@ -1,7 +1,7 @@
-// Programs run by `kojic run` (test/cases.kj): each case is a program (after `---- source`), with
-// what it reads (`---- input`), and what it must print (`---- output`), the error that must end it
-// (`---- error`, the standard error output without the white space at its end) or its exit code
-// (`---- exit 3`). A text marked `(no line break at the end)` has none after its last line.
+# Programs run by `kojic run` (test/cases.kj): each case is a program (after `---- source`), with
+# what it reads (`---- input`), and what it must print (`---- output`), the error that must end it
+# (`---- error`, the standard error output without the white space at its end) or its exit code
+# (`---- exit 3`). A text marked `(no line break at the end)` has none after its last line.
 
 ==== primitive_types
 ---- source
@@ -18,7 +18,7 @@ print(age, pi, name, isStudent)
 immut name: Option[string] = None
 mut x: Option[int] = None
 
-// Later in the code
+# Later in the code
 x = Some(42)
 
 print(name, x)
@@ -26,18 +26,18 @@ print(name, x)
 None Some(42)
 ==== global_and_local_variables #1
 ---- source
-immut globalVar = 1 // Global variable
+immut globalVar = 1 # Global variable
 
 function test() {
-    mut localVar = 2 // Local variable
+    mut localVar = 2 # Local variable
 
-    print(globalVar) // 1 (accesses the global variable)
-    print(localVar) // 2 (accesses the local variable within the function)
+    print(globalVar) # 1 (accesses the global variable)
+    print(localVar) # 2 (accesses the local variable within the function)
 }
 
 test()
 
-print(globalVar) // 1 (global variable accessible outside the function)
+print(globalVar) # 1 (global variable accessible outside the function)
 ---- output
 1
 2
@@ -438,8 +438,8 @@ type error: test.kj:4:5: 'count' cannot be used in a function: it is a 'mut' var
       |     ^^^^^^^^^^
 ==== functions_cannot_use_mut_globals #2
 ---- source
-// A `mut` variable of the module belongs to the code at the top of the module: functions take
-// what they need as parameters, and give back what changed.
+# A `mut` variable of the module belongs to the code at the top of the module: functions take
+# what they need as parameters, and give back what changed.
 mut count = 0
 
 function incremented(n: int): int {
@@ -472,7 +472,7 @@ type error: test.kj:2:20: 'names' cannot be used in a function: it is a 'mut' va
       |                    ^^^^^
 ==== functions_cannot_use_mut_globals #4
 ---- source
-// Values that tasks change together are kept in a cell of `task.shared`.
+# Values that tasks change together are kept in a cell of `task.shared`.
 import task
 
 immut total = task.shared(0)
@@ -648,12 +648,9 @@ print(items)
 [5, 2]
 ==== comments
 ---- source
-// Single-line comment
-/*
-Multi-line
-comment
-*/
-print('ok') // trailing
+# Single-line comment
+# Another comment
+print('ok') # trailing
 ---- output
 ok
 ==== lists #1
@@ -701,12 +698,12 @@ type error: test.kj:1:16: cannot assign a value of type decimal to 'x' of type i
 print(1 / 0)
 ---- error
 panic: test.kj:1: division by zero
-==== double_slash_is_always_a_comment
+==== double_slash_is_a_root_operator
 ---- source
-immut x = 7 //2
+immut x = 7 // 2
 print(x)
 ---- output
-7
+2
 ==== comparison_operators
 ---- source
 print(1 == 1, 1 != 2, 3 > 2, 2 < 3, 3 >= 3, 2 <= 1, 'a' < 'b')
@@ -722,7 +719,7 @@ type Person = {
 immut a: Person = { name: 'Ana', age: 30 }
 immut b: Person = { name: 'Ana', age: 30 }
 
-print(a == b) // true: the fields are equal
+print(a == b) # true: the fields are equal
 print('a' in 'banana')
 print(2 in [1, 2, 3], 'x' in ['a'])
 ---- output
@@ -804,9 +801,9 @@ type error: test.kj:1:7: operator '+' cannot be applied to boolean and int
 ---- source
 immut name: string = 'Emma'
 
-print(`Hello, ${name}!`) // Hello, Emma!
-print('Hello, ${name}!') // Hello, ${name}!
-print("Hello, ${name}!") // Hello, ${name}!
+print(`Hello, ${name}!`) # Hello, Emma!
+print('Hello, ${name}!') # Hello, ${name}!
+print("Hello, ${name}!") # Hello, ${name}!
 print(`1 + 1 = ${1 + 1}`)
 ---- output
 Hello, Emma!
@@ -973,12 +970,12 @@ for i in range(10, 0, -4) { print(i) }
 
 immut names: string[] = ['Anna', 'Claire', 'Leon']
 
-// By index
+# By index
 for i in range(0, names.length()) {
     print(names[i])
 }
 
-// Direct iteration
+# Direct iteration
 for name in names {
     print(name)
 }
@@ -1069,7 +1066,7 @@ immut label: string = match (age) {
     _             => 'Minor'
 }
 
-print(label) // Teen
+print(label) # Teen
 print(classify(30), classify(5))
 ---- output
 Teen
@@ -1080,7 +1077,7 @@ Adult Minor
         immut result: Result[int, string] = Ok(1)
 
         immut label: int = match (result) {
-            Ok(value) => `Value: ${value}` // Error! string is not int
+            Ok(value) => `Value: ${value}` # Error! string is not int
             Err(error) => `Error: ${error}`
         }
     
@@ -1640,7 +1637,7 @@ function sum(a: int, b: int): int {
     return a + b
 }
 
-print(sum(2, 2)) // 4
+print(sum(2, 2)) # 4
 
 function factorial(x: int): int {
     if (x <= 1) { return 1 }
@@ -1648,7 +1645,7 @@ function factorial(x: int): int {
     return x * factorial(x - 1)
 }
 
-print(factorial(4)) // 24
+print(factorial(4)) # 24
 ---- output
 4
 24
@@ -1698,7 +1695,7 @@ print(points.map((p) => p.x + p.y), points.find((p) => p.y > 3))
 print(numbers.map((x) => decimal(x) / 2).reduce(decimal(0), (a, x) => a + x))
 immut factor = 3
 print(numbers.map((x) => x * factor))
-// The list is not changed.
+# The list is not changed.
 print(numbers)
 ---- output
 [6, 2, 8, 2, 10, 18, 4, 12]
@@ -1750,11 +1747,11 @@ immut double = (x: int): int => {
     return x * 2
 }
 
-// or simply
+# or simply
 
 immut triple = (x: int) => x * 3
 
-print(double(10), triple(10)) // 20 30
+print(double(10), triple(10)) # 20 30
 
 function makeAdder(amount: int): (int) => int {
     return (x: int) => x + amount
@@ -1776,8 +1773,8 @@ print(apply(double, 21))
 function make(): int[] {
     mut results: int[] = []
     mut x = 1
-    // A function sees the `immut` variables around it: the value of a `mut` one is given to an
-    // `immut` one first, which says which value it sees.
+    # A function sees the `immut` variables around it: the value of a `mut` one is given to an
+    # `immut` one first, which says which value it sees.
     immut first = x
     immut read = () => first
 
@@ -1806,7 +1803,7 @@ function make(): int[] {
 
 print(make())
 
-// Module variables are not captured: functions read them where they are ('immut' ones only).
+# Module variables are not captured: functions read them where they are ('immut' ones only).
 immut base = 5
 
 function add(n: int): int {
@@ -1850,7 +1847,7 @@ syntax error: test.kj:2:5: an 'unsafe mut' variable can only be at the top level
       |     ^
 ==== unsafe_mut_is_only_for_the_standard_library #3
 ---- source
-// `unsafe` is a name anywhere else.
+# `unsafe` is a name anywhere else.
 immut unsafe = 1
 print(unsafe)
 ---- output
@@ -1991,7 +1988,7 @@ match (math.sqrt(-1)) {
     Err(error) => print(error.display(), '|', error.debug())
 }
 
-print(int('abc')) // a Result keeps its structural form
+print(int('abc')) # a Result keeps its structural form
 ---- output
 file '/nonexistent/notes.txt' not found
 failed: file '/nonexistent/notes.txt' not found true
@@ -2212,8 +2209,8 @@ Ok('é') Ok('') Ok('olá, 🍚')
 KOJI
 ==== bytes_that_are_not_utf8_are_an_error
 ---- source
-// A byte that starts nothing, a cut character, an overlong '/', a surrogate, a code beyond
-// U+10FFFF, and a continuation alone.
+# A byte that starts nothing, a cut character, an overlong '/', a surrogate, a code beyond
+# U+10FFFF, and a continuation alone.
 for numbers in [[0xFF], [104, 105, 0xC3], [0xC0, 0xAF], [0xED, 0xA0, 0x80], [0xF4, 0x90, 0x80, 0x80], [104, 0x80, 105]] {
     immut bytes: byte[] = numbers.map((n) => byte(n))
 
@@ -2450,12 +2447,12 @@ time.sleep(0.01)
 print('Done!')
 
 immut start = time.monotonic()
-// Do something
+# Do something
 immut end = time.monotonic()
 
 print(end - start >= 0.0, time.now() > 1700000000.0)
 
-// Timestamps count from 0000-01-01 00:00:00 UTC; those of Unix, from 1970.
+# Timestamps count from 0000-01-01 00:00:00 UTC; those of Unix, from 1970.
 immut unix = time.now() - 62167219200
 print(unix > 1700000000 and unix < 4000000000)
 
@@ -2680,7 +2677,7 @@ print(abs(float(-2.5)), sqrt(16), sqrt(float(-1)), pow(2, 10))
 ---- source
 import math
 
-// The functions of floats are Koji's own (std/koji/floats.kj): exact, or within 1 ulp.
+# The functions of floats are Koji's own (std/koji/floats.kj): exact, or within 1 ulp.
 print(math.sqrt(float(2)), math.sqrt(0x1p-1074), math.sqrt(0x1.fffffffffffffp1023))
 print(math.pow(float(2), float(0.5)), math.pow(float(10), float(-320)), math.pow(float(-2), float(-3)))
 print(float(1.0001) ** float(10000), float(2) ** float(1023), float(0.5) ** float(1074))
@@ -2691,10 +2688,10 @@ print(float('1.7976931348623157e308'), float('1.7976931348623159e308'), float('9
 print(float('0.30000000000000000000000000000000000000000000000000000000000000000000000000001'), float('1e23'))
 print(float(1.234567890123456789012345678901234e-300), math.pow(2, 0.5), math.sqrt(2))
 print(float(-5.5) % float(2), 0x1.fffffffffffffp1023 % 0x1p-1074, float(1e300) % float(3e-300), float(10) % float(0.1))
-// Close to the middle of two floats, small, and among the subnormals.
+# Close to the middle of two floats, small, and among the subnormals.
 print(0x1.773aa76e16436p2 ** -0x1.7225a4462b1f9p5, 0x1.0a665c65d42efp-613 ** 0x1.a969dc7f6cc54p0, 0x0.4b84705039e7p-1022 ** -0x1p0)
 print(0x1.c88cc83d7778bp-269 ** 0x1p2, 0x1.8bb351943d206p913 ** -0x1.2d2d9fd49bedap0, 0x1.1e4bd40c1cac6p-852 ** 0x1.3368bb92c8fe4p0)
-// Exactly the middle of two floats (262143^3 has 54 bits), and 0.4999986 ulp from one.
+# Exactly the middle of two floats (262143^3 has 54 bits), and 0.4999986 ulp from one.
 print(float(262143) ** float(3), float(262143 * 262143) ** float(1.5), (float(262143) * float(262143) * float(262143) * float(262143)) ** float(0.75))
 ---- output
 Ok(0x1.6a09e667f3bcdp0) Ok(0x1p-537) Ok(0x1.fffffffffffffp511)
@@ -2712,8 +2709,8 @@ Ok(0x1.3333333333333p-2) Ok(0x1.52d02c7e14af6p76)
 0x1.fffe80006p53 0x1.fffe80006p53 0x1.fffe80005ffffp53
 ==== memory_of_every_size
 ---- source
-// Blocks of every class and large ones: texts and lists that grow past 32 KB and shrink, made and
-// dropped in turns, their contents checked.
+# Blocks of every class and large ones: texts and lists that grow past 32 KB and shrink, made and
+# dropped in turns, their contents checked.
 mut texts: string[] = []
 
 for size in [1, 15, 16, 17, 255, 256, 257, 4095, 4096, 4097, 32767, 32768, 32769, 100000] {
@@ -2762,7 +2759,7 @@ for i in range(5000) {
 
 print(words.length(), words[4999].length())
 
-// Phases of texts of one size, dropped, then of another: the pages of one class serve the next.
+# Phases of texts of one size, dropped, then of another: the pages of one class serve the next.
 mut kept = 0
 
 for size in [100, 200, 400, 100] {
@@ -2791,9 +2788,9 @@ print(kept)
 800
 ==== bytes_of_every_size
 ---- source
-// The functions of bytes of the runtime at every size from 0 to 40: equality and order of texts
-// that differ at each place, a byte found at each place, texts copied, lists that move their
-// items over themselves.
+# The functions of bytes of the runtime at every size from 0 to 40: equality and order of texts
+# that differ at each place, a byte found at each place, texts copied, lists that move their
+# items over themselves.
 mut failures = 0
 immut base = 'abcdefghijklmnopqrstuvwxyz0123456789ABCD'
 
@@ -2830,7 +2827,7 @@ print(failures, items.length(), items[0], items[19])
 ---- source
 import math
 
-// From the int part, exact: halves, the largest float below 1/2, past 2^52, near the ends of int.
+# From the int part, exact: halves, the largest float below 1/2, past 2^52, near the ends of int.
 immut xs = [float(2.5), float(-2.5), 0x1.fffffffffffffp-2, -0x1.fffffffffffffp-2, 0x1.fffffffffffffp51, float(-4503599627370495.5), 0x1.feb3dd0676p62, float(-9.1e18), float(-0.0)]
 
 for x in xs {
@@ -3135,7 +3132,7 @@ import json
 match (json.parse('{"name": "koji", "year": 2025, "tags": ["a"], "ok": true, "x": null, "pi": 3.14}')) {
     Ok(Object(fields)) => {
         match (fields['name']) {
-            String(name) => print(name) // koji
+            String(name) => print(name) # koji
             _ => print('name is not a string')
         }
 
@@ -3166,7 +3163,7 @@ match (json.parse('{"year": 2025}')) {
 
 print(json.stringify(json.Array([json.Decimal(2.0), json.Int(2), json.String('a'), json.Null, json.Boolean(false), json.Decimal(6.022e23)])))
 
-// parse and stringify give back the same text; floats keep their decimal point
+# parse and stringify give back the same text; floats keep their decimal point
 for text in ['{"name":"koji","year":2025,"tags":[1,2.5,null]}', '[2.0, 1e3]'] {
     match (json.parse(text)) {
         Ok(value) => print(json.stringify(value))
@@ -3306,14 +3303,14 @@ function show(pattern: string, text: string) {
     }
 }
 
-// Look-ahead and its negation.
+# Look-ahead and its negation.
 show('\\d+(?= dollars)', '10 dollars, 20 euros, 30 dollars')
 show('\\d+(?! dollars)\\b', '10 dollars, 20 euros, 30 dollars')
 show('q(?!u)', 'qatar quit iraq')
 show('\\b(?!the\\b)\\w+', 'the cat and the dog')
 show('(?=.*\\d)(?=.*[a-z])\\w{6,}', 'abc123 abcdef 123456 x1y2z3')
 show('\\w+(?=\\.|$)', 'end. of it')
-// Look-behind, of any length, and its negation.
+# Look-behind, of any length, and its negation.
 show('(?<=\\$)\\d+', 'cost: $15, $42 and 7')
 show('(?<!\\$)\\b\\d+', 'cost: $15, $42 and 7')
 show('(?<=ab+)c', 'abbbc ac abc')
@@ -3321,11 +3318,11 @@ show('(?<=^|,)\\w+', 'one,two,three')
 show('(?<=^a)b', 'ab ab')
 show('(?<=\\d{3})-', '123-45-6789')
 show('(?<![a-z])x(?![a-z])', 'x ax xa (x)')
-// Within each other, with flags, and empty.
+# Within each other, with flags, and empty.
 show('(?<=(?<!x)a)b', 'ab xab')
 show('(?i)(?<=ABC)d', 'abcd ABCD')
 show('(?<=a)', 'aXa')
-// Matching stays proportional to the length of the text.
+# Matching stays proportional to the length of the text.
 mut long = ''
 for _ in range(20000) {
     long += 'a'
@@ -5411,7 +5408,7 @@ print(find([1, 3]))
 0
 ==== string_keys_match_whatever_follows_their_bytes
 ---- source
-// Keys built in blocks freed with other bytes in them, and the same keys written in the code.
+# Keys built in blocks freed with other bytes in them, and the same keys written in the code.
 mut junk: string[] = []
 
 for i in range(50) {
@@ -5434,8 +5431,8 @@ print('w1 w22  w333'.split(' '), 'a::b:c'.split(':'), 'x'.split('y'))
 ['w1', 'w22', '', 'w333'] ['a', '', 'b', 'c'] ['x']
 ==== texts_split_by_a_byte_break_where_the_byte_is
 ---- source
-// A text split by a byte at the ends, twice in a row, across words, and among characters of more
-// bytes, against the same text split by a text of two bytes.
+# A text split by a byte at the ends, twice in a row, across words, and among characters of more
+# bytes, against the same text split by a text of two bytes.
 mut long = ''
 
 for i in range(40) {
@@ -5459,8 +5456,8 @@ print('ação é boa'.split(' '), 'x\ty\tz'.split('\t'), 'Ω'.split('Ω'))
 ['ação', 'é', 'boa'] ['x', 'y', 'z'] ['', '']
 ==== maps_changed_after_a_lookup_change_the_right_entry
 ---- source
-// The entry a map found last, then changed through the same key, another key, a removal and a
-// copy that shares the map.
+# The entry a map found last, then changed through the same key, another key, a removal and a
+# copy that shares the map.
 mut counts: Map[string, int] = [:]
 
 for word in 'a b a c b a d'.split(' ') {
@@ -5504,8 +5501,8 @@ Some([])
 [1: [7], 2: [8]]
 ==== copies_of_variables_keep_the_value_they_copied
 ---- source
-// Copies of variables read before and after the variables change: in the same block, after a
-// branch, in a loop, and in the check of an index.
+# Copies of variables read before and after the variables change: in the same block, after a
+# branch, in a loop, and in the check of an index.
 function reversed(items: int[], count: int): int[] {
     mut list = items
     mut i = 0
@@ -5561,7 +5558,7 @@ print(total, reversed([1, 2, 3, 4, 5, 6], 6), reversed([1, 2, 3], 2), swapped(6)
 606 [6, 5, 4, 3, 2, 1] [2, 1, 3] [21, 34] [5, 1, 11] [5, 5, 15]
 ==== steps_of_one_under_a_comparison_reach_the_ends_of_int
 ---- source
-// Steps of one under a comparison: they reach the largest and the smallest int without a panic.
+# Steps of one under a comparison: they reach the largest and the smallest int without a panic.
 function up(start: int, end: int): int {
     mut i = start
     mut steps = 0
@@ -5620,8 +5617,8 @@ print(i)
 panic: test.kj:6: integer overflow
 ==== items_set_between_reads_of_the_same_lists
 ---- source
-// Items set between reads of the same lists: swapped, set while the list grows, in lists of lists
-// and of floats, and in a list that another variable shares.
+# Items set between reads of the same lists: swapped, set while the list grows, in lists of lists
+# and of floats, and in a list that another variable shares.
 function swapEnds(items: int[]): int[] {
     mut list = items
     mut i = 0
@@ -5655,8 +5652,8 @@ print(swapEnds([1, 2, 3, 4, 5]), grid, floats, shared)
 [5, 4, 3, 2, 1, 10, 20] [[200, 2, 3], [200, 4, 5], [100, 200]] [0x1.4p2, 0x1.8p2] [0x1.8p0, 0x1.4p1]
 ==== range_loops_see_each_item_once
 ---- source
-// Loops over ranges stepped at the ends of their rounds: the item each round sees, with `continue`,
-// `break`, loops in loops, steps down, the ends of int and the items closures keep.
+# Loops over ranges stepped at the ends of their rounds: the item each round sees, with `continue`,
+# `break`, loops in loops, steps down, the ends of int and the items closures keep.
 function skipped(count: int): int[] {
     mut seen: int[] = []
 
@@ -5720,7 +5717,7 @@ print(`${skipped(7)} ${pairs(5)} ${down(3, -2)} ${kept(4)} ${last}`)
 [0, 22, 33, 55, 66] ['01', '02', '12', '34'] [3, 2, 1, 0, -1] [0, 1, 4, 9] [2, 1, 2, 1]
 ==== loops_load_once_what_their_rounds_do_not_change
 ---- source
-// What loops load once before them: the items of a list they read, set or grow, and constants.
+# What loops load once before them: the items of a list they read, set or grow, and constants.
 function scaled(v: float[]): float {
     mut sum = float(0)
 
@@ -5773,7 +5770,7 @@ print(`${scaled([float(1), float(2.5)])} ${scaled([])} ${doubled([1, 2, 3])} ${g
 0x1.cp2 0x0p0 [2, 4, 6, 1, 2, 3] [1, 2, 4, 7, 11] [3, 0, 12]
 ==== fields_of_items_set_in_loops_after_their_items_are_made_alone
 ---- source
-// Items made alone before a loop sets their fields, at indexes in range of their lists.
+# Items made alone before a loop sets their fields, at indexes in range of their lists.
 type Point = {
     x: int
     y: int

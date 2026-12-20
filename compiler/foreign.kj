@@ -1,23 +1,23 @@
-// Foreign functions: a block `foreign 'library' { ... }` declares functions of a library of the
-// system (and the handles it gives), which the module that writes it calls as functions of Koji.
-// The block becomes a module of its own, written here as text and checked like the modules of the
-// standard library: for each function, the function of the library (an `extern` with the types of
-// the system) and a function of Koji around it that converts its values safely. A string goes as a
-// copy that ends with a zero byte, an int checked to fit its type of the system, a list of bytes as
-// a copy of its bytes, a handle as its address; an address of nothing (NULL) comes back as `None`.
-// A handle is a move-only value whose destructor runs when it is dropped. The functions of a block
-// with a `blocking` one run one at a time, and the `blocking` ones on a thread that helps
-// (koji:task) while other tasks are alive.
+# Foreign functions: a block `foreign 'library' { ... }` declares functions of a library of the
+# system (and the handles it gives), which the module that writes it calls as functions of Koji.
+# The block becomes a module of its own, written here as text and checked like the modules of the
+# standard library: for each function, the function of the library (an `extern` with the types of
+# the system) and a function of Koji around it that converts its values safely. A string goes as a
+# copy that ends with a zero byte, an int checked to fit its type of the system, a list of bytes as
+# a copy of its bytes, a handle as its address; an address of nothing (NULL) comes back as `None`.
+# A handle is a move-only value whose destructor runs when it is dropped. The functions of a block
+# with a `blocking` one run one at a time, and the `blocking` ones on a thread that helps
+# (koji:task) while other tasks are alive.
 
 import { TypeExpr, ForeignHandle, ForeignFunction } from 'parser.kj'
 
-// The module of a block: its text, and the names it gives the module of the block.
+# The module of a block: its text, and the names it gives the module of the block.
 export type ForeignModule = {
     source: string
     names: string[]
 }
 
-// How a value crosses: the type written, as Koji has it (`koji`), as the library has it (`raw`).
+# How a value crosses: the type written, as Koji has it (`koji`), as the library has it (`raw`).
 type Crossing = {
     kind: string
     koji: string
@@ -26,7 +26,7 @@ type Crossing = {
 
 immut integers = ['int', 'CInt', 'CLong', 'CSize']
 
-// How a value of a written type crosses (as a parameter when `param`), or an error.
+# How a value of a written type crosses (as a parameter when `param`), or an error.
 function crossingOf(written: TypeExpr, handles: ForeignHandle[], param: boolean, isMut: boolean, what: string): Result[Crossing, string] {
     match (written) {
         Named(name) => {
@@ -76,12 +76,12 @@ function typeName(written: TypeExpr): string {
     }
 }
 
-// The module of a block of `library`, or an error (`line N: ...` is the parser's to place): with
-// `exclusive`, its functions run one at a time.
+# The module of a block of `library`, or an error (`line N: ...` is the parser's to place): with
+# `exclusive`, its functions run one at a time.
 export function foreignModule(library: string, handles: ForeignHandle[], functions: ForeignFunction[], exclusive: boolean): Result[ForeignModule, string] {
     immut serialized = exclusive
     mut names: string[] = []
-    mut text = `// The functions of the library '${library}' (a block \`foreign\`, written by compiler/foreign.kj).\n\n`
+    mut text = `# The functions of the library '${library}' (a block \`foreign\`, written by compiler/foreign.kj).\n\n`
     text += "import { Address, CInt, CSize, Location, allocate, free, isNull, nullAddress, panicAt, read, write } from 'koji:unsafe'\n"
     text += "import { cString, cText, hasNul } from 'koji:core'\n\n"
 
@@ -91,10 +91,10 @@ export function foreignModule(library: string, handles: ForeignHandle[], functio
         text += 'extern function koji_task_wake(id: int)\n'
         text += 'extern function koji_task_lock(place: Address)\n'
         text += 'extern function koji_task_unlock(place: Address)\n\n'
-        text += '// The functions of the library run one at a time: whether one runs, and the tasks that wait to\n'
-        text += '// run one, kept with a lock (tasks run on several threads). A task that waits puts itself among\n'
-        text += '// those waiting with the lock held, then waits without it: a wake that comes between makes its\n'
-        text += '// wait end at once.\n'
+        text += '# The functions of the library run one at a time: whether one runs, and the tasks that wait to\n'
+        text += '# run one, kept with a lock (tasks run on several threads). A task that waits puts itself among\n'
+        text += '# those waiting with the lock held, then waits without it: a wake that comes between makes its\n'
+        text += '# wait end at once.\n'
         text += 'immut kojiGuard = kojiNewGuard()\n'
         text += 'unsafe mut kojiBusy = false\n'
         text += 'unsafe mut kojiWaiting: int[] = []\n\n'
@@ -113,11 +113,11 @@ export function foreignModule(library: string, handles: ForeignHandle[], functio
         text += '        koji_task_lock(kojiGuard)\n'
         text += '    }\n\n'
         text += '    kojiBusy = true\n'
-        text += '    // Out of those waiting (it may have been woken for something else): one woken next waits.\n'
+        text += '    # Out of those waiting (it may have been woken for something else): one woken next waits.\n'
         text += '    if (me in kojiWaiting) { kojiWaiting = kojiWaiting.filter((id) => id != me) }\n\n'
         text += '    koji_task_unlock(kojiGuard)\n'
         text += '}\n\n'
-        text += '// The library is free: the first task that waits for it is woken (it takes it, or waits again).\n'
+        text += '# The library is free: the first task that waits for it is woken (it takes it, or waits again).\n'
         text += 'function kojiLeave() {\n'
         text += '    koji_task_lock(kojiGuard)\n'
         text += '    kojiBusy = false\n'
@@ -152,9 +152,9 @@ export function foreignModule(library: string, handles: ForeignHandle[], functio
     return Ok({ source: text, names: names })
 }
 
-// What the functions around those of the library use.
+# What the functions around those of the library use.
 function helpers(): string {
-    mut text = '// An int that a type of the system must hold, a string without zero bytes, and the bytes of a list.\n'
+    mut text = '# An int that a type of the system must hold, a string without zero bytes, and the bytes of a list.\n'
     text += 'function kojiFits(value: int, low: int, high: int, what: string, here: Location) {\n'
     text += '    if (value < low or value > high) { panicAt(here, `${what} must be from ${low} to ${high}, found ${value}`) }\n'
     text += '}\n\n'
@@ -175,7 +175,7 @@ function helpers(): string {
     text += '        items[i] = b\n'
     text += '    }\n'
     text += '}\n\n'
-    text += '// The int of C (4 bytes) that a function wrote.\n'
+    text += '# The int of C (4 bytes) that a function wrote.\n'
     text += 'function kojiCInt(slot: Address): int {\n'
     text += '    mut value = 0\n\n'
     text += '    for i in range(4) {\n'
@@ -188,7 +188,7 @@ function helpers(): string {
     return text
 }
 
-// The `extern` of a function of the library, and the function of Koji around it.
+# The `extern` of a function of the library, and the function of Koji around it.
 function functionText(each: ForeignFunction, handles: ForeignHandle[], serialized: boolean): Result[string, string] {
     mut rawParams: string[] = []
     mut rawTypes: string[] = []
@@ -280,8 +280,8 @@ function functionText(each: ForeignFunction, handles: ForeignHandle[], serialize
     }
     immut marker = if (each.blocking) { 'blocking ' } else { '' }
     kojiParams.push('kojiPlace: Location')
-    // The name of the `extern`, the same for the same function of the library with the same types
-    // in any block (and only then): the symbol, the name, and the types of the system.
+    # The name of the `extern`, the same for the same function of the library with the same types
+    # in any block (and only then): the symbol, the name, and the types of the system.
     mut codes = ''
 
     for kind in rawTypes {
@@ -306,8 +306,8 @@ function functionText(each: ForeignFunction, handles: ForeignHandle[], serialize
 
     if (serialized) { text += '    kojiLeave()\n' }
 
-    // The result is read before the arguments are freed: it may point into one of them (`getcwd`
-    // returns its buffer).
+    # The result is read before the arguments are freed: it may point into one of them (`getcwd`
+    # returns its buffer).
     match (returned) {
         Some(crossing) => text += resultText(crossing, each.name)
         None => {}
@@ -321,12 +321,12 @@ function functionText(each: ForeignFunction, handles: ForeignHandle[], serialize
     return Ok(text)
 }
 
-// The handle of `Option[Handle]`.
+# The handle of `Option[Handle]`.
 function handleOf(koji: string): string {
     return koji[7..koji.length() - 1]
 }
 
-// The check that an int fits the type of the system it goes as.
+# The check that an int fits the type of the system it goes as.
 function fitting(kind: string, name: string, what: string): string {
     if (kind == 'CInt') { return `    kojiFits(${name}, -2147483648, 2147483647, ${quoted(what)}, kojiPlace)\n` }
 
@@ -335,7 +335,7 @@ function fitting(kind: string, name: string, what: string): string {
     return ''
 }
 
-// What a function gives for the result of the library.
+# What a function gives for the result of the library.
 function resultText(crossing: Crossing, name: string): string {
     immut noString = quoted(`'${name}' returned no string (NULL)`)
     immut noHandle = quoted(`'${name}' returned no handle (NULL)`)
@@ -348,12 +348,12 @@ function resultText(crossing: Crossing, name: string): string {
     }
 }
 
-// A string literal of Koji.
+# A string literal of Koji.
 function quoted(text: string): string {
     return `'${text.replace('\\', '\\\\').replace("'", "\\'")}'`
 }
 
-// A letter for a type of the system, in the names of the `extern` functions.
+# A letter for a type of the system, in the names of the `extern` functions.
 function codeOf(raw: string): string {
     return match (raw) {
         'CInt' => 'c'

@@ -1,19 +1,19 @@
-// `kojic fmt`: the code of Koji in its one style (doc/conventions.md), from its tokens. The lines
-// stay where they were written; within each, the spaces between the tokens are those of the style,
-// and its indentation that of the brackets open around it (4 spaces each, one more for a line that
-// goes on from the one before). Strings take single quotes where they need no escape for it.
-// Blank lines are kept, one at most, but none right after an opening bracket or before a closing
-// one; a declaration of several lines at the top level is separated from its neighbors by one.
-// Comments stay where they are: one space before a comment after code, the indentation of the
-// code for a comment on its own line. The file ends with one line break.
-//
-// What is written is checked: the same tokens (strings by their values) and the same comments as
-// the source, or no text at all.
+# `kojic fmt`: the code of Koji in its one style (doc/conventions.md), from its tokens. The lines
+# stay where they were written; within each, the spaces between the tokens are those of the style,
+# and its indentation that of the brackets open around it (4 spaces each, one more for a line that
+# goes on from the one before). Strings take single quotes where they need no escape for it.
+# Blank lines are kept, one at most, but none right after an opening bracket or before a closing
+# one; a declaration of several lines at the top level is separated from its neighbors by one.
+# Comments stay where they are: one space before a comment after code, the indentation of the
+# code for a comment on its own line. The file ends with one line break.
+#
+# What is written is checked: the same tokens (strings by their values) and the same comments as
+# the source, or no text at all.
 
 import { Spanned, Token, tokenize } from 'lexer.kj'
 import parser from 'parser.kj'
 
-// A token, by its text in the source, or a comment.
+# A token, by its text in the source, or a comment.
 type Piece = {
     token: Token
     text: string
@@ -22,11 +22,11 @@ type Piece = {
     endLine: int
 }
 
-// A line of the source, its pieces, and the blank line before it.
+# A line of the source, its pieces, and the blank line before it.
 type Line = {
     pieces: Piece[]
     blankBefore: boolean
-    // Its indentation, in levels, and the depth of brackets open after it.
+    # Its indentation, in levels, and the depth of brackets open after it.
     indent: int
     depthBefore: int
     depthAfter: int
@@ -35,14 +35,14 @@ type Line = {
 immut openers = ['(', '[', '{']
 immut closers = [')', ']', '}']
 
-// The binary operators: a space on each side.
+# The binary operators: a space on each side.
 immut binary = [
-    '=', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '&=', '|=', '^=', '==', '!=', '<', '>', '<=', '>=',
-    '+', '-', '*', '/', '%', '**', '<<', '>>', '&', '|', '^', '=>', '->'
+    '=', '+=', '-=', '*=', '/=', '%=', '**=', '//=', '<<=', '>>=', '&=', '|=', '^=', '==', '!=', '<', '>', '<=', '>=',
+    '+', '-', '*', '/', '%', '**', '//', '<<', '>>', '&', '|', '^', '=>', '->'
 ]
 
-// The source in the style of Koji, or why it cannot be: its syntax is wrong, or (a bug of the
-// formatter) what it would write is not the same program.
+# The source in the style of Koji, or why it cannot be: its syntax is wrong, or (a bug of the
+# formatter) what it would write is not the same program.
 export function format(source: string): Result[string, string] {
     match (parser.parse(source)) {
         Ok(_) => {}
@@ -71,14 +71,14 @@ function part(chars: char[], start: int, end: int): string {
     return text
 }
 
-// The tokens and the comments of the source, in order.
+# The tokens and the comments of the source, in order.
 function piecesOf(tokens: Spanned[], chars: char[]): Piece[] {
     mut pieces: Piece[] = []
     mut previousEnd = 0
     mut line = 1
 
     for spanned in tokens {
-        // The comments between the last token and this one.
+        # The comments between the last token and this one.
         mut at = previousEnd
 
         while (at < spanned.start) {
@@ -90,7 +90,7 @@ function piecesOf(tokens: Spanned[], chars: char[]): Piece[] {
                 continue
             }
 
-            if (c == '/' and at + 1 < spanned.start and chars[at + 1] == '/') {
+            if (c == '#') {
                 mut end = at
 
                 while (end < spanned.start and chars[end] != '\n') {
@@ -98,27 +98,6 @@ function piecesOf(tokens: Spanned[], chars: char[]): Piece[] {
                 }
 
                 pieces.push({ token: End, text: part(chars, at, end).trim(), comment: true, line: line, endLine: line })
-                at = end
-                continue
-            }
-
-            if (c == '/' and at + 1 < spanned.start and chars[at + 1] == '*') {
-                mut end = at + 2
-
-                while (end + 1 < spanned.start and not (chars[end] == '*' and chars[end + 1] == '/')) {
-                    end += 1
-                }
-
-                end = if (end + 1 < spanned.start) { end + 2 } else { spanned.start }
-                immut text = part(chars, at, end)
-                mut lines = 0
-
-                for ch in text {
-                    if (ch == '\n') { lines += 1 }
-                }
-
-                pieces.push({ token: End, text: text, comment: true, line: line, endLine: line + lines })
-                line += lines
                 at = end
                 continue
             }
@@ -136,8 +115,8 @@ function piecesOf(tokens: Spanned[], chars: char[]): Piece[] {
     return pieces
 }
 
-// The text of a token: a string in double quotes takes single quotes, if it has none in it (its
-// escaped double quotes need no escape then).
+# The text of a token: a string in double quotes takes single quotes, if it has none in it (its
+# escaped double quotes need no escape then).
 function textOf(token: Token, written: string): string {
     match (token) {
         StringLiteral(_) => {}
@@ -166,8 +145,8 @@ function textOf(token: Token, written: string): string {
     return text + '\''
 }
 
-// The pieces by line: a line goes on after a piece of several lines (a template, a comment) on the
-// line where it ends.
+# The pieces by line: a line goes on after a piece of several lines (a template, a comment) on the
+# line where it ends.
 function linesOf(pieces: Piece[]): Line[] {
     mut lines: Line[] = []
     mut current: Piece[] = []
@@ -192,7 +171,7 @@ function linesOf(pieces: Piece[]): Line[] {
 
     if (current.length() > 0) { lines.push({ pieces: current, blankBefore: false, indent: 0, depthBefore: 0, depthAfter: 0 }) }
 
-    // An empty line marks a blank line before the next one.
+    # An empty line marks a blank line before the next one.
     mut result: Line[] = []
     mut blank = false
 
@@ -227,7 +206,7 @@ function isKeyword(piece: Piece, names: string[]): boolean {
     }
 }
 
-// The last piece of a line that is not a comment, if any.
+# The last piece of a line that is not a comment, if any.
 function lastCode(line: Line): Option[Piece] {
     for i in range(line.pieces.length() - 1, -1, -1) {
         if (not line.pieces[i].comment) { return Some(line.pieces[i]) }
@@ -236,11 +215,11 @@ function lastCode(line: Line): Option[Piece] {
     return None
 }
 
-// Whether a line goes on from the one before it: it starts with a binary operator, `and`, `or` or
-// `.`, or the one before ends with one. Right inside the braces of a `match` (`inArms`), a line
-// break ends the expression of an arm (as the parser reads it: armExpression), so a line that
-// starts with an operator is an arm of its own (`-2 => ...`), and only a line before that ends with
-// one goes on.
+# Whether a line goes on from the one before it: it starts with a binary operator, `and`, `or` or
+# `.`, or the one before ends with one. Right inside the braces of a `match` (`inArms`), a line
+# break ends the expression of an arm (as the parser reads it: armExpression), so a line that
+# starts with an operator is an arm of its own (`-2 => ...`), and only a line before that ends with
+# one goes on.
 function goesOn(line: Line, previous: Option[Line], inArms: boolean): boolean {
     immut first = line.pieces[0]
 
@@ -255,12 +234,12 @@ function goesOn(line: Line, previous: Option[Line], inArms: boolean): boolean {
     }
 }
 
-// The indentation of each line: the level of the innermost bracket open before it (the level of
-// the line that opened it, plus one), or that of the line that opened the bracket it starts by
-// closing; one more for a line that goes on from the one before.
+# The indentation of each line: the level of the innermost bracket open before it (the level of
+# the line that opened it, plus one), or that of the line that opened the bracket it starts by
+# closing; one more for a line that goes on from the one before.
 function indentLines(mut lines: Line[]) {
     mut levels: int[] = []
-    // For each bracket open, whether it is the brace of a `match`, whose lines are its arms.
+    # For each bracket open, whether it is the brace of a `match`, whose lines are its arms.
     mut arms: boolean[] = []
     mut previous: Option[Line] = None
 
@@ -287,7 +266,7 @@ function indentLines(mut lines: Line[]) {
 
             if (isSymbol(piece, openers)) {
                 levels.push(indent)
-                // The brace after `match (...)`: its arms inside.
+                # The brace after `match (...)`: its arms inside.
                 arms.push(matched and isSymbol(piece, ['{']))
 
                 if (isSymbol(piece, ['{'])) { matched = false }
@@ -299,8 +278,8 @@ function indentLines(mut lines: Line[]) {
             }
         }
 
-        // Written once `line` is read for the last time: it holds the same record as `lines[i]`,
-        // which a change before would copy.
+        # Written once `line` is read for the last time: it holds the same record as `lines[i]`,
+        # which a change before would copy.
         immut code = not first.comment or line.pieces.length() > 1
         lines[i].depthBefore = depthBefore
         lines[i].indent = indent
@@ -309,8 +288,8 @@ function indentLines(mut lines: Line[]) {
         if (code) { previous = Some(lines[i]) }
     }
 
-    // A comment on its own line takes the indentation of the code below it (a line that goes on,
-    // say), but of a closing bracket.
+    # A comment on its own line takes the indentation of the code below it (a line that goes on,
+    # say), but of a closing bracket.
     for i in range(lines.length() - 2, -1, -1) {
         if (not onlyComments(lines[i])) { continue }
 
@@ -320,8 +299,8 @@ function indentLines(mut lines: Line[]) {
     }
 }
 
-// The blank lines: none right after an opening bracket or before a closing one, and one around a
-// declaration of several lines at the top level (before the comments that go with it).
+# The blank lines: none right after an opening bracket or before a closing one, and one around a
+# declaration of several lines at the top level (before the comments that go with it).
 function separate(mut lines: Line[]) {
     for i in range(lines.length()) {
         if (not lines[i].blankBefore or i == 0) { continue }
@@ -338,8 +317,8 @@ function separate(mut lines: Line[]) {
         if (isSymbol(lines[i].pieces[0], closers)) { lines[i].blankBefore = false }
     }
 
-    // The statements at the top level: from a line of code at depth 0 to the line that closes what
-    // it opens. The comments on their own lines right above one (no blank line between) go with it.
+    # The statements at the top level: from a line of code at depth 0 to the line that closes what
+    # it opens. The comments on their own lines right above one (no blank line between) go with it.
     mut heads: int[] = []
     mut starts: int[] = []
     mut ends: int[] = []
@@ -384,7 +363,7 @@ function onlyComments(line: Line): boolean {
     return true
 }
 
-// Whether a space goes between two pieces of a line.
+# Whether a space goes between two pieces of a line.
 function spaceBetween(before: Piece, after: Piece, beforeBefore: Option[Piece]): boolean {
     if (after.comment) { return true }
 
@@ -400,10 +379,10 @@ function spaceBetween(before: Piece, after: Piece, beforeBefore: Option[Piece]):
 
     if (isSymbol(after, ['}'])) { return true }
 
-    // A unary minus or `~`: right before its operand.
+    # A unary minus or `~`: right before its operand.
     if (isSymbol(before, ['-', '~']) and isUnary(beforeBefore)) { return false }
 
-    // A word of the language after `.` is a name (`Set.from(...)`).
+    # A word of the language after `.` is a name (`Set.from(...)`).
     immut member = match (beforeBefore) {
         Some(piece) => isSymbol(piece, ['.'])
         None => false
@@ -414,8 +393,8 @@ function spaceBetween(before: Piece, after: Piece, beforeBefore: Option[Piece]):
     return true
 }
 
-// Whether what comes before a `-` makes it unary: nothing, an operator, an opening bracket, a
-// separator, a word of the language.
+# Whether what comes before a `-` makes it unary: nothing, an operator, an opening bracket, a
+# separator, a word of the language.
 function isUnary(before: Option[Piece]): boolean {
     return match (before) {
         None => true
@@ -423,7 +402,7 @@ function isUnary(before: Option[Piece]): boolean {
     }
 }
 
-// Whether a `(` or `[` right after the piece is a call or an index (no space), not a group or a list.
+# Whether a `(` or `[` right after the piece is a call or an index (no space), not a group or a list.
 function callable(piece: Piece): boolean {
     if (piece.comment) { return false }
 
@@ -466,8 +445,8 @@ function write(lines: Line[]): string {
     return text
 }
 
-// Whether two sources are the same program, with the same comments: their tokens (strings by their
-// values) and their comments, in order.
+# Whether two sources are the same program, with the same comments: their tokens (strings by their
+# values) and their comments, in order.
 function same(source: string, formatted: string): boolean {
     immut a = piecesOf(tokenize(source), source.chars())
     immut b = piecesOf(tokenize(formatted), formatted.chars())
@@ -500,8 +479,8 @@ test 'blank lines' {
 }
 
 test 'comments' {
-    immut source = '// The value.\nimmut x = 1   // one\nfunction f() {\n// inside\n    print(x)\n}\n'
-    assert(format(source) == Ok('// The value.\nimmut x = 1 // one\n\nfunction f() {\n    // inside\n    print(x)\n}\n'), format(source).debug())
+    immut source = '# The value.\nimmut x = 1   # one\nfunction f() {\n# inside\n    print(x)\n}\n'
+    assert(format(source) == Ok('# The value.\nimmut x = 1 # one\n\nfunction f() {\n    # inside\n    print(x)\n}\n'), format(source).debug())
 }
 
 test 'lines that go on, templates, maps and ranges' {
@@ -519,8 +498,8 @@ test 'words of the language as names' {
 }
 
 test 'a comment takes the indentation of the code below it' {
-    immut source = 'immut x = a()\n// then b\n    and b()\nfunction f() {\n    print(1)\n// the end\n}\n'
-    assert(format(source) == Ok('immut x = a()\n    // then b\n    and b()\n\nfunction f() {\n    print(1)\n    // the end\n}\n'), format(source).debug())
+    immut source = 'immut x = a()\n# then b\n    and b()\nfunction f() {\n    print(1)\n# the end\n}\n'
+    assert(format(source) == Ok('immut x = a()\n    # then b\n    and b()\n\nfunction f() {\n    print(1)\n    # the end\n}\n'), format(source).debug())
 }
 
 test 'what does not parse is left as it is' {

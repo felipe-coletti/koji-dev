@@ -19,8 +19,8 @@ Shows its arguments, separated by spaces. Each value is shown as its [`display()
 ```koji
 immut name: string = 'John'
 
-print(`Hello, ${name}!`) // Hello, John!
-print('total:', 3, [1, 2]) // total: 3 [1, 2]
+print(`Hello, ${name}!`) # Hello, John!
+print('total:', 3, [1, 2]) # total: 3 [1, 2]
 ```
 
 ## `printError`
@@ -30,7 +30,7 @@ Like `print`, but writes to the **standard error output**, which is where error 
 ```koji
 immut name: string = 'notes.txt'
 
-printError('cannot read', name) // cannot read notes.txt (on the standard error output)
+printError('cannot read', name) # cannot read notes.txt (on the standard error output)
 ```
 
 ## `input`
@@ -51,9 +51,9 @@ match (name) {
 `range(end)`, `range(start, end)` or `range(start, end, step)`: the integers from `start` (default `0`) up to, but not including, `end`. A negative `step` counts down; a `step` of `0` panics.
 
 ```koji
-range(5) // [0, 1, 2, 3, 4]
-range(2, 5) // [2, 3, 4]
-range(10, 0, -3) // [10, 7, 4, 1]
+range(5) # [0, 1, 2, 3, 4]
+range(2, 5) # [2, 3, 4]
+range(10, 0, -3) # [10, 7, 4, 1]
 ```
 
 In a `for` loop, the numbers are produced one at a time: `for i in range(1000000)` does not build a list of a million numbers.
@@ -77,18 +77,18 @@ Converting a `string` can fail, so `int(x)`, `float(x)` and `decimal(x)` return 
 
 ```koji
 type ParseError = {
-	InvalidNumber(text: string) // not a number: 'abc', 'nan', 'inf'
-	OutOfRange(text: string) // too large: '99999999999999999999', '1e400'
+	InvalidNumber(text: string) # not a number: 'abc', 'nan', 'inf'
+	OutOfRange(text: string) # too large: '99999999999999999999', '1e400'
 }
 ```
 
 ```koji
-int(3.9) // 3
-int('0') // Ok(0)
-int('abc') // Err(InvalidNumber('abc'))
+int(3.9) # 3
+int('0') # Ok(0)
+int('abc') # Err(InvalidNumber('abc'))
 
 match (int('42')) {
-	Ok(value) => print(value + 1) // 43
+	Ok(value) => print(value + 1) # 43
 	Err(InvalidNumber(text)) => print(`not a number: ${text}`)
 	Err(OutOfRange(text)) => print(`too large: ${text}`)
 }

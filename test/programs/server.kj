@@ -1,4 +1,4 @@
-// A server of HTTP for test/compiler.kj: on the port of its argument; `/quit` ends it.
+# A server of HTTP for test/compiler.kj: on the port of its argument; `/quit` ends it.
 
 import http
 import system

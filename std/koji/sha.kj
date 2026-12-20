@@ -1,34 +1,34 @@
-// `koji:sha`: the hashes SHA-256, SHA-384 and SHA-512 (FIPS 180-4), HMAC (RFC 2104) and HKDF
-// (RFC 5869), in the library of the runtime written in Koji: what TLS 1.3 derives its keys with and
-// signatures are made over. On bytes at addresses (`data`, `size`), the digest written at `out`.
-// A word of SHA-256 is an int below 2^32 (its sums are masked); one of SHA-512 is the 64 bits of an
-// int (its sums wrap through U128, its shifts to the right are logical).
+# `koji:sha`: the hashes SHA-256, SHA-384 and SHA-512 (FIPS 180-4), HMAC (RFC 2104) and HKDF
+# (RFC 5869), in the library of the runtime written in Koji: what TLS 1.3 derives its keys with and
+# signatures are made over. On bytes at addresses (`data`, `size`), the digest written at `out`.
+# A word of SHA-256 is an int below 2^32 (its sums are masked); one of SHA-512 is the 64 bits of an
+# int (its sums wrap through U128, its shifts to the right are logical).
 
 import { Address, CInt, CSize, U128, allocate, fence, free, isNull, lowWord, nullAddress, offset, read, stringBytes, stringSize, wide, write } from 'koji:unsafe'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
-// The lock of the tables made the first time they are needed (native.kj, koji:task).
+# The lock of the tables made the first time they are needed (native.kj, koji:task).
 extern function koji_tables_lock(): Address
 extern function koji_task_lock(place: Address)
 extern function koji_task_unlock(place: Address)
 
-// The constants, in hexadecimal: the first 32 (or 64) bits of the fractional parts of the cube roots
-// of the first 64 (or 80) primes, and the first values, of their square roots (of the 9th to 16th
-// primes for SHA-384).
+# The constants, in hexadecimal: the first 32 (or 64) bits of the fractional parts of the cube roots
+# of the first 64 (or 80) primes, and the first values, of their square roots (of the 9th to 16th
+# primes for SHA-384).
 immut k256Text = '428a2f9871374491b5c0fbcfe9b5dba53956c25b59f111f1923f82a4ab1c5ed5d807aa9812835b01243185be550c7dc372be5d7480deb1fe9bdc06a7c19bf174e49b69c1efbe47860fc19dc6240ca1cc2de92c6f4a7484aa5cb0a9dc76f988da983e5152a831c66db00327c8bf597fc7c6e00bf3d5a7914706ca63511429296727b70a852e1b21384d2c6dfc53380d13650a7354766a0abb81c2c92e92722c85a2bfe8a1a81a664bc24b8b70c76c51a3d192e819d6990624f40e3585106aa07019a4c1161e376c082748774c34b0bcb5391c0cb34ed8aa4a5b9cca4f682e6ff3748f82ee78a5636f84c878148cc7020890befffaa4506cebbef9a3f7c67178f2'
 immut h256Text = '6a09e667bb67ae853c6ef372a54ff53a510e527f9b05688c1f83d9ab5be0cd19'
 immut k512Text = '428a2f98d728ae227137449123ef65cdb5c0fbcfec4d3b2fe9b5dba58189dbbc3956c25bf348b53859f111f1b605d019923f82a4af194f9bab1c5ed5da6d8118d807aa98a303024212835b0145706fbe243185be4ee4b28c550c7dc3d5ffb4e272be5d74f27b896f80deb1fe3b1696b19bdc06a725c71235c19bf174cf692694e49b69c19ef14ad2efbe4786384f25e30fc19dc68b8cd5b5240ca1cc77ac9c652de92c6f592b02754a7484aa6ea6e4835cb0a9dcbd41fbd476f988da831153b5983e5152ee66dfaba831c66d2db43210b00327c898fb213fbf597fc7beef0ee4c6e00bf33da88fc2d5a79147930aa72506ca6351e003826f142929670a0e6e7027b70a8546d22ffc2e1b21385c26c9264d2c6dfc5ac42aed53380d139d95b3df650a73548baf63de766a0abb3c77b2a881c2c92e47edaee692722c851482353ba2bfe8a14cf10364a81a664bbc423001c24b8b70d0f89791c76c51a30654be30d192e819d6ef5218d69906245565a910f40e35855771202a106aa07032bbd1b819a4c116b8d2d0c81e376c085141ab532748774cdf8eeb9934b0bcb5e19b48a8391c0cb3c5c95a634ed8aa4ae3418acb5b9cca4f7763e373682e6ff3d6b2b8a3748f82ee5defb2fc78a5636f43172f6084c87814a1f0ab728cc702081a6439ec90befffa23631e28a4506cebde82bde9bef9a3f7b2c67915c67178f2e372532bca273eceea26619cd186b8c721c0c207eada7dd6cde0eb1ef57d4f7fee6ed17806f067aa72176fba0a637dc5a2c898a6113f9804bef90dae1b710b35131c471b28db77f523047d8432caab7b40c724933c9ebe0a15c9bebc431d67c49c100d4c4cc5d4becb3e42b6597f299cfc657e2a5fcb6fab3ad6faec6c44198c4a475817'
 immut h512Text = '6a09e667f3bcc908bb67ae8584caa73b3c6ef372fe94f82ba54ff53a5f1d36f1510e527fade682d19b05688c2b3e6c1f1f83d9abfb41bd6b5be0cd19137e2179'
 immut h384Text = 'cbbb9d5dc1059ed8629a292a367cd5079159015a3070dd17152fecd8f70e593967332667ffc00b318eb44a8768581511db0c2e0d64f98fa747b5481dbefa4fa4'
 
-// Safety: made once, with the lock of the tables held, and given to the other threads after a
-// fence, so that a thread that finds it finds it whole.
-// The constants as ints, read the first time a hash needs them.
+# Safety: made once, with the lock of the tables held, and given to the other threads after a
+# fence, so that a thread that finds it finds it whole.
+# The constants as ints, read the first time a hash needs them.
 unsafe mut k256 = nullAddress()
 unsafe mut k512 = nullAddress()
 
-// The constants of SHA-256 (`digits` 8) or SHA-512 (16), read from `text` the first time.
+# The constants of SHA-256 (`digits` 8) or SHA-512 (16), read from `text` the first time.
 function readConstants(text: string, digits: int) {
     immut known = if (digits == 8) { k256 } else { k512 }
 
@@ -51,7 +51,7 @@ function readConstants(text: string, digits: int) {
     koji_task_unlock(koji_tables_lock())
 }
 
-// Ints from groups of `digits` hexadecimal digits of `text`.
+# Ints from groups of `digits` hexadecimal digits of `text`.
 function wordsOf(text: string, digits: int): Address {
     immut bytes = stringBytes(text)
     immut count = stringSize(text) / digits
@@ -85,7 +85,7 @@ function putByte(bytes: Address, i: int, value: int) {
     write(bytes, i, byte(value & 0xFF))
 }
 
-// SHA-256
+# SHA-256
 
 immut mask32 = 0xFFFFFFFF
 
@@ -93,7 +93,7 @@ function rotr32(x: int, n: int): int {
     return ((x >> n) | (x << (32 - n))) & mask32
 }
 
-// The digest of SHA-256 (32 bytes) of the `size` bytes at `data`, at `out`.
+# The digest of SHA-256 (32 bytes) of the `size` bytes at `data`, at `out`.
 export function sha256(data: Address, size: int, out: Address) {
     readConstants(k256Text, 8)
 
@@ -106,7 +106,7 @@ export function sha256(data: Address, size: int, out: Address) {
         at += 64
     }
 
-    // The last bytes, a 1 bit, zeros, and the size in bits on 8 bytes (one block or two).
+    # The last bytes, a 1 bit, zeros, and the size in bits on 8 bytes (one block or two).
     immut tail = allocate(128)
     setBytes(tail, 0, 128)
     moveBytes(tail, offset(data, at), size - at)
@@ -190,14 +190,14 @@ function compress256(state: Address, w: Address, block: Address) {
     write(state, 56, (wordAt(state, 7) + h) & mask32)
 }
 
-// SHA-512 and SHA-384
+# SHA-512 and SHA-384
 
-// a + b, in 64 bits.
+# a + b, in 64 bits.
 function add64(a: int, b: int): int {
     return lowWord(wide(a, 0) + wide(b, 0))
 }
 
-// x shifted right by n (1 to 63) bits, zeros coming in.
+# x shifted right by n (1 to 63) bits, zeros coming in.
 function shr64(x: int, n: int): int {
     return (x >> n) & (-1 ^ (-1 << (64 - n)))
 }
@@ -206,12 +206,12 @@ function rotr64(x: int, n: int): int {
     return shr64(x, n) | (x << (64 - n))
 }
 
-// The digest of SHA-512 (64 bytes) of the `size` bytes at `data`, at `out`.
+# The digest of SHA-512 (64 bytes) of the `size` bytes at `data`, at `out`.
 export function sha512(data: Address, size: int, out: Address) {
     sha512Family(data, size, out, h512Text, 64)
 }
 
-// The digest of SHA-384 (48 bytes): SHA-512 from other first values, its first 48 bytes.
+# The digest of SHA-384 (48 bytes): SHA-512 from other first values, its first 48 bytes.
 export function sha384(data: Address, size: int, out: Address) {
     sha512Family(data, size, out, h384Text, 48)
 }
@@ -228,7 +228,7 @@ function sha512Family(data: Address, size: int, out: Address, first: string, len
         at += 128
     }
 
-    // The size in bits takes 16 bytes; sizes below 2^61 bytes have 0 in their first 8.
+    # The size in bits takes 16 bytes; sizes below 2^61 bytes have 0 in their first 8.
     immut tail = allocate(256)
     setBytes(tail, 0, 256)
     moveBytes(tail, offset(data, at), size - at)
@@ -320,7 +320,7 @@ function compress512(state: Address, w: Address, block: Address) {
     write(state, 56, add64(wordAt(state, 7), h))
 }
 
-// Hashes by number: 0 SHA-256, 1 SHA-384, 2 SHA-512.
+# Hashes by number: 0 SHA-256, 1 SHA-384, 2 SHA-512.
 
 export function digestSize(hash: int): int {
     return match (hash) {
@@ -348,11 +348,11 @@ export function digest(hash: int, data: Address, size: int, out: Address) {
     sha512(data, size, out)
 }
 
-// HMAC of `hash` with the key `key` (`keySize` bytes) over the data, at `out` (the size of a digest).
+# HMAC of `hash` with the key `key` (`keySize` bytes) over the data, at `out` (the size of a digest).
 export function hmac(hash: int, key: Address, keySize: int, data: Address, size: int, out: Address) {
     immut block = blockSize(hash)
     immut length = digestSize(hash)
-    // A key longer than a block is its digest; then zeros to a block.
+    # A key longer than a block is its digest; then zeros to a block.
     immut padded = allocate(block)
     setBytes(padded, 0, block)
 
@@ -362,7 +362,7 @@ export function hmac(hash: int, key: Address, keySize: int, data: Address, size:
         moveBytes(padded, key, keySize)
     }
 
-    // H((K ^ opad) || H((K ^ ipad) || data))
+    # H((K ^ opad) || H((K ^ ipad) || data))
     immut inner = allocate(block + size)
 
     for i in range(block) {
@@ -383,10 +383,10 @@ export function hmac(hash: int, key: Address, keySize: int, data: Address, size:
     free(padded)
 }
 
-// HKDF-Extract: the pseudorandom key (the size of a digest) of `salt` and `secret`, at `out`.
+# HKDF-Extract: the pseudorandom key (the size of a digest) of `salt` and `secret`, at `out`.
 export function hkdfExtract(hash: int, salt: Address, saltSize: int, secret: Address, secretSize: int, out: Address) {
     if (saltSize == 0) {
-        // No salt is a salt of zeros, the size of a digest.
+        # No salt is a salt of zeros, the size of a digest.
         immut zeros = allocate(digestSize(hash))
         setBytes(zeros, 0, digestSize(hash))
         hmac(hash, zeros, digestSize(hash), secret, secretSize, out)
@@ -397,10 +397,10 @@ export function hkdfExtract(hash: int, salt: Address, saltSize: int, secret: Add
     hmac(hash, salt, saltSize, secret, secretSize, out)
 }
 
-// HKDF-Expand: `length` bytes (at most 255 digests) from the pseudorandom key and `info`, at `out`.
+# HKDF-Expand: `length` bytes (at most 255 digests) from the pseudorandom key and `info`, at `out`.
 export function hkdfExpand(hash: int, key: Address, keySize: int, info: Address, infoSize: int, length: int, out: Address) {
     immut size = digestSize(hash)
-    // T(i) = HMAC(key, T(i - 1) || info || i)
+    # T(i) = HMAC(key, T(i - 1) || info || i)
     immut input = allocate(size + infoSize + 1)
     immut block = allocate(size)
     mut previous = 0
@@ -423,7 +423,7 @@ export function hkdfExpand(hash: int, key: Address, keySize: int, info: Address,
     free(input)
 }
 
-// For C (the tests of the library): the same functions, by their names.
+# For C (the tests of the library): the same functions, by their names.
 
 extern function koji_sha256(data: Address, size: CSize, out: Address) {
     sha256(data, size, out)
@@ -448,8 +448,8 @@ extern function koji_hkdf(hash: CInt, salt: Address, saltSize: CSize, secret: Ad
     free(key)
 }
 
-// The `hash` module: the digest of SHA-256 (or SHA-512) of the UTF-8 bytes of a text, in
-// hexadecimal (lower case).
+# The `hash` module: the digest of SHA-256 (or SHA-512) of the UTF-8 bytes of a text, in
+# hexadecimal (lower case).
 extern function koji_sha256_hex(text: string): string {
     return hexDigest(0, text)
 }

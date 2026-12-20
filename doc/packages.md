@@ -51,7 +51,7 @@ module github.com/bia/toml/v2
 ```
 
 ```koji
-import toml from 'github.com/bia/toml/v2' // still the file toml.kj
+import toml from 'github.com/bia/toml/v2' # still the file toml.kj
 ```
 
 A program can use `v1` and `v2` at once, and an update never moves it to another major version.

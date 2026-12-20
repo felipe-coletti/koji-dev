@@ -1,10 +1,10 @@
-// `koji:macos`: macOS for the runtime, the module `koji:os` is on macOS (each system has one, with
-// the same functions: koji:linux, koji:windows; the compiler takes the one of its target, and the
-// common modules know no system). Its poller is kqueue; the rest it shares with Linux
-// (koji:posix), with the numbers of a BSD. It calls the thin functions of libSystem, those that make
-// a call of the system (`open`, `read`, `kevent`...), the interface of macOS, and not the C library
-// above them: its streams are its own, not those of `stdio` (see "The C library only where the
-// system asks for it" in doc/internals.md).
+# `koji:macos`: macOS for the runtime, the module `koji:os` is on macOS (each system has one, with
+# the same functions: koji:linux, koji:windows; the compiler takes the one of its target, and the
+# common modules know no system). Its poller is kqueue; the rest it shares with Linux
+# (koji:posix), with the numbers of a BSD. It calls the thin functions of libSystem, those that make
+# a call of the system (`open`, `read`, `kevent`...), the interface of macOS, and not the C library
+# above them: its streams are its own, not those of `stdio` (see "The C library only where the
+# system asks for it" in doc/internals.md).
 
 import { SocketNumbers } from 'koji:sockets'
 import { posixAbort, posixAccept, posixBind, posixClose, posixConnect, posixDirectoryNames, posixDnsMessage, posixErrorText, posixExit, posixListen, posixNamesFind, posixNamesFree, posixNanoseconds, posixOpenRead, posixOptionGet, posixOptionOn, posixOptionSet, posixOutputReady, posixPagesFree, posixPagesNew, posixPagesRelease, posixPipe, posixOpen, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixSocket, posixStackFree, posixStackNew, posixStackStart, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
@@ -19,13 +19,13 @@ extern function errnoLocation(): Address from '__error'
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function findByte(bytes: Address, value: int, size: CSize): Address from 'koji_bytes_find'
 
-// O_NONBLOCK, SOL_SOCKET, SO_NOSIGPIPE, the size of a `struct kevent`.
+# O_NONBLOCK, SOL_SOCKET, SO_NOSIGPIPE, the size of a `struct kevent`.
 immut nonBlocking = 4
 immut socketLevel = 0xFFFF
 immut noSigpipe = 0x1022
 immut keventSize = 32
 
-// The memory of the allocator (koji:memory): pages, MAP_PRIVATE | MAP_ANON.
+# The memory of the allocator (koji:memory): pages, MAP_PRIVATE | MAP_ANON.
 export function pagesNew(size: int): Address {
     return posixPagesNew(size, 2 | 0x1000)
 }
@@ -34,22 +34,22 @@ export function pagesFree(block: Address, size: int) {
     posixPagesFree(block, size)
 }
 
-// The memory of pages given back to the system, their addresses kept (MADV_FREE: the system takes them back when it needs them); nothing to do
-// before they are used again.
+# The memory of pages given back to the system, their addresses kept (MADV_FREE: the system takes them back when it needs them); nothing to do
+# before they are used again.
 export function pagesRelease(block: Address, size: int) {
     posixPagesRelease(block, size, 5)
 }
 
 export function pagesReuse(block: Address, size: int) {}
 
-// macOS has no mremap: the allocator copies.
+# macOS has no mremap: the allocator copies.
 export function pagesResize(block: Address, size: int, newSize: int): Address {
     return nullAddress()
 }
 
-// The tasks (koji:task).
+# The tasks (koji:task).
 
-// A stack of `size` bytes above a guard (MAP_PRIVATE | MAP_ANON).
+# A stack of `size` bytes above a guard (MAP_PRIVATE | MAP_ANON).
 export function stackNew(size: int, guard: int): Address {
     return posixStackNew(size, guard, 2 | 0x1000)
 }
@@ -62,7 +62,7 @@ export function stackStart(stack: Address, size: int, task: int): Address {
     return posixStackStart(stack, size, task)
 }
 
-// The nanoseconds of CLOCK_MONOTONIC (6), a `struct timespec` at `words`.
+# The nanoseconds of CLOCK_MONOTONIC (6), a `struct timespec` at `words`.
 export function monotonicNanoseconds(words: Address): int {
     return posixNanoseconds(6, words)
 }
@@ -71,14 +71,14 @@ export function sleepFor(nanoseconds: int, words: Address) {
     posixSleep(nanoseconds, words)
 }
 
-// The poller: kqueue.
+# The poller: kqueue.
 export function pollerNew(): int {
     return kqueue()
 }
 
-// Watches `fd` until it is ready to read (or to write), with a `struct kevent` at `words`: ident,
-// filter (EVFILT_READ -1, EVFILT_WRITE -2) and flags (EV_ADD | EV_ONESHOT) of 16 bits each,
-// fflags, data, udata. 0, or -1 (errno says why).
+# Watches `fd` until it is ready to read (or to write), with a `struct kevent` at `words`: ident,
+# filter (EVFILT_READ -1, EVFILT_WRITE -2) and flags (EV_ADD | EV_ONESHOT) of 16 bits each,
+# fflags, data, udata. 0, or -1 (errno says why).
 export function pollerWatch(poller: int, fd: int, writing: boolean, words: Address): int {
     write(words, 0, fd)
     write(words, 8, ((if (writing) { -2 } else { -1 }) & 0xFFFF) | 0x11 << 16)
@@ -92,9 +92,9 @@ export function pollerWatch(poller: int, fd: int, writing: boolean, words: Addre
     return if (kevent(poller, words, 1, nullAddress(), 0, nullAddress()) == 0) { 0 } else { -1 }
 }
 
-// Waits at most `milliseconds` (-1: as long as it takes) for at most `most` sockets, their events
-// at `events` (a `struct timespec` for the limit at `words`): how many are ready (0 for a signal,
-// EINTR), their numbers at `ready`, or -1. The pipe of the jobs done is watched as a socket.
+# Waits at most `milliseconds` (-1: as long as it takes) for at most `most` sockets, their events
+# at `events` (a `struct timespec` for the limit at `words`): how many are ready (0 for a signal,
+# EINTR), their numbers at `ready`, or -1. The pipe of the jobs done is watched as a socket.
 export function pollerWait(poller: int, milliseconds: int, ready: Address, most: int, events: Address, words: Address, jobsDone: int): int {
     write(words, 0, milliseconds / 1000)
     write(words, 8, milliseconds % 1000 * 1000000)
@@ -111,10 +111,10 @@ export function pollerWait(poller: int, milliseconds: int, ready: Address, most:
     return count
 }
 
-// The sockets (koji:net).
+# The sockets (koji:net).
 
-// The numbers of a BSD: no MSG_NOSIGNAL (SO_NOSIGPIPE instead), a `struct sockaddr_in` that
-// starts with its length.
+# The numbers of a BSD: no MSG_NOSIGNAL (SO_NOSIGPIPE instead), a `struct sockaddr_in` that
+# starts with its length.
 export function socketNumbers(): SocketNumbers {
     return { level: socketLevel, reuseAddress: 4, socketError: 0x1007, wouldBlock: 35, inProgress: 36, timedOut: 60, addressAt: 32, addressLength: true }
 }
@@ -137,7 +137,7 @@ export function privateSocket(fd: int) {
     posixPrivate(fd)
 }
 
-// MSG_DONTWAIT.
+# MSG_DONTWAIT.
 export function sendNow(fd: int, bytes: Address, size: int): int {
     return posixSend(fd, bytes, size, 0x80)
 }
@@ -146,7 +146,7 @@ export function receiveNow(fd: int, bytes: Address, size: int): int {
     return posixReceive(fd, bytes, size, 0x80)
 }
 
-// The calls of the sockets.
+# The calls of the sockets.
 export function socketOpen(domain: int, kind: int, protocol: int): int {
     return posixSocket(domain, kind, protocol)
 }
@@ -175,26 +175,26 @@ export function socketOptionGet(fd: int, level: int, name: int, value: Address, 
     return posixOptionGet(fd, level, name, value, length)
 }
 
-// The error of a call of the sockets, already in errno.
+# The error of a call of the sockets, already in errno.
 export function keepSocketError(error: int) {}
 
-// After a connection: the socket waits again (MSG_DONTWAIT does not).
+# After a connection: the socket waits again (MSG_DONTWAIT does not).
 export function afterConnect(fd: int) {
     setWaiting(fd, true)
 }
 
-// A socket accepted has the flags of the one that listens: it waits, and has SO_NOSIGPIPE.
+# A socket accepted has the flags of the one that listens: it waits, and has SO_NOSIGPIPE.
 export function accepted(fd: int) {
     setWaiting(fd, true)
     noPipeSignal(fd)
 }
 
-// SO_NOSIGPIPE: a write to a closed connection fails rather than raising SIGPIPE.
+# SO_NOSIGPIPE: a write to a closed connection fails rather than raising SIGPIPE.
 export function noPipeSignal(fd: int) {
     posixOptionOn(fd, socketLevel, noSigpipe)
 }
 
-// The addresses of a host (getaddrinfo).
+# The addresses of a host (getaddrinfo).
 export function namesFind(host: Address, port: Address, found: Address): int {
     return posixNamesFind(host, port, found)
 }
@@ -207,7 +207,7 @@ export function dnsMessage(code: int): Address {
     return posixDnsMessage(code)
 }
 
-// The system and the program (koji:prelude, koji:output, koji:start).
+# The system and the program (koji:prelude, koji:output, koji:start).
 
 export function errnoPlace(): Address {
     return errnoLocation()
@@ -217,12 +217,12 @@ export function outputReady(fd: int, place: Address): boolean {
     return posixOutputReady(fd, place)
 }
 
-// Lets the other threads run first.
+# Lets the other threads run first.
 export function threadYield() {
     sched_yield()
 }
 
-// The processors of the machine (sysconf of _SC_NPROCESSORS_ONLN), 1 at least.
+# The processors of the machine (sysconf of _SC_NPROCESSORS_ONLN), 1 at least.
 export function processorCount(): int {
     immut count = sysconf(58)
     return if (count > 0) { count } else { 1 }
@@ -240,12 +240,12 @@ export function writeNow(fd: int, bytes: Address, size: int): int {
     return posixWrite(fd, bytes, size)
 }
 
-// The pipe of the jobs done reads without waiting.
+# The pipe of the jobs done reads without waiting.
 export function pipeWithoutWaiting(fd: int) {
     posixSetWaiting(fd, false, nonBlocking)
 }
 
-// The jobs done waiting in the pipe `fd`, at most `capacity` (their addresses at `out`): how many.
+# The jobs done waiting in the pipe `fd`, at most `capacity` (their addresses at `out`): how many.
 export function jobsDone(fd: int, out: Address, capacity: int, waiting: Address): int {
     immut got = posixRead(fd, out, capacity * 8)
     return if (got <= 0) { 0 } else { got / 8 }
@@ -255,13 +255,13 @@ export function writevNow(fd: int, buffers: Address, count: int): int {
     return posixWritev(fd, buffers, count)
 }
 
-// A stream of `fd` (koji_macos_fread, koji_macos_getline).
+# A stream of `fd` (koji_macos_fread, koji_macos_getline).
 export function inputStream(fd: int, mode: Address): Address {
     return streamOf(fd)
 }
 
-// A file read whole (the certificates of TLS): opened to read (O_RDONLY | O_CLOEXEC), its
-// descriptor or -1; read; closed.
+# A file read whole (the certificates of TLS): opened to read (O_RDONLY | O_CLOEXEC), its
+# descriptor or -1; read; closed.
 export function fileOpen(path: Address): int {
     return posixOpenRead(path, 0x1000000)
 }
@@ -283,7 +283,7 @@ export function streamFailed(stream: Address): boolean {
     return flags & 1 != 0
 }
 
-// Certificates and randomness (koji:x509, koji:tls).
+# Certificates and randomness (koji:x509, koji:tls).
 
 export function seconds(): int {
     return posixSeconds()
@@ -293,12 +293,12 @@ export function systemRandom(bytes: Address, size: int): boolean {
     return posixRandom(bytes, size)
 }
 
-// The files of a directory of certificates (`d_name` at 21 in a `struct dirent`).
+# The files of a directory of certificates (`d_name` at 21 in a `struct dirent`).
 export function certificateFiles(path: string): string[] {
     return posixDirectoryNames(path, 21)
 }
 
-// The text of an error of the system.
+# The text of an error of the system.
 export function errorText(code: int): string {
     return posixErrorText(code)
 }
@@ -311,12 +311,12 @@ export function abortProcess(): Never {
     posixAbort()
 }
 
-// The streams (the FILE of C, for the public modules: file, and the standard input), the runtime's
-// own rather than those of `stdio`: pages of their own with the descriptor, the flags (1 an error,
-// 2 its end), where the bytes read and not yet given start and end, then those bytes. The jobs of the
-// calls that block (native.kj) call fopen, fread and getline here, on a thread that helps or on the
-// thread of the program: their memory is pages of their own, never the allocator's (koji:memory),
-// and the calls they make leave their error in errno, which the thread that helps keeps for the job.
+# The streams (the FILE of C, for the public modules: file, and the standard input), the runtime's
+# own rather than those of `stdio`: pages of their own with the descriptor, the flags (1 an error,
+# 2 its end), where the bytes read and not yet given start and end, then those bytes. The jobs of the
+# calls that block (native.kj) call fopen, fread and getline here, on a thread that helps or on the
+# thread of the program: their memory is pages of their own, never the allocator's (koji:memory),
+# and the calls they make leave their error in errno, which the thread that helps keeps for the job.
 immut streamBytes = 16384
 immut streamBuffer = 32
 
@@ -332,8 +332,8 @@ function streamOf(fd: int): Address {
     return stream
 }
 
-// fopen: the mode `r`, `w` (O_WRONLY | O_CREAT | O_TRUNC) or `a` (O_WRONLY | O_CREAT | O_APPEND),
-// `+` to read and write, `e` for O_CLOEXEC (the mode of a new file 0666).
+# fopen: the mode `r`, `w` (O_WRONLY | O_CREAT | O_TRUNC) or `a` (O_WRONLY | O_CREAT | O_APPEND),
+# `+` to read and write, `e` for O_CLOEXEC (the mode of a new file 0666).
 extern function koji_macos_fopen(path: Address, mode: Address): Address {
     immut kind: byte = read(mode, 0)
     mut flags = if (kind == 119) { 1 | 0x200 | 0x400 } else { if (kind == 97) { 1 | 0x200 | 8 } else { 0 } }
@@ -362,8 +362,8 @@ extern function koji_macos_fopen(path: Address, mode: Address): Address {
     return stream
 }
 
-// read of the stream's descriptor, again when a signal ends it (EINTR): its bytes, 0 at the end,
-// or -1 (errno says why).
+# read of the stream's descriptor, again when a signal ends it (EINTR): its bytes, 0 at the end,
+# or -1 (errno says why).
 function readAgain(fd: int, bytes: Address, size: int): int {
     while (true) {
         immut got = posixRead(fd, bytes, size)
@@ -374,14 +374,14 @@ function readAgain(fd: int, bytes: Address, size: int): int {
     return 0
 }
 
-// The flags of a stream after a read that gave nothing: its end, or an error.
+# The flags of a stream after a read that gave nothing: its end, or an error.
 function streamEnded(stream: Address, got: int) {
     immut flags: int = read(stream, 8)
     write(stream, 8, flags | (if (got == 0) { 2 } else { 1 }))
 }
 
-// fread of `count` items of `size` bytes: the bytes read and not yet given first, then from the
-// descriptor; the items read (fewer at the end of the stream, or on an error, which its flags say).
+# fread of `count` items of `size` bytes: the bytes read and not yet given first, then from the
+# descriptor; the items read (fewer at the end of the stream, or on an error, which its flags say).
 extern function koji_macos_fread(bytes: Address, size: int, count: int, stream: Address): int {
     immut total = size * count
     immut start: int = read(stream, 16)
@@ -405,9 +405,9 @@ extern function koji_macos_fread(bytes: Address, size: int, count: int, stream: 
     return if (size > 0) { done / size } else { 0 }
 }
 
-// getline: a line with its line break, in the block at `*line` of `*capacity` bytes (pages, new
-// ones when it grows: macOS has no mremap), ended by 0: its size, or -1 at the end of the stream (or
-// on an error, which its flags and errno say).
+# getline: a line with its line break, in the block at `*line` of `*capacity` bytes (pages, new
+# ones when it grows: macOS has no mremap), ended by 0: its size, or -1 at the end of the stream (or
+# on an error, which its flags and errno say).
 extern function koji_macos_getline(line: Address, capacity: Address, stream: Address): int {
     mut block: Address = read(line, 0)
     mut room: int = read(capacity, 0)
@@ -432,7 +432,7 @@ extern function koji_macos_getline(line: Address, capacity: Address, stream: Add
             write(stream, 24, end)
         }
 
-        // The bytes up to a line break, or all of them.
+        # The bytes up to a line break, or all of them.
         immut found = findByte(offset(stream, streamBuffer + start), 10, end - start)
         immut taken = if (isNull(found)) { end - start } else { distance(offset(stream, streamBuffer + start), found) + 1 }
 
@@ -467,7 +467,7 @@ extern function koji_macos_getline(line: Address, capacity: Address, stream: Add
     return size
 }
 
-// The streams for the public modules (koji:macoshost: fclose).
+# The streams for the public modules (koji:macoshost: fclose).
 extern function koji_macos_fclose(stream: Address): CInt {
     immut fd: int = read(stream, 0)
     posixClose(fd)

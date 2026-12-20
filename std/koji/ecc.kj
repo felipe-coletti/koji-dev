@@ -1,28 +1,28 @@
-// `koji:ecc`: the curves P-256, P-384 and P-521 of NIST (FIPS 186-4), in the library of the runtime
-// written in Koji: Diffie-Hellman on P-256 (a key exchange of TLS 1.3, for the servers without X25519)
-// and the verification of ECDSA signatures (certificates and their proofs). On the numbers of koji:bignum,
-// in the form of Montgomery. A point is projective (X : Y : Z); it is added by the complete formulas
-// of Renes, Costello and Batina (2016, algorithm 4, for a = -3), which have no case apart (the point
-// at infinity, a point added to itself), so a secret scalar multiplies with the same steps whatever
-// its bits ("double and add always", the sum chosen with a mask).
+# `koji:ecc`: the curves P-256, P-384 and P-521 of NIST (FIPS 186-4), in the library of the runtime
+# written in Koji: Diffie-Hellman on P-256 (a key exchange of TLS 1.3, for the servers without X25519)
+# and the verification of ECDSA signatures (certificates and their proofs). On the numbers of koji:bignum,
+# in the form of Montgomery. A point is projective (X : Y : Z); it is added by the complete formulas
+# of Renes, Costello and Batina (2016, algorithm 4, for a = -3), which have no case apart (the point
+# at infinity, a point added to itself), so a secret scalar multiplies with the same steps whatever
+# its bits ("double and add always", the sum chosen with a mask).
 
 import { Address, CInt, CSize, allocate, free, markShared, nullAddress, offset, read, stringBytes, write } from 'koji:unsafe'
 import { Modulus, addModulo, belowModulus, compare, freeScratch, fromBytes, fromForm, invertModulo, modulusOf, multiply, select, subtractInPlace, subtractModulo, toBytes, toForm, withScratch, zeroNumber } from 'koji:bignum'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
-// The lock of the tables made the first time they are needed (native.kj, koji:task).
+# The lock of the tables made the first time they are needed (native.kj, koji:task).
 extern function koji_tables_lock(): Address
 extern function koji_task_lock(place: Address)
 extern function koji_task_unlock(place: Address)
 
-// The parameters, in hexadecimal: p, b, the order n, and the generator (x, y).
+# The parameters, in hexadecimal: p, b, the order n, and the generator (x, y).
 immut p256Text = 'ffffffff00000001000000000000000000000000ffffffffffffffffffffffff5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc6325516b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5'
 immut p384Text = 'fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffffb3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aefffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f'
 immut p521Text = '01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f0001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e9138640900c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650'
 
-// A curve: its field and its order, b and the generator in the form of Montgomery, the bytes of a
-// coordinate, and the eight numbers the formulas of points work in (null in the curves kept: each
-// operation has its own, as the threads share the curves).
+# A curve: its field and its order, b and the generator in the form of Montgomery, the bytes of a
+# coordinate, and the eight numbers the formulas of points work in (null in the curves kept: each
+# operation has its own, as the threads share the curves).
 export type Curve = {
     field: Modulus
     order: Modulus
@@ -33,13 +33,13 @@ export type Curve = {
     work: Address
 }
 
-// Safety: read and written with the lock of the tables held, and marked shared before they are
-// kept; what a curve holds is not written after (the space to work in is each operation's).
-// The curves, made the first time they are needed (an empty list before).
+# Safety: read and written with the lock of the tables held, and marked shared before they are
+# kept; what a curve holds is not written after (the space to work in is each operation's).
+# The curves, made the first time they are needed (an empty list before).
 unsafe mut curves: Curve[] = []
 
-// The curve 0 (P-256), 1 (P-384) or 2 (P-521), with its own space to work in (given back with
-// `freeWork`).
+# The curve 0 (P-256), 1 (P-384) or 2 (P-521), with its own space to work in (given back with
+# `freeWork`).
 function curveOf(which: int): Curve {
     koji_task_lock(koji_tables_lock())
 
@@ -58,14 +58,14 @@ function curveOf(which: int): Curve {
     return { field: field, order: withScratch(kept.order), b: kept.b, gx: kept.gx, gy: kept.gy, size: kept.size, work: zeroNumber(8 * (field.count + 1)) }
 }
 
-// The space a curve of `curveOf` works in given back.
+# The space a curve of `curveOf` works in given back.
 function freeWork(curve: Curve) {
     freeScratch(curve.field)
     freeScratch(curve.order)
     free(curve.work)
 }
 
-// The bytes of a coordinate of the curve `which`.
+# The bytes of a coordinate of the curve `which`.
 function sizeOf(which: int): int {
     return if (which == 0) { 32 } else { if (which == 1) { 48 } else { 66 } }
 }
@@ -94,14 +94,14 @@ function hexDigit(digits: Address, at: int): int {
     return int(if (b <= 57) { b - 48 } else { b - 87 })
 }
 
-// The number of big-endian bytes, in the form of Montgomery of `m`.
+# The number of big-endian bytes, in the form of Montgomery of `m`.
 function formOf(m: Modulus, bytes: Address, size: int, t: Address): Address {
     immut n = fromBytes(bytes, size, m.count)
     toForm(m, n, n, t)
     return n
 }
 
-// Points: three numbers (X, Y, Z) of `count` limbs each, one after the other.
+# Points: three numbers (X, Y, Z) of `count` limbs each, one after the other.
 
 function newPoint(count: int): Address {
     return zeroNumber(3 * count + 2)
@@ -111,7 +111,7 @@ function coordinate(point: Address, index: int, count: int): Address {
     return offset(point, index * count * 8)
 }
 
-// out = a + b (complete: any points, out may be a or b).
+# out = a + b (complete: any points, out may be a or b).
 function addPoints(curve: Curve, out: Address, a: Address, b: Address, t: Address) {
     immut f = curve.field
     immut count = f.count
@@ -177,13 +177,13 @@ function addPoints(curve: Curve, out: Address, a: Address, b: Address, t: Addres
     moveBytes(coordinate(out, 2, count), z3, count * 8)
 }
 
-// The number `i` (0 to 7) of the curve's work space.
+# The number `i` (0 to 7) of the curve's work space.
 function workNumber(curve: Curve, i: int): Address {
     return offset(curve.work, i * (curve.field.count + 1) * 8)
 }
 
-// out = 2 a (complete, out may be a): algorithm 6 of Renes, Costello and Batina (a = -3), 8
-// products and 3 squares where the addition takes 12 and 2.
+# out = 2 a (complete, out may be a): algorithm 6 of Renes, Costello and Batina (a = -3), 8
+# products and 3 squares where the addition takes 12 and 2.
 function doublePoint(curve: Curve, out: Address, a: Address, t: Address) {
     immut f = curve.field
     immut count = f.count
@@ -236,7 +236,7 @@ function doublePoint(curve: Curve, out: Address, a: Address, t: Address) {
     moveBytes(coordinate(out, 2, count), z3, count * 8)
 }
 
-// The point at infinity, (0 : 1 : 0), in the form of Montgomery.
+# The point at infinity, (0 : 1 : 0), in the form of Montgomery.
 function setInfinity(curve: Curve, point: Address, t: Address) {
     immut count = curve.field.count
 
@@ -250,8 +250,8 @@ function setInfinity(curve: Curve, point: Address, t: Address) {
     free(one)
 }
 
-// out = scalar * point, the scalar the big-endian bytes at `scalar` (`size` of them): the same
-// steps for every scalar of that size.
+# out = scalar * point, the scalar the big-endian bytes at `scalar` (`size` of them): the same
+# steps for every scalar of that size.
 function multiplyPoint(curve: Curve, out: Address, scalar: Address, size: int, point: Address, t: Address) {
     immut count = curve.field.count
     immut result = newPoint(count)
@@ -275,8 +275,8 @@ function multiplyPoint(curve: Curve, out: Address, scalar: Address, size: int, p
     free(result)
 }
 
-// The affine coordinates (x = X / Z, y = Y / Z) of a point, out of the form of Montgomery, as bytes
-// at `x` and `y`: false for the point at infinity.
+# The affine coordinates (x = X / Z, y = Y / Z) of a point, out of the form of Montgomery, as bytes
+# at `x` and `y`: false for the point at infinity.
 function affine(curve: Curve, point: Address, x: Address, y: Address, t: Address): boolean {
     immut f = curve.field
     immut count = f.count
@@ -303,8 +303,8 @@ function affine(curve: Curve, point: Address, x: Address, y: Address, t: Address
     return true
 }
 
-// The point of the coordinates (big-endian bytes) when it is on the curve: y^2 = x^3 - 3x + b, both
-// below p. Into `point` (projective, Z = 1); false when it is not.
+# The point of the coordinates (big-endian bytes) when it is on the curve: y^2 = x^3 - 3x + b, both
+# below p. Into `point` (projective, Z = 1); false when it is not.
 function pointOf(curve: Curve, x: Address, y: Address, point: Address, t: Address): boolean {
     immut f = curve.field
     immut count = f.count
@@ -356,8 +356,8 @@ function generator(curve: Curve): Address {
     return point
 }
 
-// Diffie-Hellman: the public key of a secret scalar (`size` bytes, below n), its uncompressed point
-// (04, x, y: 1 + 2 size bytes) at `out`.
+# Diffie-Hellman: the public key of a secret scalar (`size` bytes, below n), its uncompressed point
+# (04, x, y: 1 + 2 size bytes) at `out`.
 export function publicKey(which: int, secret: Address, out: Address) {
     immut curve = curveOf(which)
     immut count = curve.field.count
@@ -373,8 +373,8 @@ export function publicKey(which: int, secret: Address, out: Address) {
     freeWork(curve)
 }
 
-// Diffie-Hellman: the shared secret (the x of secret * their point, `size` bytes) at `out`, or false
-// when their point (uncompressed, 1 + 2 size bytes) is not on the curve.
+# Diffie-Hellman: the shared secret (the x of secret * their point, `size` bytes) at `out`, or false
+# when their point (uncompressed, 1 + 2 size bytes) is not on the curve.
 export function sharedSecret(which: int, secret: Address, theirs: Address, theirsSize: int, out: Address): boolean {
     if (theirsSize != 1 + 2 * sizeOf(which)) { return false }
 
@@ -403,9 +403,9 @@ export function sharedSecret(which: int, secret: Address, theirs: Address, their
     return good
 }
 
-// Verifies an ECDSA signature (r, s: big-endian bytes of `size` each) of the digest of a message
-// (`digestSize` bytes) by the public key (uncompressed point): u1 = e / s, u2 = r / s modulo n, and
-// the x of u1 G + u2 Q modulo n must be r.
+# Verifies an ECDSA signature (r, s: big-endian bytes of `size` each) of the digest of a message
+# (`digestSize` bytes) by the public key (uncompressed point): u1 = e / s, u2 = r / s modulo n, and
+# the x of u1 G + u2 Q modulo n must be r.
 export function verify(which: int, digest: Address, digestSize: int, r: Address, s: Address, key: Address, keySize: int): boolean {
     if (keySize != 1 + 2 * sizeOf(which)) { return false }
 
@@ -425,11 +425,11 @@ export function verify(which: int, digest: Address, digestSize: int, r: Address,
     immut sn = fromBytes(s, curve.size, count)
     immut zero = zeroNumber(count)
 
-    // 0 < r, s < n
+    # 0 < r, s < n
     if (compare(rn, zero, count) == 0 or compare(sn, zero, count) == 0 or not belowModulus(n, rn) or not belowModulus(n, sn)) { good = false }
 
     if (good) {
-        // e: the leftmost bits of the digest, as many as n has, then below n.
+        # e: the leftmost bits of the digest, as many as n has, then below n.
         immut taken = if (digestSize < curve.size) { digestSize } else { curve.size }
         immut e = fromBytes(digest, taken, count)
 
@@ -450,8 +450,8 @@ export function verify(which: int, digest: Address, digestSize: int, r: Address,
         immut bytes2 = allocate(curve.size)
         toBytes(u1, count, bytes1, curve.size)
         toBytes(u2, count, bytes2, curve.size)
-        // u1 G + u2 Q in one pass (Shamir's trick: public numbers, no need of the same steps for
-        // every scalar): a doubling for each bit, and G, Q or G + Q added for the bits set.
+        # u1 G + u2 Q in one pass (Shamir's trick: public numbers, no need of the same steps for
+        # every scalar): a doubling for each bit, and G, Q or G + Q added for the bits set.
         immut g = generator(curve)
         immut b = newPoint(count)
         addPoints(curve, b, g, q, t)
@@ -504,7 +504,7 @@ export function verify(which: int, digest: Address, digestSize: int, r: Address,
     return good
 }
 
-// For C (the tests of the library).
+# For C (the tests of the library).
 
 extern function koji_ecdh_public(which: CInt, secret: Address, out: Address) {
     publicKey(which, secret, out)

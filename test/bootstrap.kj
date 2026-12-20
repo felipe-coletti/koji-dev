@@ -1,7 +1,7 @@
-// The compiler written in Koji compiles itself: stage 2 is the compiler the tests run (built by
-// bootstrap/build.sh from the seed, stage 1), stage 3 the compiler of compiler/ built by stage 2,
-// and stage 4 by stage 3. Stages 3 and 4 must be the same executable, byte for byte (the fixed
-// point): the seed written again from stage 2 (`bootstrap/build.sh --seed`) is stage 3.
+# The compiler written in Koji compiles itself: stage 2 is the compiler the tests run (built by
+# bootstrap/build.sh from the seed, stage 1), stage 3 the compiler of compiler/ built by stage 2,
+# and stage 4 by stage 3. Stages 3 and 4 must be the same executable, byte for byte (the fixed
+# point): the seed written again from stage 2 (`bootstrap/build.sh --seed`) is stage 3.
 
 import file
 import path

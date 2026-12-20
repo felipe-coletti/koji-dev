@@ -1,15 +1,15 @@
-// Loops of the machine IR (mir.kj) over `range(...)` by steps of one. Last of the passes: those
-// before it find the item written once, and the loads they could reuse reused.
-//
-// Stepped where their rounds end instead of where they take the item: the head of such a loop
-// copies the next number to the item, steps the next number and branches by the item, so both are
-// alive across the loop, and each round copies one to the other. Stepped at the ends of the rounds
-// (from the item, which the loop does not change), the item is the next number too: one register,
-// set where the next number was before the loop, and no copy.
-//
-// And what each round would load again the same, loaded once before the loop: the words of a list
-// the loop does not change (as the address of its items, in `sum += v[j]`), and the floats it
-// sets to constants (which x86-64 loads from memory).
+# Loops of the machine IR (mir.kj) over `range(...)` by steps of one. Last of the passes: those
+# before it find the item written once, and the loads they could reuse reused.
+#
+# Stepped where their rounds end instead of where they take the item: the head of such a loop
+# copies the next number to the item, steps the next number and branches by the item, so both are
+# alive across the loop, and each round copies one to the other. Stepped at the ends of the rounds
+# (from the item, which the loop does not change), the item is the next number too: one register,
+# set where the next number was before the loop, and no copy.
+#
+# And what each round would load again the same, loaded once before the loop: the words of a list
+# the loop does not change (as the address of its items, in `sum += v[j]`), and the floats it
+# sets to constants (which x86-64 loads from memory).
 
 import { MValue, MAddress, MInstruction, MBlock, MFunctionCode, MStep } from 'mir.kj'
 import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
@@ -17,7 +17,7 @@ import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
 export function steppedLoops(code: MFunctionCode): MFunctionCode {
     if (code.steps.length() == 0) { return code }
 
-    // For each register, the loop whose item or next number it is, or -1.
+    # For each register, the loop whose item or next number it is, or -1.
     mut loopOf: int[] = []
 
     for _ in range(code.floats.length()) {
@@ -25,7 +25,7 @@ export function steppedLoops(code: MFunctionCode): MFunctionCode {
     }
 
     mut found: Found[] = []
-    // How many times each register is written (a parameter counts).
+    # How many times each register is written (a parameter counts).
     mut writes: int[] = []
 
     for _ in range(code.floats.length()) {
@@ -43,9 +43,9 @@ export function steppedLoops(code: MFunctionCode): MFunctionCode {
         found.push({ head: -1, wrong: false, reads: [], sets: [] })
     }
 
-    // One pass over the code: where each loop takes its item, the blocks that read its item and
-    // those that set its next number by a copy; anything else that reads the next number or writes
-    // either is wrong for it.
+    # One pass over the code: where each loop takes its item, the blocks that read its item and
+    # those that set its next number by a copy; anything else that reads the next number or writes
+    # either is wrong for it.
     for block in range(code.blocks.length()) {
         immut instructions = code.blocks[block].instructions
         mut i = 0
@@ -128,7 +128,7 @@ export function steppedLoops(code: MFunctionCode): MFunctionCode {
         }
     }
 
-    // Inner loops first: what they load once may then be loaded once before the loops around them.
+    # Inner loops first: what they load once may then be loaded once before the loops around them.
     mut index = code.steps.length()
 
     while (index > 0) {
@@ -138,7 +138,7 @@ export function steppedLoops(code: MFunctionCode): MFunctionCode {
 
         if (seen.wrong or seen.head < 0) { continue }
 
-        // The body: what the head branches to, up to the head again or the block after the loop.
+        # The body: what the head branches to, up to the head again or the block after the loop.
         immut targets = match (blocks[seen.head].terminator) {
             MBranch(_, _, _, thenBlock, elseBlock) => [thenBlock, elseBlock]
             _ => []
@@ -163,9 +163,9 @@ export function steppedLoops(code: MFunctionCode): MFunctionCode {
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
-// What the pass found of a loop: the block where it takes its item, whether anything else reads
-// its next number or writes either, the blocks that read its item and those that copy to its next
-// number.
+# What the pass found of a loop: the block where it takes its item, whether anything else reads
+# its next number or writes either, the blocks that read its item and those that copy to its next
+# number.
 type Found = {
     head: int
     wrong: boolean
@@ -173,9 +173,9 @@ type Found = {
     sets: int[]
 }
 
-// What the loops of a function are moved by: the writes of each register, the registers that hold
-// lists and the items of lists (`MFunctionCode`), those a loop writes (`hoisted`), and the blocks
-// that go to each block.
+# What the loops of a function are moved by: the writes of each register, the registers that hold
+# lists and the items of lists (`MFunctionCode`), those a loop writes (`hoisted`), and the blocks
+# that go to each block.
 type Facts = {
     writes: int[]
     lists: boolean[]
@@ -184,14 +184,14 @@ type Facts = {
     predecessors: int[][]
 }
 
-// The blocks of a loop (`inLoop`, and the same in a list).
+# The blocks of a loop (`inLoop`, and the same in a list).
 type Body = {
     inLoop: boolean[]
     blocks: int[]
 }
 
-// The loop whose next number the instruction at `i` copies to the item, with the step after it, or
-// -1.
+# The loop whose next number the instruction at `i` copies to the item, with the step after it, or
+# -1.
 function takes(instructions: MInstruction[], i: int, steps: MStep[], loopOf: int[]): int {
     if (i + 1 >= instructions.length()) { return -1 }
 
@@ -208,7 +208,7 @@ function takes(instructions: MInstruction[], i: int, steps: MStep[], loopOf: int
     }
 }
 
-// The blocks of a loop: from `body` on, up to its head or the block after it (`exit`).
+# The blocks of a loop: from `body` on, up to its head or the block after it (`exit`).
 function loopBlocks(blocks: MBlock[], head: int, body: int, exit: int): Body {
     mut inLoop: boolean[] = []
 
@@ -234,8 +234,8 @@ function loopBlocks(blocks: MBlock[], head: int, body: int, exit: int): Body {
     return { inLoop: inLoop, blocks: list }
 }
 
-// The blocks of the loop that go back to its head, or none when one branches there (it would step
-// the item on its other way too).
+# The blocks of the loop that go back to its head, or none when one branches there (it would step
+# the item on its other way too).
 function latchesOf(blocks: MBlock[], body: Body, head: int): int[] {
     mut latches: int[] = []
 
@@ -253,8 +253,8 @@ function latchesOf(blocks: MBlock[], body: Body, head: int): int[] {
     return latches
 }
 
-// Whether the item of a loop is read in the loop alone (and by its head), and its next number set
-// out of it alone, and the loop goes back to its head.
+# Whether the item of a loop is read in the loop alone (and by its head), and its next number set
+# out of it alone, and the loop goes back to its head.
 function steppable(seen: Found, body: Body, latches: int[]): boolean {
     if (latches.length() == 0) { return false }
 
@@ -269,9 +269,9 @@ function steppable(seen: Found, body: Body, latches: int[]): boolean {
     return true
 }
 
-// The item of `loop` for its next number too: set where that was, stepped at the ends of the rounds
-// (before their checks of preemption, which then still branch back themselves), and neither copied
-// nor stepped at the head.
+# The item of `loop` for its next number too: set where that was, stepped at the ends of the rounds
+# (before their checks of preemption, which then still branch back themselves), and neither copied
+# nor stepped at the head.
 function stepped(mut blocks: MBlock[], loop: MStep, seen: Found, latches: int[]) {
     immut head = blocks[seen.head]
     mut taken: MInstruction[] = []
@@ -325,13 +325,13 @@ function stepped(mut blocks: MBlock[], loop: MStep, seen: Found, latches: int[])
     }
 }
 
-// The most values a loop loads once before it (each is alive across the whole loop).
+# The most values a loop loads once before it (each is alive across the whole loop).
 immut mostHoisted = 6
 
-// The loads of a loop that give the same each round, moved before it, to the end of the one block
-// that goes into its head (`hoisted`): a word of a list the loop does not write (no store in the loop
-// but to the items of lists, which are never the block of a list, and no call or release), or a
-// float set to a constant. Each is the only write of its register. Whether any moved.
+# The loads of a loop that give the same each round, moved before it, to the end of the one block
+# that goes into its head (`hoisted`): a word of a list the loop does not write (no store in the loop
+# but to the items of lists, which are never the block of a list, and no call or release), or a
+# float set to a constant. Each is the only write of its register. Whether any moved.
 function hoisted(mut blocks: MBlock[], code: MFunctionCode, body: Body, head: int, mut facts: Facts): boolean {
     immut inLoop = body.blocks + [head]
     mut entry = -1
@@ -351,7 +351,7 @@ function hoisted(mut blocks: MBlock[], code: MFunctionCode, body: Body, head: in
         _ => return false
     }
 
-    // The registers the loop writes, marked in `facts.changed` (unmarked before returning).
+    # The registers the loop writes, marked in `facts.changed` (unmarked before returning).
     mut written: int[] = []
     mut clean = true
 
@@ -386,7 +386,7 @@ function hoisted(mut blocks: MBlock[], code: MFunctionCode, body: Body, head: in
     return true
 }
 
-// The loads of the loop (its blocks: `inLoop`) that give the same each round, taken out of it.
+# The loads of the loop (its blocks: `inLoop`) that give the same each round, taken out of it.
 function movedOut(mut blocks: MBlock[], code: MFunctionCode, inLoop: int[], facts: Facts): MInstruction[] {
     mut moved: MInstruction[] = []
 
@@ -415,7 +415,7 @@ function movedOut(mut blocks: MBlock[], code: MFunctionCode, inLoop: int[], fact
     return moved
 }
 
-// Whether an address is based on a register that holds the items of a list.
+# Whether an address is based on a register that holds the items of a list.
 function intoItems(at: MAddress, buffers: boolean[]): boolean {
     return match (at) {
         MBase(base, _) => buffers[base]

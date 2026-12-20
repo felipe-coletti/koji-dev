@@ -1,31 +1,31 @@
-// The intermediate representation of the Koji compiler, between the checked syntax tree and the
-// code generator. `programText` gives the text of `kojic dump ir`.
+# The intermediate representation of the Koji compiler, between the checked syntax tree and the
+# code generator. `programText` gives the text of `kojic dump ir`.
 
 import { decimalText } from 'decimal.kj'
 
 export type Ty = {
     IntTy
     FloatTy
-    // A decimal: 16 bytes that the library computes with (std/koji/decimal.kj).
+    # A decimal: 16 bytes that the library computes with (std/koji/decimal.kj).
     DecimalTy
     BoolTy
-    // A Unicode character (its code point).
+    # A Unicode character (its code point).
     CharTy
-    // An unsigned integer of 8 bits.
+    # An unsigned integer of 8 bits.
     ByteTy
     U128Ty
     StrTy
     ListTy(item: Ty)
-    // A value of a declared type (`IrProgram.records`).
+    # A value of a declared type (`IrProgram.records`).
     RecordTy(id: int)
     MapTy(key: Ty, value: Ty)
     SetTy(item: Ty)
-    // A closure: its code takes the environment (a record) as a first, hidden argument.
+    # A closure: its code takes the environment (a record) as a first, hidden argument.
     FunctionTy(params: Ty[], returns: Ty)
     VoidTy
 }
 
-// Whether values of this type are reference-counted.
+# Whether values of this type are reference-counted.
 export function isManaged(ty: Ty): boolean {
     return match (ty) {
         StrTy => true
@@ -38,7 +38,7 @@ export function isManaged(ty: Ty): boolean {
     }
 }
 
-// The type of the items of a list type.
+# The type of the items of a list type.
 export function itemOf(ty: Ty): Ty {
     return match (ty) {
         ListTy(item) => item
@@ -46,37 +46,37 @@ export function itemOf(ty: Ty): Ty {
     }
 }
 
-// A value read by an instruction.
+# A value read by an instruction.
 export type Operand = {
     LocalOp(id: int)
     GlobalOp(id: int)
     IntOp(value: int)
     FloatOp(value: float)
-    // A decimal constant: (high * 10^17 + low) * 10^exponent.
+    # A decimal constant: (high * 10^17 + low) * 10^exponent.
     DecimalOp(negative: boolean, high: int, low: int, exponent: int)
     BoolOp(value: boolean)
     CharOp(value: char)
-    // A string literal of the program (`IrProgram.strings`).
+    # A string literal of the program (`IrProgram.strings`).
     StrOp(id: int)
-    // The place of a call (`main.kj:12`), for the panics of the function it calls: a `Location` of
-    // `koji:unsafe`, a string of C (as an int).
+    # The place of a call (`main.kj:12`), for the panics of the function it calls: a `Location` of
+    # `koji:unsafe`, a string of C (as an int).
     LocationOp(place: string)
 }
 
-// Where an instruction writes.
+# Where an instruction writes.
 export type Place = {
     LocalPlace(id: int)
     GlobalPlace(id: int)
 }
 
 export type Step = {
-    // An item of a list, a field of a record (its position) and the value of a key of a map.
+    # An item of a list, a field of a record (its position) and the value of a key of a map.
     IndexStep(index: Operand)
     FieldStep(field: int)
     KeyStep(key: Operand)
 }
 
-// A value that an instruction changes in place: a variable, or a part of the value in one.
+# A value that an instruction changes in place: a variable, or a part of the value in one.
 export type Target = {
     root: Place
     path: Step[]
@@ -92,27 +92,27 @@ export type IrVariant = {
     fields: IrField[]
 }
 
-// A declared type with its type arguments applied (`Option[int]` and `Option[string]` are two).
+# A declared type with its type arguments applied (`Option[int]` and `Option[string]` are two).
 export type IrRecord = {
     name: string
     variants: IrVariant[]
-    // An opaque type hides its structure: the runtime shows its values with the function of its
-    // `display` method, inside other values too, or as `<Name>` without one.
+    # An opaque type hides its structure: the runtime shows its values with the function of its
+    # `display` method, inside other values too, or as `<Name>` without one.
     opaque: boolean
     display: Option[int]
 }
 
-// An argument of a function of the standard library.
+# An argument of a function of the standard library.
 export type StdArg = {
     ValueArg(value: Operand)
-    // A constant that chooses what the function does (`math.floor` or `math.ceil`).
+    # A constant that chooses what the function does (`math.floor` or `math.ceil`).
     ModeArg(mode: int)
-    // The description of a record the function builds, or of the items of a list.
+    # The description of a record the function builds, or of the items of a list.
     RecordArg(id: int)
     ElementArg(ty: Ty)
-    // Where the call is, for its panics.
+    # Where the call is, for its panics.
     LocationArg(line: int)
-    // A `Location` the function was given (`LocationOp`).
+    # A `Location` the function was given (`LocationOp`).
     PlaceArg(value: Operand)
     NullArg
 }
@@ -127,12 +127,12 @@ export type MapEntry = {
     value: Operand
 }
 
-// The operators are named as `kojic dump ir` shows them (`IntAdd`, `IntCompare(Less)`).
+# The operators are named as `kojic dump ir` shows them (`IntAdd`, `IntCompare(Less)`).
 export type Instruction = {
     CopyIns(dest: Place, value: Operand)
     UnaryIns(dest: int, op: string, value: Operand, line: int)
     BinaryIns(dest: int, op: string, left: Operand, right: Operand, line: int)
-    // Each writeback is a `mut` parameter: when the function returns, the target gets its value.
+    # Each writeback is a `mut` parameter: when the function returns, the target gets its value.
     CallIns(dest: Option[int], function: int, args: Operand[], writebacks: Writeback[], line: int)
     ListNewIns(dest: int, items: Operand[])
     ListGetIns(dest: int, list: Operand, index: Operand, line: int)
@@ -154,8 +154,8 @@ export type Instruction = {
     MapNewIns(dest: int, entries: MapEntry[])
     MapGetIns(dest: int, map: Operand, key: Operand, line: int)
     MapLookupIns(dest: int, map: Operand, key: Operand)
-    // `map.get(key)` of an `Option` kept in locals (scalars.kj): its tag, the variant `present` or
-    // `absent`, and the value when present (else 0).
+    # `map.get(key)` of an `Option` kept in locals (scalars.kj): its tag, the variant `present` or
+    # `absent`, and the value when present (else 0).
     MapFindIns(tag: int, value: int, map: Operand, key: Operand, present: int, absent: int)
     MapSetIns(map: Target, key: Operand, value: Option[Operand], line: int)
     MapRemoveIns(dest: int, map: Target, key: Operand, line: int)
@@ -169,7 +169,7 @@ export type Terminator = {
     GotoT(block: int)
     BranchT(condition: Operand, thenBlock: int, elseBlock: int)
     ReturnT(value: Option[Operand])
-    // The end of a function that must return a value, which the checker guarantees is never reached.
+    # The end of a function that must return a value, which the checker guarantees is never reached.
     UnreachableT
 }
 
@@ -180,24 +180,24 @@ export type IrBlock = {
 
 export type IrLocal = {
     ty: Ty
-    // The variable's name in the source, if it has one (temporaries do not).
+    # The variable's name in the source, if it has one (temporaries do not).
     name: Option[string]
 }
 
 export type IrFunction = {
     name: string
-    // The file it was declared in, for the messages of panics.
+    # The file it was declared in, for the messages of panics.
     file: string
-    // The files of the functions inlined in it: the line of an instruction is `line + k * lineFile`
-    // for line `line` of `files[k - 1]` (`file` for 0, see `lineText`).
+    # The files of the functions inlined in it: the line of an instruction is `line + k * lineFile`
+    # for line `line` of `files[k - 1]` (`file` for 0, see `lineText`).
     files: string[]
-    // The first locals are the parameters, in order.
+    # The first locals are the parameters, in order.
     params: int
-    // For each parameter, whether it is `mut`: its final value is given back to the caller.
+    # For each parameter, whether it is `mut`: its final value is given back to the caller.
     writeback: boolean[]
     returns: Ty
     locals: IrLocal[]
-    // The first block is the entry.
+    # The first block is the entry.
     blocks: IrBlock[]
 }
 
@@ -213,26 +213,26 @@ export type IrProgram = {
     globals: IrGlobal[]
     strings: string[]
     records: IrRecord[]
-    // The C functions that `extern` declarations name, called by `StdCallIns`.
+    # The C functions that `extern` declarations name, called by `StdCallIns`.
     externs: IrExtern[]
-    // The libraries of the system that `foreign` blocks name, which the program links (`-lsqlite3`).
+    # The libraries of the system that `foreign` blocks name, which the program links (`-lsqlite3`).
     libraries: string[]
-    // The functions C calls by their names, with the C types of their values.
+    # The functions C calls by their names, with the C types of their values.
     forC: IrForC[]
-    // The library of the runtime written in Koji (`kojic library`): no `main`, but
-    // `koji_library_init`, which the runtime calls first.
+    # The library of the runtime written in Koji (`kojic library`): no `main`, but
+    # `koji_library_init`, which the runtime calls first.
     library: boolean
-    // `kojic test`: the tests of the main file (the program runs the one its last argument names).
+    # `kojic test`: the tests of the main file (the program runs the one its last argument names).
     testing: boolean
     tests: IrTest[]
-    // The global `system.os` (std/system.kj), or -1: a condition on it is a constant once the
-    // system is known (target.kj).
+    # The global `system.os` (std/system.kj), or -1: a condition on it is a constant once the
+    # system is known (target.kj).
     systemGlobal: int
-    // The global `system.architecture`, or -1 (likewise).
+    # The global `system.architecture`, or -1 (likewise).
     architectureGlobal: int
 }
 
-// A test (`test 'name' { ... }`): its function, named `test 'name'`.
+# A test (`test 'name' { ... }`): its function, named `test 'name'`.
 export type IrTest = {
     name: string
     function: int
@@ -242,24 +242,24 @@ export type IrForC = {
     name: string
     function: int
     params: string[]
-    // The parameters C gives its reference to (`take`), for a string.
+    # The parameters C gives its reference to (`take`), for a string.
     taken: boolean[]
     returns: string
 }
 
-// A C function, with the C types of its parameters and result (`void *` for an `Address`).
+# A C function, with the C types of its parameters and result (`void *` for an `Address`).
 export type IrExtern = {
     name: string
     params: string[]
     returns: string
-    // Its name in the library (`from 'symbol'`), and whether a thread that helps makes the call.
+    # Its name in the library (`from 'symbol'`), and whether a thread that helps makes the call.
     symbol: string
     blocking: boolean
-    // The library of its block `foreign` ('' for one of the standard library).
+    # The library of its block `foreign` ('' for one of the standard library).
     library: string
 }
 
-// Text, in the formats of Rust's `{:?}` that `kojic dump ir` uses
+# Text, in the formats of Rust's `{:?}` that `kojic dump ir` uses
 
 export function tyText(ty: Ty): string {
     return match (ty) {
@@ -298,7 +298,7 @@ function hex(code: int): string {
     return `${hex(code / 16)}${digits[code % 16]}`
 }
 
-// A character inside a string or char literal of Rust's `{:?}`.
+# A character inside a string or char literal of Rust's `{:?}`.
 function escaped(c: char, quote: char): string {
     match (c) {
         '\t' => return '\\t'
@@ -317,7 +317,7 @@ function escaped(c: char, quote: char): string {
     return string(c)
 }
 
-// A string as Rust's `{:?}` shows it: `"it's \"x\"\n"`.
+# A string as Rust's `{:?}` shows it: `"it's \"x\"\n"`.
 export function stringDebug(text: string): string {
     mut result = '"'
 
@@ -332,8 +332,8 @@ function charDebug(c: char): string {
     return `'${escaped(c, '\'')}'`
 }
 
-// A float as Rust's `{:?}` shows it: like Koji, except that a number below 1e-4 has an exponent
-// (`1e-5`, `1.5e-7`).
+# A float as Rust's `{:?}` shows it: like Koji, except that a number below 1e-4 has an exponent
+# (`1e-5`, `1.5e-7`).
 export function floatDebug(value: float): string {
     immut text = string(value)
     immut negative = text.startsWith('-')
@@ -341,7 +341,7 @@ export function floatDebug(value: float): string {
 
     if (not digits.startsWith('0.0000')) { return text }
 
-    // `0.000012` is `1.2e-5`: the zeros after the point give the exponent.
+    # `0.000012` is `1.2e-5`: the zeros after the point give the exponent.
     immut fraction = digits[2..].chars()
     mut zeros = 0
 
@@ -377,7 +377,7 @@ export function operandText(operand: Operand): string {
     }
 }
 
-// The operand as Rust's `{:?}` shows it (inside the arguments of a standard library call).
+# The operand as Rust's `{:?}` shows it (inside the arguments of a standard library call).
 function operandDebug(operand: Operand): string {
     return match (operand) {
         LocalOp(id) => `Local(${id})`
@@ -529,7 +529,7 @@ export function terminatorText(terminator: Terminator): string {
     }
 }
 
-// The program as `kojic dump ir` shows it, one line per item.
+# The program as `kojic dump ir` shows it, one line per item.
 export function programText(program: IrProgram): string[] {
     mut lines: string[] = []
 
@@ -557,7 +557,7 @@ export function programText(program: IrProgram): string[] {
     }
 
     for i in range(program.globals.length()) {
-        lines.push(`global g${i}: ${tyText(program.globals[i].ty)} // ${program.globals[i].name}`)
+        lines.push(`global g${i}: ${tyText(program.globals[i].ty)} # ${program.globals[i].name}`)
     }
 
     for i in range(program.functions.length()) {
@@ -575,7 +575,7 @@ export function programText(program: IrProgram): string[] {
             immut local = each.locals[id]
 
             match (local.name) {
-                Some(name) => lines.push(`    local l${id}: ${tyText(local.ty)} // ${name}`)
+                Some(name) => lines.push(`    local l${id}: ${tyText(local.ty)} # ${name}`)
                 None => lines.push(`    local l${id}: ${tyText(local.ty)}`)
             }
         }
@@ -594,11 +594,11 @@ export function programText(program: IrProgram): string[] {
     return lines
 }
 
-// The lines of a file other than the function's own are counted from a multiple of this (see
-// `IrFunction.files`).
+# The lines of a file other than the function's own are counted from a multiple of this (see
+# `IrFunction.files`).
 export immut lineFile = 4294967296
 
-// The place of a line of a function: `main.kj:12`, or the file alone for line 0.
+# The place of a line of a function: `main.kj:12`, or the file alone for line 0.
 export function lineText(routine: IrFunction, line: int): string {
     immut index = line / lineFile
     immut file = if (index == 0) { routine.file } else { routine.files[index - 1] }

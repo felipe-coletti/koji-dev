@@ -1,14 +1,14 @@
-// Inlining for the native backend (native.kj): a call of a small function (`inlinable` finds them:
-// `Lexer.at`, `Parser.current`) is replaced by the blocks of the function, its
-// locals new locals of the caller. A parameter the function never changes is its argument itself
-// (a local, a constant, or a global that never changes), with no reference of its own: the caller
-// reads it where the function did, so it stays alive until then (liveness.kj), and a value changed
-// in place after (`self.advance()` after `self.at(0)`) is not shared. Another parameter is a copy of
-// its argument, and the result a copy into the destination, so the references are those of any
-// copy. A `mut` parameter given a local that gets its value back (`self.advance()`, with `mut
-// self`) is that local itself: the function changes it in place, as the call would. The lines of
-// a function of another file keep their file (`IrFunction.files`), for the messages of its panics;
-// a function of the tasks, which are not preempted, is inlined only in its own file.
+# Inlining for the native backend (native.kj): a call of a small function (`inlinable` finds them:
+# `Lexer.at`, `Parser.current`) is replaced by the blocks of the function, its
+# locals new locals of the caller. A parameter the function never changes is its argument itself
+# (a local, a constant, or a global that never changes), with no reference of its own: the caller
+# reads it where the function did, so it stays alive until then (liveness.kj), and a value changed
+# in place after (`self.advance()` after `self.at(0)`) is not shared. Another parameter is a copy of
+# its argument, and the result a copy into the destination, so the references are those of any
+# copy. A `mut` parameter given a local that gets its value back (`self.advance()`, with `mut
+# self`) is that local itself: the function changes it in place, as the call would. The lines of
+# a function of another file keep their file (`IrFunction.files`), for the messages of its panics;
+# a function of the tasks, which are not preempted, is inlined only in its own file.
 
 import { Ty, Operand, Place, Step, Target, StdArg, Writeback, MapEntry, Instruction, Terminator, IrBlock, IrFunction, IrProgram, isManaged, lineFile } from 'ir.kj'
 import { changes, constantGlobals } from 'borrow.kj'
@@ -18,27 +18,27 @@ import { Platformed, foldFor, platformGlobals, readsSystem } from 'target.kj'
 import { knownVariants } from 'variants.kj'
 import system
 
-// The locals of the callee in the caller: from `base`, but the parameters given as operands.
+# The locals of the callee in the caller: from `base`, but the parameters given as operands.
 type Names = {
     base: int
     given: Option[Operand][]
-    // For each parameter, the local of the caller it is (a `mut` one), or -1.
+    # For each parameter, the local of the caller it is (a `mut` one), or -1.
     aliases: int[]
-    // For each file of the callee's lines (its own first), that of the caller's (see
-    // `IrFunction.files`).
+    # For each file of the callee's lines (its own first), that of the caller's (see
+    # `IrFunction.files`).
     files: int[]
 }
 
-// The limits of a function inlined: its blocks, and its instructions with those of the functions
-// it calls (inlined in it first).
+# The limits of a function inlined: its blocks, and its instructions with those of the functions
+# it calls (inlined in it first).
 immut inlinedBlocks = 8
 immut inlinedSize = 40
-// The instructions of one that calls a function too large to inline.
+# The instructions of one that calls a function too large to inline.
 immut wrapperSize = 8
 
-// The functions small enough to inline: they call no others but small ones, or are a few
-// instructions (`wrapperSize`) that call those too large to ever be, so a recursive function is
-// never one of them.
+# The functions small enough to inline: they call no others but small ones, or are a few
+# instructions (`wrapperSize`) that call those too large to ever be, so a recursive function is
+# never one of them.
 function inlinable(program: IrProgram, blocks: int, most: int): boolean[] {
     mut sizes: int[] = []
     mut large: boolean[] = []
@@ -104,8 +104,8 @@ function inlinable(program: IrProgram, blocks: int, most: int): boolean[] {
     return result
 }
 
-// The platform the native backend compiles for (see target.kj): the one it runs on, or
-// the one KOJI_TARGET names (`x64`, `arm64`, `macos-x64`, `macos-arm64`, `windows-x64`): the system times 3 plus the processor.
+# The platform the native backend compiles for (see target.kj): the one it runs on, or
+# the one KOJI_TARGET names (`x64`, `arm64`, `macos-x64`, `macos-arm64`, `windows-x64`): the system times 3 plus the processor.
 export function targetPlatform(): int {
     return match (system.env('KOJI_TARGET')) {
         Some(name) => match (name) {
@@ -115,7 +115,7 @@ export function targetPlatform(): int {
             'windows-x64' => 6
             _ => 0
         }
-        // The system and the processor it runs on.
+        # The system and the processor it runs on.
         None => match (system.os) {
             Windows => 6
             MacOS => if (system.architecture == system.Arm64) { 4 } else { 3 }
@@ -124,8 +124,8 @@ export function targetPlatform(): int {
     }
 }
 
-// The function on one system (target.kj): its branches on `system.os` go one way, and the blocks no
-// longer reached are empty (their code, and the functions of C it calls, are not generated).
+# The function on one system (target.kj): its branches on `system.os` go one way, and the blocks no
+# longer reached are empty (their code, and the functions of C it calls, are not generated).
 function forSystem(routine: IrFunction, globals: Platformed, platform: int): IrFunction {
     if (not readsSystem(routine, globals)) { return routine }
 
@@ -141,8 +141,8 @@ function forSystem(routine: IrFunction, globals: Platformed, platform: int): IrF
         if (folded.goes[block] >= 0) { result.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: GotoT(folded.goes[block]) } }
     }
 
-    // The comparisons with `system.os` and `system.architecture` and their tags, known: constants
-    // (so that a function that runs before the modules do, `koji_init`, reads nothing of them).
+    # The comparisons with `system.os` and `system.architecture` and their tags, known: constants
+    # (so that a function that runs before the modules do, `koji_init`, reads nothing of them).
     for block in range(result.blocks.length()) {
         if (not folded.reached[block]) { continue }
 
@@ -179,7 +179,7 @@ function forSystem(routine: IrFunction, globals: Platformed, platform: int): IrF
         result.blocks[block] = { instructions: kept, terminator: result.blocks[block].terminator }
     }
 
-    // What they compared and nothing else reads: the global read, the variant made, left out.
+    # What they compared and nothing else reads: the global read, the variant made, left out.
     mut reads: int[] = []
 
     for _ in result.locals {
@@ -217,7 +217,7 @@ function forSystem(routine: IrFunction, globals: Platformed, platform: int): IrF
     return result
 }
 
-// The program with the calls of small functions inlined.
+# The program with the calls of small functions inlined.
 export function inlineSmall(program: IrProgram): IrProgram {
     immut smalls = inlinable(program, inlinedBlocks, inlinedSize)
     mut inlinable: boolean[] = []
@@ -233,8 +233,8 @@ export function inlineSmall(program: IrProgram): IrProgram {
         inlinable.push(fits)
     }
 
-    // The small functions first (with their own calls inlined), then the others: the small ones
-    // call only small ones, never themselves.
+    # The small functions first (with their own calls inlined), then the others: the small ones
+    # call only small ones, never themselves.
     mut done: IrFunction[] = []
     mut ready: boolean[] = []
 
@@ -260,9 +260,9 @@ export function inlineSmall(program: IrProgram): IrProgram {
     return result
 }
 
-// The blocks of the function merged where one only goes to the next, which nothing else goes to (the
-// return of an inlined function); then a value read only by the copy right after it is written to
-// the copy's destination (`t = a < b; d = t` is `d = a < b`, the result of an inlined function).
+# The blocks of the function merged where one only goes to the next, which nothing else goes to (the
+# return of an inlined function); then a value read only by the copy right after it is written to
+# the copy's destination (`t = a < b; d = t` is `d = a < b`, the result of an inlined function).
 export function simplify(given: IrFunction): IrFunction {
     mut routine = given
     immut count = routine.blocks.length()
@@ -285,8 +285,8 @@ export function simplify(given: IrFunction): IrFunction {
                 _ => -1
             }
 
-            // A jump back to a block before `next` stays a jump back from a later block (as native.kj
-            // checks for preemption on them).
+            # A jump back to a block before `next` stays a jump back from a later block (as native.kj
+            # checks for preemption on them).
             if (next <= block or predecessors[next] != 1) { break }
 
             mut back = false
@@ -315,11 +315,11 @@ export function simplify(given: IrFunction): IrFunction {
     routine = deadCopies(routine)
 
     routine = propagated(propagated(routine))
-    // Again, for what propagating the copies made known.
+    # Again, for what propagating the copies made known.
     routine = threaded(retargeted(knownThreaded(routine)))
     routine = deadCopies(retargeted(routine))
 
-    // How many times each local is written and read.
+    # How many times each local is written and read.
     mut writes: int[] = []
     mut reads: int[] = []
 
@@ -346,8 +346,8 @@ export function simplify(given: IrFunction): IrFunction {
 
     routine = products(routine, reads, writes)
 
-    // A branch on the negation of a value, which only the branch reads, branches on the value the
-    // other way.
+    # A branch on the negation of a value, which only the branch reads, branches on the value the
+    # other way.
     for block in range(routine.blocks.length()) {
         immut instructions = routine.blocks[block].instructions
 
@@ -399,9 +399,9 @@ export function simplify(given: IrFunction): IrFunction {
     return laidOut(routine)
 }
 
-// The copies into locals of no references that nothing reads after them (by liveness over the
-// blocks): `t = a; branch a, ...` where every path writes `t` again before reading it. Not those
-// into `mut` parameters, whose final values go back to the caller.
+# The copies into locals of no references that nothing reads after them (by liveness over the
+# blocks): `t = a; branch a, ...` where every path writes `t` again before reading it. Not those
+# into `mut` parameters, whose final values go back to the caller.
 function deadCopies(given: IrFunction): IrFunction {
     mut routine = given
     immut count = routine.blocks.length()
@@ -412,7 +412,7 @@ function deadCopies(given: IrFunction): IrFunction {
         none.push(0)
     }
 
-    // For each block, the locals it reads before writing them, and those it writes (bits).
+    # For each block, the locals it reads before writing them, and those it writes (bits).
     mut reads: int[][] = []
     mut writes: int[][] = []
 
@@ -504,12 +504,12 @@ function deadCopies(given: IrFunction): IrFunction {
     return routine
 }
 
-// A branch to a block of copies that branches on a value known on that edge (the condition of the
-// branch, or a copy of it, or a constant copied): the edge goes to a block of its own with those
-// copies, which goes where that branch would (`a or b` of functions inlined: `t = a; branch a, x,
-// y` then `y: u = t; branch t, ...`). The copies left unread go afterwards (`threaded`).
-// The jumps to an empty block that only jumps go where it goes; a branch on a copy just made, on
-// what it copies (the copy is left to `deadCopies`).
+# A branch to a block of copies that branches on a value known on that edge (the condition of the
+# branch, or a copy of it, or a constant copied): the edge goes to a block of its own with those
+# copies, which goes where that branch would (`a or b` of functions inlined: `t = a; branch a, x,
+# y` then `y: u = t; branch t, ...`). The copies left unread go afterwards (`threaded`).
+# The jumps to an empty block that only jumps go where it goes; a branch on a copy just made, on
+# what it copies (the copy is left to `deadCopies`).
 function retargeted(given: IrFunction): IrFunction {
     mut routine = given
 
@@ -542,7 +542,7 @@ function retargeted(given: IrFunction): IrFunction {
     return routine
 }
 
-// Where a jump to `target` ends up through empty blocks that only jump (8 at most).
+# Where a jump to `target` ends up through empty blocks that only jump (8 at most).
 function throughEmpty(blocks: IrBlock[], target: int): int {
     mut place = target
     mut steps = 0
@@ -560,14 +560,14 @@ function throughEmpty(blocks: IrBlock[], target: int): int {
 }
 
 function knownThreaded(given: IrFunction): IrFunction {
-    // First, the jumps through empty blocks.
+    # First, the jumps through empty blocks.
     mut routine = retargeted(given)
     immut count = routine.blocks.length()
 
     for block in range(count) {
         immut ending = routine.blocks[block].terminator
 
-        // A jump to a block of a few copies that branches: those copies here, and the branch.
+        # A jump to a block of a few copies that branches: those copies here, and the branch.
         match (ending) {
             GotoT(next) if (next != block and routine.blocks[next].instructions.length() <= 2) => {
                 match (routine.blocks[next].terminator) {
@@ -612,7 +612,7 @@ function knownThreaded(given: IrFunction): IrFunction {
                 BranchT(LocalOp(local), _, _) => local
                 _ => continue
             }
-            // What is known on the edge: the condition, and the copies of it after it was written.
+            # What is known on the edge: the condition, and the copies of it after it was written.
             mut known: Map[int, boolean] = [:]
             known[condition] = side == 0
 
@@ -622,7 +622,7 @@ function knownThreaded(given: IrFunction): IrFunction {
                     other => {
                         immut written = changes(other)
 
-                        // The condition written again: the copies before are of another value.
+                        # The condition written again: the copies before are of another value.
                         if (condition in written) {
                             known = [:]
                             known[condition] = side == 0
@@ -668,9 +668,9 @@ function knownThreaded(given: IrFunction): IrFunction {
     return routine
 }
 
-// The copies into a local written only by them, of no references, replaced by what they copy where
-// the local is read: a constant; a local never changed; or a local written once earlier in the same
-// block, when every read of the copy follows in that block.
+# The copies into a local written only by them, of no references, replaced by what they copy where
+# the local is read: a constant; a local never changed; or a local written once earlier in the same
+# block, when every read of the copy follows in that block.
 function propagated(given: IrFunction): IrFunction {
     mut routine = given
     immut count = routine.locals.length()
@@ -761,7 +761,7 @@ function propagated(given: IrFunction): IrFunction {
         blocks.push({ instructions: kept, terminator: ending })
     }
 
-    // A local replaced but still read (not as a value of an instruction): the function as it was.
+    # A local replaced but still read (not as a value of an instruction): the function as it was.
     for each in blocks {
         for instruction in each.instructions {
             for local in uses(instruction) {
@@ -778,7 +778,7 @@ function propagated(given: IrFunction): IrFunction {
     return routine
 }
 
-// How many times the instructions of a block after `position`, and its terminator, read `local`.
+# How many times the instructions of a block after `position`, and its terminator, read `local`.
 function readsAfter(block: IrBlock, position: int, local: int): int {
     mut found = 0
 
@@ -795,8 +795,8 @@ function readsAfter(block: IrBlock, position: int, local: int): int {
     return found
 }
 
-// The negations of constants folded (`-1` is `IntNeg 1` in the IR), `x + 0`, and the checks of
-// constant steps of ranges dropped.
+# The negations of constants folded (`-1` is `IntNeg 1` in the IR), `x + 0`, and the checks of
+# constant steps of ranges dropped.
 function folded(given: IrFunction): IrFunction {
     mut routine = given
 
@@ -804,7 +804,7 @@ function folded(given: IrFunction): IrFunction {
         mut instructions = routine.blocks[block].instructions
         mut changed = false
 
-        // The check of a constant step of a range that is not 0 checks nothing.
+        # The check of a constant step of a range that is not 0 checks nothing.
         mut kept: Instruction[] = []
 
         for instruction in instructions {
@@ -822,7 +822,7 @@ function folded(given: IrFunction): IrFunction {
                     instructions[position] = CopyIns(LocalPlace(dest), IntOp(-number))
                     changed = true
                 }
-                // `x + 0` and `x - 0` (an offset of 0 from an inlined `self.at(0)`).
+                # `x + 0` and `x - 0` (an offset of 0 from an inlined `self.at(0)`).
                 BinaryIns(dest, op, left, IntOp(0), _) if (op == 'IntAdd' or op == 'IntSub') => {
                     instructions[position] = CopyIns(LocalPlace(dest), left)
                     changed = true
@@ -837,9 +837,9 @@ function folded(given: IrFunction): IrFunction {
     return routine
 }
 
-// `lowWord(wordProduct(wide(a, x), wide(b, y)))` of `koji:unsafe`, each value read once, in one block:
-// `IntMulWrapping a, b`, the product of two words wrapping around (which the native backend computes
-// without the words of U128 in the frame).
+# `lowWord(wordProduct(wide(a, x), wide(b, y)))` of `koji:unsafe`, each value read once, in one block:
+# `IntMulWrapping a, b`, the product of two words wrapping around (which the native backend computes
+# without the words of U128 in the frame).
 function products(given: IrFunction, reads: int[], writes: int[]): IrFunction {
     mut routine = given
 
@@ -875,7 +875,7 @@ function products(given: IrFunction, reads: int[], writes: int[]): IrFunction {
                     immut a = lowOf(instructions[first])
                     immut b = lowOf(instructions[second])
 
-                    // The low words are not changed before the product is read.
+                    # The low words are not changed before the product is read.
                     if (changedBetween(instructions, first, position, a) or changedBetween(instructions, second, position, b)) { continue }
 
                     instructions[position] = BinaryIns(dest, 'IntMulWrapping', a, b, 0)
@@ -902,8 +902,8 @@ function products(given: IrFunction, reads: int[], writes: int[]): IrFunction {
     return routine
 }
 
-// The position before `before` of the call of `name` that writes the local of `arg`, written and
-// read once, or -1.
+# The position before `before` of the call of `name` that writes the local of `arg`, written and
+# read once, or -1.
 function definedBefore(instructions: Instruction[], before: int, arg: StdArg, name: string, reads: int[], writes: int[]): int {
     immut local = match (arg) {
         ValueArg(LocalOp(id)) => id
@@ -926,7 +926,7 @@ function definedBefore(instructions: Instruction[], before: int, arg: StdArg, na
     return -1
 }
 
-// The low word given to `wide`.
+# The low word given to `wide`.
 function lowOf(instruction: Instruction): Operand {
     return match (instruction) {
         StdCallIns(_, _, args) => match (args[0]) {
@@ -950,14 +950,14 @@ function changedBetween(instructions: Instruction[], start: int, end: int, value
     return false
 }
 
-// The branches of a function made shorter, once (`simplify` repeats it, as each change may allow
-// another): a branch on a constant is a jump; a branch on a local just copied branches on what was
-// copied; a jump to an empty block that branches on the local the jumping block wrote last branches
-// itself, on what it wrote (`l1 = l4; goto b8` where b8 is `branch l1, b5, b6`: the `and` of a
-// condition); a branch to an empty block that branches on the same condition goes where that one
-// would; a branch in a block reached only from a branch on the same local, which it does not
-// change, goes the way that one went. Then the blocks nothing reaches are emptied, and the copies
-// into locals nothing reads (of no references) removed.
+# The branches of a function made shorter, once (`simplify` repeats it, as each change may allow
+# another): a branch on a constant is a jump; a branch on a local just copied branches on what was
+# copied; a jump to an empty block that branches on the local the jumping block wrote last branches
+# itself, on what it wrote (`l1 = l4; goto b8` where b8 is `branch l1, b5, b6`: the `and` of a
+# condition); a branch to an empty block that branches on the same condition goes where that one
+# would; a branch in a block reached only from a branch on the same local, which it does not
+# change, goes the way that one went. Then the blocks nothing reaches are emptied, and the copies
+# into locals nothing reads (of no references) removed.
 function threaded(given: IrFunction): IrFunction {
     mut routine = given
     immut count = routine.blocks.length()
@@ -1013,7 +1013,7 @@ function threaded(given: IrFunction): IrFunction {
         }
     }
 
-    // The blocks reaching each one.
+    # The blocks reaching each one.
     mut sources: int[][] = []
 
     for _ in range(count) {
@@ -1110,7 +1110,7 @@ function threaded(given: IrFunction): IrFunction {
     return routine
 }
 
-// Whether a branch on `condition`, just given `value`, may branch on `value` instead.
+# Whether a branch on `condition`, just given `value`, may branch on `value` instead.
 function copiedCondition(value: Operand, condition: int): boolean {
     return match (value) {
         BoolOp(_) => true
@@ -1119,8 +1119,8 @@ function copiedCondition(value: Operand, condition: int): boolean {
     }
 }
 
-// Whether `again` has the value of `condition` after the instructions of a block: it is the same
-// local, or the last instruction copied one into the other.
+# Whether `again` has the value of `condition` after the instructions of a block: it is the same
+# local, or the last instruction copied one into the other.
 function sameCondition(instructions: Instruction[], condition: int, again: int): boolean {
     if (again == condition) { return true }
 
@@ -1140,11 +1140,11 @@ function writesLocal(instructions: Instruction[], local: int): boolean {
     return false
 }
 
-// The blocks in reverse postorder of a walk from the first one: a block comes after all those that
-// go to it but by a jump back, so only a loop jumps back (where the native backend checks for
-// preemption), and every loop does (a cycle cannot only go forward). The walk takes the first of
-// where a block goes last, so that it comes right after the block when nothing else goes to it:
-// more jumps go to the next block, which needs no instruction.
+# The blocks in reverse postorder of a walk from the first one: a block comes after all those that
+# go to it but by a jump back, so only a loop jumps back (where the native backend checks for
+# preemption), and every loop does (a cycle cannot only go forward). The walk takes the first of
+# where a block goes last, so that it comes right after the block when nothing else goes to it:
+# more jumps go to the next block, which needs no instruction.
 function laidOut(routine: IrFunction): IrFunction {
     immut count = routine.blocks.length()
 
@@ -1156,7 +1156,7 @@ function laidOut(routine: IrFunction): IrFunction {
         placed.push(false)
     }
 
-    // The walk: the blocks being visited, with how many of the successors of each are visited.
+    # The walk: the blocks being visited, with how many of the successors of each are visited.
     mut postorder: int[] = []
     mut stack: int[] = [0]
     mut visited: int[] = [0]
@@ -1168,7 +1168,7 @@ function laidOut(routine: IrFunction): IrFunction {
         immut next = successors(routine.blocks[current].terminator)
 
         if (visited[top] < next.length()) {
-            // The successors from the last to the first.
+            # The successors from the last to the first.
             immut target = next[next.length() - 1 - visited[top]]
             visited[top] += 1
 
@@ -1194,7 +1194,7 @@ function laidOut(routine: IrFunction): IrFunction {
         back -= 1
     }
 
-    // The blocks nothing reaches, at the end.
+    # The blocks nothing reaches, at the end.
     for block in range(count) {
         if (not placed[block]) { order.push(block) }
     }
@@ -1226,8 +1226,8 @@ function laidOut(routine: IrFunction): IrFunction {
     return result
 }
 
-// Whether an instruction computes a value of no references from its operands (which it reads
-// before writing its result, so it may write one of them: `i = i + 1`).
+# Whether an instruction computes a value of no references from its operands (which it reads
+# before writing its result, so it may write one of them: `i = i + 1`).
 function arithmetic(instruction: Instruction, routine: IrFunction): boolean {
     return match (instruction) {
         UnaryIns(dest, _, _, _) => not isManaged(routine.locals[dest].ty)
@@ -1236,7 +1236,7 @@ function arithmetic(instruction: Instruction, routine: IrFunction): boolean {
     }
 }
 
-// The instruction writing `dest` instead of `temporary` (when it writes that one only).
+# The instruction writing `dest` instead of `temporary` (when it writes that one only).
 function writing(instruction: Instruction, temporary: int, dest: int): Option[Instruction] {
     return match (instruction) {
         UnaryIns(written, op, value, line) if (written == temporary) => Some(UnaryIns(dest, op, value, line))
@@ -1255,7 +1255,7 @@ function prepare(program: IrProgram, inlinable: boolean[], constants: boolean[],
 
     ready[id] = true
 
-    // The callees first (a small function calls only small ones, so this ends).
+    # The callees first (a small function calls only small ones, so this ends).
     for block in program.functions[id].blocks {
         for instruction in block.instructions {
             match (instruction) {
@@ -1268,12 +1268,12 @@ function prepare(program: IrProgram, inlinable: boolean[], constants: boolean[],
     done[id] = inlineCalls(done[id], inlinable, constants, done)
 }
 
-// A function with the calls of the inlinable functions of its file replaced by their blocks.
+# A function with the calls of the inlinable functions of its file replaced by their blocks.
 function inlineCalls(routine: IrFunction, inlinable: boolean[], constants: boolean[], bodies: IrFunction[]): IrFunction {
     mut result = routine
     mut block = 0
 
-    // The blocks of a callee come after the call, so this reaches them and the rest too.
+    # The blocks of a callee come after the call, so this reaches them and the rest too.
     while (block < result.blocks.length()) {
         mut position = 0
 
@@ -1281,7 +1281,7 @@ function inlineCalls(routine: IrFunction, inlinable: boolean[], constants: boole
             match (result.blocks[block].instructions[position]) {
                 CallIns(dest, callee, args, writebacks, _) if (inlinable[callee] and inlinedIn(bodies[callee], routine) and aliasable(bodies[callee], args, writebacks, dest)) => {
                     splice(mut result, block, position, dest, bodies[callee], args, constants)
-                    // The rest of the block moved to a new one.
+                    # The rest of the block moved to a new one.
                     break
                 }
                 _ => {}
@@ -1296,14 +1296,14 @@ function inlineCalls(routine: IrFunction, inlinable: boolean[], constants: boole
     return result
 }
 
-// Whether a function can be inlined in another: not one of the tasks (which are not preempted)
-// in another file.
+# Whether a function can be inlined in another: not one of the tasks (which are not preempted)
+# in another file.
 function inlinedIn(callee: IrFunction, routine: IrFunction): boolean {
     return callee.file == routine.file or callee.file != 'task'
 }
 
-// Whether each `mut` parameter of the call is given a local that gets the value back, and nothing
-// else reads that local in the call (so the function can change it in place).
+# Whether each `mut` parameter of the call is given a local that gets the value back, and nothing
+# else reads that local in the call (so the function can change it in place).
 function aliasable(callee: IrFunction, args: Operand[], writebacks: Writeback[], dest: Option[int]): boolean {
     for writeback in writebacks {
         if (writeback.target.path.length() > 0) { return false }
@@ -1320,7 +1320,7 @@ function aliasable(callee: IrFunction, args: Operand[], writebacks: Writeback[],
         }
     }
 
-    // Every `mut` parameter gets its value back.
+    # Every `mut` parameter gets its value back.
     for param in range(callee.params) {
         if (param < callee.writeback.length() and callee.writeback[param]) {
             mut found = false
@@ -1336,17 +1336,17 @@ function aliasable(callee: IrFunction, args: Operand[], writebacks: Writeback[],
     return true
 }
 
-// The local of the caller that a local of the callee is.
+# The local of the caller that a local of the callee is.
 function mapped(names: Names, id: int): int {
     if (id < names.aliases.length() and names.aliases[id] >= 0) { return names.aliases[id] }
 
     return names.base + id
 }
 
-// Replaces the call at `position` of `block`: the block ends there and goes to the blocks of the
-// callee, whose returns go to a new block with the rest of the instructions; these come right
-// after it, before the blocks that followed it (so a jump back is still a loop, as native.kj
-// counts them).
+# Replaces the call at `position` of `block`: the block ends there and goes to the blocks of the
+# callee, whose returns go to a new block with the rest of the instructions; these come right
+# after it, before the blocks that followed it (so a jump back is still a loop, as native.kj
+# counts them).
 function splice(mut routine: IrFunction, block: int, position: int, dest: Option[int], callee: IrFunction, args: Operand[], constants: boolean[]) {
     immut first = block + 1
     immut rest = first + callee.blocks.length()
@@ -1415,9 +1415,9 @@ function splice(mut routine: IrFunction, block: int, position: int, dest: Option
             GotoT(target) => GotoT(first + target)
             BranchT(condition, thenBlock, elseBlock) => BranchT(operand(condition, names), first + thenBlock, first + elseBlock)
             ReturnT(value) => {
-                // An address of bytes or items does not keep their string or list alive: the
-                // parameters are read where it returns, so that they live until then, as for a
-                // call.
+                # An address of bytes or items does not keep their string or list alive: the
+                # parameters are read where it returns, so that they live until then, as for a
+                # call.
                 for param in kept {
                     moved.push(StdCallIns(None, 'koji_keep', [ValueArg(operand(LocalOp(param), names))]))
                 }
@@ -1449,9 +1449,9 @@ function splice(mut routine: IrFunction, block: int, position: int, dest: Option
     routine.blocks = blocks
 }
 
-// The parameters kept until the function returns: all of them when it reads bytes (a string) or
-// items (a list) by their address (`stringBytes`, `listItems` of koji:unsafe), of a parameter or
-// of a value in one (the items of a field of `self`), none otherwise.
+# The parameters kept until the function returns: all of them when it reads bytes (a string) or
+# items (a list) by their address (`stringBytes`, `listItems` of koji:unsafe), of a parameter or
+# of a value in one (the items of a field of `self`), none otherwise.
 function keptParams(callee: IrFunction): int[] {
     for each in callee.blocks {
         for instruction in each.instructions {
@@ -1473,7 +1473,7 @@ function keptParams(callee: IrFunction): int[] {
     return []
 }
 
-// A terminator of the caller once `shift` blocks come after `block`.
+# A terminator of the caller once `shift` blocks come after `block`.
 function shifted(terminator: Terminator, block: int, shift: int): Terminator {
     return match (terminator) {
         GotoT(target) => GotoT(moved(target, block, shift))
@@ -1486,7 +1486,7 @@ function moved(target: int, block: int, shift: int): int {
     return if (target > block) { target + shift } else { target }
 }
 
-// The locals of an instruction of the callee as locals of the caller (from `base`).
+# The locals of an instruction of the callee as locals of the caller (from `base`).
 function renamed(instruction: Instruction, names: Names): Instruction {
     return match (instruction) {
         CopyIns(dest, value) => CopyIns(place(dest, names), operand(value, names))
@@ -1552,14 +1552,14 @@ function renamed(instruction: Instruction, names: Names): Instruction {
     }
 }
 
-// A line of the callee as a line of the caller.
+# A line of the callee as a line of the caller.
 function relined(line: int, names: Names): int {
     if (line < 0 or names.files.length() == 0) { return line }
 
     return line % lineFile + names.files[line / lineFile] * lineFile
 }
 
-// The number of a file among those of the function's lines (0 for its own), added if new.
+# The number of a file among those of the function's lines (0 for its own), added if new.
 function fileIndex(mut routine: IrFunction, file: string): int {
     if (file == routine.file) { return 0 }
 

@@ -24,10 +24,10 @@ Standard library errors have a readable message: printing or interpolating them 
 ```koji
 match (int('abc')) {
 	Ok(value) => print(value)
-	Err(error) => print(error) // 'abc' is not a valid number
+	Err(error) => print(error) # 'abc' is not a valid number
 }
 
-print(int('abc')) // Err(InvalidNumber('abc'))
+print(int('abc')) # Err(InvalidNumber('abc'))
 ```
 
 When there is no value to give on success, the type is `Result[void, E]`, and success is written `Ok()`:
@@ -56,8 +56,8 @@ function parseAge(text: string): Result[int, ParseError] {
 	return Ok(age)
 }
 
-print(parseAge('42')) // Ok(42)
-print(parseAge('x')) // Err(InvalidNumber('x'))
+print(parseAge('42')) # Ok(42)
+print(parseAge('x')) # Err(InvalidNumber('x'))
 ```
 
 The function must declare its return type, and it must be a `Result` (for `?` on a `Result`) or an `Option` (for `?` on an `Option`).
@@ -65,7 +65,7 @@ The function must declare its return type, and it must be a `Result` (for `?` on
 At the top level of the main file, an `Err` or a `None` stops the program, prints the error and exits with code 1:
 
 ```koji
-immut n = int('oops')? // error: main.kj:1: 'oops' is not a valid number
+immut n = int('oops')? # error: main.kj:1: 'oops' is not a valid number
 ```
 
 ### Combining Errors of Different Types
@@ -82,12 +82,12 @@ type ConfigError = {
 }
 
 function readConfig(path: string): Result[json.Json, ConfigError] {
-	immut f = file.open(path, file.Read)? // a FileError becomes File(...)
-	immut text = f.read()? // a FileError becomes File(...)
+	immut f = file.open(path, file.Read)? # a FileError becomes File(...)
+	immut text = f.read()? # a FileError becomes File(...)
 
 	f.close()
 
-	return Ok(json.parse(text)?) // a JsonError becomes Json(...)
+	return Ok(json.parse(text)?) # a JsonError becomes Json(...)
 }
 ```
 
@@ -100,7 +100,7 @@ type E = {
 }
 
 function f(): Result[int, E] {
-	return Ok(int('1')?) // Error! the variants A, B all hold a ParseError
+	return Ok(int('1')?) # Error! the variants A, B all hold a ParseError
 }
 ```
 
@@ -115,7 +115,7 @@ function parse(text: string): Result[int, string] {
 	return Ok(n)
 }
 
-print(parse('x')) // Err('bad number: x')
+print(parse('x')) # Err('bad number: x')
 ```
 
 ## Panics

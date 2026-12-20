@@ -1,6 +1,6 @@
-// `koji:posixhost`: what the public modules (file, time, system) do alike on the systems of POSIX
-// (Linux, macOS), for their modules of `koji:host` (koji:linuxhost, koji:macoshost). Compiled with
-// the programs, as the public modules are: no globals.
+# `koji:posixhost`: what the public modules (file, time, system) do alike on the systems of POSIX
+# (Linux, macOS), for their modules of `koji:host` (koji:linuxhost, koji:macoshost). Compiled with
+# the programs, as the public modules are: no globals.
 
 import { Address, CInt, CSize, CVariadic, allocate, free, isNull, nullAddress, offset, read } from 'koji:unsafe'
 import { cString, cText } from 'koji:core'
@@ -25,8 +25,8 @@ extern function getcwd(buffer: Address, size: CSize): Address
 extern function rmdir(path: Address): CInt
 extern function readlink(path: Address, buffer: Address, size: CSize): int
 
-// The mode of fopen for 'r', 'w' or 'a': `e`, the descriptor is not given to the programs this one
-// runs.
+# The mode of fopen for 'r', 'w' or 'a': `e`, the descriptor is not given to the programs this one
+# runs.
 export function posixOpenMode(kind: string): string {
     return `${kind}e`
 }
@@ -39,7 +39,7 @@ export function posixChangeMode(cPath: Address, mode: int): boolean {
     return chmod(cPath, mode) == 0
 }
 
-// The time of the clock `id` of the system (clock_gettime), in seconds.
+# The time of the clock `id` of the system (clock_gettime), in seconds.
 export function posixClock(id: int): decimal {
     immut time = allocate(16)
     clock_gettime(id, time)
@@ -49,7 +49,7 @@ export function posixClock(id: int): decimal {
     return decimal(seconds) + decimal(nanoseconds) / 1000000000
 }
 
-// The name of the system that `uname` gives: the first field of its record.
+# The name of the system that `uname` gives: the first field of its record.
 export function posixKernelName(): string {
     immut buffer = allocate(4096)
     uname(buffer)
@@ -58,8 +58,8 @@ export function posixKernelName(): string {
     return name
 }
 
-// The name of the processor that `uname` gives: the fifth field of its record, whose fields have
-// `field` bytes on the system.
+# The name of the processor that `uname` gives: the fifth field of its record, whose fields have
+# `field` bytes on the system.
 export function posixArchitectureName(field: int): string {
     immut buffer = allocate(4096)
     uname(buffer)
@@ -68,9 +68,9 @@ export function posixArchitectureName(field: int): string {
     return name
 }
 
-// A program started (posix_spawnp, which searches PATH): its arguments of C, its environment, its
-// directory (or none), the descriptor of its input (-1 this one's, -2 /dev/null), of its output and
-// of its errors (-1 this one's); its pid, or minus the error.
+# A program started (posix_spawnp, which searches PATH): its arguments of C, its environment, its
+# directory (or none), the descriptor of its input (-1 this one's, -2 /dev/null), of its output and
+# of its errors (-1 this one's); its pid, or minus the error.
 export function posixSpawn(argv: Address, variables: Address, directory: Address, input: int, output: int, errors: int): int {
     immut actions = allocate(256)
     posix_spawn_file_actions_init(actions)
@@ -99,7 +99,7 @@ export function posixSpawn(argv: Address, variables: Address, directory: Address
     return if (code != 0) { -code } else { started & 0xFFFFFFFF }
 }
 
-// A pipe whose ends the programs this one runs do not get (FD_CLOEXEC), at `ends` (two ints of C).
+# A pipe whose ends the programs this one runs do not get (FD_CLOEXEC), at `ends` (two ints of C).
 export function posixPipe(ends: Address): boolean {
     if (pipe(ends) != 0) { return false }
 
@@ -121,12 +121,12 @@ export function posixWriteVector(fd: int, buffers: Address, count: int): int {
     return writev(fd, buffers, count)
 }
 
-// The current directory in `buffer`, ended by 0: whether it fit.
+# The current directory in `buffer`, ended by 0: whether it fit.
 export function posixCurrentDirectory(buffer: Address, size: int): boolean {
     return not isNull(getcwd(buffer, size))
 }
 
-// SIGPIPE ignored (SIG_IGN), the handler it replaced given; and that handler again.
+# SIGPIPE ignored (SIG_IGN), the handler it replaced given; and that handler again.
 export function posixIgnorePipeSignal(): Address {
     return signal(13, offset(nullAddress(), 1))
 }
@@ -135,12 +135,12 @@ export function posixRestorePipeSignal(handler: Address) {
     signal(13, handler)
 }
 
-// rmdir: whether the empty directory is gone.
+# rmdir: whether the empty directory is gone.
 export function posixRemoveDirectory(cPath: Address): boolean {
     return rmdir(cPath) == 0
 }
 
-// Whether the path is a symbolic link (readlink reads one, and fails on anything else).
+# Whether the path is a symbolic link (readlink reads one, and fails on anything else).
 export function posixIsLink(cPath: Address): boolean {
     immut buffer = allocate(8)
     immut length = readlink(cPath, buffer, 8)

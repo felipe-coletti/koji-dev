@@ -1,5 +1,5 @@
-// A text of two million words, made from a vocabulary by a pseudo-random sequence, split and
-// counted in a map: strings, and a map of strings.
+# A text of two million words, made from a vocabulary by a pseudo-random sequence, split and
+# counted in a map: strings, and a map of strings.
 
 mut vocabulary: string[] = []
 

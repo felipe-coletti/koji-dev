@@ -2,22 +2,11 @@
 
 ## Single-line Comments
 
-Everything after `//` until the end of the line is a comment.
+Everything after `#` until the end of the line is a comment.
 
 ```koji
-// Single-line comment
-print('ok') // a comment after code
-```
-
-`//` is always a comment: integer division uses `/` (see [Operators](operators.md)).
-
-## Multi-line Comments
-
-```koji
-/*
-Multi-line
-comment
-*/
+# Single-line comment
+print('ok') # a comment after code
 ```
 
 ## Documentation
@@ -25,7 +14,7 @@ comment
 A comment on its own lines right above a declaration (a function, a type, a variable), with no blank line between them, documents it: the language server shows it with the type of the name, in the editor, wherever the name is used, in the file, in a module that imports it, and for the functions of the standard library.
 
 ```koji
-// The price with the tax of `rate` (0.1 for 10%).
+# The price with the tax of `rate` (0.1 for 10%).
 function withTax(price: decimal, rate: decimal): decimal {
     return price * (1 + rate)
 }
