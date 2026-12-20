@@ -1,24 +1,24 @@
-// The programs of test/cases/: run by `kojic run`, or built by `kojic build` and run, against what
-// they must print (see the header of each file).
+# The programs of test/cases/: run by `kojic run`, or built by `kojic build` and run, against what
+# they must print (see the header of each file).
 
 import { runCases } from 'koji.kj'
 
-// The programs of test/cases/language.txt, run by `kojic run`.
+# The programs of test/cases/language.txt, run by `kojic run`.
 test 'run_cases' {
     runCases('test/cases/language.txt', false)
 }
 
-// The same with modules of their own (test/cases/language-modules.txt).
+# The same with modules of their own (test/cases/language-modules.txt).
 test 'run_cases_with_modules' {
     runCases('test/cases/language-modules.txt', false)
 }
 
-// The programs of test/cases/compiler.txt, built by `kojic build` and run.
+# The programs of test/cases/compiler.txt, built by `kojic build` and run.
 test 'build_cases' {
     runCases('test/cases/compiler.txt', true)
 }
 
-// The same with modules of their own (test/cases/compiler-modules.txt).
+# The same with modules of their own (test/cases/compiler-modules.txt).
 test 'build_cases_with_modules' {
     runCases('test/cases/compiler-modules.txt', true)
 }

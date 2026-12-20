@@ -1,26 +1,26 @@
-// Borrowed parameters: a parameter whose value the function only reads is borrowed from the caller,
-// which keeps it alive during the call, so the function neither retains nor releases it. Only the
-// value of a global could die during the call (the function may change the global): the caller
-// keeps a reference of its own to a global it passes (see `CallIns` in mirlower.kj).
-//
-// A local is borrowed the same way when it is only given values read from something that stays
-// as it is during the call (a borrowed parameter, such a local, or a global that never changes):
-// a field, an item of a list, or the value itself. What it was read from keeps the value alive
-// (see `FieldGetIns`, `ListGetIns` and `CopyIns` in mirlower.kj).
-//
-// A local read from another local for a short while is borrowed too: given one value, read from
-// a local (of its own, or a `mut` parameter), and read only in the same block, before that local
-// changes or is released (`self.chars.length()` in `Lexer.advance(mut self)`, once `Lexer.has` is
-// inlined there). Or read from a global, when nothing between changes it or calls code that could
-// (`points[i].x` in a program's code, where `points` is a global).
+# Borrowed parameters: a parameter whose value the function only reads is borrowed from the caller,
+# which keeps it alive during the call, so the function neither retains nor releases it. Only the
+# value of a global could die during the call (the function may change the global): the caller
+# keeps a reference of its own to a global it passes (see `CallIns` in mirlower.kj).
+#
+# A local is borrowed the same way when it is only given values read from something that stays
+# as it is during the call (a borrowed parameter, such a local, or a global that never changes):
+# a field, an item of a list, or the value itself. What it was read from keeps the value alive
+# (see `FieldGetIns`, `ListGetIns` and `CopyIns` in mirlower.kj).
+#
+# A local read from another local for a short while is borrowed too: given one value, read from
+# a local (of its own, or a `mut` parameter), and read only in the same block, before that local
+# changes or is released (`self.chars.length()` in `Lexer.advance(mut self)`, once `Lexer.has` is
+# inlined there). Or read from a global, when nothing between changes it or calls code that could
+# (`points[i].x` in a program's code, where `points` is a global).
 
 import { Operand, Place, Target, Instruction, IrFunction, IrProgram, isManaged } from 'ir.kj'
 import { uses, terminatorUses } from 'liveness.kj'
 
-// For each function, which of its parameters are borrowed.
+# For each function, which of its parameters are borrowed.
 export function borrowedParams(program: IrProgram): boolean[][] {
-    // A function called through a closure is called by code that does not know it: its
-    // parameters are owned, as before.
+    # A function called through a closure is called by code that does not know it: its
+    # parameters are owned, as before.
     mut closures: Set[int] = Set.from([])
 
     for routine in program.functions {
@@ -58,8 +58,8 @@ export function borrowedParams(program: IrProgram): boolean[][] {
     return result
 }
 
-// The globals that never change once they have their value: given it by one copy (their
-// declaration), and never changed, moved or dropped after.
+# The globals that never change once they have their value: given it by one copy (their
+# declaration), and never changed, moved or dropped after.
 export function constantGlobals(program: IrProgram): boolean[] {
     mut copies: int[] = []
     mut changed: boolean[] = []
@@ -93,7 +93,7 @@ export function constantGlobals(program: IrProgram): boolean[] {
     return result
 }
 
-// The globals an instruction changes in place, moves out or drops.
+# The globals an instruction changes in place, moves out or drops.
 function changedGlobals(instruction: Instruction): int[] {
     immut targets: Target[] = match (instruction) {
         CallIns(_, _, _, writebacks, _) => {
@@ -134,9 +134,9 @@ function changedGlobals(instruction: Instruction): int[] {
     return found
 }
 
-// For each local of the function, whether it is borrowed: the borrowed parameters `params`, and
-// the locals only given values read (a field, an item, the value) from a borrowed one or from a
-// global of `constants`. `last` holds the last reads of each instruction (`lastUses` of liveness.kj).
+# For each local of the function, whether it is borrowed: the borrowed parameters `params`, and
+# the locals only given values read (a field, an item, the value) from a borrowed one or from a
+# global of `constants`. `last` holds the last reads of each instruction (`lastUses` of liveness.kj).
 export function borrowedLocals(routine: IrFunction, params: boolean[], constants: boolean[], last: int[][][]): boolean[] {
     mut flags: boolean[] = []
 
@@ -144,8 +144,8 @@ export function borrowedLocals(routine: IrFunction, params: boolean[], constants
         flags.push(local < params.length() and params[local])
     }
 
-    // The instructions that change each local, those that read for it from a local (its source)
-    // and those that read for it from a global that never changes.
+    # The instructions that change each local, those that read for it from a local (its source)
+    # and those that read for it from a global that never changes.
     mut writes: int[] = []
     mut reads: int[] = []
     mut sources: int[][] = []
@@ -185,7 +185,7 @@ export function borrowedLocals(routine: IrFunction, params: boolean[], constants
         }
     }
 
-    // Until nothing changes: a local whose every source is borrowed is borrowed.
+    # Until nothing changes: a local whose every source is borrowed is borrowed.
     mut changed = true
 
     while (changed) {
@@ -213,11 +213,11 @@ export function borrowedLocals(routine: IrFunction, params: boolean[], constants
     return flags
 }
 
-// The locals borrowed for a short while (see above), added to `flags`.
+# The locals borrowed for a short while (see above), added to `flags`.
 function shortBorrows(routine: IrFunction, writes: int[], last: int[][][], mut flags: boolean[]) {
     immut locals = routine.locals.length()
-    // For each local, the block it is read in (-1: none, -2: several), and the first and last
-    // positions there (the terminator is after the instructions).
+    # For each local, the block it is read in (-1: none, -2: several), and the first and last
+    # positions there (the terminator is after the instructions).
     mut readBlock: int[] = []
     mut firstRead: int[] = []
     mut lastRead: int[] = []
@@ -270,7 +270,7 @@ function shortBorrows(routine: IrFunction, writes: int[], last: int[][][], mut f
                 Some(found) => found
                 None => continue
             }
-            // A global as -1 - its id.
+            # A global as -1 - its id.
             immut source = match (found.origin) {
                 LocalOp(id) => id
                 GlobalOp(id) => -1 - id
@@ -282,7 +282,7 @@ function shortBorrows(routine: IrFunction, writes: int[], last: int[][][], mut f
 
             if (readBlock[dest] != block or firstRead[dest] <= position) { continue }
 
-            // The source stays as it is, and alive, until the last read.
+            # The source stays as it is, and alive, until the last read.
             mut kept = true
 
             for between in range(position, lastRead[dest]) {
@@ -303,8 +303,8 @@ function shortBorrows(routine: IrFunction, writes: int[], last: int[][][], mut f
                 if (source in last[block][between]) { kept = false }
             }
 
-            // Nor does the last read give the source to the same call as a `mut` argument
-            // (`emptied(mut points, points[0])`): the call may change it while it reads the value.
+            # Nor does the last read give the source to the same call as a `mut` argument
+            # (`emptied(mut points, points[0])`): the call may change it while it reads the value.
             if (lastRead[dest] < instructions.length() and writesBack(instructions[lastRead[dest]], source)) { kept = false }
 
             if (kept) {
@@ -314,13 +314,13 @@ function shortBorrows(routine: IrFunction, writes: int[], last: int[][][], mut f
         }
     }
 
-    // Not from another one borrowed for a short while (whose source could change sooner).
+    # Not from another one borrowed for a short while (whose source could change sooner).
     for local in range(locals) {
         if (candidates[local] and (sources[local] < 0 or not candidates[sources[local]])) { flags[local] = true }
     }
 }
 
-// Whether an instruction may change the global `id`: by itself, or by running code that may.
+# Whether an instruction may change the global `id`: by itself, or by running code that may.
 function changesGlobal(instruction: Instruction, id: int): boolean {
     match (instruction) {
         CallIns(_, _, _, _, _) => return true
@@ -332,7 +332,7 @@ function changesGlobal(instruction: Instruction, id: int): boolean {
     }
 }
 
-// Whether a call writes a `mut` argument back to the local `source` (a global as -1 - its id).
+# Whether a call writes a `mut` argument back to the local `source` (a global as -1 - its id).
 function writesBack(instruction: Instruction, source: int): boolean {
     immut writebacks = match (instruction) {
         CallIns(_, _, _, found, _) => found
@@ -350,7 +350,7 @@ function writesBack(instruction: Instruction, source: int): boolean {
     return false
 }
 
-// A value read for a local, and what it is read from.
+# A value read for a local, and what it is read from.
 type Read = {
     dest: int
     origin: Operand
@@ -366,7 +366,7 @@ function owned(count: int): boolean[] {
     return flags
 }
 
-// The locals an instruction of the function writes, changes in place, moves out or drops.
+# The locals an instruction of the function writes, changes in place, moves out or drops.
 function changedLocals(routine: IrFunction): Set[int] {
     mut changed: Set[int] = Set.from([])
 

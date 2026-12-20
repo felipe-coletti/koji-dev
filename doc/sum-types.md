@@ -27,7 +27,7 @@ function describe(login: Login) {
 	}
 }
 
-describe(Success('Ana')) // Welcome, Ana
+describe(Success('Ana')) # Welcome, Ana
 ```
 
 ## Built-in Sum Types
@@ -52,7 +52,7 @@ Use `is` to check a variant. Inside the `if`, its fields can be accessed directl
 immut name: Option[string] = Some('Ana')
 
 if (name is Some) {
-	print(name.value) // Ana
+	print(name.value) # Ana
 }
 ```
 

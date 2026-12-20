@@ -1,5 +1,5 @@
-// The `hash` module: digests of texts and bytes (see doc/standard-library/hash.md).
-// SHA-2 uses the runtime SHA-2 functions. SHA-3 and SHAKE use Keccak-p[1600,24] (FIPS 202).
+# The `hash` module: digests of texts and bytes (see doc/standard-library/hash.md).
+# SHA-2 uses the runtime SHA-2 functions. SHA-3 and SHAKE use Keccak-p[1600,24] (FIPS 202).
 
 import { Address, CSize, allocate, free, read, write } from 'koji:unsafe'
 
@@ -8,27 +8,27 @@ extern function koji_sha512_hex(text: string): string
 extern function koji_sha256(data: Address, size: CSize, out: Address)
 extern function koji_sha512(data: Address, size: CSize, out: Address)
 
-// The SHA-256 of the UTF-8 bytes of `text`: 64 hexadecimal digits in lower case.
+# The SHA-256 of the UTF-8 bytes of `text`: 64 hexadecimal digits in lower case.
 export function sha256(text: string): string {
     return koji_sha256_hex(text)
 }
 
-// The SHA-512 of the UTF-8 bytes of `text`: 128 hexadecimal digits in lower case.
+# The SHA-512 of the UTF-8 bytes of `text`: 128 hexadecimal digits in lower case.
 export function sha512(text: string): string {
     return koji_sha512_hex(text)
 }
 
-// The SHA-256 digest of `bytes` (32 bytes).
+# The SHA-256 digest of `bytes` (32 bytes).
 export function sha256Bytes(bytes: byte[]): byte[] {
     return sha2(bytes, false)
 }
 
-// The SHA-512 digest of `bytes` (64 bytes).
+# The SHA-512 digest of `bytes` (64 bytes).
 export function sha512Bytes(bytes: byte[]): byte[] {
     return sha2(bytes, true)
 }
 
-// The digest of SHA-256, or of SHA-512 (`wide`), by the functions of the runtime.
+# The digest of SHA-256, or of SHA-512 (`wide`), by the functions of the runtime.
 function sha2(bytes: byte[], wide: boolean): byte[] {
     immut size = bytes.length()
     immut data = allocate(size + 1)
@@ -219,42 +219,42 @@ function encodeHex(bytes: byte[]): string {
     return text
 }
 
-// The SHA-3-256 digest of `bytes` (32 bytes).
+# The SHA-3-256 digest of `bytes` (32 bytes).
 export function sha3256Bytes(bytes: byte[]): byte[] {
     return sponge(bytes, 136, 0x06, 32)
 }
 
-// The SHA-3-512 digest of `bytes` (64 bytes).
+# The SHA-3-512 digest of `bytes` (64 bytes).
 export function sha3512Bytes(bytes: byte[]): byte[] {
     return sponge(bytes, 72, 0x06, 64)
 }
 
-// The SHAKE128 output of `bytes` with `outputLength` bytes.
+# The SHAKE128 output of `bytes` with `outputLength` bytes.
 export function shake128Bytes(bytes: byte[], outputLength: int): byte[] {
     return sponge(bytes, 168, 0x1F, outputLength)
 }
 
-// The SHAKE256 output of `bytes` with `outputLength` bytes.
+# The SHAKE256 output of `bytes` with `outputLength` bytes.
 export function shake256Bytes(bytes: byte[], outputLength: int): byte[] {
     return sponge(bytes, 136, 0x1F, outputLength)
 }
 
-// The SHA-3-256 digest of the UTF-8 bytes of `text`: 64 hexadecimal digits in lower case.
+# The SHA-3-256 digest of the UTF-8 bytes of `text`: 64 hexadecimal digits in lower case.
 export function sha3256(text: string): string {
     return encodeHex(sha3256Bytes(text.bytes()))
 }
 
-// The SHA-3-512 digest of the UTF-8 bytes of `text`: 128 hexadecimal digits in lower case.
+# The SHA-3-512 digest of the UTF-8 bytes of `text`: 128 hexadecimal digits in lower case.
 export function sha3512(text: string): string {
     return encodeHex(sha3512Bytes(text.bytes()))
 }
 
-// The SHAKE128 output of the UTF-8 bytes of `text`, as `outputLength` bytes in lowercase hexadecimal.
+# The SHAKE128 output of the UTF-8 bytes of `text`, as `outputLength` bytes in lowercase hexadecimal.
 export function shake128(text: string, outputLength: int): string {
     return encodeHex(shake128Bytes(text.bytes(), outputLength))
 }
 
-// The SHAKE256 output of the UTF-8 bytes of `text`, as `outputLength` bytes in lowercase hexadecimal.
+# The SHAKE256 output of the UTF-8 bytes of `text`, as `outputLength` bytes in lowercase hexadecimal.
 export function shake256(text: string, outputLength: int): string {
     return encodeHex(shake256Bytes(text.bytes(), outputLength))
 }

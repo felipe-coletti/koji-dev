@@ -13,8 +13,8 @@ function first[T](items: T[]): Option[T] {
     return Some(items[0])
 }
 
-print(first([1, 2, 3])) // Some(1)
-print(first(['a'])) // Some('a')
+print(first([1, 2, 3])) # Some(1)
+print(first(['a'])) # Some('a')
 ```
 
 Type arguments are never written at the call: they come from the arguments, or from the type expected where the call is written.
@@ -30,16 +30,16 @@ function map[A, B](items: A[], f: (A) => B): B[] {
     return result
 }
 
-print(map([1, 2, 3], (x: int) => `#${x}`)) // ['#1', '#2', '#3']
+print(map([1, 2, 3], (x: int) => `#${x}`)) # ['#1', '#2', '#3']
 
-immut nothing: Option[int] = first([]) // T is int, from the expected type
+immut nothing: Option[int] = first([]) # T is int, from the expected type
 ```
 
 A generic function can be used as a value where a function type is expected: the expected type gives its type arguments. Without one, its type arguments are not known, and it is an error:
 
 ```koji
-immut firstInt: (int[]) => Option[int] = first // first[int]
-immut g = first // Error! the type arguments of 'first' are not known here
+immut firstInt: (int[]) => Option[int] = first # first[int]
+immut g = first # Error! the type arguments of 'first' are not known here
 ```
 
 ## Generic Types
@@ -74,9 +74,9 @@ function Pair.swap(self): Pair[B, A] {
     return { first: self.second, second: self.first }
 }
 
-immut p = Pair.create(1, 'one') // a Pair[int, string]
+immut p = Pair.create(1, 'one') # a Pair[int, string]
 
-print(p.swap().first) // one
+print(p.swap().first) # one
 ```
 
 A method can have type parameters of its own, after its name:
@@ -86,7 +86,7 @@ function Pair.mapFirst[C](self, f: (A) => C): Pair[C, B] {
     return { first: f(self.first), second: self.second }
 }
 
-print(p.mapFirst((n: int) => n * 10).first) // 10
+print(p.mapFirst((n: int) => n * 10).first) # 10
 ```
 
 ## What a Type Parameter Can Do
@@ -117,10 +117,10 @@ function max[T: orderable](items: T[]): T {
     return best
 }
 
-print(max([3, 1, 2])) // 3
-print(max(['b', 'a'])) // b
+print(max([3, 1, 2])) # 3
+print(max(['b', 'a'])) # b
 
-max([ana, bia]) // Error! Person is not orderable, as 'max' requires
+max([ana, bia]) # Error! Person is not orderable, as 'max' requires
 ```
 
 Types never declare what they support: the compiler decides from their structure. A shape, a sum type, a list, a map or a set is equatable when everything it holds is, so `type Point = { x: int, y: int }` is equatable. Functions and move-only values (files, types with `drop`) are not. A type of your own is never orderable; to sort or compare values of it, pass the comparison as a function.
@@ -143,14 +143,14 @@ type Box[take T] = {
 }
 
 function Box.unwrap(take self): T {
-    return self.value // moves the value out of the box
+    return self.value # moves the value out of the box
 }
 
 immut f = file.open('notes.txt', file.Read)?
-immut box: Box[file.File] = { value: f } // the file moves into the box
-immut g = box.unwrap() // and out of it: 'box' cannot be used anymore
+immut box: Box[file.File] = { value: f } # the file moves into the box
+immut g = box.unwrap() # and out of it: 'box' cannot be used anymore
 
-immut numbers: Box[int] = { value: 1 } // any type works
+immut numbers: Box[int] = { value: 1 } # any type works
 ```
 
 -   A `take T` parameter cannot have a constraint: a move-only value is neither equatable nor orderable.

@@ -1,7 +1,7 @@
-// `koji:rsa`: the verification of RSA signatures (RFC 8017), in the library of the runtime written in
-// Koji: certificates are signed with PKCS #1 v1.5, and the proof of a server with an RSA key in TLS
-// 1.3 with PSS (its salt as long as the digest). The signature to the power e modulo n (koji:bignum),
-// then its encoding checked. Everything here is public: no constant time is needed.
+# `koji:rsa`: the verification of RSA signatures (RFC 8017), in the library of the runtime written in
+# Koji: certificates are signed with PKCS #1 v1.5, and the proof of a server with an RSA key in TLS
+# 1.3 with PSS (its salt as long as the digest). The signature to the power e modulo n (koji:bignum),
+# then its encoding checked. Everything here is public: no constant time is needed.
 
 import { Address, CInt, CSize, allocate, free, offset, read, write } from 'koji:unsafe'
 import { compare, freeModulus, fromBytes, fromForm, modulusOf, power, toBytes, toForm, zeroNumber } from 'koji:bignum'
@@ -16,9 +16,9 @@ function byteAt(bytes: Address, i: int): int {
     return int(b)
 }
 
-// The signature to the power e modulo n, as `size` bytes (those of n) at `out`; false when the
-// signature does not have that size or is not below n, or n is not a modulus of RSA (a leading zero
-// byte, or even: Montgomery's multiplication needs an odd one).
+# The signature to the power e modulo n, as `size` bytes (those of n) at `out`; false when the
+# signature does not have that size or is not below n, or n is not a modulus of RSA (a leading zero
+# byte, or even: Montgomery's multiplication needs an odd one).
 function publicOperation(signature: Address, signatureSize: int, modulus: Address, size: int, exponent: Address, exponentSize: int, out: Address): boolean {
     if (signatureSize != size or size == 0) { return false }
 
@@ -45,7 +45,7 @@ function publicOperation(signature: Address, signatureSize: int, modulus: Addres
     return below
 }
 
-// The DER of the DigestInfo of a hash (0 SHA-256, 1 SHA-384, 2 SHA-512), before the digest.
+# The DER of the DigestInfo of a hash (0 SHA-256, 1 SHA-384, 2 SHA-512), before the digest.
 function digestPrefix(hash: int): string {
     return match (hash) {
         0 => '3031300d060960864801650304020105000420'
@@ -54,7 +54,7 @@ function digestPrefix(hash: int): string {
     }
 }
 
-// PKCS #1 v1.5: 00 01 FF...FF 00, the DigestInfo of the hash and the digest.
+# PKCS #1 v1.5: 00 01 FF...FF 00, the DigestInfo of the hash and the digest.
 export function verifyPkcs1(hash: int, digestBytes: Address, digestSizeGiven: int, signature: Address, signatureSize: int, modulus: Address, size: int, exponent: Address, exponentSize: int): boolean {
     if (digestSizeGiven != digestSize(hash)) { return false }
 
@@ -68,7 +68,7 @@ export function verifyPkcs1(hash: int, digestBytes: Address, digestSizeGiven: in
     immut prefix = digestPrefix(hash)
     immut prefixSize = prefix.length() / 2
     immut tailSize = prefixSize + digestSizeGiven
-    // At least 8 bytes of FF.
+    # At least 8 bytes of FF.
     mut good = size >= tailSize + 11
     immut expected = allocate(size)
 
@@ -96,7 +96,7 @@ function hexValue(text: string, at: int): int {
     return if (c >= 'a') { c.code() - 87 } else { c.code() - 48 }
 }
 
-// MGF1: `size` bytes of mask from `seed`, xored into `target`.
+# MGF1: `size` bytes of mask from `seed`, xored into `target`.
 function maskWith(hash: int, seed: Address, seedSize: int, target: Address, size: int) {
     immut length = digestSize(hash)
     immut input = allocate(seedSize + 4)
@@ -126,7 +126,7 @@ function maskWith(hash: int, seed: Address, seedSize: int, target: Address, size
     free(input)
 }
 
-// The bits of the number of the big-endian bytes at `bytes`.
+# The bits of the number of the big-endian bytes at `bytes`.
 function bitLength(bytes: Address, size: int): int {
     for i in range(size) {
         immut b = byteAt(bytes, i)
@@ -145,7 +145,7 @@ function bitLength(bytes: Address, size: int): int {
     return 0
 }
 
-// PSS (EMSA-PSS-VERIFY), with MGF1 of the same hash and a salt as long as the digest.
+# PSS (EMSA-PSS-VERIFY), with MGF1 of the same hash and a salt as long as the digest.
 export function verifyPss(hash: int, digestBytes: Address, digestSizeGiven: int, signature: Address, signatureSize: int, modulus: Address, size: int, exponent: Address, exponentSize: int): boolean {
     immut length = digestSize(hash)
 
@@ -158,13 +158,13 @@ export function verifyPss(hash: int, digestBytes: Address, digestSizeGiven: int,
         return false
     }
 
-    // The encoded message has the bits of n but one.
+    # The encoded message has the bits of n but one.
     immut emBits = bitLength(modulus, size) - 1
     immut emLength = (emBits + 7) / 8
     immut start = size - emLength
     mut good = emLength >= 2 * length + 2
 
-    // A leading byte beyond the encoded message is 0.
+    # A leading byte beyond the encoded message is 0.
     if (good and start > 0 and byteAt(decoded, 0) != 0) { good = false }
 
     immut em = offset(decoded, start)
@@ -183,7 +183,7 @@ export function verifyPss(hash: int, digestBytes: Address, digestSizeGiven: int,
 
         if (topBits > 0) { write(db, 0, byte(byteAt(db, 0) & (0xFF >> topBits))) }
 
-        // Zeros, a 1, then the salt.
+        # Zeros, a 1, then the salt.
         immut zeros = dbSize - length - 1
 
         for i in range(zeros) {
@@ -193,7 +193,7 @@ export function verifyPss(hash: int, digestBytes: Address, digestSizeGiven: int,
         if (byteAt(db, zeros) != 1) { good = false }
 
         if (good) {
-            // H = Hash(8 zeros || mHash || salt)
+            # H = Hash(8 zeros || mHash || salt)
             immut message = allocate(8 + 2 * length)
             setBytes(message, 0, 8)
             moveBytes(offset(message, 8), digestBytes, length)
@@ -212,7 +212,7 @@ export function verifyPss(hash: int, digestBytes: Address, digestSizeGiven: int,
     return good
 }
 
-// For C (the tests of the library): `kind` 0 for PKCS #1 v1.5, 1 for PSS.
+# For C (the tests of the library): `kind` 0 for PKCS #1 v1.5, 1 for PSS.
 extern function koji_rsa_verify(kind: CInt, hash: CInt, digestBytes: Address, digestSizeGiven: CSize, signature: Address, signatureSize: CSize, modulus: Address, size: CSize, exponent: Address, exponentSize: CSize): boolean {
     if (kind == 0) { return verifyPkcs1(hash, digestBytes, digestSizeGiven, signature, signatureSize, modulus, size, exponent, exponentSize) }
 

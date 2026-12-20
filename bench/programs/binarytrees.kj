@@ -1,5 +1,5 @@
-// Binary trees made and walked, many times: allocation, sum types and the release of values that
-// are no longer used.
+# Binary trees made and walked, many times: allocation, sum types and the release of values that
+# are no longer used.
 
 type Tree = {
     Leaf

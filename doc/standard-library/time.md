@@ -32,7 +32,7 @@ time.sleep(2)
 print('Done!')
 
 immut start = time.monotonic()
-// Do something
+# Do something
 immut end = time.monotonic()
 
 print(`Elapsed: ${end - start} seconds`)

@@ -1,6 +1,6 @@
-// The commands of the compiler (`kojic build`, `check`, `test`, `lsp`, `library`, the packages)
-// and what test/cases/ cannot show alone: servers, pipes, foreign functions, the platforms Koji
-// builds for and its own linker.
+# The commands of the compiler (`kojic build`, `check`, `test`, `lsp`, `library`, the packages)
+# and what test/cases/ cannot show alone: servers, pipes, foreign functions, the platforms Koji
+# builds for and its own linker.
 
 import file
 import path
@@ -9,7 +9,7 @@ import task
 import time
 import { acceptConnection, closeSocket, compiler, exchange, finish, hasValgrind, kojic, lastLine, listenLocally, readFile, receive, removeAll, root, runBuilt, runWine, scratch, send, trimEnd, writeFile } from 'koji.kj'
 
-// A command of the compiler in `directory`, with variables of the environment.
+# A command of the compiler in `directory`, with variables of the environment.
 function kojicWith(directory: string, args: string[], variables: Map[string, string]): system.Output {
     mut command = compiler(args, directory)
 
@@ -20,8 +20,8 @@ function kojicWith(directory: string, args: string[], variables: Map[string, str
     return finish(command)
 }
 
-// `source` written as `name` in a directory of its own, and built there (with variables of the
-// environment): the path of the executable.
+# `source` written as `name` in a directory of its own, and built there (with variables of the
+# environment): the path of the executable.
 function built(name: string, source: string, variables: Map[string, string]): string {
     immut directory = scratch(name)
     writeFile(path.join(directory, `${name}.kj`), source)
@@ -30,12 +30,12 @@ function built(name: string, source: string, variables: Map[string, string]): st
     return path.join(directory, name)
 }
 
-// test/programs/<name>.kj, built in a directory of its own: the path of the executable.
+# test/programs/<name>.kj, built in a directory of its own: the path of the executable.
 function builtFile(name: string): string {
     return built(name, readFile(`test/programs/${name}.kj`), [:])
 }
 
-// Whether a command can run here (`--version` succeeds).
+# Whether a command can run here (`--version` succeeds).
 function available(program: string): boolean {
     return match (system.capture(program, ['--version'])) {
         Ok(output) => output.status == 0
@@ -63,7 +63,7 @@ function copyFile(source: string, target: string) {
     }
 }
 
-// Runs an executable built for valgrind with more options of its own (or alone without it).
+# Runs an executable built for valgrind with more options of its own (or alone without it).
 function underValgrind(executable: string, options: string[]): system.Output {
     if (not hasValgrind) { return finish(system.command(executable, [])) }
 
@@ -74,7 +74,7 @@ function underValgrind(executable: string, options: string[]): system.Output {
 
 immut onLinuxX64 = system.os == system.Linux and system.architecture == system.X64
 
-// Each example prints what `test/examples/<example>.txt` holds (without input).
+# Each example prints what `test/examples/<example>.txt` holds (without input).
 test 'examples_that_compile' {
     match (file.list('examples')) {
         Ok(names) => {
@@ -95,8 +95,8 @@ test 'examples_that_compile' {
     }
 }
 
-// As `bootstrap/build.sh` leaves them: kojic and libkoji_runtime.a in the same directory, and no
-// KOJI_RUNTIME.
+# As `bootstrap/build.sh` leaves them: kojic and libkoji_runtime.a in the same directory, and no
+# KOJI_RUNTIME.
 test 'kojic_finds_the_runtime_next_to_it' {
     immut directory = scratch('next-to-kojic')
     immut copy = path.join(directory, 'kojic')
@@ -136,8 +136,8 @@ test 'errors_are_reported_before_compiling' {
     assert(output.stderr.startsWith('type error: '), output.stderr)
 }
 
-// `file.isLink`: a link, to a directory or to a file, is one (even when what it points to is gone);
-// a directory, a file and nothing are not.
+# `file.isLink`: a link, to a directory or to a file, is one (even when what it points to is gone);
+# a directory, a file and nothing are not.
 test 'file_tells_the_links' {
     immut directory = scratch('links')
     writeFile(path.join(directory, 'real/inside.txt'), 'text')
@@ -150,9 +150,9 @@ test 'file_tells_the_links' {
     assert(output.stdout == 'real false\nreal/inside.txt false\nto-dir true\nto-file true\ndangling true\nto-root true\nnothing false\n', output.stdout)
 }
 
-// The allocator of the runtime with two threads (koji_memory_test_threads of std/koji/memory.kj):
-// blocks given back by the thread that does not own them go back to their owner's pages, none
-// changed while in use.
+# The allocator of the runtime with two threads (koji_memory_test_threads of std/koji/memory.kj):
+# blocks given back by the thread that does not own them go back to their owner's pages, none
+# changed while in use.
 test 'freed_blocks_return_to_their_thread' {
     immut directory = scratch('threads')
     writeFile(path.join(directory, 'main.kj'), 'foreign \'c\' {\n    function koji_memory_test_threads(rounds: int): int\n}\n\nprint(koji_memory_test_threads(500))\n')
@@ -160,8 +160,8 @@ test 'freed_blocks_return_to_their_thread' {
     assert(output.stdout == '0\n', output.stdout + output.stderr)
 }
 
-// Tasks on 1, 2 and 8 threads give the same output (test/programs/threads.kj: the tables of the
-// library made the first time, a shared value, changed fast and slowly, a channel), many times over.
+# Tasks on 1, 2 and 8 threads give the same output (test/programs/threads.kj: the tables of the
+# library made the first time, a shared value, changed fast and slowly, a channel), many times over.
 test 'tasks_run_on_several_threads' {
     immut executable = builtFile('threads')
     mut first = ''
@@ -181,9 +181,9 @@ test 'tasks_run_on_several_threads' {
     assert(first.endsWith('3200 19900 24\n'), first)
 }
 
-// Tasks on 1, 2 and 4 threads that call the functions of an `exclusive` block take turns, and none
-// is left waiting for its turn (test/programs/blocking_tasks.kj). A task preempted while it held the
-// lock of the block left the others spinning on it: on one thread, most runs never ended.
+# Tasks on 1, 2 and 4 threads that call the functions of an `exclusive` block take turns, and none
+# is left waiting for its turn (test/programs/blocking_tasks.kj). A task preempted while it held the
+# lock of the block left the others spinning on it: on one thread, most runs never ended.
 test 'blocking_functions_take_turns_across_threads' {
     immut executable = builtFile('blocking_tasks')
 
@@ -195,8 +195,8 @@ test 'blocking_functions_take_turns_across_threads' {
     }
 }
 
-// A task on another thread that gives back the values one task makes does not keep their blocks:
-// they go back to the thread that makes them (without, the peak of the memory is 20 to 40 MB).
+# A task on another thread that gives back the values one task makes does not keep their blocks:
+# they go back to the thread that makes them (without, the peak of the memory is 20 to 40 MB).
 test 'the_pool_balances_between_threads' {
     if (system.os != system.Linux) { return }
 
@@ -214,8 +214,8 @@ test 'the_pool_balances_between_threads' {
     }
 }
 
-// `kojic fmt` and `kojic test` over a directory do not follow the links to directories, which may
-// lead back up (here to the directory itself and to the root, where they would never end).
+# `kojic fmt` and `kojic test` over a directory do not follow the links to directories, which may
+# lead back up (here to the directory itself and to the root, where they would never end).
 test 'fmt_and_test_skip_links' {
     immut directory = scratch('walk-links')
     writeFile(path.join(directory, 'inner/lib.kj'), 'test \'inside\' {\n    assert(1 == 1)\n}\n')
@@ -230,8 +230,8 @@ test 'fmt_and_test_skip_links' {
     assert(tested.stdout.split('1 passed').length() == 2, tested.stdout)
 }
 
-// A source that is not UTF-8 (here in Latin-1, as some editors save it): the place of its first
-// byte that is not, and what to do, for the program and for a module it imports.
+# A source that is not UTF-8 (here in Latin-1, as some editors save it): the place of its first
+# byte that is not, and what to do, for the program and for a module it imports.
 test 'a_source_that_is_not_utf8_says_where' {
     immut directory = scratch('not-utf8')
     writeLatin1(path.join(directory, 'main.kj'), 'print(1)\nimmut word = \'n', ['\'\n'])
@@ -244,8 +244,8 @@ test 'a_source_that_is_not_utf8_says_where' {
     assert(imported.stderr == 'error: lib.kj:2:13: the file is not UTF-8 (byte 0xE3); save it as UTF-8\n', imported.stderr)
 }
 
-// A file of ASCII text with the byte 0xE3 (an a with a tilde in Latin-1) between `before` and the
-// texts of `after`.
+# A file of ASCII text with the byte 0xE3 (an a with a tilde in Latin-1) between `before` and the
+# texts of `after`.
 function writeLatin1(target: string, before: string, after: string[]) {
     mut bytes: byte[] = []
 
@@ -285,9 +285,9 @@ test 'assert_shows_both_sides' {
     assert(lastLine(condition.stderr).endsWith('assert_condition.kj:2: assertion failed: n > 2 and n % 2 == 0'), condition.stderr)
 }
 
-// `kojic test`: the tests of each file in a process of their own, the output of a failing one,
-// files without tests left out, the status of one that ends with nothing to say, and the exit
-// code 1 when a test fails.
+# `kojic test`: the tests of each file in a process of their own, the output of a failing one,
+# files without tests left out, the status of one that ends with nothing to say, and the exit
+# code 1 when a test fails.
 test 'kojic_test_runs_each_test_alone' {
     immut directory = scratch('kojic-test')
     writeFile(path.join(directory, 'math.kj'), 'import system\n\nmut calls = 0\n\nfunction gcd(a: int, b: int): int {\n    return if (b == 0) { a } else { gcd(b, a % b) }\n}\n\ntest \'gcd\' {\n    calls += 1\n    assert(gcd(12, 18) == 6)\n}\n\ntest \'each test starts again\' {\n    assert(calls == 0)\n}\n\ntest \'a wrong result\' {\n    print(\'computing\')\n    assert(gcd(4, 6) == 3, \'on purpose\')\n}\n\ntest \'a panic\' {\n    immut items = [1]\n    print(items[2])\n}\n\ntest \'a silent end\' {\n    system.exit(29)\n}\n')
@@ -299,21 +299,21 @@ test 'kojic_test_runs_each_test_alone' {
     immut at = report.length() - (report.split(' (')[report.split(' (').length() - 1]).length() - 2
     assert(report.endsWith(' s)'), finished.stdout)
     assert(report[0..at] == 'ok    ./math.kj: gcd\nok    ./math.kj: each test starts again\nFAIL  ./math.kj: a wrong result\n    panic: ./math.kj:20: assertion failed: gcd(4, 6) == 3 (on purpose)\n      left:  2\n      right: 3\n    output:\n        computing\nFAIL  ./math.kj: a panic\n    panic: ./math.kj:25: index 2 out of range (length 1)\nFAIL  ./math.kj: a silent end\n    exit status 29 (0x1D)\nok    ./sub/top.kj: it\'s fine\n\n3 passed, 3 failed', report)
-    // A file without tests, and a program run by `kojic run`, which leaves its tests out.
+    # A file without tests, and a program run by `kojic run`, which leaves its tests out.
     immut none = kojicWith(directory, ['test', 'sub/plain.kj'], [:])
     assert(none.status == 0 and none.stdout.startsWith('\nno tests found'), none.stdout)
     assert(kojicWith(directory, ['run', 'sub/top.kj'], [:]).stdout == 'top level\n')
 }
 
-// What `kojic check` prints on its standard error output for `source` as `name`.kj.
+# What `kojic check` prints on its standard error output for `source` as `name`.kj.
 function checked(name: string, source: string): system.Output {
     immut directory = scratch(name)
     writeFile(path.join(directory, `${name}.kj`), source)
     return kojicWith(directory, ['check', `${name}.kj`], [:])
 }
 
-// A compile error gives the column, then the line with the part at fault marked (the tabs of the
-// line kept, so that the marks fall under it).
+# A compile error gives the column, then the line with the part at fault marked (the tabs of the
+# line kept, so that the marks fall under it).
 test 'errors_show_the_column_and_the_line' {
     immut types = checked('column_type', 'function greet(name: string): string {\n    return name\n}\n\nprint(greet(42))\n').stderr
     assert(types == 'type error: column_type.kj:5:13: argument 1 of \'greet\' must be string, found int\n    5 | print(greet(42))\n      |             ^^\n', types)
@@ -323,21 +323,21 @@ test 'errors_show_the_column_and_the_line' {
     assert(syntax == 'syntax error: column_syntax.kj:3:1: expected \')\', found the end of the file\n    3 | \n      | ^\n', syntax)
 }
 
-// The check goes on after an error, statement by statement: every error is reported, and a variable
-// whose declaration failed is declared all the same (with its written type, or unknown), so that
-// its uses are not errors too.
+# The check goes on after an error, statement by statement: every error is reported, and a variable
+# whose declaration failed is declared all the same (with its written type, or unknown), so that
+# its uses are not errors too.
 test 'several_errors_are_reported' {
     immut output = checked('several_errors', 'immut a: int = \'one\'\nimmut b = a + 1\nimmut c = missing * 2\nprint(c.upper(), b)\n\nfunction f(): string {\n    return 3\n}\n')
     assert(output.status == 1)
     assert(output.stderr == 'type error: several_errors.kj:1:16: cannot assign a value of type string to \'a\' of type int\n    1 | immut a: int = \'one\'\n      |                ^^^^^\n\ntype error: several_errors.kj:3:11: undefined variable \'missing\'\n    3 | immut c = missing * 2\n      |           ^^^^^^^\n\ntype error: several_errors.kj:7:12: returning int, but the function returns string\n    7 |     return 3\n      |            ^\n\n3 errors\n', output.stderr)
 }
 
-// A message of the protocol of the language server: its length, then its body.
+# A message of the protocol of the language server: its length, then its body.
 function message(body: string): string {
     return `Content-Length: ${body.length()}\r\n\r\n${body}`
 }
 
-// The bodies of the messages of the language server, in order.
+# The bodies of the messages of the language server, in order.
 function messages(text: string): string[] {
     mut found: string[] = []
     mut rest = text
@@ -356,8 +356,8 @@ function messages(text: string): string[] {
     return found
 }
 
-// `kojic lsp`: the language server answers on the standard output with the errors of a file, the
-// type under the cursor and the declaration of a name.
+# `kojic lsp`: the language server answers on the standard output with the errors of a file, the
+# type under the cursor and the declaration of a name.
 test 'the_language_server' {
     immut directory = scratch('lsp')
     immut uri = `file://${path.join(directory, 'main.kj')}`
@@ -368,11 +368,11 @@ test 'the_language_server' {
 
     immut text = '"function twice(n: int): int {\\n    return n * 2\\n}\\n\\nimmut count = twice(3)\\nimmut wrong: string = count\\n"'
     mut server = compiler(['lsp'], directory)
-    // The type of `count` in its declaration, and where `twice` and `n` are declared.
+    # The type of `count` in its declaration, and where `twice` and `n` are declared.
     server.input = message('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}')
         + message(`{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","text":${text}}}}`)
         + request(2, 'hover', 4, 7) + request(3, 'definition', 4, 15) + request(4, 'definition', 1, 11)
-        // The text changed, out of the style, then formatted: one edit of the whole text.
+        # The text changed, out of the style, then formatted: one edit of the whole text.
         + message(`{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${uri}"},"contentChanges":[{"text":"immut x=1\\nprint( x )"}]}}`)
         + message(`{"jsonrpc":"2.0","id":6,"method":"textDocument/formatting","params":{"textDocument":{"uri":"${uri}"},"options":{"tabSize":4,"insertSpaces":true}}}`)
         + message('{"jsonrpc":"2.0","id":5,"method":"shutdown"}') + message('{"jsonrpc":"2.0","method":"exit"}')
@@ -389,8 +389,8 @@ test 'the_language_server' {
     assert(answers[7] == '{"jsonrpc":"2.0","id":5,"result":null}', answers[7])
 }
 
-// The documentation of a name in its hover: the comment above its declaration, in the file or in
-// a module of the standard library.
+# The documentation of a name in its hover: the comment above its declaration, in the file or in
+# a module of the standard library.
 test 'lsp_shows_documentation' {
     immut directory = scratch('lsp-documentation')
     immut uri = `file://${path.join(directory, 'main.kj')}`
@@ -399,7 +399,7 @@ test 'lsp_shows_documentation' {
         return message(`{"jsonrpc":"2.0","id":${id},"method":"textDocument/hover","params":{"textDocument":{"uri":"${uri}"},"position":{"line":${line},"character":${character}}}}`)
     }
 
-    immut text = '"import json\\n\\n// Twice the number.\\n// It never fails.\\nfunction twice(n: int): int {\\n    return n * 2\\n}\\n\\nimmut count = twice(3)\\nprint(json.parse(\'1\'), count)\\n"'
+    immut text = '"import json\\n\\n# Twice the number.\\n# It never fails.\\nfunction twice(n: int): int {\\n    return n * 2\\n}\\n\\nimmut count = twice(3)\\nprint(json.parse(\'1\'), count)\\n"'
     mut server = compiler(['lsp'], directory)
     server.input = message('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}')
         + message(`{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","text":${text}}}}`)
@@ -411,13 +411,13 @@ test 'lsp_shows_documentation' {
     assert(answers.length() == 6, output.stdout)
     assert('"value":"```koji\\ntwice: (int) => int\\n```\\n\\nTwice the number.\\nIt never fails."' in answers[2], answers[2])
     assert('\\n\\nThe `Json` value that `text` writes."' in answers[3], answers[3])
-    // A declaration with no comment above it: its type only.
+    # A declaration with no comment above it: its type only.
     assert('"value":"```koji\\ncount: int\\n```"' in answers[4], answers[4])
 }
 
-// A hint of the editor (severity 4, never an error): a change that copies a value on every round
-// of a loop, because another variable still holds it. A copy that is meant to change (`row`) has
-// none.
+# A hint of the editor (severity 4, never an error): a change that copies a value on every round
+# of a loop, because another variable still holds it. A copy that is meant to change (`row`) has
+# none.
 test 'lsp_shows_loop_copies' {
     immut directory = scratch('lsp-copies')
     immut uri = `file://${path.join(directory, 'main.kj')}`
@@ -434,7 +434,7 @@ test 'lsp_shows_loop_copies' {
 }
 
 test 'task_requests_run_concurrently' {
-    // A server that answers each request after 0.3 seconds, several at once.
+    # A server that answers each request after 0.3 seconds, several at once.
     immut server = listenLocally()
     immut port = server.port
     immut executable = built('task_requests', `import http
@@ -480,7 +480,7 @@ print(time.monotonic() - start < 0.9)
 }
 
 test 'a_server_answers_requests_in_tasks' {
-    // A free port, given to the server; `/quit` ends it.
+    # A free port, given to the server; `/quit` ends it.
     immut free = listenLocally()
     immut port = free.port
     closeSocket(free.fd)
@@ -492,27 +492,30 @@ test 'a_server_answers_requests_in_tasks' {
             assert(echo.startsWith('HTTP/1.1 201 Created\r\n'), echo)
             assert('content-type: application/json\r\n' in echo, echo)
             assert(echo.endsWith('{"method": "POST", "body": "hello", "q": "Some(\'a b c\')", "host": "Some(\'here\')"}'), echo)
-            // Two requests on one connection, the second sent before the first is answered; the
-            // second asks to close it.
+            # Two requests on one connection, the second sent before the first is answered; the
+            # second asks to close it.
             immut two = exchange(port, 'GET /a HTTP/1.1\r\n\r\nGET /b HTTP/1.1\r\nConnection: close\r\n\r\n')
             assert(two.split('HTTP/1.1 404 Not Found').length() == 3, two)
             assert(two.endsWith('no /b'), two)
             immut chunked = exchange(port, 'POST /echo HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n')
             assert('"body": "hello world"' in chunked, chunked)
-            // What is not HTTP, a length and chunks at once (how requests are smuggled), another
-            // version.
+            # What is not HTTP, a length and chunks at once (how requests are smuggled), another
+            # version.
             assert(exchange(port, 'GARBAGE\r\n\r\n').startsWith('HTTP/1.1 400 Bad Request\r\n'))
+            # A target in absolute form names the same path.
+            immut absolute = exchange(port, 'GET http://here/a HTTP/1.1\r\nConnection: close\r\n\r\n')
+            assert(absolute.startsWith('HTTP/1.1 404 ') and absolute.endsWith('no /a'), absolute)
             assert(exchange(port, 'GET / HTTP/1.1\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n').startsWith('HTTP/1.1 400 '))
             assert(exchange(port, 'GET / HTTP/2.0\r\n\r\n').startsWith('HTTP/1.1 505 '))
-            // A header of the handler cannot add another one; the handler closes the connection.
+            # A header of the handler cannot add another one; the handler closes the connection.
             immut closed = exchange(port, 'GET /close HTTP/1.1\r\n\r\n')
             assert('x-custom: one  two\r\n' in closed and 'connection: close\r\n' in closed, closed)
             assert(exchange(port, 'HEAD /x HTTP/1.1\r\nConnection: close\r\n\r\n').endsWith('content-length: 5\r\nconnection: close\r\n\r\n'))
-            // A second server cannot listen on the same port.
+            # A second server cannot listen on the same port.
             immut second = finish(system.command(executable, [string(port)]))
             assert(second.stdout.startsWith(`Err(CannotListen(${port}, `), second.stdout)
-            // Ten slow requests at once, and one that computes for long, from a program of Koji (whose
-            // requests wait as tasks), which ends the server.
+            # Ten slow requests at once, and one that computes for long, from a program of Koji (whose
+            # requests wait as tasks), which ends the server.
             immut client = finish(system.command(builtFile('server_client'), [string(port)]))
             assert(client.stdout == '10 slow slow true\nno /quick true\n', client.stdout + client.stderr)
             return ''
@@ -522,8 +525,8 @@ test 'a_server_answers_requests_in_tasks' {
 
 test 'full_pipe_does_not_block_tasks' {
     immut executable = builtFile('task_print')
-    // The pipe is read only after a second: the tasks that print wait for it, and the one that
-    // sleeps wakes on time.
+    # The pipe is read only after a second: the tasks that print wait for it, and the one that
+    # sleeps wakes on time.
     immut ran = finish(system.command('sh', ['-c', `'${executable}' | (sleep 1; cat)`]))
     assert(ran.stderr == 'true\n', ran.stderr)
     immut lines = trimEnd(ran.stdout).split('\n')
@@ -540,9 +543,9 @@ test 'full_pipe_does_not_block_tasks' {
     assert(numbered == 2000 and long == 3)
 }
 
-// The runtime library built natively (`kojic library`, see "The library of the runtime built by the
-// compiler" in doc/internals.md), given by its path: a program linked with it does what it does with
-// the one next to the compiler, and computes the powers of floats right.
+# The runtime library built natively (`kojic library`, see "The library of the runtime built by the
+# compiler" in doc/internals.md), given by its path: a program linked with it does what it does with
+# the one next to the compiler, and computes the powers of floats right.
 test 'the_native_library_runs_programs' {
     immut directory = scratch('native-library')
     immut library = path.join(directory, 'libkoji_native.a')
@@ -554,13 +557,13 @@ test 'the_native_library_runs_programs' {
     immut ran = runBuilt(built('native_library_given', source, ['KOJI_RUNTIME': library]), true)
     assert(ran.stdout == expected.stdout, ran.stdout)
     assert(ran.status == 0, ran.stderr)
-    // The library's floats (its powers keep bits of floats in registers of words).
+    # The library's floats (its powers keep bits of floats in registers of words).
     assert(ran.stdout.endsWith('0x1.bp1 0x1.6a09e667f3bcdp0 0x1.47ae147ae147bp-7\n'), ran.stdout)
 }
 
-// A condition on `system.os` is decided when the program is compiled: the branch of another system
-// is not compiled, so a function of C it calls need not exist here (kqueue is not on Linux), nor
-// the function of Koji that only it calls.
+# A condition on `system.os` is decided when the program is compiled: the branch of another system
+# is not compiled, so a function of C it calls need not exist here (kqueue is not on Linux), nor
+# the function of Koji that only it calls.
 test 'code_for_one_system' {
     immut source = 'import system\n\nforeign \'c\' {\n    function kqueue(): CInt\n    function epoll_create1(flags: CInt): CInt\n}\n\nfunction poller(): int {\n    return match (system.os) {\n        Linux => epoll_create1(0)\n        MacOS => kqueue()\n        _ => -1\n    }\n}\n\nmatch (system.os) {\n    Linux => print(\'linux\')\n    MacOS => print(\'macos\')\n    Other(name) => print(name)\n    _ => print(\'another\')\n}\n\nif (system.os != system.Windows) { print(poller() >= 0) }\n\nprint(match (system.architecture) {\n    X64 => \'x64\'\n    Arm64 => \'arm64\'\n    OtherArchitecture(name) => name\n})\n'
     immut here = match (system.os) {
@@ -619,13 +622,13 @@ mut bytes: byte[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 print(getentropy(mut bytes, 16))
 print(bytes != [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 
-// The stream is closed (its text written) when it is dropped.
+# The stream is closed (its text written) when it is dropped.
 match (fopen('${written}', 'w')) {
     Some(stream) => fputs('written by Koji\\n', stream)
     None => -1
 }
 
-// Blocking functions wait on threads that help, at the same time, while the other tasks go on.
+# Blocking functions wait on threads that help, at the same time, while the other tasks go on.
 immut ticks = task.shared(0)
 immut start = time.monotonic()
 task.group((tasks) => {
@@ -641,7 +644,7 @@ task.group((tasks) => {
 print(ticks.get())
 print(time.monotonic() - start >= 0.1)
 
-// A task that reads a pipe does not keep another from writing to it with a function of the block.
+# A task that reads a pipe does not keep another from writing to it with a function of the block.
 mut ends: byte[] = [0, 0, 0, 0, 0, 0, 0, 0]
 pipe(mut ends)
 immut readEnd = int(ends[0])
@@ -656,21 +659,21 @@ immut piped = task.all([() => {
 }])
 print(piped[0])
 
-// A thread that helps is a thread of the C library, with its own storage (errno, its allocator's).
+# A thread that helps is a thread of the C library, with its own storage (errno, its allocator's).
 immut selves = task.all([() => helperSelf(), () => {
     time.sleep(0.05)
     return 0
 }])
 print(selves[0] != pthread_self())
 
-// A variable of the environment that a function of C adds, which the library sees.
+# A variable of the environment that a function of C adds, which the library sees.
 setenv('KOJI_SET_BY_C', 'set', 1)
 print(system.env('KOJI_SET_BY_C'))
 print(abs(3000000000))
 `
     immut executable = built('foreign', source, [:])
 
-    // On Linux the libraries make it dynamic: the C library starts it.
+    # On Linux the libraries make it dynamic: the C library starts it.
     if (system.os == system.Linux) { assert(3 in segmentKinds(readBytes(executable)), 'a program with foreign functions has a PT_INTERP') }
 
     mut command = system.command(executable, [])
@@ -679,12 +682,12 @@ print(abs(3000000000))
     assert(ran.stdout == '6\n3\nSome(\'yes\')\nNone\n42\n255\ntrue\n0\ntrue\n10\ntrue\n75\ntrue\nSome(\'set\')\n', ran.stdout)
     assert(ran.stderr.endsWith(':87: argument 1 (\'value\') of \'abs\' must be from -2147483648 to 2147483647, found 3000000000\n'), ran.stderr)
     assert(readFile(written) == 'written by Koji\n')
-    // What a foreign function cannot take.
+    # What a foreign function cannot take.
     immut wrong = checked('foreign_wrong', 'foreign \'c\' {\n    function qsort(items: int[], count: CSize)\n}\n')
     assert('foreign_wrong.kj:1: parameter \'items\' of the foreign function \'qsort\' cannot be int[]' in wrong.stderr, wrong.stderr)
 }
 
-// Runs `git` in `directory` (a test of packages makes its repositories).
+# Runs `git` in `directory` (a test of packages makes its repositories).
 function git(directory: string, args: string[]) {
     mut command = system.command('git', ['-c', 'user.name=koji', '-c', 'user.email=koji@localhost', '-c', 'init.defaultBranch=main'] + args)
     command.directory = directory
@@ -692,14 +695,14 @@ function git(directory: string, args: string[]) {
     assert(output.status == 0, `git ${args}: ${output.stderr}`)
 }
 
-// A version of a repository of a module: its tag, and the files it writes.
+# A version of a repository of a module: its tag, and the files it writes.
 type Version = {
     tag: string
     names: string[]
     texts: string[]
 }
 
-// A repository of a module, with a commit and a tag for each version.
+# A repository of a module, with a commit and a tag for each version.
 function repository(repositories: string, module: string, versions: Version[]) {
     immut directory = path.join(repositories, if (module.endsWith('/v2')) { module[0..module.length() - 3] } else { module })
 
@@ -739,43 +742,43 @@ test 'git_packages_use_mvs_versions' {
         return kojicWith(app, args, ['KOJI_GIT_URL': `file://${repositories}/`, 'KOJI_CACHE': path.join(base, 'cache')])
     }
 
-    // Without a koji.mod, a package cannot be imported.
+    # Without a koji.mod, a package cannot be imported.
     assert('this program has no koji.mod: make one with \'kojic init <path of the module>\'' in packages(['check', 'main.kj']).stderr)
     assert(packages(['init', 'github.com/ana/app']).stdout == 'made koji.mod for the module github.com/ana/app\n')
     assert(packages(['add', 'github.com/bia/greet@v1.0.0']).stdout == 'added github.com/bia/greet v1.0.0\n')
     assert(packages(['add', 'github.com/bia/greet/v2']).stdout == 'added github.com/bia/greet/v2 v2.0.0\n')
     assert(packages(['add', 'github.com/caio/helper']).stdout == 'added github.com/caio/helper v1.0.0\n')
-    // The program asks for greet v1.0.0, helper for v1.1.0: the program builds with v1.1.0.
+    # The program asks for greet v1.0.0, helper for v1.1.0: the program builds with v1.1.0.
     immut ran = packages(['run', 'main.kj'])
     assert(ran.stdout == 'hello, ANA\nHELLO ana\nhello, BIA / hello, BIA\nX\n', ran.stderr)
     immut sums = readFile(path.join(app, 'koji.sum'))
     assert(trimEnd(sums).split('\n').length() == 4, sums)
     assert('github.com/bia/greet v1.1.0 sha256:' in sums)
-    // A copy changed in the cache is refused.
+    # A copy changed in the cache is refused.
     immut copy = path.join(base, 'cache/packages/github.com/bia/greet@v1.1.0/greet.kj')
-    writeFile(copy, readFile(copy) + '// changed\n')
+    writeFile(copy, readFile(copy) + '# changed\n')
     assert('the files of github.com/bia/greet v1.1.0 are not those of koji.sum' in packages(['run', 'main.kj']).stderr)
     removeAll(path.join(base, 'cache/packages/github.com/bia/greet@v1.1.0'))
     assert(packages(['run', 'main.kj']).stdout == 'hello, ANA\nHELLO ana\nhello, BIA / hello, BIA\nX\n')
-    // A module with foreign functions needs leave.
+    # A module with foreign functions needs leave.
     packages(['add', 'github.com/dan/native'])
     writeFile(path.join(app, 'native.kj'), 'import { positive } from \'github.com/dan/native\'\nprint(positive(-5))\n')
     assert('if you trust it, allow it in koji.mod with \'allow foreign github.com/dan/native\'' in packages(['run', 'native.kj']).stderr)
     writeFile(path.join(app, 'koji.mod'), readFile(path.join(app, 'koji.mod')) + 'allow foreign github.com/dan/native\n')
     assert(packages(['run', 'native.kj']).stdout == '5\n')
-    // A module that koji.mod does not require, and a version of another major version.
+    # A module that koji.mod does not require, and a version of another major version.
     writeFile(path.join(app, 'missing.kj'), 'import x from \'github.com/zed/none\'\n')
     assert('\'github.com/zed/none\' is not a module that koji.mod requires: add it with \'kojic add github.com/zed/none\'' in packages(['check', 'missing.kj']).stderr)
     assert('v2.0.0 is a major version of its own: its path ends with \'/v2\'' in packages(['add', 'github.com/bia/greet@v2.0.0']).stderr)
-    // A new version, then `update`.
+    # A new version, then `update`.
     repository(repositories, 'github.com/caio/helper', [{ tag: 'v1.0.1', names: ['helper.kj'], texts: ['export function twice(name: string): string {\n    return \'v1.0.1\'\n}\n'] }])
     immut updated = packages(['update']).stdout
     assert('github.com/bia/greet v1.0.0 -> v1.1.0' in updated and 'github.com/caio/helper v1.0.0 -> v1.0.1' in updated, updated)
     assert(packages(['run', 'main.kj']).stdout.endsWith('v1.0.1\nX\n'))
 }
 
-// `kojic fmt` (compiler/format.kj): a file written again in the style of Koji, and `--check`,
-// which lists it before and fails, and not after.
+# `kojic fmt` (compiler/format.kj): a file written again in the style of Koji, and `--check`,
+# which lists it before and fails, and not after.
 test 'kojic_fmt_writes_the_style_of_koji' {
     immut directory = scratch('fmt')
     writeFile(path.join(directory, 'messy.kj'), 'function f(x:int):int{\nif(x>0){return -x}\n\n\nreturn x+"a".length()\n}\nprint( f(2) )')
@@ -787,27 +790,27 @@ test 'kojic_fmt_writes_the_style_of_koji' {
     assert(readFile(path.join(directory, 'messy.kj')) == expected, readFile(path.join(directory, 'messy.kj')))
     immut after = kojicWith(directory, ['fmt', '--check', 'messy.kj'], [:])
     assert(after.status == 0 and after.stdout == '', after.stdout)
-    // A file that does not parse is left as it is, and named.
+    # A file that does not parse is left as it is, and named.
     writeFile(path.join(directory, 'broken.kj'), 'function (')
     immut broken = kojicWith(directory, ['fmt', 'broken.kj'], [:])
     assert(broken.status == 1 and 'broken.kj' in broken.stderr and readFile(path.join(directory, 'broken.kj')) == 'function (', broken.stderr)
-    // The tests of the formatter itself (compiler/format.kj), which only this one runs.
+    # The tests of the formatter itself (compiler/format.kj), which only this one runs.
     immut own = kojicWith(root, ['test', 'compiler/format.kj'], [:])
     assert(own.status == 0, own.stdout + own.stderr)
 }
 
-// The code of Koji is in its own style: `kojic fmt --check` finds nothing to write again (but the
-// files of the tests of the lexer and the parser, which are wrong on purpose).
+# The code of Koji is in its own style: `kojic fmt --check` finds nothing to write again (but the
+# files of the tests of the lexer and the parser, which are wrong on purpose).
 test 'the_code_of_koji_is_in_its_style' {
     immut checked = kojicWith(root, ['fmt', '--check', 'std', 'compiler', 'bootstrap', 'examples', 'test/koji.kj', 'test/cases.kj', 'test/compiler.kj', 'test/language.kj', 'test/crypto.kj', 'test/stages.kj', 'test/bootstrap.kj', 'test/programs'], [:])
     assert(checked.status == 0, `run kojic fmt on these files:\n${checked.stdout}${checked.stderr}`)
 }
 
-// Koji's linker (compiler/linker.kj), without the linker of the system (KOJI_LINKER=koji makes a
-// failure an error instead of a fallback): an executable of the program and of the native library,
-// static (it calls the kernel itself), that runs (under valgrind), with tasks, files and the
-// threads of the runtime. The tasks start from the one that sleeps least: each starts later and
-// sleeps longer than the one before, so that they end in order however late each starts.
+# Koji's linker (compiler/linker.kj), without the linker of the system (KOJI_LINKER=koji makes a
+# failure an error instead of a fallback): an executable of the program and of the native library,
+# static (it calls the kernel itself), that runs (under valgrind), with tasks, files and the
+# threads of the runtime. The tasks start from the one that sleeps least: each starts later and
+# sleeps longer than the one before, so that they end in order however late each starts.
 test 'koji_links_executables_itself' {
     if (not onLinuxX64) { return }
 
@@ -820,8 +823,8 @@ test 'koji_links_executables_itself' {
     assert(ran.status == 0, ran.stderr)
 }
 
-// On Linux the clock is read by the vDSO, without entering the kernel: under strace (where there is
-// one), no clock_gettime among the calls, the clocks right all the same.
+# On Linux the clock is read by the vDSO, without entering the kernel: under strace (where there is
+# one), no clock_gettime among the calls, the clocks right all the same.
 test 'the_clocks_are_read_by_the_vdso' {
     if (not onLinuxX64 or not available('strace')) { return }
 
@@ -832,7 +835,7 @@ test 'the_clocks_are_read_by_the_vdso' {
     assert(not ('clock_gettime(' in traced.stderr), traced.stderr)
 }
 
-// The types of the program headers of an executable of ELF (PT_INTERP is 3, PT_DYNAMIC 2).
+# The types of the program headers of an executable of ELF (PT_INTERP is 3, PT_DYNAMIC 2).
 function segmentKinds(bytes: byte[]): int[] {
     mut kinds: int[] = []
     immut table = littleEndian(bytes, 32, 8)
@@ -854,9 +857,9 @@ function littleEndian(bytes: byte[], at: int, width: int): int {
     return value
 }
 
-// Koji's linker with the shared libraries of blocks `foreign` (libz, where it is): found in the
-// directories of libraries, named for the dynamic loader by their own names (libz.so.1); on macOS,
-// by the stub of the SDK (libz.tbd: /usr/lib/libz.1.dylib, in the cache of the dynamic loader).
+# Koji's linker with the shared libraries of blocks `foreign` (libz, where it is): found in the
+# directories of libraries, named for the dynamic loader by their own names (libz.so.1); on macOS,
+# by the stub of the SDK (libz.tbd: /usr/lib/libz.1.dylib, in the cache of the dynamic loader).
 test 'koji_links_foreign_libraries' {
     if (system.os != system.Linux and system.os != system.MacOS) { return }
 
@@ -865,7 +868,7 @@ test 'koji_links_foreign_libraries' {
     writeFile(path.join(directory, 'zlib.kj'), source)
     immut linked = kojicWith(directory, ['build', 'zlib.kj', '-o', 'zlib'], ['KOJI_LINKER': 'koji'])
 
-    // Left out where there is no libz (on macOS, no SDK: xcrun names none).
+    # Left out where there is no libz (on macOS, no SDK: xcrun names none).
     if ('cannot find the shared library' in linked.stderr) { return }
 
     if ('cannot find the dynamic library' in linked.stderr) {
@@ -880,27 +883,27 @@ test 'koji_links_foreign_libraries' {
     assert(linked.status == 0, linked.stderr)
     immut ran = runBuilt(path.join(directory, 'zlib'), true)
     assert(ran.stdout == '907060870 true\n' and ran.status == 0, ran.stdout + ran.stderr)
-    // A library that is nowhere.
+    # A library that is nowhere.
     writeFile(path.join(directory, 'none.kj'), 'foreign \'kojinowhere\' {\n    function nothing(): CInt\n}\n\nprint(nothing())\n')
     immut missing = kojicWith(directory, ['build', 'none.kj', '-o', 'none'], ['KOJI_LINKER': 'koji'])
     immut expected = if (system.os == system.MacOS) { 'cannot find the dynamic library of \'foreign \'kojinowhere\'\' (libkojinowhere.dylib)' } else { 'cannot find the shared library of \'foreign \'kojinowhere\'\' (libkojinowhere.so)' }
     assert(missing.status != 0 and expected in missing.stderr, missing.stderr)
 }
 
-// The allocator in its normal mode (koji:memory), which valgrind does not see (the tests run under it
-// with KOJI_POOL=0, where no block is reused): texts and lists made, checked, grown and dropped in
-// an order a generator decides; a block given twice or written over breaks one of them.
+# The allocator in its normal mode (koji:memory), which valgrind does not see (the tests run under it
+# with KOJI_POOL=0, where no block is reused): texts and lists made, checked, grown and dropped in
+# an order a generator decides; a block given twice or written over breaks one of them.
 test 'the_allocator_gives_each_block_once' {
     immut ran = runBuilt(builtFile('memory_stress'), false)
     assert(ran.stdout == '0 40000\n' and ran.status == 0, ran.stdout + ran.stderr)
 }
 
-// The memory of the allocator served again (on Linux, where /proc gives the peak of a process):
-// three phases of texts of growing sizes, each dropped before the next, take little more than the
-// largest alone, as the pages of one size serve the next (with a list of free blocks for each size
-// alone, they took 1.77 times as much). Four rounds of them take the addresses of one: the pages
-// whose memory goes back to the system stay the allocator's (when their header went with it, each
-// round took new ones, and on Windows writing to it was an access violation).
+# The memory of the allocator served again (on Linux, where /proc gives the peak of a process):
+# three phases of texts of growing sizes, each dropped before the next, take little more than the
+# largest alone, as the pages of one size serve the next (with a list of free blocks for each size
+# alone, they took 1.77 times as much). Four rounds of them take the addresses of one: the pages
+# whose memory goes back to the system stay the allocator's (when their header went with it, each
+# round took new ones, and on Windows writing to it was an access violation).
 test 'the_memory_of_one_size_serves_another' {
     if (system.os != system.Linux) { return }
 
@@ -913,7 +916,7 @@ test 'the_memory_of_one_size_serves_another' {
     assert(rounds[1] * 10 < phases[1] * 12, `four rounds took ${rounds[1]} kB of addresses, one ${phases[1]} kB`)
 }
 
-// The peaks of memory and of addresses that test/programs/memory_phases.kj prints, in kB.
+# The peaks of memory and of addresses that test/programs/memory_phases.kj prints, in kB.
 function peaks(executable: string, arguments: string[]): int[] {
     immut ran = finish(system.command(executable, arguments))
     mut found: int[] = []
@@ -932,8 +935,8 @@ function peaks(executable: string, arguments: string[]): int[] {
     return found
 }
 
-// The machine IR (compiler/mir.kj): functions of ints, booleans and chars (recursion, loops, ranges,
-// six arguments, checked arithmetic), their registers allocated by linear scan.
+# The machine IR (compiler/mir.kj): functions of ints, booleans and chars (recursion, loops, ranges,
+# six arguments, checked arithmetic), their registers allocated by linear scan.
 test 'the_machine_ir_compiles_functions' {
     immut source = 'function fib(n: int): int {\n    if (n < 2) { return n }\n    return fib(n - 1) + fib(n - 2)\n}\nfunction collatz(start: int): int {\n    mut n = start\n    mut steps = 0\n    while (n != 1) {\n        if (n % 2 == 0) { n = n / 2 } else { n = 3 * n + 1 }\n        steps += 1\n    }\n    return steps\n}\nfunction sumTo(limit: int): int {\n    mut total = 0\n    for i in range(limit) { total += i * i % 7 }\n    for i in range(limit, 0, -1) { total -= i % 3 }\n    return total\n}\nfunction isLetter(c: char): boolean { return c >= \'a\' and c <= \'z\' or c >= \'A\' and c <= \'Z\' }\nfunction mix(a: int, b: int, c: int, d: int, e: int, f: int): int { return (a - b) * c + d / e - f }\nprint(string(fib(25)))\nprint(string(collatz(27)))\nprint(string(sumTo(1000)))\nprint(string(isLetter(\'q\')) + string(isLetter(\'3\')))\nprint(string(mix(9, 4, 3, 100, 7, 2)))\n'
     immut ran = underValgrind(built('machine_ir', source, [:]), [])
@@ -941,9 +944,9 @@ test 'the_machine_ir_compiles_functions' {
     assert(ran.status == 0, ran.stderr)
 }
 
-// Floats in the machine IR: in xmm registers, checked as the language says (a result that is not
-// finite, a division by zero), arguments of both classes moved in parallel (here in a cycle of xmm
-// registers: a call with its arguments rotated).
+# Floats in the machine IR: in xmm registers, checked as the language says (a result that is not
+# finite, a division by zero), arguments of both classes moved in parallel (here in a cycle of xmm
+# registers: a call with its arguments rotated).
 test 'the_machine_ir_compiles_floats' {
     immut source = 'function series(n: int, x: float): float {\n    if (n == 0) { return float(1) }\n    return float(1) + x * series(n - 1, x) / float(n)\n}\nfunction horner(n: int, x: float, a: float, b: float, c: float, d: float): float {\n    if (n == 0) { return a }\n    immut inner = horner(n - 1, x, b, c, d, a)\n    return inner * x + -b\n}\nfunction signs(n: int, x: float): int {\n    if (n == 0) { return 0 }\n    mut s = 0\n    if (x < float(0)) { s = -1 }\n    if (x >= float(1)) { s = 1 }\n    return s + signs(n - 1, x - float(0.5))\n}\nfunction mixed(n: int, x: float): float {\n    if (n <= 0) { return x % float(7) }\n    immut t = int(x * float(10))\n    return mixed(n - 1, x ** float(1.01) + float(t % 3))\n}\nprint(string(series(20, float(1))))\nprint(string(horner(6, float(0.5), float(1), float(2), float(3), float(4))))\nprint(string(signs(10, float(2.2))))\nprint(string(mixed(5, float(1.5))))\n'
     immut ran = underValgrind(built('machine_ir_floats', source, [:]), [])
@@ -951,9 +954,9 @@ test 'the_machine_ir_compiles_floats' {
     assert(ran.status == 0, ran.stderr)
 }
 
-// Strings in the machine IR: references moved at their last reads (`text = text + more` adds in
-// place), released when a variable is given another value and when the function returns, retained
-// when shared; library calls; `mut` parameters given their references.
+# Strings in the machine IR: references moved at their last reads (`text = text + more` adds in
+# place), released when a variable is given another value and when the function returns, retained
+# when shared; library calls; `mut` parameters given their references.
 test 'the_machine_ir_counts_references' {
     immut source = 'mut log = \'start\'\n\nfunction greet(name: string, times: int): string {\n    mut text = \'\'\n\n    for i in range(times) {\n        text = text + name + string(i)\n    }\n\n    return text\n}\n\nfunction pick(a: string, b: string, first: boolean): string {\n    if (first) { return a }\n\n    return b\n}\n\nfunction longer(a: string, b: string): boolean {\n    return a.length() > b.length()\n}\n\nfunction note(mut log: string, text: string) {\n    log = log + \',\' + text\n}\n\nfunction compare(a: string, b: string): string {\n    if (a < b) { return \'less\' }\n\n    if (a == b) { return \'equal\' }\n\n    return \'greater\'\n}\n\nimmut g = greet(\'ab\', 4)\nprint(g)\nprint(pick(\'x\', \'y\', false))\nprint(string(longer(g, \'zz\')))\nnote(mut log, \'one\')\nnote(mut log, g)\nprint(log)\nprint(compare(\'a\', \'b\') + compare(\'b\', \'b\') + compare(\'c\', \'b\'))\nprint(string(2.5) + string(true) + string(\'é\'.length()))\nmut s = \'q\'\ns = s + s\ns = s + \'w\'\nprint(s)\nprint(string(\'ab\' in \'xaby\'))\n\nmut total = 0\nmut names = \'g\'\n\nfunction bump(mut n: int, by: int): int {\n    n += by\n    return n * 2\n}\n\nfunction grow(mut text: string, more: string) {\n    text = text + more\n}\n\nfunction swap(mut a: string, mut b: string): string {\n    immut t = a\n    a = b\n    b = t\n    return a\n}\n\nfunction same(mut text: string): string {\n    text = text + \'!\'\n    return text\n}\n\nfunction scale(mut x: float, k: float) {\n    x = x * k\n}\n\nmut n = 1\nimmut r = bump(mut n, 5)\nprint(`${n} ${r}`)\nmut t = \'ab\'\ngrow(mut t, \'cd\')\ngrow(mut t, t)\nprint(t)\nmut p = \'p\'\nmut q = \'q\'\nprint(swap(mut p, mut q) + p + q)\nprint(same(mut t) + t)\ngrow(mut names, \'h\')\nprint(names)\nbump(mut total, 3)\nprint(string(total))\nmut f = float(1.5)\nscale(mut f, float(4))\nprint(string(f))\n'
     immut ran = underValgrind(built('machine_ir_references', source, [:]), ['--leak-check=full', '--errors-for-leak-kinds=definite'])
@@ -961,15 +964,15 @@ test 'the_machine_ir_counts_references' {
     assert(ran.status == 0, ran.stderr)
 }
 
-// The emitter of arm64 (compiler/a64.kj, KOJI_TARGET=arm64): a program of ints, floats, strings,
-// records, lists, maps, closures, tasks and a panic, linked by Koji's linker with the native library
-// for arm64, run under qemu: the same output as on x86-64. Only where qemu-aarch64 and the C library
-// of arm64 (/usr/aarch64-linux-gnu, with qemu's -L) are.
+# The emitter of arm64 (compiler/a64.kj, KOJI_TARGET=arm64): a program of ints, floats, strings,
+# records, lists, maps, closures, tasks and a panic, linked by Koji's linker with the native library
+# for arm64, run under qemu: the same output as on x86-64. Only where qemu-aarch64 and the C library
+# of arm64 (/usr/aarch64-linux-gnu, with qemu's -L) are.
 test 'koji_generates_arm64' {
     if (not onLinuxX64 or not available('qemu-aarch64') or not file.exists('/usr/aarch64-linux-gnu/lib/libc.so.6')) { return }
 
     immut directory = scratch('arm64')
-    // The native library for arm64, built by kojic itself.
+    # The native library for arm64, built by kojic itself.
     immut runtime = path.join(directory, 'libkoji.a')
     immut library = kojicWith(directory, ['library', '-o', runtime], ['KOJI_TARGET': 'arm64'])
     assert(library.status == 0, library.stderr)
@@ -981,7 +984,7 @@ test 'koji_generates_arm64' {
     assert(ran.status == 1)
 }
 
-// The names of the symbols llvm-nm lists of the object and the library, with its options.
+# The names of the symbols llvm-nm lists of the object and the library, with its options.
 function symbols(object: string, library: string, options: string[]): string[] {
     immut listed = finish(system.command('llvm-nm', options + [object, library]))
     mut found: string[] = []
@@ -1010,7 +1013,7 @@ function macosObjects(linker: string, target: string, arch: string, cpu: int) {
     assert(emitted.status == 0, emitted.stderr)
     immut bytes = readBytes(object)
     assert(bytes[0..8] == [0xCF, 0xFA, 0xED, 0xFE, byte(cpu), 0x00, 0x00, 0x01], `not an object of Mach-O for ${arch}`)
-    // The symbols they need from libSystem.
+    # The symbols they need from libSystem.
     immut defined = symbols(object, library, ['-g', '--defined-only'])
     mut needed: string[] = []
 
@@ -1022,7 +1025,7 @@ function macosObjects(linker: string, target: string, arch: string, cpu: int) {
         assert(not (linux in needed), `${linux} is of Linux`)
     }
 
-    // The thin functions of libSystem only: the streams are the runtime's, not those of `stdio`.
+    # The thin functions of libSystem only: the streams are the runtime's, not those of `stdio`.
     for stdio in ['_fopen', '_fdopen', '_fread', '_getline', '_fclose', '_fileno', '_clearerr', '_ferror', '_time'] {
         assert(not (stdio in needed), `${stdio} is of stdio`)
     }
@@ -1038,8 +1041,8 @@ function macosObjects(linker: string, target: string, arch: string, cpu: int) {
     immut linked = finish(system.command(linker, ['-arch', arch, '-platform_version', 'macos', '11.0', '11.0', '-syslibroot', path.join(directory, 'sdk'), '-lSystem', '-o', executable, object, library]))
     assert(linked.status == 0, linked.stderr)
     assert(readBytes(executable)[0..4] == [0xCF, 0xFA, 0xED, 0xFE])
-    // Koji's linker of Mach-O (compiler/machlink.kj): an executable that llvm-objdump reads, with
-    // its entry, its binding to libSystem and its signature.
+    # Koji's linker of Mach-O (compiler/machlink.kj): an executable that llvm-objdump reads, with
+    # its entry, its binding to libSystem and its signature.
     immut own = path.join(directory, 'macos-own')
     immut ownBuilt = kojicWith(directory, ['build', 'macos.kj', '--native', '-o', own], ['KOJI_TARGET': target, 'KOJI_LINKER': 'koji', 'KOJI_RUNTIME': library])
     assert(ownBuilt.status == 0, ownBuilt.stderr)
@@ -1052,8 +1055,8 @@ function macosObjects(linker: string, target: string, arch: string, cpu: int) {
 
     immut binds = finish(system.command('llvm-objdump', ['--macho', '--bind', own]))
     assert('libSystem        _kevent' in binds.stdout, binds.stdout)
-    // A block `foreign` of a library of the system: its install name and versions from its stub in
-    // the SDK (SDKROOT), its functions bound to it.
+    # A block `foreign` of a library of the system: its install name and versions from its stub in
+    # the SDK (SDKROOT), its functions bound to it.
     writeFile(path.join(directory, 'sdk/usr/lib/libz.tbd'), `--- !tapi-tbd\ntbd-version: 4\ntargets: [ ${arch}-macos ]\ninstall-name: '/usr/lib/libz.1.dylib'\ncurrent-version: 1.2.12\ncompatibility-version: 1\nexports:\n  - targets: [ ${arch}-macos ]\n    symbols: [ _crc32 ]\n...\n`)
     writeFile(path.join(directory, 'zlib.kj'), 'foreign \'z\' {\n    function crc32(crc: CLong, data: byte[], size: CInt): CLong\n}\n\nprint(crc32(0, [104, 101, 108, 108, 111], 5))\n')
     immut zlib = path.join(directory, 'zlib-own')
@@ -1065,10 +1068,10 @@ function macosObjects(linker: string, target: string, arch: string, cpu: int) {
     assert('libz             _crc32' in zlibBinds and 'libSystem        _write' in zlibBinds, zlibBinds)
 }
 
-// Objects of Mach-O for macOS on arm64 and on x86-64 (compiler/macho.kj, KOJI_TARGET=macos-arm64 and
-// macos-x64): the native library (an archive of BSD) and a program, linked by lld's linker for
-// Mach-O with a libSystem of the symbols they need, none of Linux. Nothing here runs a program of
-// macOS: the test checks that the linker of macOS takes them. Only where ld64.lld and llvm-nm are.
+# Objects of Mach-O for macOS on arm64 and on x86-64 (compiler/macho.kj, KOJI_TARGET=macos-arm64 and
+# macos-x64): the native library (an archive of BSD) and a program, linked by lld's linker for
+# Mach-O with a libSystem of the symbols they need, none of Linux. Nothing here runs a program of
+# macOS: the test checks that the linker of macOS takes them. Only where ld64.lld and llvm-nm are.
 test 'koji_generates_macos_objects' {
     mut linker = ''
 
@@ -1082,7 +1085,7 @@ test 'koji_generates_macos_objects' {
     macosObjects(linker, 'macos-x64', 'x86_64', 0x07)
 }
 
-// Whether the bytes hold the ASCII `text`.
+# Whether the bytes hold the ASCII `text`.
 function hasAscii(bytes: byte[], text: string): boolean {
     mut wanted: byte[] = []
 
@@ -1097,9 +1100,9 @@ function hasAscii(bytes: byte[], text: string): boolean {
     return false
 }
 
-// Executables of PE for Windows on x86-64 (KOJI_TARGET=windows-x64: compiler/coff.kj,
-// compiler/pelink.kj): the native library for Windows and a program linked by Koji's linker. Where
-// Wine is, the program runs there and prints what it prints on Linux.
+# Executables of PE for Windows on x86-64 (KOJI_TARGET=windows-x64: compiler/coff.kj,
+# compiler/pelink.kj): the native library for Windows and a program linked by Koji's linker. Where
+# Wine is, the program runs there and prints what it prints on Linux.
 test 'koji_generates_windows_executables' {
     if (not onLinuxX64) { return }
 
@@ -1115,7 +1118,7 @@ test 'koji_generates_windows_executables' {
     assert(bytes[0..2] == [0x4D, 0x5A])
     immut header = int(bytes[60]) | int(bytes[61]) << 8 | int(bytes[62]) << 16 | int(bytes[63]) << 24
     assert(bytes[header..header + 6] == [0x50, 0x45, 0, 0, 0x64, 0x86], 'not an executable of PE for x86-64')
-    // The library calls the DLLs of the system, never the C library of Windows.
+    # The library calls the DLLs of the system, never the C library of Windows.
     assert(not hasAscii(bytes, 'ucrtbase'), 'the executable imports ucrtbase')
     mut wine = ''
 

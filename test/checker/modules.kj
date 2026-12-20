@@ -1,4 +1,4 @@
-// Imports of every kind, and what they give.
+# Imports of every kind, and what they give.
 import shapes from 'lib/shapes.kj'
 import { Shape, Box, area, first, grow, count } from 'lib/shapes.kj'
 import math

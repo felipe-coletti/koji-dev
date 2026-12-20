@@ -9,9 +9,9 @@ The `file` module provides functionality for working with files. It is written i
 
     ```koji
     type Mode = {
-        Read // read
-        Write // write (overwrites existing content)
-        Append // write at the end
+        Read # read
+        Write # write (overwrites existing content)
+        Append # write at the end
     }
     ```
 
@@ -78,8 +78,8 @@ type FileError = {
     NotFound(path: string)
     PermissionDenied(path: string)
     IsDirectory(path: string)
-    InvalidUtf8(path: string) // the content is not valid text
-    Io(path: string, message: string) // any other failure of the operating system
+    InvalidUtf8(path: string) # the content is not valid text
+    Io(path: string, message: string) # any other failure of the operating system
 }
 ```
 
@@ -88,7 +88,7 @@ Printing an error shows a readable message, also available as `error.display()`:
 ```koji
 match (file.open('missing.txt', file.Read)) {
     Ok(f) => print(f.read())
-    Err(error) => print(error) // file 'missing.txt' not found
+    Err(error) => print(error) # file 'missing.txt' not found
 }
 ```
 

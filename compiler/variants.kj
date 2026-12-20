@@ -1,9 +1,9 @@
-// Records whose variant is known where they are read: a `Result` or an `Option` made by a function
-// inlined (`return Ok(root)`) and taken apart by a `match` after the call. Where a local holds a
-// record just made (`RecordNewIns`, or a copy of it), its variant (`RecordTag`) and its fields are
-// those it was made with, and a comparison of a known variant is known. Over a block, from the end
-// of its only predecessor; and a jump to a small block that branches on what is known there goes
-// through a copy of it to where the branch goes. The records nothing reads then are not made.
+# Records whose variant is known where they are read: a `Result` or an `Option` made by a function
+# inlined (`return Ok(root)`) and taken apart by a `match` after the call. Where a local holds a
+# record just made (`RecordNewIns`, or a copy of it), its variant (`RecordTag`) and its fields are
+# those it was made with, and a comparison of a known variant is known. Over a block, from the end
+# of its only predecessor; and a jump to a small block that branches on what is known there goes
+# through a copy of it to where the branch goes. The records nothing reads then are not made.
 
 import { Operand, Place, Instruction, Terminator, IrFunction } from 'ir.kj'
 import { changes } from 'borrow.kj'
@@ -15,7 +15,7 @@ type Fact = {
     BoolFact(value: boolean)
 }
 
-// The most instructions of a block copied on a jump to it.
+# The most instructions of a block copied on a jump to it.
 immut copiedBlock = 6
 
 export function knownVariants(given: IrFunction): IrFunction {
@@ -40,13 +40,13 @@ export function knownVariants(given: IrFunction): IrFunction {
     return withoutDeadValues(last.routine)
 }
 
-// A function after `foldedKnown`, and whether it changed.
+# A function after `foldedKnown`, and whether it changed.
 type Folded = {
     routine: IrFunction
     changed: boolean
 }
 
-// Whether the function reads the variant or a field of a record it made (or a copy of one).
+# Whether the function reads the variant or a field of a record it made (or a copy of one).
 function readsMadeRecords(routine: IrFunction): boolean {
     mut made: Set[int] = Set.from([])
 
@@ -87,7 +87,7 @@ function readsMadeRecords(routine: IrFunction): boolean {
     return false
 }
 
-// For each block, its only predecessor that the entry reaches (-1: none or several).
+# For each block, its only predecessor that the entry reaches (-1: none or several).
 function onlyPredecessors(routine: IrFunction, reached: boolean[]): int[] {
     mut counts: int[] = []
     mut only: int[] = []
@@ -113,7 +113,7 @@ function onlyPredecessors(routine: IrFunction, reached: boolean[]): int[] {
     return only
 }
 
-// For each block, whether the entry reaches it.
+# For each block, whether the entry reaches it.
 function reachedBlocks(routine: IrFunction): boolean[] {
     mut reached: boolean[] = []
 
@@ -139,9 +139,9 @@ function reachedBlocks(routine: IrFunction): boolean[] {
     return reached
 }
 
-// What is known at the end of each block the entry reaches, from the end of its only predecessor
-// (which comes first: a chain of only predecessors that the entry reaches starts at a block with
-// several or none).
+# What is known at the end of each block the entry reaches, from the end of its only predecessor
+# (which comes first: a chain of only predecessors that the entry reaches starts at a block with
+# several or none).
 function knownAtEnds(routine: IrFunction, only: int[], reached: boolean[]): Map[int, Fact][] {
     mut ends: Map[int, Fact][] = []
     mut done: boolean[] = []
@@ -154,7 +154,7 @@ function knownAtEnds(routine: IrFunction, only: int[], reached: boolean[]): Map[
     for start in range(routine.blocks.length()) {
         if (not reached[start] or done[start]) { continue }
 
-        // The chain up to a block done or with no only predecessor, then down it.
+        # The chain up to a block done or with no only predecessor, then down it.
         mut chain = [start]
 
         while (true) {
@@ -184,7 +184,7 @@ function knownAtEnds(routine: IrFunction, only: int[], reached: boolean[]): Map[
     return ends
 }
 
-// The instructions read with what is known, and branches on what is known taken.
+# The instructions read with what is known, and branches on what is known taken.
 function foldedKnown(given: IrFunction): Folded {
     mut routine = given
     immut reached = reachedBlocks(routine)
@@ -230,8 +230,8 @@ function foldedKnown(given: IrFunction): Folded {
     return { routine: routine, changed: changed }
 }
 
-// A jump to a small block that branches on what the jump knows: to a copy of the block, which goes
-// where its branch goes.
+# A jump to a small block that branches on what the jump knows: to a copy of the block, which goes
+# where its branch goes.
 function threadedThrough(given: IrFunction): IrFunction {
     mut routine = given
     immut reached = reachedBlocks(routine)
@@ -273,7 +273,7 @@ function threadedThrough(given: IrFunction): IrFunction {
     return routine
 }
 
-// The instructions a block copied on a jump may have: no effect but the locals they write.
+# The instructions a block copied on a jump may have: no effect but the locals they write.
 function simple(instruction: Instruction): boolean {
     return match (instruction) {
         CopyIns(LocalPlace(_), _) => true
@@ -284,7 +284,7 @@ function simple(instruction: Instruction): boolean {
     }
 }
 
-// The instruction with what is known (a variant, a field, a comparison), and what is known after it.
+# The instruction with what is known (a variant, a field, a comparison), and what is known after it.
 function rewritten(mut known: Map[int, Fact], instruction: Instruction): Instruction {
     if (known.length() == 0) {
         learn(mut known, instruction)
@@ -317,8 +317,8 @@ function rewritten(mut known: Map[int, Fact], instruction: Instruction): Instruc
 
     learn(mut known, result)
 
-    // A variant or a comparison found: its value (not those of every constant copied, which would
-    // keep what is known from ever being empty).
+    # A variant or a comparison found: its value (not those of every constant copied, which would
+    # keep what is known from ever being empty).
     if (changedTo(instruction, result)) {
         match (result) {
             CopyIns(LocalPlace(dest), IntOp(number)) => known[dest] = IntFact(number)
@@ -330,7 +330,7 @@ function rewritten(mut known: Map[int, Fact], instruction: Instruction): Instruc
     return result
 }
 
-// Whether `rewritten` changed an instruction: into a copy, which it never rewrites.
+# Whether `rewritten` changed an instruction: into a copy, which it never rewrites.
 function changedTo(instruction: Instruction, result: Instruction): boolean {
     return match (instruction) {
         CopyIns(_, _) => false
@@ -341,7 +341,7 @@ function changedTo(instruction: Instruction, result: Instruction): boolean {
     }
 }
 
-// Whether a field's value can be read where the record's was: a constant or a local.
+# Whether a field's value can be read where the record's was: a constant or a local.
 function readable(value: Operand, dest: int): boolean {
     return match (value) {
         LocalOp(id) => id != dest
@@ -361,9 +361,9 @@ function intOf(known: Map[int, Fact], value: Operand): Option[int] {
     }
 }
 
-// What is known after an instruction.
+# What is known after an instruction.
 function learn(mut known: Map[int, Fact], instruction: Instruction) {
-    // What the instruction writes is no longer what was known, nor the records made of it.
+    # What the instruction writes is no longer what was known, nor the records made of it.
     if (known.length() > 0) {
         immut written = changes(instruction)
 
@@ -396,14 +396,14 @@ function learn(mut known: Map[int, Fact], instruction: Instruction) {
     }
 }
 
-// Without the instructions of no effect whose locals nothing reads (but the parameters, which a
-// `mut` one gives back): the records, variants and fields, comparisons and copies left unread. The
-// blocks the entry does not reach emptied first.
+# Without the instructions of no effect whose locals nothing reads (but the parameters, which a
+# `mut` one gives back): the records, variants and fields, comparisons and copies left unread. The
+# blocks the entry does not reach emptied first.
 function withoutDeadValues(given: IrFunction): IrFunction {
     mut routine = given
     immut reached = reachedBlocks(routine)
 
-    // The blocks the entry does not reach read nothing.
+    # The blocks the entry does not reach read nothing.
     for block in range(routine.blocks.length()) {
         if (not reached[block]) { routine.blocks[block] = { instructions: [], terminator: UnreachableT } }
     }

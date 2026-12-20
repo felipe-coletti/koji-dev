@@ -4,6 +4,8 @@
 
 -   Variables and functions use `camelCase`: `userName`, `parseAge`.
 -   Types and variants use `PascalCase`: `Person`, `FileError`, `NotFound`.
+-   Source files use `snake_case`: `hello_world.kj`, `db_connection.kj`.
+-   Directories and documents use `kebab-case`: `my-project`, `test-cases`, `getting-started.md`.
 -   Parentheses are required around conditions (`if (x > 0)`, `while (running)`, `match (value)`) and in function calls.
 -   Strings can use single (`'`) or double (`"`) quotes, but **the convention is to prefer single quotes**. Backticks are for [interpolation](string-interpolation.md).
 -   Imports are written at the top of the file.
@@ -24,7 +26,7 @@
 
     count += 1
 
-    // Show the result.
+    # Show the result.
     print(name)
     print(count)
     ```
@@ -44,8 +46,8 @@
 -   A comment after code on the same line is separated from it by exactly one space. Comments are not aligned into columns:
 
     ```koji
-    immut count = 0 // number of items
-    immut total = 0.0 // sum of the prices
+    immut count = 0 # number of items
+    immut total = 0.0 # sum of the prices
     ```
 
 -   A file ends with exactly one line break: the last line is terminated, and no blank lines follow it.

@@ -1,23 +1,23 @@
-// The linker of Koji for Windows on x86-64 (see "A linker of Koji's own" in doc/internals.md): the
-// executable (PE32+) of the objects of COFF of a program and of its runtime library (coff.kj writes
-// them), linked with the DLLs of the system (kernel32, ws2_32 and bcrypt; the C library, ucrtbase,
-// only for the functions of C a program declares itself), without the linker of the system.
-//
-// The executable may be loaded anywhere (its addresses in the data are moved by the loader: the
-// relocations of .reloc). Its sections: .text (the code, then a stub `jmp [rip + entry]` for each
-// function of a DLL), .rdata (the constants, then the tables of the imports), .data (the data, the
-// table of addresses of the DLLs that the loader fills, then the zeros), .reloc. Its entry is
-// `koji_windows_start` (native.kj), for the console.
+# The linker of Koji for Windows on x86-64 (see "A linker of Koji's own" in doc/internals.md): the
+# executable (PE32+) of the objects of COFF of a program and of its runtime library (coff.kj writes
+# them), linked with the DLLs of the system (kernel32, ws2_32 and bcrypt; the C library, ucrtbase,
+# only for the functions of C a program declares itself), without the linker of the system.
+#
+# The executable may be loaded anywhere (its addresses in the data are moved by the loader: the
+# relocations of .reloc). Its sections: .text (the code, then a stub `jmp [rip + entry]` for each
+# function of a DLL), .rdata (the constants, then the tables of the imports), .data (the data, the
+# table of addresses of the DLLs that the loader fills, then the zeros), .reloc. Its entry is
+# `koji_windows_start` (native.kj), for the console.
 
-// The functions of the DLLs the library calls (it calls none of the C library).
+# The functions of the DLLs the library calls (it calls none of the C library).
 immut kernel32 = ['CloseHandle', 'CreateDirectoryW', 'CreateFileA', 'CreateFileW', 'CreatePipe', 'CreateProcessW', 'CreateThread', 'DeleteFileW', 'ExitProcess', 'FindClose', 'FindFirstFileW', 'FindNextFileW', 'FreeEnvironmentStringsW', 'GetActiveProcessorCount', 'GetCommandLineW', 'GetCurrentDirectoryW', 'GetEnvironmentStringsW', 'GetExitCodeProcess', 'GetFileAttributesW', 'GetLastError', 'GetModuleFileNameW', 'GetProcessHeap', 'GetStdHandle', 'GetSystemTimePreciseAsFileTime', 'HeapAlloc', 'HeapFree', 'HeapReAlloc', 'MultiByteToWideChar', 'PeekNamedPipe', 'QueryPerformanceCounter', 'QueryPerformanceFrequency', 'ReadFile', 'RemoveDirectoryW', 'SetFileAttributesW', 'SetHandleInformation', 'Sleep', 'SwitchToThread', 'TerminateProcess', 'VirtualAlloc', 'VirtualFree', 'VirtualProtect', 'WaitForSingleObject', 'WideCharToMultiByte', 'WriteFile']
 immut ws2 = ['WSAGetLastError', 'WSAPoll', 'WSAStartup', 'accept', 'bind', 'closesocket', 'connect', 'freeaddrinfo', 'getaddrinfo', 'getsockopt', 'ioctlsocket', 'listen', 'recv', 'send', 'setsockopt', 'socket']
 immut bcrypt = ['BCryptGenRandom']
-// The names of POSIX that the C library of Windows has with an underscore (as oldnames.lib of
-// Microsoft gives them): `getcwd` is `_getcwd`.
+# The names of POSIX that the C library of Windows has with an underscore (as oldnames.lib of
+# Microsoft gives them): `getcwd` is `_getcwd`.
 immut underscored = ['access', 'chdir', 'chmod', 'close', 'creat', 'dup', 'dup2', 'fdopen', 'fileno', 'getcwd', 'getpid', 'isatty', 'lseek', 'mkdir', 'open', 'putenv', 'read', 'rmdir', 'strdup', 'umask', 'unlink', 'write']
 
-// The name a function is imported by from its DLL.
+# The name a function is imported by from its DLL.
 function importedName(name: string): string {
     return if (name in underscored) { `_${name}` } else { name }
 }
@@ -33,7 +33,7 @@ type CoffSection = {
     flags: int
     relocationsAt: int
     relocationCount: int
-    // Where it goes (`text`, `rdata`, `data`, `bss`, or '' for none), and where in it.
+    # Where it goes (`text`, `rdata`, `data`, `bss`, or '' for none), and where in it.
     output: string
     at: int
 }
@@ -54,13 +54,13 @@ type CoffRelocation = {
 
 type CoffInput = {
     sections: CoffSection[]
-    // By their indices in the table (the records after a symbol are none).
+    # By their indices in the table (the records after a symbol are none).
     symbols: CoffSymbol[]
     relocations: CoffRelocation[]
 }
 
-// The DLL of a function of the system, or of the library of a block `foreign` (`foreign`: its
-// symbols, and their DLLs).
+# The DLL of a function of the system, or of the library of a block `foreign` (`foreign`: its
+# symbols, and their DLLs).
 function dllOf(name: string, foreign: Map[string, string]): string {
     match (foreign.get(name)) {
         Some(dll) => return dll
@@ -83,7 +83,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         inputs.push(parseCoff(object)?)
     }
 
-    // The global symbols each object defines: its index, then the symbol's.
+    # The global symbols each object defines: its index, then the symbol's.
     mut defined: Map[string, int[]] = [:]
 
     for object in range(inputs.length()) {
@@ -92,7 +92,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         for index in range(symbols.length()) {
             immut symbol = symbols[index]
 
-            // IMAGE_SYM_CLASS_EXTERNAL, in a section.
+            # IMAGE_SYM_CLASS_EXTERNAL, in a section.
             if (symbol.kind != 2 or symbol.section <= 0) { continue }
 
             if (defined.has(symbol.name)) { return Err(`the symbol '${symbol.name}' is defined twice`) }
@@ -103,7 +103,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
 
     if (not defined.has('koji_windows_start')) { return Err("no 'koji_windows_start' to start") }
 
-    // The functions of the DLLs: those no object defines, by DLL.
+    # The functions of the DLLs: those no object defines, by DLL.
     mut imported: string[] = []
     mut importIndex: Map[string, int] = [:]
 
@@ -126,7 +126,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         if (not (dll in dlls)) { dlls.push(dll) }
     }
 
-    // The sections of the objects in those of the executable.
+    # The sections of the objects in those of the executable.
     mut sizes: Map[string, int] = ['text': 0, 'rdata': 0, 'data': 0, 'bss': 0]
 
     for object in range(inputs.length()) {
@@ -153,9 +153,9 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         }
     }
 
-    // The tables of the imports, after the constants: a directory entry per DLL (and an empty one),
-    // a table of the names of each DLL (ended by 0), the hints and names, the names of the DLLs. The
-    // table of addresses (as the tables of names, one per DLL) is in the data.
+    # The tables of the imports, after the constants: a directory entry per DLL (and an empty one),
+    # a table of the names of each DLL (ended by 0), the hints and names, the names of the DLLs. The
+    # table of addresses (as the tables of names, one per DLL) is in the data.
     immut stubsAt = align(sizes['text'], 16)
     immut textSize = stubsAt + 6 * imported.length()
     immut directoryAt = align(sizes['rdata'], 16)
@@ -173,7 +173,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         place += 8 * count
     }
 
-    // Each name: a hint of 2 bytes, the name, a 0, padded to 2 bytes.
+    # Each name: a hint of 2 bytes, the name, a 0, padded to 2 bytes.
     mut nameAt: int[] = []
 
     for name in imported {
@@ -190,7 +190,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
 
     immut rdataSize = place
     immut dataAt0 = align(sizes['data'], 16)
-    // The table of addresses: in the order of the tables of names.
+    # The table of addresses: in the order of the tables of names.
     mut addressAt: int[] = []
     mut entryOf: int[] = []
 
@@ -216,7 +216,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
     immut dataSize = cursor
     immut bssAt0 = align(dataSize, 16)
     immut dataWithZeros = bssAt0 + sizes['bss']
-    // The places of the sections (relative addresses), each at a page.
+    # The places of the sections (relative addresses), each at a page.
     immut headersSize = align(64 + 4 + 20 + 240 + 40 * 4, fileAlignment)
     immut textRva = sectionAlignment
     immut rdataRva = textRva + align(textSize, sectionAlignment)
@@ -224,7 +224,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
     immut relocRva = dataRva + align(dataWithZeros, sectionAlignment)
     immut starts: Map[string, int] = ['text': textRva, 'rdata': rdataRva, 'data': dataRva, 'bss': dataRva + bssAt0]
 
-    // The address (relative) of each symbol of each object.
+    # The address (relative) of each symbol of each object.
     mut addresses: int[][] = []
 
     for input in inputs {
@@ -242,7 +242,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         addresses.push(each)
     }
 
-    // The contents.
+    # The contents.
     mut text: byte[] = []
     zeros(mut text, textSize)
     mut rdata: byte[] = []
@@ -264,7 +264,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         }
     }
 
-    // The stubs: jmp [rip + entry].
+    # The stubs: jmp [rip + entry].
     for i in range(imported.length()) {
         immut at = stubsAt + 6 * i
         text[at] = 0xFF
@@ -272,7 +272,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         put32(mut text, at + 2, dataRva + entryOf[i] - (textRva + at + 6))
     }
 
-    // The relocations: the code and the data patched; the addresses of the data, moved by the loader.
+    # The relocations: the code and the data patched; the addresses of the data, moved by the loader.
     mut moved: int[] = []
 
     for object in range(inputs.length()) {
@@ -302,7 +302,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
             immut offset = section.at + relocation.at
 
             match (relocation.kind) {
-                // IMAGE_REL_AMD64_ADDR64: the address, its addend in the word; moved by the loader.
+                # IMAGE_REL_AMD64_ADDR64: the address, its addend in the word; moved by the loader.
                 1 => {
                     immut addend = if (section.output == 'data') { word(data, offset) } else { word(rdata, offset) }
                     immut value = imageBase + target + addend
@@ -311,7 +311,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
 
                     moved.push(rva)
                 }
-                // IMAGE_REL_AMD64_REL32 (and _1 to _5: the bytes of an immediate after the field).
+                # IMAGE_REL_AMD64_REL32 (and _1 to _5: the bytes of an immediate after the field).
                 kind if (kind >= 4 and kind <= 9) => {
                     if (section.output != 'text') { return Err('a relocation of 32 bits outside the code') }
 
@@ -323,10 +323,10 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         }
     }
 
-    // The tables of the imports.
+    # The tables of the imports.
     for k in range(dlls.length()) {
         immut entry = directoryAt + 20 * k
-        // The table of names, no date, no forwarder, the name of the DLL, the table of addresses.
+        # The table of names, no date, no forwarder, the name of the DLL, the table of addresses.
         put32(mut rdata, entry, rdataRva + lookupAt[k])
         put32(mut rdata, entry + 12, rdataRva + dllNameAt[k])
         put32(mut rdata, entry + 16, dataRva + addressAt[k])
@@ -356,8 +356,8 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         }
     }
 
-    // .reloc: a block per page of the addresses moved (IMAGE_REL_BASED_DIR64), each block a
-    // multiple of 4 bytes.
+    # .reloc: a block per page of the addresses moved (IMAGE_REL_BASED_DIR64), each block a
+    # multiple of 4 bytes.
     moved.sort()
     mut reloc: byte[] = []
     mut index = 0
@@ -381,7 +381,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         }
     }
 
-    // The file: the headers, then each section at a multiple of 512 bytes.
+    # The file: the headers, then each section at a multiple of 512 bytes.
     immut textFile = headersSize
     immut rdataFile = textFile + align(textSize, fileAlignment)
     immut dataFile = rdataFile + align(rdataSize, fileAlignment)
@@ -390,12 +390,12 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
     immut imageSize = relocRva + align(reloc.length(), sectionAlignment)
     immut entry = addresses[defined['koji_windows_start'][0]][defined['koji_windows_start'][1]]
     mut out: byte[] = []
-    // The header of MS-DOS: MZ, and where the header of PE is.
+    # The header of MS-DOS: MZ, and where the header of PE is.
     putBytes(mut out, 0x5A4D, 2)
     zeros(mut out, 58)
     putInt32(mut out, 64)
-    // PE, then IMAGE_FILE_HEADER: AMD64, 4 sections, no date nor symbols, the optional header,
-    // IMAGE_FILE_EXECUTABLE_IMAGE | IMAGE_FILE_LARGE_ADDRESS_AWARE.
+    # PE, then IMAGE_FILE_HEADER: AMD64, 4 sections, no date nor symbols, the optional header,
+    # IMAGE_FILE_EXECUTABLE_IMAGE | IMAGE_FILE_LARGE_ADDRESS_AWARE.
     putInt32(mut out, 0x4550)
     putBytes(mut out, 0x8664, 2)
     putBytes(mut out, 4, 2)
@@ -404,8 +404,8 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
     putInt32(mut out, 0)
     putBytes(mut out, 240, 2)
     putBytes(mut out, 0x22, 2)
-    // IMAGE_OPTIONAL_HEADER64: PE32+, the version of the linker, the sizes of the code and of the
-    // data, the entry, the base of the code.
+    # IMAGE_OPTIONAL_HEADER64: PE32+, the version of the linker, the sizes of the code and of the
+    # data, the entry, the base of the code.
     putBytes(mut out, 0x20B, 2)
     putBytes(mut out, 14, 2)
     putInt32(mut out, align(textSize, fileAlignment))
@@ -416,7 +416,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
     appendWord(mut out, imageBase)
     putInt32(mut out, sectionAlignment)
     putInt32(mut out, fileAlignment)
-    // Windows 6.0 (Vista) and later, the image's version 0, the subsystem's 6.0.
+    # Windows 6.0 (Vista) and later, the image's version 0, the subsystem's 6.0.
     putBytes(mut out, 6, 2)
     putBytes(mut out, 0, 2)
     putInt32(mut out, 0)
@@ -426,19 +426,19 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
     putInt32(mut out, imageSize)
     putInt32(mut out, headersSize)
     putInt32(mut out, 0)
-    // IMAGE_SUBSYSTEM_WINDOWS_CUI; HIGH_ENTROPY_VA | DYNAMIC_BASE | NX_COMPAT |
-    // TERMINAL_SERVER_AWARE.
+    # IMAGE_SUBSYSTEM_WINDOWS_CUI; HIGH_ENTROPY_VA | DYNAMIC_BASE | NX_COMPAT |
+    # TERMINAL_SERVER_AWARE.
     putBytes(mut out, 3, 2)
     putBytes(mut out, 0x8160, 2)
-    // The stack (8 MB reserved, as Linux gives, 4 KB committed) and the heap.
+    # The stack (8 MB reserved, as Linux gives, 4 KB committed) and the heap.
     appendWord(mut out, 0x800000)
     appendWord(mut out, 0x1000)
     appendWord(mut out, 0x100000)
     appendWord(mut out, 0x1000)
     putInt32(mut out, 0)
     putInt32(mut out, 16)
-    // The directories: the exports (none), the imports, the resources, the exceptions, the
-    // certificates (none), the relocations, ... the table of addresses (12).
+    # The directories: the exports (none), the imports, the resources, the exceptions, the
+    # certificates (none), the relocations, ... the table of addresses (12).
     for directory in range(16) {
         match (directory) {
             1 => {
@@ -460,9 +460,9 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
         }
     }
 
-    // The headers of the sections: name, size in memory, address, size and place in the file, no
-    // relocations nor line numbers, flags (code, initialized data, readable, writable,
-    // executable, discardable).
+    # The headers of the sections: name, size in memory, address, size and place in the file, no
+    # relocations nor line numbers, flags (code, initialized data, readable, writable,
+    # executable, discardable).
     sectionHeader(mut out, '.text', textSize, textRva, align(textSize, fileAlignment), textFile, 0x60000020)
     sectionHeader(mut out, '.rdata', rdataSize, rdataRva, align(rdataSize, fileAlignment), rdataFile, 0x40000040)
     sectionHeader(mut out, '.data', dataWithZeros, dataRva, align(dataSize, fileAlignment), dataFile, 0xC0000040)
@@ -499,7 +499,7 @@ function parseCoff(bytes: byte[]): Result[CoffInput, string] {
         mut relocationsAt = number(bytes, header + 24, 4)
         mut count = number(bytes, header + 32, 2)
 
-        // IMAGE_SCN_LNK_NRELOC_OVFL: their number in the first one, which counts itself.
+        # IMAGE_SCN_LNK_NRELOC_OVFL: their number in the first one, which counts itself.
         if (flags & 0x01000000 != 0 and count == 0xFFFF) {
             count = number(bytes, relocationsAt, 4) - 1
             relocationsAt += 10
@@ -532,8 +532,8 @@ function parseCoff(bytes: byte[]): Result[CoffInput, string] {
     return Ok({ sections: sections, symbols: symbols, relocations: relocations })
 }
 
-// A name of a symbol or a section: in place (8 bytes), or in the strings (a symbol: 0 then its
-// place; a section: `/` and its place in decimal).
+# A name of a symbol or a section: in place (8 bytes), or in the strings (a symbol: 0 then its
+# place; a section: `/` and its place in decimal).
 function nameAt(bytes: byte[], at: int, stringsAt: int): string {
     if (number(bytes, at, 4) == 0) { return cString(bytes, stringsAt + number(bytes, at + 4, 4)) }
 

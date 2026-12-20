@@ -1,15 +1,15 @@
-// Writes std/koji/unicode.kj, the tables of Unicode of the library written in Koji, from the files
-// of the Unicode Character Database (UnicodeData.txt, DerivedCoreProperties.txt and
-// SpecialCasing.txt, of https://www.unicode.org/Public/<version>/ucd/) in a directory:
-//
-//     build/kojic run bootstrap/generate/unicode.kj 17.0.0 ucd/ > std/koji/unicode.kj
-//
-// The methods of strings give what the methods of `char` of Rust gave when the runtime was in Rust
-// (the tables were first written from them): `isAlpha` is Alphabetic, `isDigit`... Numeric the
-// general categories Nd, Nl and No, `upper` and `lower` the mappings of SpecialCasing.txt without
-// conditions or else those of UnicodeData.txt, and the final sigma of `lower` reads Cased and
-// Case_Ignorable. The tables are texts of hexadecimal digits in records of a fixed width, which a
-// binary search reads in place: a program that does not use them pays nothing to start.
+# Writes std/koji/unicode.kj, the tables of Unicode of the library written in Koji, from the files
+# of the Unicode Character Database (UnicodeData.txt, DerivedCoreProperties.txt and
+# SpecialCasing.txt, of https://www.unicode.org/Public/<version>/ucd/) in a directory:
+#
+#     build/kojic run bootstrap/generate/unicode.kj 17.0.0 ucd/ > std/koji/unicode.kj
+#
+# The methods of strings give what the methods of `char` of Rust gave when the runtime was in Rust
+# (the tables were first written from them): `isAlpha` is Alphabetic, `isDigit`... Numeric the
+# general categories Nd, Nl and No, `upper` and `lower` the mappings of SpecialCasing.txt without
+# conditions or else those of UnicodeData.txt, and the final sigma of `lower` reads Cased and
+# Case_Ignorable. The tables are texts of hexadecimal digits in records of a fixed width, which a
+# binary search reads in place: a program that does not use them pays nothing to start.
 
 import file
 import system
@@ -54,12 +54,12 @@ function hex(value: int, width: int): string {
     return text
 }
 
-// Whether a code point is a character (not a surrogate).
+# Whether a code point is a character (not a surrogate).
 function isCharacter(code: int): boolean {
     return code < 0xD800 or code > 0xDFFF
 }
 
-// The code points of the properties of DerivedCoreProperties.txt named.
+# The code points of the properties of DerivedCoreProperties.txt named.
 function properties(text: string, name: string): boolean[] {
     mut found: boolean[] = []
 
@@ -85,7 +85,7 @@ function properties(text: string, name: string): boolean[] {
     return found
 }
 
-// A table of ranges of code points: `start` and `end` (inclusive), 6 digits each.
+# A table of ranges of code points: `start` and `end` (inclusive), 6 digits each.
 function ranges(test: boolean[]): string {
     mut out = ''
     mut start = -1
@@ -110,7 +110,7 @@ function ranges(test: boolean[]): string {
     return out
 }
 
-// A run of characters mapped to one other each.
+# A run of characters mapped to one other each.
 type Run = {
     start: int
     end: int
@@ -118,12 +118,12 @@ type Run = {
     first: int
 }
 
-// The mappings of one character to one other: runs of `start` and `end` (6 digits each), a stride
-// (1 digit: 1 or 2) and the character of `start` (6 digits); the others follow it.
+# The mappings of one character to one other: runs of `start` and `end` (6 digits each), a stride
+# (1 digit: 1 or 2) and the character of `start` (6 digits); the others follow it.
 function single(map: Map[int, int[]]): string {
     mut runs: Run[] = []
-    // The last character mapped to several: a run does not pass over it (the runs and the multiple
-    // mappings do not overlap).
+    # The last character mapped to several: a run does not pass over it (the runs and the multiple
+    # mappings do not overlap).
     mut barrier = -1
 
     for code in range(last + 1) {
@@ -166,8 +166,8 @@ function single(map: Map[int, int[]]): string {
     return out
 }
 
-// The mappings of one character to two or three: the character (6 digits), their number (1 digit)
-// and three characters (6 digits each, 0 after the last).
+# The mappings of one character to two or three: the character (6 digits), their number (1 digit)
+# and three characters (6 digits each, 0 after the last).
 function multiple(map: Map[int, int[]]): string {
     mut out = ''
 
@@ -190,8 +190,8 @@ function multiple(map: Map[int, int[]]): string {
     return out
 }
 
-// The mappings of UnicodeData.txt (its field `field`: 12 upper, 13 lower), replaced by those of
-// SpecialCasing.txt without conditions (its field `special`: 3 upper, 1 lower).
+# The mappings of UnicodeData.txt (its field `field`: 12 upper, 13 lower), replaced by those of
+# SpecialCasing.txt without conditions (its field `special`: 3 upper, 1 lower).
 function mappings(data: string, specials: string, field: int, special: int): Map[int, int[]] {
     mut map: Map[int, int[]] = [:]
 
@@ -206,7 +206,7 @@ function mappings(data: string, specials: string, field: int, special: int): Map
     for line in specials.split('\n') {
         immut fields = line.split('#')[0].split(';')
 
-        // The conditions are a fifth field, before the comment.
+        # The conditions are a fifth field, before the comment.
         if (fields.length() < 5 or fields[4].trim() != '') { continue }
 
         mut targets: int[] = []
@@ -221,8 +221,8 @@ function mappings(data: string, specials: string, field: int, special: int): Map
     return map
 }
 
-// The code points of the general categories Nd, Nl and No (a range of UnicodeData.txt is its first
-// and its last line).
+# The code points of the general categories Nd, Nl and No (a range of UnicodeData.txt is its first
+# and its last line).
 function numeric(data: string): boolean[] {
     mut found: boolean[] = []
 
@@ -270,7 +270,7 @@ immut derived = readFile(`${directory}/DerivedCoreProperties.txt`)
 immut specials = readFile(`${directory}/SpecialCasing.txt`)
 immut casedProperty = properties(derived, 'Cased')
 immut ignorable = properties(derived, 'Case_Ignorable')
-// Cased, but not Case_Ignorable: a character both is skipped by the final sigma.
+# Cased, but not Case_Ignorable: a character both is skipped by the final sigma.
 mut cased: boolean[] = []
 
 for code in range(last + 1) {
@@ -280,36 +280,36 @@ for code in range(last + 1) {
 immut lower = mappings(data, specials, 13, 1)
 immut upper = mappings(data, specials, 12, 3)
 
-print(`// The tables of Unicode ${version} of the library written in Koji, as Rust had them: written by`)
-print('// bootstrap/generate/unicode.kj (do not edit). Texts of hexadecimal digits in records of a fixed')
-print('// width (see std/koji/text.kj).')
+print(`# The tables of Unicode ${version} of the library written in Koji, as Rust had them: written by`)
+print('# bootstrap/generate/unicode.kj (do not edit). Texts of hexadecimal digits in records of a fixed')
+print('# width (see std/koji/text.kj).')
 print('')
-print('// Alphabetic.')
+print('# Alphabetic.')
 print(`export immut alphabetic = '${ranges(properties(derived, 'Alphabetic'))}'`)
 print('')
-print('// Numeric (the general categories Nd, Nl and No).')
+print('# Numeric (the general categories Nd, Nl and No).')
 print(`export immut numeric = '${ranges(numeric(data))}'`)
 print('')
-print('// Lowercase.')
+print('# Lowercase.')
 print(`export immut lowercase = '${ranges(properties(derived, 'Lowercase'))}'`)
 print('')
-print('// Uppercase.')
+print('# Uppercase.')
 print(`export immut uppercase = '${ranges(properties(derived, 'Uppercase'))}'`)
 print('')
-print('// Cased, for the final sigma (when not ignorable).')
+print('# Cased, for the final sigma (when not ignorable).')
 print(`export immut cased = '${ranges(cased)}'`)
 print('')
-print('// Case_Ignorable, for the final sigma.')
+print('# Case_Ignorable, for the final sigma.')
 print(`export immut ignorable = '${ranges(ignorable)}'`)
 print('')
-print('// The lower case of a character, when it is one character.')
+print('# The lower case of a character, when it is one character.')
 print(`export immut lowerSingle = '${single(lower)}'`)
 print('')
-print('// The lower case of a character, when it is two or three.')
+print('# The lower case of a character, when it is two or three.')
 print(`export immut lowerMultiple = '${multiple(lower)}'`)
 print('')
-print('// The upper case of a character, when it is one character.')
+print('# The upper case of a character, when it is one character.')
 print(`export immut upperSingle = '${single(upper)}'`)
 print('')
-print('// The upper case of a character, when it is two or three.')
+print('# The upper case of a character, when it is two or three.')
 print(`export immut upperMultiple = '${multiple(upper)}'`)

@@ -1,8 +1,8 @@
-// `kojic lsp`: a server of the Language Server Protocol on the standard input and output, for
-// editors: the errors of a file as it is edited (all of them, from the checker), the type of what
-// is under the cursor, and where a name is declared. The messages are JSON-RPC, each after a header
-// `Content-Length: <bytes>` and an empty line; the server keeps the text of the open files as the
-// editor sends it (the whole text at each change).
+# `kojic lsp`: a server of the Language Server Protocol on the standard input and output, for
+# editors: the errors of a file as it is edited (all of them, from the checker), the type of what
+# is under the cursor, and where a name is declared. The messages are JSON-RPC, each after a header
+# `Content-Length: <bytes>` and an empty line; the server keeps the text of the open files as the
+# editor sends it (the whole text at each change).
 
 import file
 import json
@@ -15,9 +15,9 @@ import { format } from 'format.kj'
 import { display } from 'types.kj'
 import { stdSource } from 'stdlib.kj'
 
-// Messages
+# Messages
 
-// The next message, or `None` at the end of the input.
+# The next message, or `None` at the end of the input.
 function readMessage(): Option[json.Json] {
     mut length = -1
 
@@ -52,7 +52,7 @@ function readMessage(): Option[json.Json] {
     }
 }
 
-// The bytes of a text in UTF-8 (its length counts characters).
+# The bytes of a text in UTF-8 (its length counts characters).
 function utf8Size(text: string): int {
     mut size = 0
 
@@ -77,7 +77,7 @@ function notify(method: string, params: json.Json) {
     send(json.Object(['jsonrpc': json.String('2.0'), 'method': json.String(method), 'params': params]))
 }
 
-// A field of fields of an object (`at(message, ['params', 'textDocument', 'uri'])`).
+# A field of fields of an object (`at(message, ['params', 'textDocument', 'uri'])`).
 function at(value: json.Json, keys: string[]): Option[json.Json] {
     mut current = value
 
@@ -111,9 +111,9 @@ function intAt(value: json.Json, keys: string[]): int {
     }
 }
 
-// Files and positions
+# Files and positions
 
-// The value of a hexadecimal digit, or -1.
+# The value of a hexadecimal digit, or -1.
 function hexDigit(c: char): int {
     immut code = c.code()
 
@@ -126,7 +126,7 @@ function hexDigit(c: char): int {
     return -1
 }
 
-// The path of a `file://` URI (its `%XX` decoded, as UTF-8).
+# The path of a `file://` URI (its `%XX` decoded, as UTF-8).
 export function pathOfUri(uri: string): string {
     immut rest = if (uri.startsWith('file://')) { uri[7..] } else { uri }
     immut chars = rest.chars()
@@ -150,7 +150,7 @@ export function pathOfUri(uri: string): string {
     return text + decoded(bytes)
 }
 
-// The characters of UTF-8 bytes.
+# The characters of UTF-8 bytes.
 function decoded(bytes: int[]): string {
     mut text = ''
     mut i = 0
@@ -175,7 +175,7 @@ function decoded(bytes: int[]): string {
     return text
 }
 
-// The URI of a path: `file://`, the characters outside letters, digits and `/-._~` as `%XX`.
+# The URI of a path: `file://`, the characters outside letters, digits and `/-._~` as `%XX`.
 export function uriOfPath(name: string): string {
     mut text = 'file://'
 
@@ -210,8 +210,8 @@ function utf8Bytes(code: int): int[] {
     return [0xF0 | (code >> 18), 0x80 | ((code >> 12) & 0x3F), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F)]
 }
 
-// A position of Koji (line and column from 1, in characters) in one of the protocol (line from 0,
-// character in units of UTF-16), and back, on the lines of a text.
+# A position of Koji (line and column from 1, in characters) in one of the protocol (line from 0,
+# character in units of UTF-16), and back, on the lines of a text.
 function lineOf(lines: string[], line: int): string {
     return if (line >= 1 and line <= lines.length()) { lines[line - 1] } else { '' }
 }
@@ -248,11 +248,11 @@ function rangeOf(lines: string[], span: Span): json.Json {
     return json.Object(['start': position(lines, span.line, span.column), 'end': position(lines, span.endLine, span.endColumn)])
 }
 
-// Diagnostics
+# Diagnostics
 
-// An error of the checker as the protocol has it: where (from the line, column and marks of its
-// message) and what. An error of another file (an imported module) is shown on the first line,
-// with that file named.
+# An error of the checker as the protocol has it: where (from the line, column and marks of its
+# message) and what. An error of another file (an imported module) is shown on the first line,
+# with that file named.
 function diagnostic(error: string, name: string, lines: string[]): json.Json {
     immut errorLines = error.split('\n')
     immut first = errorLines[0]
@@ -263,7 +263,7 @@ function diagnostic(error: string, name: string, lines: string[]): json.Json {
         None => -1
     }
 
-    // `type error: lib.kj:3:16: message`.
+    # `type error: lib.kj:3:16: message`.
     if (colon > 0) {
         immut rest = first[colon + 2..]
         immut parts = rest.split(': ')
@@ -282,7 +282,7 @@ function diagnostic(error: string, name: string, lines: string[]): json.Json {
             immut text = rest[parts[0].length() + 2..]
 
             if (line > 0 and column > 0 and fileName == name) {
-                // The width of the marks of the last line of the message.
+                # The width of the marks of the last line of the message.
                 mut width = 1
 
                 if (errorLines.length() >= 3) {
@@ -304,7 +304,7 @@ function diagnostic(error: string, name: string, lines: string[]): json.Json {
     return json.Object(['range': rangeOf(lines, span), 'severity': json.Int(1), 'source': json.String('kojic'), 'message': json.String(message)])
 }
 
-// The errors of a file, checked from the text the editor has, and its hints.
+# The errors of a file, checked from the text the editor has, and its hints.
 function publishDiagnostics(documents: Map[string, string], uri: string) {
     immut text = match (documents.get(uri)) {
         Some(found) => found
@@ -321,7 +321,7 @@ function publishDiagnostics(documents: Map[string, string], uri: string) {
             found.push(diagnostic(error, name, lines))
         }
 
-        // With no errors, the hints of the editor (severity 4): where a loop copies a value.
+        # With no errors, the hints of the editor (severity 4): where a loop copies a value.
         if (checked.errors.length() == 0 and checked.program.modules.length() > 0) {
             for hint in copyHints(checked.program, checked.program.modules[0].statements) {
                 found.push(json.Object(['range': rangeOf(lines, hint.span), 'severity': json.Int(4), 'source': json.String('kojic'), 'message': json.String(hint.message)]))
@@ -332,9 +332,9 @@ function publishDiagnostics(documents: Map[string, string], uri: string) {
     notify('textDocument/publishDiagnostics', json.Object(['uri': json.String(uri), 'diagnostics': json.Array(found)]))
 }
 
-// Nodes
+# Nodes
 
-// Whether a span holds the position (line and column of Koji).
+# Whether a span holds the position (line and column of Koji).
 function holds(span: Span, line: int, column: int): boolean {
     if (span.line == 0) { return false }
 
@@ -347,7 +347,7 @@ function holds(span: Span, line: int, column: int): boolean {
     return true
 }
 
-// The nodes from the outermost to the innermost that hold the position.
+# The nodes from the outermost to the innermost that hold the position.
 function pathTo(nodes: Node[], line: int, column: int, mut found: Node[]) {
     for node in nodes {
         immut inner = children(node)
@@ -355,7 +355,7 @@ function pathTo(nodes: Node[], line: int, column: int, mut found: Node[]) {
 
         if (held) { found.push(node) }
 
-        // The nodes of an interpolation have no span of their own: their template holds them.
+        # The nodes of an interpolation have no span of their own: their template holds them.
         if (held or node.span.line == 0) {
             immut before = found.length()
             pathTo(inner, line, column, mut found)
@@ -365,16 +365,16 @@ function pathTo(nodes: Node[], line: int, column: int, mut found: Node[]) {
     }
 }
 
-// Hover
+# Hover
 
-// The comment on its own lines right above the line `line` (from 1) of `lines`: what documents a
-// declaration, `//` and the space after it taken away, as Markdown.
+# The comment on its own lines right above the line `line` (from 1) of `lines`: what documents a
+# declaration, `#` and the space after it taken away, as Markdown.
 function documentation(lines: string[], line: int): string {
     mut found: string[] = []
     mut k = line - 2
 
-    while (k >= 0 and k < lines.length() and lines[k].trim().startsWith('//')) {
-        mut text = lines[k].trim()[2..]
+    while (k >= 0 and k < lines.length() and lines[k].trim().startsWith('#')) {
+        mut text = lines[k].trim()[1..]
 
         if (text.startsWith(' ')) { text = text[1..] }
 
@@ -385,8 +385,8 @@ function documentation(lines: string[], line: int): string {
     return found.join('\n')
 }
 
-// The documentation of the name under the cursor: the comment above its declaration, in the file,
-// in a module it imports, or in a module of the standard library.
+# The documentation of the name under the cursor: the comment above its declaration, in the file,
+# in a module it imports, or in a module of the standard library.
 function documentationAt(statements: Node[], found: Node[], line: int, column: int, fileName: string, lines: string[]): string {
     if (found.length() == 0) { return '' }
 
@@ -403,7 +403,7 @@ function documentationAt(statements: Node[], found: Node[], line: int, column: i
                 _ => {}
             }
         }
-        // The name of a declaration (`immut count = ...`).
+        # The name of a declaration (`immut count = ...`).
         VarDecl(_, _, _, _) => return documentation(lines, found[found.length() - 1].span.line)
         _ => {}
     }
@@ -414,8 +414,8 @@ function documentationAt(statements: Node[], found: Node[], line: int, column: i
     }
 }
 
-// The lines of the file `declared` (those of the open document when it is the one, the source of a
-// module of the standard library for `std:name`).
+# The lines of the file `declared` (those of the open document when it is the one, the source of a
+# module of the standard library for `std:name`).
 function sourceLines(declared: string, fileName: string, lines: string[]): string[] {
     if (declared == fileName) { return lines }
 
@@ -435,7 +435,7 @@ function sourceLines(declared: string, fileName: string, lines: string[]): strin
     }
 }
 
-// What a hover shows: the code of `label`, then the documentation, if any.
+# What a hover shows: the code of `label`, then the documentation, if any.
 function hoverContents(label: string, documented: string): json.Json {
     immut code = `\`\`\`koji\n${label}\n\`\`\``
     immut value = if (documented == '') { code } else { `${code}\n\n${documented}` }
@@ -466,8 +466,8 @@ function hover(documents: Map[string, string], id: json.Json, message: json.Json
     immut documented = documentationAt(checked.program.modules[0].statements, found, line, column, pathOfUri(uri), lines)
     mut i = found.length() - 1
 
-    // The innermost node with a type: a name shows its name too, and so does the name of a
-    // declaration (`immut count = ...`), outside its value.
+    # The innermost node with a type: a name shows its name too, and so does the name of a
+    # declaration (`immut count = ...`), outside its value.
     while (i >= 0) {
         immut node = found[i]
 
@@ -503,8 +503,8 @@ function hover(documents: Map[string, string], id: json.Json, message: json.Json
         i -= 1
     }
 
-    // A name whose type the checker did not keep (the target of an assignment): the type of the
-    // variable it names.
+    # A name whose type the checker did not keep (the target of an assignment): the type of the
+    # variable it names.
     if (found.length() > 0) {
         match (found[found.length() - 1].kind) {
             Name(written) => {
@@ -537,7 +537,7 @@ function hover(documents: Map[string, string], id: json.Json, message: json.Json
     respond(id, json.Null)
 }
 
-// The statement inside `Located` and `Export`.
+# The statement inside `Located` and `Export`.
 function unwrapped(node: Node): Node {
     return match (node.kind) {
         Located(_, inner) => unwrapped(inner)
@@ -547,17 +547,17 @@ function unwrapped(node: Node): Node {
     }
 }
 
-// Definition
+# Definition
 
-// A declaration found: its file and where it is.
+# A declaration found: its file and where it is.
 type Place = {
     file: string
     span: Span
-    // The statement that declares it, when it is one (`immut count = ...`).
+    # The statement that declares it, when it is one (`immut count = ...`).
     statement: Option[Node]
 }
 
-// The name declared by a statement (a variable, a function, a type), if it is this one.
+# The name declared by a statement (a variable, a function, a type), if it is this one.
 function declares(statement: Node, name: string): boolean {
     return match (statement.kind) {
         Located(_, inner) => declares(inner, name)
@@ -572,7 +572,7 @@ function declares(statement: Node, name: string): boolean {
     }
 }
 
-// Whether a list of parameters has the name.
+# Whether a list of parameters has the name.
 function hasParam(params: Param[], name: string): boolean {
     for param in params {
         if (param.name == name) { return true }
@@ -581,7 +581,7 @@ function hasParam(params: Param[], name: string): boolean {
     return false
 }
 
-// Whether a pattern binds the name.
+# Whether a pattern binds the name.
 function binds(pattern: Pattern, name: string): boolean {
     return match (pattern) {
         Bind(bound) => bound == name
@@ -596,9 +596,9 @@ function binds(pattern: Pattern, name: string): boolean {
     }
 }
 
-// The declaration of `name` seen from the innermost node of `found` (its enclosing nodes, from the
-// innermost out): a variable declared before in a block, a parameter, a `for` variable, a binding of
-// a `match` arm; then the top level of the file.
+# The declaration of `name` seen from the innermost node of `found` (its enclosing nodes, from the
+# innermost out): a variable declared before in a block, a parameter, a `for` variable, a binding of
+# a `match` arm; then the top level of the file.
 function localDeclaration(found: Node[], name: string, line: int, column: int, fileName: string): Option[Place] {
     mut i = found.length() - 1
 
@@ -643,7 +643,7 @@ function localDeclaration(found: Node[], name: string, line: int, column: int, f
     return None
 }
 
-// A declaration at the top level of the statements of a file.
+# A declaration at the top level of the statements of a file.
 function topDeclaration(statements: Node[], name: string, fileName: string): Option[Place] {
     for statement in statements {
         if (declares(statement, name)) { return Some({ file: fileName, span: statement.span, statement: Some(statement) }) }
@@ -652,8 +652,8 @@ function topDeclaration(statements: Node[], name: string, fileName: string): Opt
     return None
 }
 
-// The declaration of a name taken from a module (`import { name } from 'lib.kj'`, `lib.name`):
-// found in the file of the module.
+# The declaration of a name taken from a module (`import { name } from 'lib.kj'`, `lib.name`):
+# found in the file of the module.
 function importedDeclaration(statements: Node[], name: string, moduleName: Option[string], fileName: string): Option[Place] {
     for statement in statements {
         immut inner = match (statement.kind) {
@@ -674,8 +674,8 @@ function importedDeclaration(statements: Node[], name: string, moduleName: Optio
 
         match (target) {
             Some(modulePath) => {
-                // A module of the standard library: its source, which the compiler carries
-                // (`std:json`, a place with no file).
+                # A module of the standard library: its source, which the compiler carries
+                # (`std:json`, a place with no file).
                 if (not modulePath.endsWith('.kj')) {
                     return match (stdSource(modulePath)) {
                         Some(source) => match (parse(source)) {
@@ -711,7 +711,7 @@ function importedDeclaration(statements: Node[], name: string, moduleName: Optio
     return None
 }
 
-// The first place found.
+# The first place found.
 function orElse(first: Option[Place], second: Option[Place]): Option[Place] {
     return match (first) {
         Some(found) => Some(found)
@@ -755,7 +755,7 @@ function definition(documents: Map[string, string], id: json.Json, message: json
             place = orElse(localDeclaration(found, written, line, column, name), topDeclaration(statements, written, name))
             place = orElse(place, importedDeclaration(statements, written, None, name))
         }
-        // `lib.name`: in the module `lib`.
+        # `lib.name`: in the module `lib`.
         Member(object, member) => {
             match (object.kind) {
                 Name(moduleName) => place = importedDeclaration(statements, member, Some(moduleName), name)
@@ -766,7 +766,7 @@ function definition(documents: Map[string, string], id: json.Json, message: json
     }
 
     match (place) {
-        // The standard library has no file to go to.
+        # The standard library has no file to go to.
         Some(declared) if (declared.file.startsWith('std:')) => respond(id, json.Null)
         Some(declared) => {
             immut declaredLines = if (declared.file == name) { lines } else {
@@ -785,8 +785,8 @@ function definition(documents: Map[string, string], id: json.Json, message: json
     }
 }
 
-// `textDocument/formatting`: the text in the style of Koji (compiler/format.kj), as one edit of the
-// whole text; none when it is already in it, or does not parse (the errors say why).
+# `textDocument/formatting`: the text in the style of Koji (compiler/format.kj), as one edit of the
+# whole text; none when it is already in it, or does not parse (the errors say why).
 function formatting(documents: Map[string, string], id: json.Json, uri: string) {
     immut text = match (documents.get(uri)) {
         Some(found) => found
@@ -808,7 +808,7 @@ function formatting(documents: Map[string, string], id: json.Json, uri: string) 
         return
     }
 
-    // To the end of the last line, in units of UTF-16, as the protocol counts.
+    # To the end of the last line, in units of UTF-16, as the protocol counts.
     immut lines = text.split('\n')
     mut units = 0
 
@@ -822,9 +822,9 @@ function formatting(documents: Map[string, string], id: json.Json, uri: string) 
     respond(id, json.Array([edit]))
 }
 
-// The server
+# The server
 
-// The answer to `initialize`: what the server does.
+# The answer to `initialize`: what the server does.
 function capabilities(): json.Json {
     immut sync = json.Object(['openClose': json.Boolean(true), 'change': json.Int(1), 'save': json.Boolean(true)])
     return json.Object([
@@ -834,7 +834,7 @@ function capabilities(): json.Json {
 }
 
 export function serve() {
-    // The text of each file the editor has open, by its URI.
+    # The text of each file the editor has open, by its URI.
     mut documents: Map[string, string] = [:]
     mut shutDown = false
 
@@ -862,7 +862,7 @@ export function serve() {
                 publishDiagnostics(documents, uri)
             }
             'textDocument/didChange' => {
-                // The whole text (`change: 1`), in the last change.
+                # The whole text (`change: 1`), in the last change.
                 match (at(message, ['params', 'contentChanges'])) {
                     Some(Array(changes)) => {
                         if (changes.length() > 0) { documents[uri] = textAt(changes[changes.length() - 1], ['text']) }
@@ -881,8 +881,8 @@ export function serve() {
             'textDocument/definition' => definition(documents, id, message)
             'textDocument/formatting' => formatting(documents, id, uri)
             _ => {
-                // A request the server does not know: an error, as the protocol asks (a
-                // notification is ignored).
+                # A request the server does not know: an error, as the protocol asks (a
+                # notification is ignored).
                 if (id != json.Null) {
                     immut error = json.Object(['code': json.Int(-32601), 'message': json.String(`unknown method '${method}'`)])
                     send(json.Object(['jsonrpc': json.String('2.0'), 'id': id, 'error': error]))

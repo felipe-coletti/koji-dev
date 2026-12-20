@@ -11,7 +11,7 @@
 (at 28 (call (name print) (name attempts)))
 ==== examples/comments.kj
 ==== examples/condition.kj
-(at 1 (mut x int (int 10)))
+(at 1 (immut x int (int 10)))
 (at 3 (if (binary >= (name x) (int 5)) (block (at 4 (call (name print) (string 'x is greater than 5.')))) (block (at 6 (call (name print) (string 'x isn\'t greater than 5.'))))))
 ==== examples/decimals.kj
 (at 1 (mut a decimal (int 10)))
@@ -35,19 +35,19 @@
 (at 9 (call (name print) (call (name factorial) (int 5))))
 (at 10 (call (name print) (call (name double) (int 21))))
 ==== examples/hello.kj
-(at 1 (mut text string (string 'Hello, World!')))
+(at 1 (immut text string (string 'Hello, World!')))
 (at 3 (call (name print) (name text)))
 ==== examples/input.kj
 (at 1 (immut name Option[string] (call (name input) (string 'What\'s your name?'))))
 (at 3 (match (name name) (arm (variant Some (bind line)) _ (call (name print) (template (text 'Hello, ') (expr (name line)) (text '!')))) (arm (bind None) _ (call (name print) (string 'No input')))))
 ==== examples/interpolation.kj
-(at 1 (mut result int (int 4)))
+(at 1 (immut result int (int 4)))
 (at 3 (call (name print) (template (text 'Result: ') (expr (name result)))))
 ==== examples/length.kj
-(at 1 (mut text string (string 'Hello, World!')))
+(at 1 (immut text string (string 'Hello, World!')))
 (at 3 (call (name print) (name text)))
 (at 4 (call (name print) (call (member (name text) length))))
-(at 6 (mut list int[] (list (int 1) (int 2) (int 3) (int 4))))
+(at 6 (immut list int[] (list (int 1) (int 2) (int 3) (int 4))))
 (at 8 (call (name print) (name list)))
 (at 9 (call (name print) (call (member (name list) length))))
 ==== examples/modules.kj
@@ -72,13 +72,12 @@
 ==== test/lexer/edge.kj
 error: syntax error: line 2:62: unterminated string: the file ends before it is closed
 ==== test/lexer/edge2.kj
-error: syntax error: line 2: unexpected character '$'
+error: syntax error: line 1: unexpected character '$'
 ==== test/lexer/edge3.kj
 error: syntax error: line 1:5: unterminated string: the file ends before it is closed
 ==== test/lexer/edge4.kj
-==== test/lexer/edge5.kj
 (at 1 (assign = (name x) (binary + (binary + (binary + (binary + (decimal 1e400) (decimal 1.5e308)) (decimal 1e-400)) (decimal 2.5E999)) (decimal 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792.0))))
-==== test/lexer/edge6.kj
+==== test/lexer/edge5.kj
 error: syntax error: line 1:8: unexpected expression: '|='
 ==== parser cases #0
 error: syntax error: line 1: unexpected character '@'
@@ -105,7 +104,7 @@ error: syntax error: line 1:1: declare 'x' with 'mut' or 'immut': 'mut x: ... = 
 ==== parser cases #11
 error: syntax error: line 1:1: unterminated string: the file ends before it is closed
 ==== parser cases #12
-error: syntax error: line 1: unexpected character '#'
+(at 1 (immut x _ (string 'a')))
 ==== parser cases #13
 (at 1 (for mut x (list (int 1)) (block (at 2 (assign += (name x) (int 1))) (at 3 (call (name print) (name x))))))
 ==== parser cases #14

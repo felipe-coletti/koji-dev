@@ -1,51 +1,51 @@
-// `koji:text`: the strings of the runtime, in the library of the runtime written in Koji (C calls
-// these functions by their names). A string is immutable text with a count of references, laid
-// out for C (koji:prelude): the count, the length in bytes, the bytes its block holds, then
-// the UTF-8 bytes. A function gives a new reference to the string it returns; it reads the strings
-// it is given, but those it takes (`take`: the caller gives its reference).
+# `koji:text`: the strings of the runtime, in the library of the runtime written in Koji (C calls
+# these functions by their names). A string is immutable text with a count of references, laid
+# out for C (koji:prelude): the count, the length in bytes, the bytes its block holds, then
+# the UTF-8 bytes. A function gives a new reference to the string it returns; it reads the strings
+# it is given, but those it takes (`take`: the caller gives its reference).
 
 import { Address, CInt, CSize, Location, U128, allocate, blankString, charOfCode, distance, fence, isNull, lowWord, newString, nullAddress, offset, panicAt, read, reverseBytes, setStringSize, stringBytes, stringCapacity, stringReferences, stringSize, wide, wordProduct, write } from 'koji:unsafe'
 import { firstMarked, isContinuation, isSpace, isUtf8, textOf, zeros } from 'koji:core'
 import { alphabetic, cased, ignorable, lowerMultiple, lowerSingle, lowercase, numeric, upperMultiple, upperSingle, uppercase } from 'koji:unicode'
 
 extern function koji_memory_give(block: Address, words: int)
-// The lock of the tables made the first time they are needed (native.kj, koji:task).
+# The lock of the tables made the first time they are needed (native.kj, koji:task).
 extern function koji_tables_lock(): Address
 extern function koji_task_lock(place: Address)
 extern function koji_task_unlock(place: Address)
 
-// The functions of bytes of the runtime, for every module (with `from 'koji_bytes_copy'` and the
-// like in the modules compiled with programs), rather than those of the C library (memcpy,
-// memmove, memset, memcmp, memchr, memmem, strlen): words of 8 bytes where they can, then bytes.
-// The bytes of 0 of a word are found by the bits of its bytes (see `zeros` in koji:core), as
-// glibc's portable versions do.
+# The functions of bytes of the runtime, for every module (with `from 'koji_bytes_copy'` and the
+# like in the modules compiled with programs), rather than those of the C library (memcpy,
+# memmove, memset, memcmp, memchr, memmem, strlen): words of 8 bytes where they can, then bytes.
+# The bytes of 0 of a word are found by the bits of its bytes (see `zeros` in koji:core), as
+# glibc's portable versions do.
 
-// The sign bit of a word, which an unsigned comparison of words flips.
+# The sign bit of a word, which an unsigned comparison of words flips.
 immut signBit = -0x7FFFFFFFFFFFFFFF - 1
 
-// The order of two words of 8 bytes as their bytes in memory are, unsigned: -1, 0 or 1.
+# The order of two words of 8 bytes as their bytes in memory are, unsigned: -1, 0 or 1.
 function wordOrder(a: int, b: int): int {
     if (a == b) { return 0 }
 
-    // The first byte in memory the highest: reversed, then compared without sign.
+    # The first byte in memory the highest: reversed, then compared without sign.
     return if ((reverseBytes(a) ^ signBit) < (reverseBytes(b) ^ signBit)) { -1 } else { 1 }
 }
 
-// The 4 to 7 bytes at `bytes` as a word: the first four, then the last four (in the order of
-// memory, so that words compare as the bytes do).
+# The 4 to 7 bytes at `bytes` as a word: the first four, then the last four (in the order of
+# memory, so that words compare as the bytes do).
 function shortWord(bytes: Address, size: int): int {
     immut first: char = read(bytes, 0)
     immut last: char = read(offset(bytes, size), -4)
     return first.code() | (last.code() << 32)
 }
 
-// The functions below walk with addresses (`offset` and `distance` do not check for overflow, as
-// the arithmetic of ints does), so that their loops are a few instructions.
+# The functions below walk with addresses (`offset` and `distance` do not check for overflow, as
+# the arithmetic of ints does), so that their loops are a few instructions.
 
-// Copies `size` bytes from `source` to `target`, which may overlap (memmove), and returns
-// `target`. Up to 16 bytes, two words (or halves, or bytes) that overlap, read before they are
-// written (as glibc's do); more in `copyLong`, so that the short copies, most of them, use no
-// register that the function would have to keep.
+# Copies `size` bytes from `source` to `target`, which may overlap (memmove), and returns
+# `target`. Up to 16 bytes, two words (or halves, or bytes) that overlap, read before they are
+# written (as glibc's do); more in `copyLong`, so that the short copies, most of them, use no
+# register that the function would have to keep.
 extern function koji_bytes_copy(target: Address, source: Address, size: CSize): Address {
     if (size > 16) { return copyLong(target, source, size) }
 
@@ -78,10 +78,10 @@ extern function koji_bytes_copy(target: Address, source: Address, size: CSize): 
     return target
 }
 
-// More than 16 bytes: the first and last words read before anything is written, then the middle,
-// forward when the target is before the source or does not overlap it, else backward (each word
-// read before the one written can overlap it). It returns `target`, which the caller then need not
-// keep across the call.
+# More than 16 bytes: the first and last words read before anything is written, then the middle,
+# forward when the target is before the source or does not overlap it, else backward (each word
+# read before the one written can overlap it). It returns `target`, which the caller then need not
+# keep across the call.
 function copyLong(target: Address, source: Address, size: int): Address {
     immut sourceEnd = offset(source, size)
     immut head: int = read(source, 0)
@@ -129,8 +129,8 @@ function copyLong(target: Address, source: Address, size: int): Address {
     return target
 }
 
-// Sets `size` bytes at `target` to `value` (memset), and returns `target`: words, the last one over
-// the end of the one before.
+# Sets `size` bytes at `target` to `value` (memset), and returns `target`: words, the last one over
+# the end of the one before.
 extern function koji_bytes_set(target: Address, value: int, size: CSize): Address {
     mut word = value & 255
 
@@ -157,18 +157,18 @@ extern function koji_bytes_set(target: Address, value: int, size: CSize): Addres
     return target
 }
 
-// The order of the first `size` bytes of `a` and `b`, as unsigned bytes (memcmp): -1, 0 or 1. By
-// words, the last one over the end of the one before.
+# The order of the first `size` bytes of `a` and `b`, as unsigned bytes (memcmp): -1, 0 or 1. By
+# words, the last one over the end of the one before.
 extern function koji_bytes_compare(a: Address, b: Address, size: CSize): int {
     if (size >= 8) {
-        // The words of `b` at the same distance as those of `a`: one address walks.
+        # The words of `b` at the same distance as those of `a`: one address walks.
         immut apart = distance(a, b)
         immut last = offset(offset(a, size), -8)
         mut p = a
         mut x: int = read(p, 0)
         mut y: int = read(p, apart)
 
-        // A next word wholly before the last one.
+        # A next word wholly before the last one.
         while (x == y and distance(p, last) > 8) {
             p = offset(p, 8)
             x = read(p, 0)
@@ -195,8 +195,8 @@ extern function koji_bytes_compare(a: Address, b: Address, size: CSize): int {
     return 0
 }
 
-// The first place of the byte `value` in the `size` bytes at `bytes`, or none (memchr): by words,
-// the last one over the end of the one before, the byte in a word by its mark.
+# The first place of the byte `value` in the `size` bytes at `bytes`, or none (memchr): by words,
+# the last one over the end of the one before, the byte in a word by its mark.
 extern function koji_bytes_find(bytes: Address, value: int, size: CSize): Address {
     if (size < 8) {
         immut single = byte(value & 255)
@@ -231,8 +231,8 @@ extern function koji_bytes_find(bytes: Address, value: int, size: CSize): Addres
     return if (marks != 0) { offset(last, firstMarked(marks)) } else { nullAddress() }
 }
 
-// The bytes of a text of C, up to its 0 (strlen): bytes until an address that is a multiple of 8,
-// then words (which never cross into a page that is not there).
+# The bytes of a text of C, up to its 0 (strlen): bytes until an address that is a multiple of 8,
+# then words (which never cross into a page that is not there).
 extern function koji_bytes_length(text: Address): int {
     mut at = 0
 
@@ -256,14 +256,14 @@ extern function koji_bytes_length(text: Address): int {
     return at
 }
 
-// The first place of the needle in the haystack, or none (memmem): its first byte found, then the
-// rest compared. An empty needle is at the start.
+# The first place of the needle in the haystack, or none (memmem): its first byte found, then the
+# rest compared. An empty needle is at the start.
 function findBytes(haystack: Address, haystackSize: int, needle: Address, needleSize: int): Address {
     if (needleSize == 0) { return haystack }
 
     immut first: byte = read(needle, 0)
 
-    // One byte: where it first is, with nothing more to compare.
+    # One byte: where it first is, with nothing more to compare.
     if (needleSize == 1) { return koji_bytes_find(haystack, int(first), haystackSize) }
 
     mut at = 0
@@ -291,24 +291,24 @@ extern function koji_string_concat(a: string, b: string): string {
     return joined
 }
 
-// `a + b`, where the caller gives its reference to `a` (it read `a` for the last time): when no
-// one else sees `a`, `b` is added to it in place, and its block grows by doubling, so that a
-// string built piece by piece (`text += c`) costs a constant time per piece on average.
+# `a + b`, where the caller gives its reference to `a` (it read `a` for the last time): when no
+# one else sees `a`, `b` is added to it in place, and its block grows by doubling, so that a
+# string built piece by piece (`text += c`) costs a constant time per piece on average.
 extern function koji_string_append(take a: string, b: string): string {
-    // The same string on both sides: `b` would change as it is copied.
+    # The same string on both sides: `b` would change as it is copied.
     if (distance(stringBytes(a), stringBytes(b)) == 0) { return koji_string_concat(a, b) }
 
     return appendBytes(a, stringBytes(b), stringSize(b))
 }
 
-// `text + string(c)` where `text` is read for the last time: like `koji_string_append`, without
-// a string for the char.
+# `text + string(c)` where `text` is read for the last time: like `koji_string_append`, without
+# a string for the char.
 extern function koji_string_append_char(take a: string, c: char): string {
     immut code = validCode(c.code())
     immut size = utf8Size(code)
     immut length = stringSize(a)
 
-    // In place, as `appendBytes`: the bytes of the char go at the end.
+    # In place, as `appendBytes`: the bytes of the char go at the end.
     if (oneReference(a) and length + size <= stringCapacity(a)) {
         encode(offset(stringBytes(a), length), code)
         setStringSize(a, length + size)
@@ -322,14 +322,14 @@ extern function koji_string_append_char(take a: string, c: char): string {
     return grown
 }
 
-// Whether no other reference sees the string (a count of 1, or -1 when tasks share it: see "Several
-// threads" in doc/design.md), so that it can grow in place.
+# Whether no other reference sees the string (a count of 1, or -1 when tasks share it: see "Several
+# threads" in doc/design.md), so that it can grow in place.
 function oneReference(a: string): boolean {
     immut references = stringReferences(a)
     return references == 1 or references == -1
 }
 
-// `a` (given up) followed by `size` bytes of UTF-8 at `more`, which are not in `a`.
+# `a` (given up) followed by `size` bytes of UTF-8 at `more`, which are not in `a`.
 function appendBytes(take a: string, more: Address, size: int): string {
     immut length = stringSize(a)
 
@@ -339,7 +339,7 @@ function appendBytes(take a: string, more: Address, size: int): string {
         return a
     }
 
-    // A block of its own: twice as large when it grows in place, the exact size for a shared one.
+    # A block of its own: twice as large when it grows in place, the exact size for a shared one.
     immut capacity = if (oneReference(a)) { maxOf(length + size, 2 * length) } else { length + size }
     immut grown = blankString(length + size, capacity)
     immut bytes = stringBytes(grown)
@@ -348,7 +348,7 @@ function appendBytes(take a: string, more: Address, size: int): string {
     return grown
 }
 
-// `text * count` (an empty string for a count below 1).
+# `text * count` (an empty string for a count below 1).
 extern function koji_string_repeat(text: string, count: int): string {
     immut size = stringSize(text)
     immut times = maxOf(count, 0)
@@ -370,7 +370,7 @@ extern function koji_string_equal(a: string, b: string): boolean {
     return sameWords(stringBytes(a), stringBytes(b), size)
 }
 
-// Of the strings at two slots (items of lists, keys of maps: the descriptions of native.kj).
+# Of the strings at two slots (items of lists, keys of maps: the descriptions of native.kj).
 extern function koji_equal_string(a: Address, b: Address): boolean {
     immut textA: Address = read(a, 0)
     immut textB: Address = read(b, 0)
@@ -382,19 +382,19 @@ extern function koji_equal_string(a: Address, b: Address): boolean {
     return sameWords(offset(textA, 24), offset(textB, 24), size)
 }
 
-// Whether the `size` bytes of two strings are the same, by words: fewer than 8 in one, as the block
-// of a string holds whole words (and a literal is aligned on 8 in its section), with the bytes after
-// the strings masked out; more, the last word over the end of the one before.
+# Whether the `size` bytes of two strings are the same, by words: fewer than 8 in one, as the block
+# of a string holds whole words (and a literal is aligned on 8 in its section), with the bytes after
+# the strings masked out; more, the last word over the end of the one before.
 function sameWords(a: Address, b: Address, size: int): boolean {
     immut apart = distance(a, b)
 
-    // An empty string may have no word to read.
+    # An empty string may have no word to read.
     if (size == 0) { return true }
 
     if (size < 8) {
         immut x: int = read(a, 0)
         immut y: int = read(a, apart)
-        // `size & 7` is `size`, from 1 to 7.
+        # `size & 7` is `size`, from 1 to 7.
         return (x ^ y) & ((1 << ((size & 7) << 3)) - 1) == 0
     }
 
@@ -415,8 +415,8 @@ function sameWords(a: Address, b: Address, size: int): boolean {
     return x == y
 }
 
-// Whether the `size` bytes at `a` and `b` are the same: the first byte at once (where most texts
-// that differ do), then by words, the last one over the end of the one before.
+# Whether the `size` bytes at `a` and `b` are the same: the first byte at once (where most texts
+# that differ do), then by words, the last one over the end of the one before.
 function sameBytes(a: Address, b: Address, size: int): boolean {
     if (size == 0) { return true }
 
@@ -456,7 +456,7 @@ function sameBytes(a: Address, b: Address, size: int): boolean {
     return x == y
 }
 
-// -1, 0 or 1, comparing the bytes.
+# -1, 0 or 1, comparing the bytes.
 extern function koji_string_compare(a: string, b: string): CInt {
     immut sizeA = stringSize(a)
     immut sizeB = stringSize(b)
@@ -470,7 +470,7 @@ extern function koji_string_compare(a: string, b: string): CInt {
 }
 
 extern function koji_string_from_int(value: int): string {
-    // On the value made negative (`int.min` has no positive): its digits, at most 19.
+    # On the value made negative (`int.min` has no positive): its digits, at most 19.
     immut negative = if (value < 0) { value } else { -value }
     mut count = 1
     mut limit = -10
@@ -489,7 +489,7 @@ extern function koji_string_from_int(value: int): string {
 
     if (value < 0) { write(bytes, 0, byte(45)) }
 
-    // The digits, from the last one (a remainder of a negative value is negative or zero).
+    # The digits, from the last one (a remainder of a negative value is negative or zero).
     mut rest = negative
     mut at = count + sign - 1
 
@@ -507,12 +507,12 @@ extern function koji_string_from_bool(value: boolean): string {
     return if (value) { 'true' } else { 'false' }
 }
 
-// The text of a char (`print`): a code that is no character is U+FFFD.
+# The text of a char (`print`): a code that is no character is U+FFFD.
 extern function koji_string_from_char(c: char): string {
     return charText(c.code())
 }
 
-// A char as written in code: `'a'`, `'\n'`.
+# A char as written in code: `'a'`, `'\n'`.
 extern function koji_char_repr(c: char): string {
     immut code = c.code()
     return `'${escaped(code, charText(code))}'`
@@ -526,7 +526,7 @@ function charText(given: int): string {
     return text
 }
 
-// The text as written in code: in quotes, with `\\`, `\'`, `\n`, `\t` and `\r` escaped.
+# The text as written in code: in quotes, with `\\`, `\'`, `\n`, `\t` and `\r` escaped.
 extern function koji_string_repr(text: string): string {
     immut bytes = stringBytes(text)
     immut size = stringSize(text)
@@ -550,7 +550,7 @@ extern function koji_string_repr(text: string): string {
     return out + '\''
 }
 
-// The escape of a character of code below 128 (`\n`), or `''`.
+# The escape of a character of code below 128 (`\n`), or `''`.
 function escapeOf(code: int): string {
     return match (code) {
         39 => '\\\''
@@ -567,7 +567,7 @@ function escaped(code: int, text: string): string {
     return if (escape == '') { text } else { escape }
 }
 
-// The number of characters (not bytes).
+# The number of characters (not bytes).
 extern function koji_string_length(text: string): int {
     immut bytes = stringBytes(text)
     mut count = 0
@@ -581,23 +581,23 @@ extern function koji_string_length(text: string): int {
     return count
 }
 
-// `needle in haystack`.
+# `needle in haystack`.
 extern function koji_string_contains(haystack: string, needle: string): boolean {
     return containsText(haystack, needle)
 }
 
-// `c in text`.
+# `c in text`.
 extern function koji_string_contains_char(haystack: string, c: char): boolean {
     immut code = validCode(c.code())
 
-    // A byte: `koji_bytes_find`.
+    # A byte: `koji_bytes_find`.
     if (code < 0x80) { return distance(stringBytes(haystack), koji_bytes_find(stringBytes(haystack), code, stringSize(haystack))) >= 0 }
 
     return containsText(haystack, charText(code))
 }
 
-// The needle is a string, which lives while its bytes are read (the address of the bytes of a
-// string does not keep it alive: a string is dropped after its last use).
+# The needle is a string, which lives while its bytes are read (the address of the bytes of a
+# string does not keep it alive: a string is dropped after its last use).
 function containsText(haystack: string, needle: string): boolean {
     if (stringSize(needle) == 0) { return true }
 
@@ -605,10 +605,10 @@ function containsText(haystack: string, needle: string): boolean {
     return distance(stringBytes(haystack), found) >= 0
 }
 
-// The hash of the string at `slot` (an item of a list, a key of a map: the descriptions of
-// native.kj), of its bytes and of their length (`ab` + `c` and `a` + `bc` differ in lists of
-// strings): a multiply and a rotation for each 8 bytes. Its low bits are not mixed: a map takes
-// the high bits of the hash times a large odd number, which depend on all of them.
+# The hash of the string at `slot` (an item of a list, a key of a map: the descriptions of
+# native.kj), of its bytes and of their length (`ab` + `c` and `a` + `bc` differ in lists of
+# strings): a multiply and a rotation for each 8 bytes. Its low bits are not mixed: a map takes
+# the high bits of the hash times a large odd number, which depend on all of them.
 extern function koji_hash_string(slot: Address): int {
     immut text: Address = read(slot, 0)
     immut bytes = offset(text, 24)
@@ -623,9 +623,9 @@ extern function koji_hash_string(slot: Address): int {
     }
 
     if (at < size) {
-        // The last bytes, little-endian, with zeros after them: their whole word, read at once (a
-        // block of a string holds a multiple of 8 bytes, and a literal is aligned on 8 in its
-        // section), the bytes after the string masked out.
+        # The last bytes, little-endian, with zeros after them: their whole word, read at once (a
+        # block of a string holds a multiple of 8 bytes, and a literal is aligned on 8 in its
+        # section), the bytes after the string masked out.
         immut word: int = read(bytes, at)
         hash = mixedWord(hash, word & ((1 << (((size - at) & 7) << 3)) - 1))
     }
@@ -633,23 +633,23 @@ extern function koji_hash_string(slot: Address): int {
     return mixedWord(hash, size)
 }
 
-// (rotate_left(hash, 5) ^ word) * K, in 64 bits.
+# (rotate_left(hash, 5) ^ word) * K, in 64 bits.
 export function mixed(hash: U128, chunk: U128): U128 {
     return wide(mixedWord(lowWord(hash), lowWord(chunk)), 0)
 }
 
-// The same on the words themselves (the shifts of an int keep 64 bits; the product wraps around).
+# The same on the words themselves (the shifts of an int keep 64 bits; the product wraps around).
 function mixedWord(hash: int, chunk: int): int {
     immut rotated = hash << 5 | (hash >> 59) & 0x1F
     return lowWord(wordProduct(wide(rotated ^ chunk, 0), wide(0x517CC1B727220A95, 0)))
 }
 
-// The code of a character: U+FFFD for a code that is none (above U+10FFFF, or a surrogate).
+# The code of a character: U+FFFD for a code that is none (above U+10FFFF, or a surrogate).
 function validCode(code: int): int {
     return if (code < 0 or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF)) { 0xFFFD } else { code }
 }
 
-// The bytes of a character in UTF-8.
+# The bytes of a character in UTF-8.
 function utf8Size(code: int): int {
     if (code < 0x80) { return 1 }
 
@@ -658,7 +658,7 @@ function utf8Size(code: int): int {
     return if (code < 0x10000) { 3 } else { 4 }
 }
 
-// The UTF-8 bytes of the character `code` (valid) at `buffer`, and their number.
+# The UTF-8 bytes of the character `code` (valid) at `buffer`, and their number.
 function encode(buffer: Address, code: int): int {
     if (code < 0x80) {
         write(buffer, 0, byte(code))
@@ -693,7 +693,7 @@ function minOf(a: int, b: int): int {
     return if (a < b) { a } else { b }
 }
 
-// `text[index]`: the character at that position (in characters).
+# `text[index]`: the character at that position (in characters).
 extern function koji_std_string_char_at(text: string, index: int, here: Location): char {
     immut bytes = stringBytes(text)
     immut size = stringSize(text)
@@ -704,7 +704,7 @@ extern function koji_std_string_char_at(text: string, index: int, here: Location
     return charOfCode(codeAt(bytes, at))
 }
 
-// `text[start..end]` (in characters); a missing bound is the start or the end.
+# `text[start..end]` (in characters); a missing bound is the start or the end.
 extern function koji_std_string_slice(text: string, hasStart: boolean, start: int, hasEnd: boolean, end: int, here: Location): string {
     immut bytes = stringBytes(text)
     immut size = stringSize(text)
@@ -719,7 +719,7 @@ extern function koji_std_string_slice(text: string, hasStart: boolean, start: in
     return newString(offset(bytes, startByte), endByte - startByte)
 }
 
-// The byte where the character `index` starts (the size for the end, or past it).
+# The byte where the character `index` starts (the size for the end, or past it).
 function byteOfChar(bytes: Address, size: int, index: int): int {
     if (index <= 0) { return 0 }
 
@@ -738,7 +738,7 @@ function byteOfChar(bytes: Address, size: int, index: int): int {
     return size
 }
 
-// The code of the character that starts at `at` (the bytes are UTF-8).
+# The code of the character that starts at `at` (the bytes are UTF-8).
 function codeAt(bytes: Address, at: int): int {
     immut first: byte = read(bytes, at)
 
@@ -755,21 +755,21 @@ function codeAt(bytes: Address, at: int): int {
     return code
 }
 
-// The methods of strings that need the tables of Unicode (std/koji/unicode.kj, as Rust has them).
-// A table is read from its text the first time it is needed.
+# The methods of strings that need the tables of Unicode (std/koji/unicode.kj, as Rust has them).
+# A table is read from its text the first time it is needed.
 
-// Safety: each table is made once, with the lock of the tables held, and its address given to the
-// other threads after a fence, so that a thread that finds it reads it whole; the last runs found
-// are hints that any thread may write, each checked before it is used.
-// The mappings of upper and lower case: runs of 4 ints (the first and last characters, a stride and
-// the character of the first), in order; a negative character `t` is the record -1 - t of the
-// table of multiple mappings. And the last run found, as a text keeps to a few alphabets.
+# Safety: each table is made once, with the lock of the tables held, and its address given to the
+# other threads after a fence, so that a thread that finds it reads it whole; the last runs found
+# are hints that any thread may write, each checked before it is used.
+# The mappings of upper and lower case: runs of 4 ints (the first and last characters, a stride and
+# the character of the first), in order; a negative character `t` is the record -1 - t of the
+# table of multiple mappings. And the last run found, as a text keeps to a few alphabets.
 unsafe mut upperRuns = nullAddress()
 unsafe mut upperLast = 0
 unsafe mut lowerRuns = nullAddress()
 unsafe mut lowerLast = 0
-// The tables of ranges (their number of ranges, then pairs of ints) of `alphabetic`, `numeric`,
-// `lowercase`, `uppercase`, `cased` and `ignorable`.
+# The tables of ranges (their number of ranges, then pairs of ints) of `alphabetic`, `numeric`,
+# `lowercase`, `uppercase`, `cased` and `ignorable`.
 immut rangeTables = zeroed(6 * 8)
 
 function zeroed(size: int): Address {
@@ -782,17 +782,17 @@ function zeroed(size: int): Address {
     return block
 }
 
-// `text.upper()`.
+# `text.upper()`.
 extern function koji_std_string_upper(text: string): string {
     return withCase(text, true)
 }
 
-// `text.lower()`.
+# `text.lower()`.
 extern function koji_std_string_lower(text: string): string {
     return withCase(text, false)
 }
 
-// The upper or the lower case of a text, in a string that grows when a character becomes longer.
+# The upper or the lower case of a text, in a string that grows when a character becomes longer.
 function withCase(text: string, upper: boolean): string {
     immut bytes = stringBytes(text)
     immut size = stringSize(text)
@@ -823,7 +823,7 @@ function withCase(text: string, upper: boolean): string {
         immut code = codeAt(bytes, at)
         immut mapped = mappingOf(code, upper)
 
-        // `Σ` at the end of a word is `ς`.
+        # `Σ` at the end of a word is `ς`.
         if (mapped == 0x3C3 and code == 0x3A3 and not upper and finalSigma(bytes, at, size)) {
             written += encode(offset(place, written), 0x3C2)
         } else {
@@ -843,7 +843,7 @@ function asciiCase(b: byte, upper: boolean): byte {
     return if (b >= 65 and b <= 90) { b + 32 } else { b }
 }
 
-// Writes the character or the characters of a mapping at `place`: the bytes written.
+# Writes the character or the characters of a mapping at `place`: the bytes written.
 function putMapped(place: Address, mapped: int, upper: boolean): int {
     if (mapped >= 0) { return encode(place, mapped) }
 
@@ -859,7 +859,7 @@ function putMapped(place: Address, mapped: int, upper: boolean): int {
     return written
 }
 
-// The case of a character: a character, or a negative number for several (see `upperRuns`).
+# The case of a character: a character, or a negative number for several (see `upperRuns`).
 function mappingOf(code: int, upper: boolean): int {
     immut runs = caseRuns(upper)
     immut count = if (upper) { runCount(upperSingle, upperMultiple) } else { runCount(lowerSingle, lowerMultiple) }
@@ -884,7 +884,7 @@ function mappingOf(code: int, upper: boolean): int {
     return target + code - start
 }
 
-// The runs of upper (or lower) case, read the first time.
+# The runs of upper (or lower) case, read the first time.
 function caseRuns(upper: boolean): Address {
     immut known = if (upper) { upperRuns } else { lowerRuns }
 
@@ -908,12 +908,12 @@ function caseRuns(upper: boolean): Address {
     return runs
 }
 
-// The number of runs of the tables of single and multiple mappings.
+# The number of runs of the tables of single and multiple mappings.
 function runCount(single: string, many: string): int {
     return stringSize(single) / 19 + stringSize(many) / 25
 }
 
-// The run of `code`, or -1: the run `hint` first.
+# The run of `code`, or -1: the run `hint` first.
 function runOf(runs: Address, count: int, code: int, hint: int): int {
     if (hint < count) {
         immut start: int = read(runs, hint * 32)
@@ -922,7 +922,7 @@ function runOf(runs: Address, count: int, code: int, hint: int): int {
         if (code >= start and code <= end) { return hint }
     }
 
-    // The first run that starts after `code`, and the one before it.
+    # The first run that starts after `code`, and the one before it.
     mut low = 0
     mut high = count
 
@@ -943,8 +943,8 @@ function runOf(runs: Address, count: int, code: int, hint: int): int {
     return if (code <= end) { low - 1 } else { -1 }
 }
 
-// The runs of a table of single mappings (a start, an end, a stride and the character of the start)
-// and of multiple mappings (the character, their number and three characters), in order.
+# The runs of a table of single mappings (a start, an end, a stride and the character of the start)
+# and of multiple mappings (the character, their number and three characters), in order.
 function decodeRuns(single: string, many: string): Address {
     immut singleDigits = stringBytes(single)
     immut manyDigits = stringBytes(many)
@@ -979,8 +979,8 @@ function decodeRuns(single: string, many: string): Address {
     return runs
 }
 
-// Whether the `Σ` at `at` ends a word: after a cased character and before none, the characters
-// that case ignores aside (as Rust's `to_lowercase`).
+# Whether the `Σ` at `at` ends a word: after a cased character and before none, the characters
+# that case ignores aside (as Rust's `to_lowercase`).
 function finalSigma(bytes: Address, at: int, size: int): boolean {
     mut before = at
     mut casedBefore = false
@@ -1018,8 +1018,8 @@ function finalSigma(bytes: Address, at: int, size: int): boolean {
     return true
 }
 
-// The `is...` methods: `test` is 0 `isSpace`, 1 `isNumeric`, 2 `isAlpha`, 3 `isAlphaNumeric`,
-// 4 `isUpper`, 5 `isLower`, 6 `isTitle`.
+# The `is...` methods: `test` is 0 `isSpace`, 1 `isNumeric`, 2 `isAlpha`, 3 `isAlphaNumeric`,
+# 4 `isUpper`, 5 `isLower`, 6 `isTitle`.
 extern function koji_std_string_is(text: string, test: CInt): boolean {
     immut bytes = stringBytes(text)
     immut size = stringSize(text)
@@ -1060,7 +1060,7 @@ extern function koji_std_string_is(text: string, test: CInt): boolean {
     return test <= 3 or hasCase
 }
 
-// Every word starts with an upper case letter, followed by lower case ones (as Python's `istitle`).
+# Every word starts with an upper case letter, followed by lower case ones (as Python's `istitle`).
 function isTitle(bytes: Address, size: int): boolean {
     mut hasCase = false
     mut previous = false
@@ -1116,7 +1116,7 @@ function isUpper(code: int): boolean {
     return inTable(3, code)
 }
 
-// The bytes of the character whose first byte is `first`.
+# The bytes of the character whose first byte is `first`.
 function widthOf(first: byte): int {
     if (first < 0x80) { return 1 }
 
@@ -1125,7 +1125,7 @@ function widthOf(first: byte): int {
     return if (first < 0xF0) { 3 } else { 4 }
 }
 
-// Whether `code` is in the table of ranges `id` (see `rangeTables`).
+# Whether `code` is in the table of ranges `id` (see `rangeTables`).
 function inTable(id: int, code: int): boolean {
     mut table: Address = read(rangeTables, id * 8)
 
@@ -1157,8 +1157,8 @@ function inTable(id: int, code: int): boolean {
     return false
 }
 
-// The ranges of a table (a start and an end, 6 digits each), as ints after their number, read the
-// first time.
+# The ranges of a table (a start and an end, 6 digits each), as ints after their number, read the
+# first time.
 function decodeRanges(id: int): Address {
     koji_task_lock(koji_tables_lock())
     immut known: Address = read(rangeTables, id * 8)
@@ -1196,7 +1196,7 @@ function rangeText(id: int): string {
     }
 }
 
-// The number written in `count` hexadecimal digits at `at`.
+# The number written in `count` hexadecimal digits at `at`.
 function hexAt(digits: Address, at: int, count: int): int {
     mut value = 0
 
@@ -1208,40 +1208,40 @@ function hexAt(digits: Address, at: int, count: int): int {
     return value
 }
 
-// The block of a string: 3 words (its count of references, its size and the bytes its block holds,
-// a multiple of 8), then its bytes, from the pool for a short one.
+# The block of a string: 3 words (its count of references, its size and the bytes its block holds,
+# a multiple of 8), then its bytes, from the pool for a short one.
 
-// A new string of the bytes `bytes[..size]` (bytes that are not UTF-8 become U+FFFD).
+# A new string of the bytes `bytes[..size]` (bytes that are not UTF-8 become U+FFFD).
 extern function koji_string_new(bytes: Address, size: CSize): string {
     if (isUtf8(bytes, size)) { return koji_string_from_utf8(bytes, size) }
 
     return textOf(bytes, size)
 }
 
-// A new string of the bytes `bytes[..size]`, which are UTF-8 (`newString` of `koji:unsafe`).
+# A new string of the bytes `bytes[..size]`, which are UTF-8 (`newString` of `koji:unsafe`).
 extern function koji_string_from_utf8(bytes: Address, size: CSize): string {
     immut text = blankString(size, size)
     koji_bytes_copy(stringBytes(text), bytes, size)
     return text
 }
 
-// Frees a string without references (the prelude releases strings inline).
+# Frees a string without references (the prelude releases strings inline).
 extern function koji_string_free(text: Address) {
     immut capacity: int = read(text, 16)
     koji_memory_give(text, 3 + capacity / 8)
 }
 
-// The first place of the needle in the haystack, or none (for C, and koji:core). An empty needle
-// is at the start.
+# The first place of the needle in the haystack, or none (for C, and koji:core). An empty needle
+# is at the start.
 extern function koji_find_bytes(haystack: Address, haystackSize: CSize, needle: Address, needleSize: CSize): Address {
     return findBytes(haystack, haystackSize, needle, needleSize)
 }
 
-// The environment of the program (native.kj: a list of texts of C, `NAME=value`, ended by a 0).
+# The environment of the program (native.kj: a list of texts of C, `NAME=value`, ended by a 0).
 extern function koji_system_environment(): Address
 
-// The value of the variable `name` of the environment (a text of C), or none (getenv): it touches
-// no global and allocates nothing, so that the allocator may ask it before anything starts.
+# The value of the variable `name` of the environment (a text of C), or none (getenv): it touches
+# no global and allocates nothing, so that the allocator may ask it before anything starts.
 extern function koji_environment_value(name: Address): Address {
     immut variables = koji_system_environment()
 

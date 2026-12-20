@@ -1,17 +1,17 @@
-// The native backend: the machine code of x86-64 for the IR, in an object file of ELF (Linux), which
-// Koji's linker (or the system's) links with the runtime library, without a C compiler. Each function goes
-// through the machine IR (see "A machine IR between the IR and the processors" in doc/internals.md):
-// lowered (mirlower.kj), its registers allocated (mirregs.kj), encoded (x64.kj); this file lays out
-// the object: the data of the program (its strings, its globals, the descriptions of its records),
-// the code of the runtime written by the backend (the switch between stacks, the threads, the stubs
-// the library calls), the jobs of the `blocking` functions, and the sections, symbols and
-// relocations of ELF.
-//
-// Functions follow the convention of System V (integers and addresses in rdi, rsi, rdx, rcx,
-// r8 and r9, floats in xmm0 to xmm7, a decimal or a U128 in two registers, the rest on the stack),
-// as the runtime calls closures. A `mut` parameter is a value given
-// with its own reference, and the address where the function writes its last value, after the
-// other parameters.
+# The native backend: the machine code of x86-64 for the IR, in an object file of ELF (Linux), which
+# Koji's linker (or the system's) links with the runtime library, without a C compiler. Each function goes
+# through the machine IR (see "A machine IR between the IR and the processors" in doc/internals.md):
+# lowered (mirlower.kj), its registers allocated (mirregs.kj), encoded (x64.kj); this file lays out
+# the object: the data of the program (its strings, its globals, the descriptions of its records),
+# the code of the runtime written by the backend (the switch between stacks, the threads, the stubs
+# the library calls), the jobs of the `blocking` functions, and the sections, symbols and
+# relocations of ELF.
+#
+# Functions follow the convention of System V (integers and addresses in rdi, rsi, rdx, rcx,
+# r8 and r9, floats in xmm0 to xmm7, a decimal or a U128 in two registers, the rest on the stack),
+# as the runtime calls closures. A `mut` parameter is a value given
+# with its own reference, and the address where the function writes its last value, after the
+# other parameters.
 
 import { reusedLoads, foldedCopies, propagatedCopies, hoistedLoads } from 'mirloads.kj'
 import { joinedBlocks, placedColdBlocks, reachedBlocks, sharedValues, unreadValues } from 'mirvalues.kj'
@@ -36,26 +36,26 @@ import { environmentAccess, errnoFunction, kernelCalls, objectOf, ownCalls, ownE
 import { ThroughTable, FromFunction, FromCFunction, FromEntry } from 'platform.kj'
 import system
 
-// Relocations of x86-64.
+# Relocations of x86-64.
 immut absolute64 = 1
 immut pc32 = 2
 immut plt32 = 4
 
 type Relocation = {
     at: int
-    // An external symbol, or a section (`.text`, `.data`, `.rodata`, `.bss`).
+    # An external symbol, or a section (`.text`, `.data`, `.rodata`, `.bss`).
     symbol: string
     kind: int
     addend: int
 }
 
-// A place in the code (a call, a `lea`) or in the data (an address) of a function of the program,
-// written once every function has its place.
+# A place in the code (a call, a `lea`) or in the data (an address) of a function of the program,
+# written once every function has its place.
 type FunctionUse = {
     at: int
     target: int
     inData: boolean
-    // The kind of the relocation of the code (see `EmittedUse`): 0 on x86-64, patched.
+    # The kind of the relocation of the code (see `EmittedUse`): 0 on x86-64, patched.
     kind: int
 }
 
@@ -70,30 +70,30 @@ type Native = {
     uses: FunctionUse[]
     starts: int[]
     texts: Map[string, int]
-    // The words of the constants in .rodata (each once, aligned): their offsets.
+    # The words of the constants in .rodata (each once, aligned): their offsets.
     words: Map[int, int]
     strings: int[]
     globals: int[]
     records: int[]
-    // The `blocking` functions of foreign blocks called: the places of their jobs' code.
+    # The `blocking` functions of foreign blocks called: the places of their jobs' code.
     trampolines: Map[string, int]
     trampolineUses: Relocation[]
-    // Whether the object is for arm64, else x86-64 (what differs by system: systems.kj).
+    # Whether the object is for arm64, else x86-64 (what differs by system: systems.kj).
     arm: boolean
-    // For each function, the globals it may see (globals.kj).
+    # For each function, the globals it may see (globals.kj).
     seen: Set[int][]
-    // For each function, its borrowed parameters, and the globals that never change (borrow.kj):
-    // the caller keeps a borrowed parameter alive, so the function holds no reference of its own.
+    # For each function, its borrowed parameters, and the globals that never change (borrow.kj):
+    # the caller keeps a borrowed parameter alive, so the function holds no reference of its own.
     borrowed: boolean[][]
     constants: boolean[]
-    // Where the code of the jobs of `blocking` functions starts (after the functions of records).
+    # Where the code of the jobs of `blocking` functions starts (after the functions of records).
     trampolineStart: int
 }
 
-// The object file of a program, or why the native backend cannot make it yet.
+# The object file of a program, or why the native backend cannot make it yet.
 export function generateNative(given: IrProgram): Result[byte[], string] {
-    // The small functions inlined where they are called (inline.kj), then the records that stay in
-    // a function kept in locals (scalars.kj).
+    # The small functions inlined where they are called (inline.kj), then the records that stay in
+    # a function kept in locals (scalars.kj).
     immut program = scalarRecords(inlineSmall(given))
 
     mut native: Native = {
@@ -101,8 +101,8 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
         trampolines: [:], trampolineUses: [], seen: globalsSeen(program), borrowed: borrowedParams(program), constants: constantGlobals(program), trampolineStart: 0, arm: targetArm()
     }
 
-    // The strings of the program: blocks of strings that are never freed (their count of
-    // references starts at 2^62).
+    # The strings of the program: blocks of strings that are never freed (their count of
+    # references starts at 2^62).
     for text in program.strings {
         native.alignData(8)
         native.strings.push(native.data.length())
@@ -121,10 +121,10 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
 
     native.recordDescriptions()
 
-    // The functions the program may call on its system (target.kj); the others have no code.
+    # The functions the program may call on its system (target.kj); the others have no code.
     immut reachable = reachableFunctions(program, targetPlatform())
 
-    // Each function through the machine IR (mir.kj): lowered, its registers allocated, encoded.
+    # Each function through the machine IR (mir.kj): lowered, its registers allocated, encoded.
     for id in range(program.functions.length()) {
         if (reachable[id]) {
             immut refused = mirRefusal(program, id)
@@ -137,15 +137,15 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
         }
     }
 
-    // The code after the functions keeps every word in the frame.
+    # The code after the functions keeps every word in the frame.
 
     immut extras = native.recordFunctions()
     native.trampolineStart = native.code.length()
     native.trampolineCode()
 
-    // The symbols others link to: `main` for a program, where the runtime starts (with argc and argv,
-    // already in rdi and rsi) then the program; for the library, `koji_library_init`, which runs its
-    // modules, and the functions C calls by their names (`extern function name(...) { ... }`).
+    # The symbols others link to: `main` for a program, where the runtime starts (with argc and argv,
+    # already in rdi and rsi) then the program; for the library, `koji_library_init`, which runs its
+    # modules, and the functions C calls by their names (`extern function name(...) { ... }`).
     immut mainStart = native.code.length()
     mut exported: Export[] = []
 
@@ -164,13 +164,13 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
             exported.push(each)
         }
     } else {
-        // The runtime first (with argc and argv), then the program. `kojic test`: the number of the
-        // test to run, the last argument (taken from argc).
+        # The runtime first (with argc and argv), then the program. `kojic test`: the number of the
+        # test to run, the last argument (taken from argc).
         mut code = builder('main', [false, false, false], [false])
         immut count = code.params[0]
         immut arguments = code.params[1]
-        // The block of the first thread in its register (`MThread`), which C keeps for itself: it
-        // gets its value back when `main` returns.
+        # The block of the first thread in its register (`MThread`), which C keeps for itself: it
+        # gets its value back when `main` returns.
         immut block = code.register(false)
         immut kept = code.register(false)
         code.add(MAddressOf(block, MSymbol('koji_thread', 0)))
@@ -196,10 +196,10 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
         native.emitCode(code.code())
         exported.push({ name: 'main', at: mainStart, size: native.code.length() - mainStart, section: 1 })
 
-        // Linux: how the runtime starts its threads (threadStart of std/koji/linux.kj). A program
-        // that calls shared libraries (`foreign`) starts them as the C library does
-        // (pthread_create, its result), each with its storage of a thread, since the code of those
-        // libraries runs on them (`blocking`); another by the kernel (-1).
+        # Linux: how the runtime starts its threads (threadStart of std/koji/linux.kj). A program
+        # that calls shared libraries (`foreign`) starts them as the C library does
+        # (pthread_create, its result), each with its storage of a thread, since the code of those
+        # libraries runs on them (`blocking`); another by the kernel (-1).
         if (kernelCalls()) {
             mut calling = false
 
@@ -219,9 +219,9 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
 
             threads.end(MReturn([MReg(made)]), -1)
             exported.push(native.exportCode(threads))
-            // The variables of the environment: those the program was started with
-            // (`koji_environment`), or, where the C library started it, its `environ`, which its
-            // functions change (`setenv` of a foreign block).
+            # The variables of the environment: those the program was started with
+            # (`koji_environment`), or, where the C library started it, its `environ`, which its
+            # functions change (`setenv` of a foreign block).
             mut environment = builder('koji_system_environment', [], [false])
             immut place = environment.register(false)
             immut value = environment.register(false)
@@ -237,11 +237,11 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
             exported.push(native.exportCode(environment))
         }
 
-        // Windows starts a program at its entry, with no arguments: the arguments and the
-        // environment from those of the system (koji_windows_arguments, koji_windows_environment
-        // of std/koji/windows.kj: in UTF-8, as C has them), the environment kept
-        // (`koji_environment`), `main` with the arguments, then the end of the process with its
-        // result (ExitProcess).
+        # Windows starts a program at its entry, with no arguments: the arguments and the
+        # environment from those of the system (koji_windows_arguments, koji_windows_environment
+        # of std/koji/windows.kj: in UTF-8, as C has them), the environment kept
+        # (`koji_environment`), `main` with the arguments, then the end of the process with its
+        # result (ExitProcess).
         if (ownEntry()) {
             mut entry = builder('koji_windows_start', [], [])
             immut counted = entry.slot(8)
@@ -267,7 +267,7 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
         }
     }
 
-    // The places of the functions, in the code and in the data.
+    # The places of the functions, in the code and in the data.
     for use in native.uses {
         immut target = native.starts[use.target]
 
@@ -282,59 +282,59 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
         }
     }
 
-    // The object of the system: ELF, Mach-O or COFF.
+    # The object of the system: ELF, Mach-O or COFF.
     return Ok(objectOf({ arm: native.arm, code: native.code, rodata: native.rodata, data: native.data, bss: native.bss, symbols: objectSymbols(native, extras, exported), relocations: objectRelocations(native) }))
 }
 
-// A symbol of the object that others link to: its name, place and size in the code.
+# A symbol of the object that others link to: its name, place and size in the code.
 type Export = {
     name: string
     at: int
     size: int
-    // 1 for a function (.text), 3 for data (.data).
+    # 1 for a function (.text), 3 for data (.data).
     section: int
 }
 
-// The part of the runtime that the native library writes as machine code and data itself: the switch between the stacks of tasks and where a new task
-// starts (code of the processor); the heads of the pool and whether it is off, and the test `kojic
-// test` runs; the descriptions of the items of each built-in type (their functions in
-// koji:prelude); the functions that call through the address of another (of a description, a
-// record type, a closure); and the threads of the runtime. All but the first two are functions of
-// the machine IR.
+# The part of the runtime that the native library writes as machine code and data itself: the switch between the stacks of tasks and where a new task
+# starts (code of the processor); the heads of the pool and whether it is off, and the test `kojic
+# test` runs; the descriptions of the items of each built-in type (their functions in
+# koji:prelude); the functions that call through the address of another (of a description, a
+# record type, a closure); and the threads of the runtime. All but the first two are functions of
+# the machine IR.
 function Native.runtimeCode(mut self): Export[] {
     mut exported: Export[] = []
 
     if (self.arm) {
-        // Saves x19 to x30, d8 to d15 and fpcr below the stack, its top at `save` (x0); goes on
-        // with the stack at `to` (x1), restoring them from it (the layout of stackStart in
-        // std/koji/task.kj).
+        # Saves x19 to x30, d8 to d15 and fpcr below the stack, its top at `save` (x0); goes on
+        # with the stack at `to` (x1), restoring them from it (the layout of stackStart in
+        # std/koji/task.kj).
         exported.push(self.stub('koji_task_switch', wordBytes([
             0xD102C3FF, 0xA90053F3, 0xA9015BF5, 0xA90263F7, 0xA9036BF9, 0xA90473FB, 0xA9057BFD, 0x6D0627E8, 0x6D072FEA, 0x6D0837EC, 0x6D093FEE,
             0xD53B4409, 0xF90053E9, 0x910003E9, 0xF9000009, 0x9100003F, 0xF94053E9, 0xD51B4409,
             0xA94053F3, 0xA9415BF5, 0xA94263F7, 0xA9436BF9, 0xF94023FB, 0xA9457BFD, 0x6D4627E8, 0x6D472FEA, 0x6D4837EC, 0x6D493FEE,
             0x9102C3FF, 0xD65F03C0
         ])))
-        // The block of a thread in its register (x28), the value it had returned: mov x9, x28; mov
-        // x28, x0; mov x0, x9; ret.
+        # The block of a thread in its register (x28), the value it had returned: mov x9, x28; mov
+        # x28, x0; mov x0, x9; ret.
         exported.push(self.stub('koji_thread_enter', wordBytes([0xAA1C03E9, 0xAA0003FC, 0xAA0903E0, 0xD65F03C0])))
-        // Where a thread of tasks starts, its block given: mov x28, x0; b koji_task_worker.
+        # Where a thread of tasks starts, its block given: mov x28, x0; b koji_task_worker.
         immut worker = self.code.length()
         self.bytes(wordBytes([0xAA0003FC]))
         self.relocation('koji_task_worker', 282, 0)
         self.bytes(wordBytes([0x14000000]))
         exported.push({ name: 'koji_thread_main', at: worker, size: self.code.length() - worker, section: 1 })
-        // A new task: koji_task_main(task), the task in x19: mov x0, x19; bl koji_task_main; brk 1
+        # A new task: koji_task_main(task), the task in x19: mov x0, x19; bl koji_task_main; brk 1
         immut entry = self.code.length()
         self.bytes(wordBytes([0xAA1303E0]))
         self.relocation('koji_task_main', 283, 0)
         self.bytes(wordBytes([0x94000000, 0xD4200020]))
         exported.push({ name: 'koji_task_entry', at: entry, size: self.code.length() - entry, section: 1 })
     } else {
-        // Saves the registers that calls keep, the control words of floating point, and the top of
-        // the stack at `save` (rdi); goes on with the stack at `to` (rsi), restoring them from it.
-        // On Windows, the limits of the stack in the block of the thread (StackBase at gs:8,
-        // StackLimit at gs:16) too: push qword [gs:8]; push qword [gs:16]; ...; pop qword [gs:16];
-        // pop qword [gs:8].
+        # Saves the registers that calls keep, the control words of floating point, and the top of
+        # the stack at `save` (rdi); goes on with the stack at `to` (rsi), restoring them from it.
+        # On Windows, the limits of the stack in the block of the thread (StackBase at gs:8,
+        # StackLimit at gs:16) too: push qword [gs:8]; push qword [gs:16]; ...; pop qword [gs:16];
+        # pop qword [gs:8].
         immut windowsSwitch = [
             0x55, 0x53, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57,
             0x65, 0xFF, 0x34, 0x25, 0x08, 0x00, 0x00, 0x00, 0x65, 0xFF, 0x34, 0x25, 0x10, 0x00, 0x00, 0x00,
@@ -351,17 +351,17 @@ function Native.runtimeCode(mut self): Export[] {
             0x0F, 0xAE, 0x14, 0x24, 0xD9, 0x6C, 0x24, 0x04, 0x48, 0x83, 0xC4, 0x08,
             0x48, 0x83, 0xC4, 0x08, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5B, 0x5D, 0xC3
         ] }))
-        // The block of a thread in its register (r15), the value it had returned: mov rax, r15; mov
-        // r15, rdi; ret.
+        # The block of a thread in its register (r15), the value it had returned: mov rax, r15; mov
+        # r15, rdi; ret.
         exported.push(self.stub('koji_thread_enter', [0x4C, 0x89, 0xF8, 0x49, 0x89, 0xFF, 0xC3]))
-        // Where a thread of tasks starts, its block given: mov r15, rdi; jmp koji_task_worker.
+        # Where a thread of tasks starts, its block given: mov r15, rdi; jmp koji_task_worker.
         immut worker = self.code.length()
         self.bytes([0x49, 0x89, 0xFF, 0xE9])
         self.relocation('koji_task_worker', plt32, -4)
         self.int32(0)
         exported.push({ name: 'koji_thread_main', at: worker, size: self.code.length() - worker, section: 1 })
-        // A new task: koji_task_main(task), the task in rbx (koji_task_stack_start), on an aligned
-        // stack.
+        # A new task: koji_task_main(task), the task in rbx (koji_task_stack_start), on an aligned
+        # stack.
         immut entry = self.code.length()
         self.bytes([0x48, 0x89, 0xDF, 0x48, 0x83, 0xE4, 0xF0, 0xE8])
         self.relocation('koji_task_main', plt32, -4)
@@ -370,11 +370,11 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push({ name: 'koji_task_entry', at: entry, size: self.code.length() - entry, section: 1 })
     }
 
-    // A call of the kernel, where programs may make them (Linux): its number and up to six
-    // arguments as a function of C takes them (the seventh on the stack on x86-64), in the
-    // registers of the kernel's convention; its result, or minus the error. x86-64: mov rax, rdi;
-    // mov rdi, rsi; mov rsi, rdx; mov rdx, rcx; mov r10, r8; mov r8, r9; mov r9, [rsp + 8];
-    // syscall; ret. arm64: mov x8, x0; mov x0, x1 ... mov x5, x6; svc #0; ret.
+    # A call of the kernel, where programs may make them (Linux): its number and up to six
+    # arguments as a function of C takes them (the seventh on the stack on x86-64), in the
+    # registers of the kernel's convention; its result, or minus the error. x86-64: mov rax, rdi;
+    # mov rdi, rsi; mov rsi, rdx; mov rdx, rcx; mov r10, r8; mov r8, r9; mov r9, [rsp + 8];
+    # syscall; ret. arm64: mov x8, x0; mov x0, x1 ... mov x5, x6; svc #0; ret.
     if (kernelCalls()) {
         if (self.arm) {
             exported.push(self.stub('koji_system_call', wordBytes([0xAA0003E8, 0xAA0103E0, 0xAA0203E1, 0xAA0303E2, 0xAA0403E3, 0xAA0503E4, 0xAA0603E5, 0xD4000001, 0xD65F03C0])))
@@ -382,24 +382,24 @@ function Native.runtimeCode(mut self): Export[] {
             exported.push(self.stub('koji_system_call', [0x48, 0x89, 0xF8, 0x48, 0x89, 0xF7, 0x48, 0x89, 0xD6, 0x48, 0x89, 0xCA, 0x4D, 0x89, 0xC2, 0x4D, 0x89, 0xC8, 0x4C, 0x8B, 0x4C, 0x24, 0x08, 0x0F, 0x05, 0xC3]))
         }
 
-        // A function of the vDSO at the address `code`, with two arguments, as C calls functions:
-        // its result. x86-64: mov rax, rdi; mov rdi, rsi; mov rsi, rdx; jmp rax. arm64: mov x16,
-        // x0; mov x0, x1; mov x1, x2; br x16.
+        # A function of the vDSO at the address `code`, with two arguments, as C calls functions:
+        # its result. x86-64: mov rax, rdi; mov rdi, rsi; mov rsi, rdx; jmp rax. arm64: mov x16,
+        # x0; mov x0, x1; mov x1, x2; br x16.
         if (self.arm) {
             exported.push(self.stub('koji_vdso_call', wordBytes([0xAA0003F0, 0xAA0103E0, 0xAA0203E1, 0xD61F0200])))
         } else {
             exported.push(self.stub('koji_vdso_call', [0x48, 0x89, 0xF8, 0x48, 0x89, 0xF7, 0x48, 0x89, 0xD6, 0xFF, 0xE0]))
         }
 
-        // A thread of the kernel (clone with `flags`, its stack's top `stack`) that runs `code` with
-        // `state`, as C calls functions, then ends (exit); the caller is given its id, or minus the
-        // error. The code and the state go on the new stack before the call, which the new thread
-        // starts on with nowhere to return: it takes them from there. x86-64: sub rsi, 16; mov [rsi],
-        // rdx; mov [rsi + 8], rcx; mov eax, 56; xor edx, edx; xor r10d, r10d; xor r8d, r8d; syscall;
-        // test rax, rax; jnz parent; pop rax; pop rdi; xor ebp, ebp; call rax; mov eax, 60; xor
-        // edi, edi; syscall; hlt; parent: ret. arm64: stp x2, x3, [x1, -16]!; mov x8, 220; mov x2,
-        // xzr; mov x3, xzr; mov x4, xzr; svc 0; cbnz x0, parent; ldp x9, x0, [sp], 16; mov x29, 0;
-        // mov x30, 0; blr x9; mov x0, 0; mov x8, 93; svc 0; brk 0; parent: ret.
+        # A thread of the kernel (clone with `flags`, its stack's top `stack`) that runs `code` with
+        # `state`, as C calls functions, then ends (exit); the caller is given its id, or minus the
+        # error. The code and the state go on the new stack before the call, which the new thread
+        # starts on with nowhere to return: it takes them from there. x86-64: sub rsi, 16; mov [rsi],
+        # rdx; mov [rsi + 8], rcx; mov eax, 56; xor edx, edx; xor r10d, r10d; xor r8d, r8d; syscall;
+        # test rax, rax; jnz parent; pop rax; pop rdi; xor ebp, ebp; call rax; mov eax, 60; xor
+        # edi, edi; syscall; hlt; parent: ret. arm64: stp x2, x3, [x1, -16]!; mov x8, 220; mov x2,
+        # xzr; mov x3, xzr; mov x4, xzr; svc 0; cbnz x0, parent; ldp x9, x0, [sp], 16; mov x29, 0;
+        # mov x30, 0; blr x9; mov x0, 0; mov x8, 93; svc 0; brk 0; parent: ret.
         if (self.arm) {
             exported.push(self.stub('koji_thread_clone', wordBytes([0xA9BF0C22, 0xD2801B88, 0xAA1F03E2, 0xAA1F03E3, 0xAA1F03E4, 0xD4000001, 0xB5000120, 0xA8C103E9, 0xD280001D, 0xD280001E, 0xD63F0120, 0xD2800000, 0xD2800BA8, 0xD4000001, 0xD4200000, 0xD65F03C0])))
         } else {
@@ -407,19 +407,19 @@ function Native.runtimeCode(mut self): Export[] {
         }
     }
 
-    // Where the program starts itself (Linux): `_start` (linker.kj) calls koji_linux_start with the
-    // stack the kernel gave, its words the count of the arguments, the arguments and a 0, the
-    // variables of the environment and a 0, then the auxiliary vector (pairs of a type and a value,
-    // up to a type 0). It calls `main` with the count, the arguments and the variables, as the C
-    // library does, then ends the process with its result (exit_group). errno is a word of the
-    // block of each thread (`threadErrno`); the threads that help never touch it.
+    # Where the program starts itself (Linux): `_start` (linker.kj) calls koji_linux_start with the
+    # stack the kernel gave, its words the count of the arguments, the arguments and a 0, the
+    # variables of the environment and a 0, then the auxiliary vector (pairs of a type and a value,
+    # up to a type 0). It calls `main` with the count, the arguments and the variables, as the C
+    # library does, then ends the process with its result (exit_group). errno is a word of the
+    # block of each thread (`threadErrno`); the threads that help never touch it.
     if (kernelCalls()) {
         self.alignData(8)
         immut hardwareWord = self.data.length()
         self.dataWord(0)
         exported.push({ name: 'koji_hardware', at: hardwareWord, size: 8, section: 3 })
-        // The vDSO (koji:linux): its address (0 where the kernel gave none), then its clock_gettime
-        // once looked for (0 not yet, 1 none).
+        # The vDSO (koji:linux): its address (0 where the kernel gave none), then its clock_gettime
+        # once looked for (0 not yet, 1 none).
         immut vdsoWords = self.data.length()
         self.dataWord(0)
         self.dataWord(0)
@@ -440,9 +440,9 @@ function Native.runtimeCode(mut self): Export[] {
         start.add(MCall(MExternal('koji_system_call'), [MImm(if (self.arm) { 94 } else { 231 }), MReg(result), MImm(0), MImm(0), MImm(0), MImm(0), MImm(0)], []))
         start.end(MReturn([]), -1)
         exported.push(self.exportCode(start))
-        // `main` keeps the environment and the capabilities of the processor first, from the
-        // variables it is given: by koji_linux_start, or by the C library (as its third argument)
-        // where the program calls shared libraries (`foreign`) and the C library starts it.
+        # `main` keeps the environment and the capabilities of the processor first, from the
+        # variables it is given: by koji_linux_start, or by the C library (as its third argument)
+        # where the program calls shared libraries (`foreign`) and the C library starts it.
         mut keep = builder('koji_linux_keep', [false], [])
         keep.add(MStore(MSymbol('koji_environment', 0), MReg(keep.params[0]), 8))
         self.keepHardware(mut keep, keep.params[0])
@@ -450,8 +450,8 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push(self.exportCode(keep))
     }
 
-    // The data: the block of the program's first thread (the heads of its pool, the state of its
-    // allocator: `MThread`), whether the pool is off, the test to run (-1).
+    # The data: the block of the program's first thread (the heads of its pool, the state of its
+    # allocator: `MThread`), whether the pool is off, the test to run (-1).
     self.alignData(16)
     immut thread = self.data.length()
 
@@ -460,7 +460,7 @@ function Native.runtimeCode(mut self): Export[] {
     }
 
     exported.push({ name: 'koji_thread', at: thread, size: threadBytes, section: 3 })
-    // The blocks of the threads that run Koji: the first thread's alone, until others start.
+    # The blocks of the threads that run Koji: the first thread's alone, until others start.
     immut list = self.data.length()
     self.dataWord(1)
     self.dataRelocations.push({ at: self.data.length(), symbol: 'koji_thread', kind: absolute64, addend: 0 })
@@ -474,19 +474,19 @@ function Native.runtimeCode(mut self): Export[] {
     immut off = self.data.length()
     self.dataWord(0)
     exported.push({ name: 'koji_pool_off', at: off, size: 8, section: 3 })
-    // Not 0 where the flags of the floats are not kept (under valgrind): the checks of floats that
-    // read them then test each value (see `groupedChecks`).
+    # Not 0 where the flags of the floats are not kept (under valgrind): the checks of floats that
+    # read them then test each value (see `groupedChecks`).
     immut unkept = self.data.length()
     self.dataWord(0)
     exported.push({ name: 'koji_float_flags_unkept', at: unkept, size: 8, section: 3 })
-    // The lock of the tables of the library made the first time they are needed (koji:text...),
-    // there before any module starts.
+    # The lock of the tables of the library made the first time they are needed (koji:text...),
+    # there before any module starts.
     immut tables = self.data.length()
     self.dataWord(0)
     exported.push({ name: 'koji_tables_word', at: tables, size: 8, section: 3 })
     exported.push(self.addressFunction('koji_tables_lock', 'koji_tables_word'))
-    // The lists of blocks of the pool that the threads give each other (koji:memory), one for each
-    // size in words.
+    # The lists of blocks of the pool that the threads give each other (koji:memory), one for each
+    # size in words.
     immut exchange = self.data.length()
 
     for _ in range(18) {
@@ -513,8 +513,8 @@ function Native.runtimeCode(mut self): Export[] {
     flagsOff.add(MStore(MSymbol('koji_float_flags_unkept', 0), MImm(1), 8))
     flagsOff.end(MReturn([]), -1)
     exported.push(self.exportCode(flagsOff))
-    // The variable of C `environ`, through the table of the linker (on macOS, its address from
-    // _NSGetEnviron). Where the program starts itself (Linux), the object of the program has it.
+    # The variable of C `environ`, through the table of the linker (on macOS, its address from
+    # _NSGetEnviron). Where the program starts itself (Linux), the object of the program has it.
     mut environment = builder('koji_system_environment', [], [false])
     immut place = environment.register(false)
     immut value = environment.register(false)
@@ -527,7 +527,7 @@ function Native.runtimeCode(mut self): Export[] {
         FromEntry => fromLibrary = false
     }
 
-    // The environment the entry keeps.
+    # The environment the entry keeps.
     if (not fromLibrary) {
         self.alignData(8)
         immut environmentWord = self.data.length()
@@ -535,7 +535,7 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push({ name: 'koji_environment', at: environmentWord, size: 8, section: 3 })
     }
 
-    // errno, where the runtime makes the calls of the system: a word of the block of each thread.
+    # errno, where the runtime makes the calls of the system: a word of the block of each thread.
     if (ownCalls()) { exported.push(self.threadFunction('koji_errno_place', threadErrno)) }
 
     if (fromLibrary) {
@@ -544,9 +544,9 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push(self.exportCode(environment))
     }
 
-    // A description of items (KojiElementType): its size, then its functions retain, release,
-    // repr, equal, compare, hash, display and mark (shared by tasks: see "Several threads" in
-    // doc/design.md), 0 for none.
+    # A description of items (KojiElementType): its size, then its functions retain, release,
+    # repr, equal, compare, hash, display and mark (shared by tasks: see "Several threads" in
+    # doc/design.md), 0 for none.
     immut counted = ['retain', 'release', 'repr', 'equal', '', 'hash', '', 'mark']
     immut ordered = ['', '', 'repr', 'equal', 'compare', 'hash', '', '']
     immut descriptions: Map[string, int] = ['int': 8, 'float': 8, 'decimal': 16, 'u128': 16, 'bool': 1, 'char': 4, 'byte': 1, 'string': 8, 'list': 8, 'record': 8, 'map': 8, 'closure': 8, 'void': 0]
@@ -573,7 +573,7 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push({ name: `koji_element_${kind}`, at: at, size: 72, section: 3 })
     }
 
-    // The functions of a description, for an item at an address (and another): through its words.
+    # The functions of a description, for an item at an address (and another): through its words.
     mut size = builder('koji_element_size', [false], [false])
     immut found = size.register(false)
     size.add(MLoad(found, MBase(size.params[0], 0), 8))
@@ -591,7 +591,7 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push(self.exportCode(code))
     }
 
-    // Retain, release and mark: none when the items hold no references.
+    # Retain, release and mark: none when the items hold no references.
     for named in ['koji_element_retain', 'koji_element_release', 'koji_element_mark'] {
         immut offset = match (named) {
             'koji_element_retain' => 8
@@ -636,7 +636,7 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push(self.exportCode(code))
     }
 
-    // The display, or else the repr.
+    # The display, or else the repr.
     mut text = builder('koji_element_text', [false, false], [false])
     immut shown = text.register(false)
     immut written = text.register(false)
@@ -650,14 +650,14 @@ function Native.runtimeCode(mut self): Export[] {
     text.end(MReturn([MReg(written)]), -1)
     exported.push(self.exportCode(text))
 
-    // `call(comparison, a, b)`.
+    # `call(comparison, a, b)`.
     mut before = builder('koji_call_before', [false, false, false, false], [false])
     immut answer = before.register(false)
     before.add(MCall(MIndirect(MReg(before.params[0])), [MReg(before.params[1]), MReg(before.params[2]), MReg(before.params[3])], [answer]))
     before.end(MReturn([MReg(answer)]), -1)
     exported.push(self.exportCode(before))
 
-    // The code of a closure with its environment and the two items at addresses, by their types.
+    # The code of a closure with its environment and the two items at addresses, by their types.
     for kind in ['int', 'string', 'list', 'record', 'map', 'closure', 'float', 'bool', 'byte', 'char', 'decimal', 'u128'] {
         mut code = builder(`koji_before_${kind}`, [false, false, false], [false])
         immut closure = code.params[0]
@@ -694,8 +694,8 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push(self.exportCode(code))
     }
 
-    // Records: a reference more; a reference less, the last one freeing it by its type
-    // (`free`, its word 3); the text of an opaque one (`display`, its word 4).
+    # Records: a reference more; a reference less, the last one freeing it by its type
+    # (`free`, its word 3); the text of an opaque one (`display`, its word 4).
     mut retain = builder('koji_record_retain', [false], [])
     retain.add(MRetain(MReg(retain.params[0])))
     retain.end(MReturn([]), -1)
@@ -725,10 +725,10 @@ function Native.runtimeCode(mut self): Export[] {
     return exported
 }
 
-// Keeps what the runtime takes of the auxiliary vector (pairs of a type and a value, up to a type 0)
-// past the variables of the environment at `variables` and their 0: the capabilities of the
-// processor (AT_HWCAP, 16) in `koji_hardware`, the address of the vDSO (AT_SYSINFO_EHDR, 33) in
-// `koji_vdso`. The code goes on in a block of its own after it.
+# Keeps what the runtime takes of the auxiliary vector (pairs of a type and a value, up to a type 0)
+# past the variables of the environment at `variables` and their 0: the capabilities of the
+# processor (AT_HWCAP, 16) in `koji_hardware`, the address of the vDSO (AT_SYSINFO_EHDR, 33) in
+# `koji_vdso`. The code goes on in a block of its own after it.
 function Native.keepHardware(self, mut start: MBuilder, variables: int) {
     immut walking = start.register(false)
     immut kind = start.register(false)
@@ -760,8 +760,8 @@ function Native.keepHardware(self, mut start: MBuilder, variables: int) {
     start.end(MJump(auxiliary), run)
 }
 
-// The address of errno into `place`: the program's own word where it makes the calls of the system
-// itself, else what the function of the C library for it gives.
+# The address of errno into `place`: the program's own word where it makes the calls of the system
+# itself, else what the function of the C library for it gives.
 function Native.errnoPlace(self, mut code: MBuilder, place: int) {
     if (ownCalls()) {
         code.add(MAddressOf(place, MThread(threadErrno)))
@@ -771,7 +771,7 @@ function Native.errnoPlace(self, mut code: MBuilder, place: int) {
     code.add(MCall(self.c(errnoFunction(), 0), [], [place]))
 }
 
-// The bytes of instructions of 4 bytes (arm64), little-endian.
+# The bytes of instructions of 4 bytes (arm64), little-endian.
 function wordBytes(words: int[]): int[] {
     mut bytes: int[] = []
 
@@ -784,13 +784,13 @@ function wordBytes(words: int[]): int[] {
     return bytes
 }
 
-// A function of the machine IR, emitted and exported under its name.
+# A function of the machine IR, emitted and exported under its name.
 function Native.exportCode(mut self, code: MBuilder): Export {
     immut start = self.emitCode(code.code())
     return { name: code.name, at: start, size: self.code.length() - start, section: 1 }
 }
 
-// A function that gives the address of a symbol.
+# A function that gives the address of a symbol.
 function Native.addressFunction(mut self, name: string, symbol: string): Export {
     mut code = builder(name, [], [false])
     immut address = code.register(false)
@@ -799,7 +799,7 @@ function Native.addressFunction(mut self, name: string, symbol: string): Export 
     return self.exportCode(code)
 }
 
-// A function that returns an address in the block of the thread that calls it.
+# A function that returns an address in the block of the thread that calls it.
 function Native.threadFunction(mut self, name: string, offset: int): Export {
     mut code = builder(name, [], [false])
     immut address = code.register(false)
@@ -808,7 +808,7 @@ function Native.threadFunction(mut self, name: string, offset: int): Export {
     return self.exportCode(code)
 }
 
-// A function that reads `width` bytes at an address.
+# A function that reads `width` bytes at an address.
 function Native.loadFunction(mut self, name: string, at: MAddress, width: int): Export {
     mut code = builder(name, [], [false])
     immut value = code.register(false)
@@ -817,18 +817,18 @@ function Native.loadFunction(mut self, name: string, at: MAddress, width: int): 
     return self.exportCode(code)
 }
 
-// The threads of the runtime (see "The threads of the runtime" in doc/internals.md), code that runs no
-// Koji: the threads that help with the calls that block, each taking jobs (a KojiJob: its code, 6 arguments, its result, errno, the task that waits, done, 2 words of its own) from a pipe
-// and giving them back through another; the thread that ticks for preemption; the job of each call
-// that blocks of the library, and running a job (on this thread when the task is alone). Their
-// state, which koji:prelude starts and stops: the pipes of the jobs, whether the clock ticks, the
-// pipe that wakes it, and the flags of preemption of the threads that run Koji (`threadPreempt`
-// of their blocks, `koji_thread_list`), which it sets.
+# The threads of the runtime (see "The threads of the runtime" in doc/internals.md), code that runs no
+# Koji: the threads that help with the calls that block, each taking jobs (a KojiJob: its code, 6 arguments, its result, errno, the task that waits, done, 2 words of its own) from a pipe
+# and giving them back through another; the thread that ticks for preemption; the job of each call
+# that blocks of the library, and running a job (on this thread when the task is alone). Their
+# state, which koji:prelude starts and stops: the pipes of the jobs, whether the clock ticks, the
+# pipe that wakes it, and the flags of preemption of the threads that run Koji (`threadPreempt`
+# of their blocks, `koji_thread_list`), which it sets.
 function Native.threadsCode(mut self): Export[] {
     mut exported: Export[] = []
     self.alignData(8)
-    // Words: the pipe of the jobs (read, write), of the jobs done, whether the clock ticks, the pipe
-    // that wakes it (-1 for none).
+    # Words: the pipe of the jobs (read, write), of the jobs done, whether the clock ticks, the pipe
+    # that wakes it (-1 for none).
     immut state = self.data.length()
 
     for word in [-1, -1, -1, -1, 0, -1, -1] {
@@ -842,9 +842,9 @@ function Native.threadsCode(mut self): Export[] {
     exported.push(self.exportCode(clear))
     exported.push(self.addressFunction('koji_threads_place', 'koji_threads_state'))
 
-    // A thread that helps (its argument the state): read a job (8 bytes) from the pipe, run it,
-    // keep errno in it, write it to the pipe of the jobs done; an end of the pipe or an error but
-    // EINTR ends the thread.
+    # A thread that helps (its argument the state): read a job (8 bytes) from the pipe, run it,
+    # keep errno in it, write it to the pipe of the jobs done; an end of the pipe or an error but
+    # EINTR ends the thread.
     mut helper = builder('koji_helper', [false], [false])
     immut held = helper.slot(8)
     immut taking = helper.newBlock()
@@ -874,8 +874,8 @@ function Native.threadsCode(mut self): Export[] {
     helper.add(MLoad(called, MBase(job, 0), 8))
     helper.add(MCall(MIndirect(MReg(called)), [MReg(job)], []))
 
-    // Where the runtime makes the calls of the system, the jobs keep their error in the job
-    // themselves.
+    # Where the runtime makes the calls of the system, the jobs keep their error in the job
+    # themselves.
     if (not ownCalls()) {
         self.errnoPlace(mut helper, place)
         helper.add(MLoad(error, MBase(place, 0), 4))
@@ -898,8 +898,8 @@ function Native.threadsCode(mut self): Export[] {
     helper.end(MReturn([MImm(0)]), -1)
     exported.push(self.exportCode(helper))
 
-    // The thread that ticks (its argument the state): stopped, it waits for a byte of its pipe;
-    // ticking, it sleeps 10 ms and sets the flag.
+    # The thread that ticks (its argument the state): stopped, it waits for a byte of its pipe;
+    # ticking, it sleeps 10 ms and sets the flag.
     mut ticker = builder('koji_ticker', [false], [false])
     immut oneByte = ticker.slot(8)
     immut time = ticker.slot(16)
@@ -955,7 +955,7 @@ function Native.threadsCode(mut self): Export[] {
     ticker.end(MJump(each), stopped)
     ticker.end(MReturn([MImm(0)]), -1)
     exported.push(self.exportCode(ticker))
-    // On Windows, a thread starts by its convention: at an adapter that calls the code of Koji.
+    # On Windows, a thread starts by its convention: at an adapter that calls the code of Koji.
     if (threadAdapters()) {
         exported.push(self.windowsAdapter('koji_helper_start', 'koji_helper'))
         exported.push(self.windowsAdapter('koji_ticker_start', 'koji_ticker'))
@@ -965,13 +965,13 @@ function Native.threadsCode(mut self): Export[] {
 
     exported.push(self.addressFunction('koji_helper_code', if (threadAdapters()) { 'koji_helper_start' } else { 'koji_helper' }))
     exported.push(self.addressFunction('koji_ticker_code', if (threadAdapters()) { 'koji_ticker_start' } else { 'koji_ticker' }))
-    // The threads of tasks (koji:task), and that of the test of the allocator (koji:memory), which
-    // run Koji.
+    # The threads of tasks (koji:task), and that of the test of the allocator (koji:memory), which
+    # run Koji.
     exported.push(self.addressFunction('koji_thread_code', if (threadAdapters()) { 'koji_thread_start' } else { 'koji_thread_main' }))
     exported.push(self.addressFunction('koji_memory_test_code', if (threadAdapters()) { 'koji_memory_test_start' } else { 'koji_memory_test_worker' }))
 
-    // A job: run here when the task is alone (koji_task_alone), else by a thread that helps while
-    // the task waits (koji_task_offload), errno then the job's: its result.
+    # A job: run here when the task is alone (koji_task_alone), else by a thread that helps while
+    # the task waits (koji_task_offload), errno then the job's: its result.
     mut blocking = builder('koji_task_blocking', [false], [false])
     immut given = blocking.params[0]
     immut alone = blocking.register(false)
@@ -985,7 +985,7 @@ function Native.threadsCode(mut self): Export[] {
     blocking.add(MLoad(run, MBase(given, 0), 8))
     blocking.add(MCall(MIndirect(MReg(run)), [MReg(given)], []))
 
-    // A job of the runtime keeps its error in the job, here too: errno then the job's.
+    # A job of the runtime keeps its error in the job, here too: errno then the job's.
     if (ownCalls()) {
         immut place = blocking.register(false)
         immut error = blocking.register(false)
@@ -1007,13 +1007,13 @@ function Native.threadsCode(mut self): Export[] {
     blocking.end(MReturn([MReg(result)]), -1)
     exported.push(self.exportCode(blocking))
 
-    // The calls that block of the library (std/file.kj, std/system.kj): the function of C, its
-    // arguments, and whether it gives an `int` of C (sign-extended into the result of the job).
+    # The calls that block of the library (std/file.kj, std/system.kj): the function of C, its
+    # arguments, and whether it gives an `int` of C (sign-extended into the result of the job).
     immut calls: Map[string, int[]] = ['getline': [3, 0], 'fread': [4, 0], 'waitpid': [3, 1], 'poll': [3, 1], 'fopen': [2, 0], 'readv': [3, 0], 'writev': [3, 0], 'opendir': [1, 0], 'readdir': [1, 0], 'access': [2, 1], 'unlink': [1, 1], 'mkdir': [2, 1]]
 
     for name in ['getline', 'fread', 'waitpid', 'poll', 'fopen', 'readv', 'writev', 'opendir', 'readdir', 'access', 'unlink', 'mkdir'] {
         immut shape = calls[name]
-        // The code of the job: the function with the arguments of the job, its result in it.
+        # The code of the job: the function with the arguments of the job, its result in it.
         mut code = builder(`koji_job_${name}`, [false], [])
         mut args: MValue[] = []
 
@@ -1025,8 +1025,8 @@ function Native.threadsCode(mut self): Export[] {
 
         immut value = code.register(false)
 
-        // Where the runtime makes the calls of the system, the function of the job is its own
-        // (koji_linux_fopen), given the job, where it keeps its error, and gives a word.
+        # Where the runtime makes the calls of the system, the function of the job is its own
+        # (koji_linux_fopen), given the job, where it keeps its error, and gives a word.
         if (ownCalls()) {
             mut withJob: MValue[] = [MReg(code.params[0])]
             withJob += args
@@ -1040,9 +1040,9 @@ function Native.threadsCode(mut self): Export[] {
         code.add(MStore(MBase(code.params[0], 56), MReg(value), 8))
         code.end(MReturn([]), -1)
         exported.push(self.exportCode(code))
-        // The function the library calls: the job in its frame (the arguments, the rest zero: the
-        // result, errno, the task that waits and whether it is done, which koji:task keeps, and
-        // two words of the job's own, at 88 and 96), then koji_task_blocking.
+        # The function the library calls: the job in its frame (the arguments, the rest zero: the
+        # result, errno, the task that waits and whether it is done, which koji:task keeps, and
+        # two words of the job's own, at 88 and 96), then koji_task_blocking.
         mut classes: boolean[] = []
 
         for _ in range(shape[0]) {
@@ -1070,17 +1070,17 @@ function Native.threadsCode(mut self): Export[] {
     return exported
 }
 
-// The function a job calls where the runtime does not make the calls of the system itself (macOS):
-// that of C, but for the streams, which are the runtime's (koji_macos_fopen): `stdio` is a layer of
-// the C library above the calls of the system.
+# The function a job calls where the runtime does not make the calls of the system itself (macOS):
+# that of C, but for the streams, which are the runtime's (koji_macos_fopen): `stdio` is a layer of
+# the C library above the calls of the system.
 function Native.job(self, name: string, count: int): MCallee {
     if (name in ['fopen', 'fread', 'getline']) { return MExternal(`koji_${systemName()}_${name}`) }
 
     return self.c(name, count)
 }
 
-// A function of C: on Windows, by its convention (as a variadic one, see callForeign of
-// mirlower.kj), under the name of the C library of Windows (`read` is `_read`).
+# A function of C: on Windows, by its convention (as a variadic one, see callForeign of
+# mirlower.kj), under the name of the C library of Windows (`read` is `_read`).
 function Native.c(self, name: string, count: int): MCallee {
     if (not windowsCalls()) { return MExternal(name) }
 
@@ -1095,24 +1095,24 @@ function Native.c(self, name: string, count: int): MCallee {
     return MVariadic(renamed, count)
 }
 
-// The start of a thread on Windows (its argument in rcx), for the code of Koji (System V, its
-// argument in rdi): rsi, rdi and xmm6 to xmm15, which Windows keeps across calls and the code of
-// Koji does not, saved around the call.
+# The start of a thread on Windows (its argument in rcx), for the code of Koji (System V, its
+# argument in rdi): rsi, rdi and xmm6 to xmm15, which Windows keeps across calls and the code of
+# Koji does not, saved around the call.
 function Native.windowsAdapter(mut self, name: string, target: string): Export {
     while (self.code.length() % 16 != 0) {
         self.code.push(0xCC)
     }
 
     immut at = self.code.length()
-    // push rsi; push rdi; sub rsp, 168
+    # push rsi; push rdi; sub rsp, 168
     self.bytes([0x56, 0x57, 0x48, 0x81, 0xEC, 0xA8, 0x00, 0x00, 0x00])
 
-    // movdqu [rsp + 16 * i], xmm(6 + i)
+    # movdqu [rsp + 16 * i], xmm(6 + i)
     for i in range(10) {
         self.saveXmm(6 + i, 16 * i, 0x7F)
     }
 
-    // mov rdi, rcx; call target
+    # mov rdi, rcx; call target
     self.bytes([0x48, 0x89, 0xCF, 0xE8])
     self.relocation(target, plt32, -4)
     self.int32(0)
@@ -1121,12 +1121,12 @@ function Native.windowsAdapter(mut self, name: string, target: string): Export {
         self.saveXmm(6 + i, 16 * i, 0x6F)
     }
 
-    // add rsp, 168; pop rdi; pop rsi; ret
+    # add rsp, 168; pop rdi; pop rsi; ret
     self.bytes([0x48, 0x81, 0xC4, 0xA8, 0x00, 0x00, 0x00, 0x5F, 0x5E, 0xC3])
     return { name: name, at: at, size: self.code.length() - at, section: 1 }
 }
 
-// movdqu [rsp + offset], xmm (opcode 0x7F), or movdqu xmm, [rsp + offset] (0x6F).
+# movdqu [rsp + offset], xmm (opcode 0x7F), or movdqu xmm, [rsp + offset] (0x6F).
 function Native.saveXmm(mut self, register: int, offset: int, opcode: int) {
     self.code.push(0xF3)
 
@@ -1136,16 +1136,16 @@ function Native.saveXmm(mut self, register: int, offset: int, opcode: int) {
     self.int32(offset)
 }
 
-// The open block of a call that failed: again (`again`) when errno is EINTR, else `otherwise`.
+# The open block of a call that failed: again (`again`) when errno is EINTR, else `otherwise`.
 function Native.unlessInterrupted(mut self, mut code: MBuilder, again: int, otherwise: int, result: int) {
-    // A call of the kernel gives minus the error itself.
+    # A call of the kernel gives minus the error itself.
     if (kernelCalls()) {
         code.end(MBranch('eq', MReg(result), MImm(-4), again, otherwise), -1)
         return
     }
 
-    // The functions of the system's DLLs that the runtime calls are not interrupted (Windows has no
-    // signals).
+    # The functions of the system's DLLs that the runtime calls are not interrupted (Windows has no
+    # signals).
     if (ownCalls()) {
         code.end(MJump(otherwise), -1)
         return
@@ -1158,9 +1158,9 @@ function Native.unlessInterrupted(mut self, mut code: MBuilder, again: int, othe
     code.end(MBranch('eq', MReg(error), MImm(4), again, otherwise), -1)
 }
 
-// A call of the threads that help and of the ticker (read, write, nanosleep): of the kernel where
-// programs make them (Linux: an error is then minus its number), else a function of the runtime
-// where it makes the calls of the system (koji_windows_read), else of the C library.
+# A call of the threads that help and of the ticker (read, write, nanosleep): of the kernel where
+# programs make them (Linux: an error is then minus its number), else a function of the runtime
+# where it makes the calls of the system (koji_windows_read), else of the C library.
 function Native.systemCall(self, name: string, args: MValue[], results: int[]): MInstruction {
     if (not kernelCalls()) {
         if (ownCalls()) { return MCall(MExternal(`koji_${systemName()}_${name}`), args, results) }
@@ -1180,7 +1180,7 @@ function Native.systemCall(self, name: string, args: MValue[], results: int[]): 
     return MCall(MExternal('koji_system_call'), all, results)
 }
 
-// A function of the runtime of these bytes, aligned on 16 bytes.
+# A function of the runtime of these bytes, aligned on 16 bytes.
 function Native.stub(mut self, name: string, code: int[]): Export {
     while (self.code.length() % 16 != 0) {
         self.code.push(0xCC)
@@ -1191,9 +1191,9 @@ function Native.stub(mut self, name: string, code: int[]): Export {
     return { name: name, at: at, size: code.length(), section: 1 }
 }
 
-// A function C calls by its name: its arguments of the types of C made words (an `int`
-// sign-extended, a `bool` or a byte in its low byte), the function called, then the strings it
-// took released (their references were the caller's).
+# A function C calls by its name: its arguments of the types of C made words (an `int`
+# sign-extended, a `bool` or a byte in its low byte), the function called, then the strings it
+# took released (their references were the caller's).
 function Native.forC(mut self, found: IrForC): Export {
     immut routine = self.program.functions[found.function]
     mut classes: boolean[] = []
@@ -1218,8 +1218,8 @@ function Native.forC(mut self, found: IrForC): Export {
 
     immut results = if (routine.returns == VoidTy) { [] } else { if (words(routine.returns) == 2) { [false, false] } else { [routine.returns == FloatTy] } }
 
-    // Nothing to convert (words of 64 bits, no pair, no string taken): C calls the function of Koji
-    // itself, which keeps its convention, and its name is that of the function (no code between).
+    # Nothing to convert (words of 64 bits, no pair, no string taken): C calls the function of Koji
+    # itself, which keeps its convention, and its name is that of the function (no code between).
     if (pairs.length() == 0 and results.length() <= 1) {
         mut plain = true
 
@@ -1291,7 +1291,7 @@ function words(ty: Ty): int {
     }
 }
 
-// The runtime's name for the values of a managed type (`string` in `koji_string_retain`).
+# The runtime's name for the values of a managed type (`string` in `koji_string_retain`).
 function managed(ty: Ty): Option[string] {
     return match (ty) {
         StrTy => Some('string')
@@ -1323,13 +1323,13 @@ function elementName(ty: Ty): string {
     }
 }
 
-// The descriptions of the records (KojiRecordType of the prelude), in .data: for each variant, its
-// name, its fields (their names, the descriptions of their types, of their records, and their
-// places when one is of two words), then the type.
+# The descriptions of the records (KojiRecordType of the prelude), in .data: for each variant, its
+# name, its fields (their names, the descriptions of their types, of their records, and their
+# places when one is of two words), then the type.
 function Native.recordDescriptions(mut self) {
     immut records = self.program.records
 
-    // Their places first: a field can be of a record described later.
+    # Their places first: a field can be of a record described later.
     mut places: int[] = []
 
     for id in range(records.length()) {
@@ -1353,7 +1353,7 @@ function Native.recordDescriptions(mut self) {
     for id in range(records.length()) {
         immut record = records[id]
         immut base = places[id]
-        // The type: name, variant count, variants, free, display.
+        # The type: name, variant count, variants, free, display.
         immut variants = base + 40
         mut next = variants + 48 * record.variants.length()
         self.pointerToText(base, record.name.split('[')[0])
@@ -1408,10 +1408,10 @@ function Native.recordDescriptions(mut self) {
     }
 }
 
-// The functions that free the records of each type (the function of its description): the managed
-// fields of its variant released, then its block back to the pool (inline, unless the pool is off
-// or the block is large); and the text of an opaque record without a function to show it. Where
-// each starts.
+# The functions that free the records of each type (the function of its description): the managed
+# fields of its variant released, then its block back to the pool (inline, unless the pool is off
+# or the block is large); and the text of an opaque record without a function to show it. Where
+# each starts.
 function Native.recordFunctions(mut self): int[] {
     immut records = self.program.records
     mut starts: int[] = []
@@ -1422,7 +1422,7 @@ function Native.recordFunctions(mut self): int[] {
         immut held = code.params[0]
         immut tag = code.register(false)
         code.add(MLoad(tag, MBase(held, 16), 8))
-        // Many variants: a table of jumps, by the variant.
+        # Many variants: a table of jumps, by the variant.
         immut table = record.variants.length() >= 4
         mut blocks: int[] = []
 
@@ -1438,7 +1438,7 @@ function Native.recordFunctions(mut self): int[] {
 
         for index in range(record.variants.length()) {
             immut fields = record.variants[index].fields
-            // The block after this variant: the next one's (or that of the next test).
+            # The block after this variant: the next one's (or that of the next test).
             mut following = if (index + 1 < blocks.length()) { blocks[index + 1] } else { -1 }
 
             if (not table) {
@@ -1506,8 +1506,8 @@ function Native.recordFunctions(mut self): int[] {
     return starts
 }
 
-// The code of the jobs of the `blocking` functions called: it calls the function of the library
-// with the arguments of the job, and keeps its result in the job.
+# The code of the jobs of the `blocking` functions called: it calls the function of the library
+# with the arguments of the job, and keeps its result in the job.
 function Native.trampolineCode(mut self) {
     for use in self.trampolineUses {
         if (self.trampolines.has(use.symbol)) { continue }
@@ -1544,7 +1544,7 @@ function Native.trampolineCode(mut self) {
         self.trampolines[use.symbol] = self.emitCode(code.code())
     }
 
-    // The references to them: relocations to their places in the code.
+    # The references to them: relocations to their places in the code.
     for use in self.trampolineUses {
         immut target = match (self.trampolines.get(use.symbol)) {
             Some(found) => found
@@ -1554,7 +1554,7 @@ function Native.trampolineCode(mut self) {
     }
 }
 
-// An address in .data of a function that is at `offset` of the code (known now).
+# An address in .data of a function that is at `offset` of the code (known now).
 function Native.patchDataFunction(mut self, at: int, offset: int) {
     self.dataRelocations.push({ at: at, symbol: '.text', kind: absolute64, addend: offset })
 }
@@ -1572,18 +1572,18 @@ function Native.pointerToData(mut self, at: int, target: int) {
     self.dataRelocations.push({ at: at, symbol: '.data', kind: absolute64, addend: target })
 }
 
-// Functions
+# Functions
 
-// A function through the machine IR: lowered (mirlower.kj), its registers allocated (mirregs.kj),
-// encoded for x86-64 (x64.kj), then put in the object: its code, its relocations, its calls of
-// functions of the program and its texts.
+# A function through the machine IR: lowered (mirlower.kj), its registers allocated (mirregs.kj),
+# encoded for x86-64 (x64.kj), then put in the object: its code, its relocations, its calls of
+# functions of the program and its texts.
 function Native.generateMir(mut self, id: int) {
     immut routine = self.program.functions[id]
     immut preemptible = routine.file != 'task' and not self.program.library
     immut context: MirContext = { globals: self.globals, strings: self.strings, records: self.records, borrowed: self.borrowed, constants: self.constants, seen: self.seen }
     immut code = lowerMir(self.program, id, context, preemptible)
 
-    // KOJI_MIR_DUMP=name: the machine IR of the function `name`, printed.
+    # KOJI_MIR_DUMP=name: the machine IR of the function `name`, printed.
     if (system.env('KOJI_MIR_DUMP') == Some(routine.name)) {
         for line in mirText(code) {
             print(line)
@@ -1592,8 +1592,8 @@ function Native.generateMir(mut self, id: int) {
     self.starts.push(self.emitCode(code))
 }
 
-// A function of the machine IR, its registers allocated and encoded, put in the object: its code, its
-// relocations, its calls of functions of the program and its texts. Where it starts.
+# A function of the machine IR, its registers allocated and encoded, put in the object: its code, its
+# relocations, its calls of functions of the program and its texts. Where it starts.
 function Native.emitCode(mut self, given: MFunctionCode): int {
     immut code = placedColdBlocks(laneRounds(unrolledLoops(versionedLoops(steppedLoops(unreadValues(boundedSteps(propagatedCopies(hoistedLoads(reusedLoads(reachedBlocks(foldedCopies(groupedChecks(coveredChecks(joinedBlocks(signedComparisons(sharedValues(given)))), not self.arm)))))))))))))
     immut emitted = if (self.arm) { emitA64(code, allocate(code, a64Registers), variadicsOnStack()) } else { emitX64(code, allocate(code, x64Registers), windowsCalls()) }
@@ -1602,7 +1602,7 @@ function Native.emitCode(mut self, given: MFunctionCode): int {
     append(mut self.code, emitted.code)
 
     for relocation in emitted.relocations {
-        // The code of the job of a function that blocks (see `trampolineCode`).
+        # The code of the job of a function that blocks (see `trampolineCode`).
         if (relocation.symbol.startsWith('trampoline:')) {
             immut name = relocation.symbol['trampoline:'.length()..relocation.symbol.length()]
             self.trampolineUses.push({ at: start + relocation.at, symbol: name, kind: relocation.kind, addend: relocation.addend })
@@ -1652,7 +1652,7 @@ function Native.bytes(mut self, values: int[]) {
     }
 }
 
-// A word of the constants in .rodata (each once, on a multiple of 8): its offset.
+# A word of the constants in .rodata (each once, on a multiple of 8): its offset.
 function Native.word(mut self, value: int): int {
     match (self.words.get(value)) {
         Some(offset) => return offset
@@ -1673,7 +1673,7 @@ function Native.word(mut self, value: int): int {
     return offset
 }
 
-// A string of C in .rodata (each once): its offset.
+# A string of C in .rodata (each once): its offset.
 function Native.text(mut self, text: string): int {
     match (self.texts.get(text)) {
         Some(offset) => return offset
@@ -1687,7 +1687,7 @@ function Native.text(mut self, text: string): int {
     return offset
 }
 
-// The code and the data, changed in place (a function given `mut self.code` would get a copy).
+# The code and the data, changed in place (a function given `mut self.code` would get a copy).
 function Native.int32(mut self, number: int) {
     for i in range(4) {
         self.code.push(byte(number >> (8 * i) & 0xFF))
@@ -1730,13 +1730,13 @@ function Native.appendRodata(mut self, bytes: byte[]) {
     }
 }
 
-// Constants
+# Constants
 
-// Bytes
+# Bytes
 
-// The symbols of the object: the functions of Koji (local, named as in Koji, for profilers and
-// debuggers; not those without code, not called on the platform), the functions that free records
-// (and show opaque ones, by the name of their type), then those it defines for others.
+# The symbols of the object: the functions of Koji (local, named as in Koji, for profilers and
+# debuggers; not those without code, not called on the platform), the functions that free records
+# (and show opaque ones, by the name of their type), then those it defines for others.
 function objectSymbols(native: Native, extras: int[], exported: Export[]): ObjectSymbol[] {
     mut symbols: ObjectSymbol[] = []
 
@@ -1761,7 +1761,7 @@ function objectSymbols(native: Native, extras: int[], exported: Export[]): Objec
     return symbols
 }
 
-// The relocations of the code, then those of the data (the address of a word: 257).
+# The relocations of the code, then those of the data (the address of a word: 257).
 function objectRelocations(native: Native): ObjectRelocation[] {
     mut relocations: ObjectRelocation[] = []
 

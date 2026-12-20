@@ -1,9 +1,9 @@
-// The parser of the Koji compiler: tokens to a syntax tree. `kojic dump ast` prints the text of
-// `dump`.
+# The parser of the Koji compiler: tokens to a syntax tree. `kojic dump ast` prints the text of
+# `dump`.
 
 import { Token, Spanned, tokenize, nul } from 'lexer.kj'
 
-// A written type: `int`, `Map[string, int]`, `int[]`, `(int) => string`.
+# A written type: `int`, `Map[string, int]`, `int[]`, `(int) => string`.
 export type TypeExpr = {
     Named(name: string)
     Generic(name: string, args: TypeExpr[])
@@ -11,7 +11,7 @@ export type TypeExpr = {
     FunctionOf(params: TypeExpr[], returns: TypeExpr)
 }
 
-// A handle of a foreign block (`type Database = handle(sqlite3_close)`), and a function.
+# A handle of a foreign block (`type Database = handle(sqlite3_close)`), and a function.
 export type ForeignHandle = {
     name: string
     destructor: string
@@ -19,7 +19,7 @@ export type ForeignHandle = {
 
 export type ForeignFunction = {
     name: string
-    // The name of the function in the library.
+    # The name of the function in the library.
     symbol: string
     params: Param[]
     returns: Option[TypeExpr]
@@ -36,7 +36,7 @@ export type Param = {
 export type TypeParam = {
     name: string
     constraint: Option[string]
-    // `[take T]`: it may stand for a move-only value (a `File`), which the generic code moves.
+    # `[take T]`: it may stand for a move-only value (a `File`), which the generic code moves.
     take: boolean
 }
 
@@ -69,7 +69,7 @@ export type Arm = {
     pattern: Pattern
     guard: Option[Node]
     body: Node
-    // The line of the pattern.
+    # The line of the pattern.
     line: int
 }
 
@@ -88,16 +88,16 @@ export type ObjectEntry = {
     value: Node
 }
 
-// A node of the tree: what it is, and a number that identifies it (the checker records what it
-// finds about each node by this number).
+# A node of the tree: what it is, and a number that identifies it (the checker records what it
+# finds about each node by this number).
 export type Node = {
     id: int
     kind: NodeKind
     span: Span
 }
 
-// Where a node is in its file: its first line and column, and the line and column after it (line 0
-// when unknown: inside an interpolation). Columns count characters, from 1.
+# Where a node is in its file: its first line and column, and the line and column after it (line 0
+# when unknown: inside an interpolation). Columns count characters, from 1.
 export type Span = {
     line: int
     column: int
@@ -107,9 +107,9 @@ export type Span = {
 
 export type NodeKind = {
     IntLiteral(value: int)
-    // A literal with a point or an exponent (`1.5`): a decimal, as written.
+    # A literal with a point or an exponent (`1.5`): a decimal, as written.
     DecimalLiteral(text: string)
-    // A float in hexadecimal (`0x1.8p1`).
+    # A float in hexadecimal (`0x1.8p1`).
     FloatLiteral(value: float, text: string)
     StringNode(value: string)
     Template(parts: Part[])
@@ -137,33 +137,33 @@ export type NodeKind = {
     Assign(op: string, target: Node, value: Node)
     VarDecl(name: string, annotation: Option[TypeExpr], value: Node, isImmut: boolean)
     FunctionDecl(name: string, owner: Option[string], typeParams: TypeParam[], params: Param[], returns: Option[TypeExpr], body: Node)
-    // `extern function sqrt(x: float): float`: a function of the system's C library, for the
-    // standard library (with `koji:unsafe`); `from 'symbol'` names it in the library when the name
-    // is another, and `extern blocking function` is made by a thread that helps (koji:task) while
-    // other tasks are alive.
+    # `extern function sqrt(x: float): float`: a function of the system's C library, for the
+    # standard library (with `koji:unsafe`); `from 'symbol'` names it in the library when the name
+    # is another, and `extern blocking function` is made by a thread that helps (koji:task) while
+    # other tasks are alive.
     ExternDecl(name: string, params: Param[], returns: Option[TypeExpr], symbol: string, blocking: boolean)
-    // `foreign 'library' { ... }`: its handles and functions (compiler/foreign.kj writes their module),
-    // and whether they run one at a time (`foreign 'library' exclusive { ... }`).
+    # `foreign 'library' { ... }`: its handles and functions (compiler/foreign.kj writes their module),
+    # and whether they run one at a time (`foreign 'library' exclusive { ... }`).
     Foreign(library: string, handles: ForeignHandle[], functions: ForeignFunction[], exclusive: boolean)
     TypeDecl(name: string, params: TypeParam[], definition: TypeDef)
     ImportModule(name: string, path: string)
     ImportNames(names: string[], path: string)
     Try(value: Node)
-    // A call of `assert` (the built-in one, unless the program has its own), with the text of its
-    // condition as written, which a failure shows.
+    # A call of `assert` (the built-in one, unless the program has its own), with the text of its
+    # condition as written, which a failure shows.
     Asserted(text: string, call: Node)
-    // `opaque`: other modules use the type, but do not see its structure.
+    # `opaque`: other modules use the type, but do not see its structure.
     Export(declaration: Node, opaque: boolean)
-    // `extern function name(...) { ... }`: a function of Koji that C calls by its name (the library
-    // of the runtime written in Koji, std/koji/).
+    # `extern function name(...) { ... }`: a function of Koji that C calls by its name (the library
+    # of the runtime written in Koji, std/koji/).
     ForC(declaration: Node)
-    // `unsafe mut name = ...`: a `mut` variable of a module of the standard library that its
-    // functions use, made safe for tasks by the module itself, not by the compiler.
+    # `unsafe mut name = ...`: a `mut` variable of a module of the standard library that its
+    # functions use, made safe for tasks by the module itself, not by the compiler.
     Unsafe(declaration: Node)
     Located(line: int, statement: Node)
 }
 
-// Binding powers of the binary operators.
+# Binding powers of the binary operators.
 immut orPower = 1
 immut andPower = 2
 immut notPower = 3
@@ -180,22 +180,22 @@ immut powerPower = 13
 
 type Parser = {
     tokens: Spanned[]
-    // The characters of the source (for the text of an `assert`; none inside an interpolation).
+    # The characters of the source (for the text of an `assert`; none inside an interpolation).
     source: char[]
     position: int
-    // How many loops and functions enclose the current point (for `break` and `return`).
+    # How many loops and functions enclose the current point (for `break` and `return`).
     loopDepth: int
     functionDepth: int
-    // Inside a match arm body, a binary operator on a new line starts the next arm.
+    # Inside a match arm body, a binary operator on a new line starts the next arm.
     newlineEndsExpression: boolean
-    // The id of the next node.
+    # The id of the next node.
     nextId: int
-    // Where the expressions and statements being read start (indexes of tokens): a node starts
-    // where the innermost one does, and ends at the last token read.
+    # Where the expressions and statements being read start (indexes of tokens): a node starts
+    # where the innermost one does, and ends at the last token read.
     starts: int[]
 }
 
-// The token as error messages show it: `'x'`, `'=>'`, `42`, `the end of the file`.
+# The token as error messages show it: `'x'`, `'=>'`, `42`, `the end of the file`.
 export function describe(token: Token): string {
     return match (token) {
         Identifier(name) => `'${name}'`
@@ -223,7 +223,7 @@ function Parser.node(mut self, kind: NodeKind): Node {
     return { id: self.nextId - 1, kind: kind, span: self.spanFrom(if (self.starts.length() > 0) { self.starts[self.starts.length() - 1] } else { self.position - 1 }) }
 }
 
-// A node that wraps another (`Located`, `Export`): where the other is.
+# A node that wraps another (`Located`, `Export`): where the other is.
 function Parser.wrapping(mut self, kind: NodeKind, inner: Node): Node {
     mut node = self.node(kind)
 
@@ -232,7 +232,7 @@ function Parser.wrapping(mut self, kind: NodeKind, inner: Node): Node {
     return node
 }
 
-// From the token `start` to the last token read.
+# From the token `start` to the last token read.
 function Parser.spanFrom(self, start: int): Span {
     immut first = if (start < 0) { 0 } else { start }
     immut last = if (self.position - 1 < first) { first } else { self.position - 1 }
@@ -258,7 +258,7 @@ function Parser.peek(self): Token {
     return self.tokenAt(self.position + 1)
 }
 
-// The line of a token (0 when unknown); past the end, the line of the last one.
+# The line of a token (0 when unknown); past the end, the line of the last one.
 function Parser.lineAt(self, index: int): int {
     if (index < self.tokens.length()) { return self.tokens[index].line }
 
@@ -271,7 +271,7 @@ function Parser.currentLine(self): int {
     return self.lineAt(self.position)
 }
 
-// Whether the current token starts a new line.
+# Whether the current token starts a new line.
 function Parser.atNewLine(self): boolean {
     if (self.position == 0) { return false }
 
@@ -295,8 +295,8 @@ function Parser.isKeyword(self, name: string): boolean {
     return self.current() == Keyword(name)
 }
 
-// An error at the current line.
-// A syntax error at the current token: `line 3:12: message` (`line 3: message` without a column).
+# An error at the current line.
+# A syntax error at the current token: `line 3:12: message` (`line 3: message` without a column).
 function Parser.failure(self, message: string): string {
     immut line = self.currentLine()
 
@@ -305,7 +305,7 @@ function Parser.failure(self, message: string): string {
     return `line ${line}:${self.tokens[self.position].column}: ${message}`
 }
 
-// A syntax error at the token just read.
+# A syntax error at the token just read.
 function Parser.failureBefore(self, message: string): string {
     immut index = self.position - 1
 
@@ -333,11 +333,11 @@ function Parser.expectSymbol(mut self, text: string, description: string): Resul
     return self.expect(Symbol(text), description)
 }
 
-// The keywords that Koji reserves without using them, for messages that point to what it has
-// instead.
+# The keywords that Koji reserves without using them, for messages that point to what it has
+# instead.
 immut reservedWords = Set.from(['var', 'const', 'let', 'interface', 'async', 'await', 'default', 'fallthrough'])
 
-// What Koji has in place of a keyword of other languages that it reserves (`await f()`).
+# What Koji has in place of a keyword of other languages that it reserves (`await f()`).
 function reservedHint(word: string): Option[string] {
     return match (word) {
         'async' => Some("Koji has no 'async': the code of a task is ordinary code, started with the module 'task'")
@@ -348,7 +348,7 @@ function reservedHint(word: string): Option[string] {
     }
 }
 
-// A token that cannot start an expression or a pattern (`what`).
+# A token that cannot start an expression or a pattern (`what`).
 function unexpected(what: string, token: Token): string {
     match (token) {
         Keyword(word) => {
@@ -374,7 +374,7 @@ function Parser.expectIdentifier(mut self, description: string): Result[string, 
     }
 }
 
-// Like `expectIdentifier`, but also accepts keywords (`regex.match`, `{ type: 'x' }`).
+# Like `expectIdentifier`, but also accepts keywords (`regex.match`, `{ type: 'x' }`).
 function Parser.expectName(mut self, description: string): Result[string, string] {
     match (self.current()) {
         Keyword(name) => {
@@ -413,8 +413,8 @@ function Parser.skipSeparators(mut self) {
     }
 }
 
-// After an item of a comma-separated list: whether another item follows (a trailing comma
-// before `close` ends the list).
+# After an item of a comma-separated list: whether another item follows (a trailing comma
+# before `close` ends the list).
 function Parser.another(mut self, close: string): boolean {
     if (not self.isSymbol(',')) { return false }
 
@@ -422,7 +422,7 @@ function Parser.another(mut self, close: string): boolean {
     return not self.isSymbol(close)
 }
 
-// Statements
+# Statements
 
 function Parser.locatedStatement(mut self): Result[Node, string] {
     immut line = self.currentLine()
@@ -441,12 +441,12 @@ function Parser.statement(mut self): Result[Node, string] {
 }
 
 function Parser.statementFrom(mut self): Result[Node, string] {
-    // A test is read by the loop of the top level: here it is inside a block.
+    # A test is read by the loop of the top level: here it is inside a block.
     if (self.startsTest()) { return Err(self.failure('a test can only be at the top level of a file')) }
 
     if (self.startsUnsafe()) { return Err(self.failure("an 'unsafe mut' variable can only be at the top level of a file")) }
 
-    // `extern function`: `extern` is a name anywhere else.
+    # `extern function`: `extern` is a name anywhere else.
     if (self.current() == Identifier('extern') and (self.peek() == Keyword('function') or self.peek() == Identifier('blocking'))) { return self.externDeclaration() }
 
     if (self.startsForeign()) { return Err(self.failure('a foreign block can only be at the top level of a file')) }
@@ -510,7 +510,7 @@ function Parser.returnStatement(mut self): Result[Node, string] {
 
 function assignOperator(token: Token): Option[string] {
     return match (token) {
-        Symbol(text) if (text in ['=', '+=', '-=', '*=', '/=', '**=', '%=', '&=', '|=', '^=', '<<=', '>>=']) => Some(text)
+        Symbol(text) if (text in ['=', '+=', '-=', '*=', '/=', '**=', '//=', '%=', '&=', '|=', '^=', '<<=', '>>=']) => Some(text)
         _ => None
     }
 }
@@ -541,7 +541,7 @@ function Parser.expressionStatement(mut self): Result[Node, string] {
     }
 }
 
-// After the name of a declaration: `[: type] = value`.
+# After the name of a declaration: `[: type] = value`.
 function Parser.declaration(mut self, name: string, isImmut: boolean): Result[Node, string] {
     mut annotation: Option[TypeExpr] = None
 
@@ -555,7 +555,7 @@ function Parser.declaration(mut self, name: string, isImmut: boolean): Result[No
     return Ok(self.node(VarDecl(name, annotation, value, isImmut)))
 }
 
-// Types
+# Types
 
 function Parser.typeList(mut self, close: string): Result[TypeExpr[], string] {
     mut items: TypeExpr[] = []
@@ -575,7 +575,7 @@ function Parser.typeExpression(mut self): Result[TypeExpr, string] {
     mut result = Named('')
 
     if (self.isSymbol('(')) {
-        // A function type `(int, string) => boolean`, or a type in parentheses.
+        # A function type `(int, string) => boolean`, or a type in parentheses.
         self.advance()
         immut params = self.typeList(')')?
         self.expectSymbol(')', "')' in function type")?
@@ -615,9 +615,9 @@ function Parser.typeExpression(mut self): Result[TypeExpr, string] {
     return Ok(result)
 }
 
-// Blocks and loops
+# Blocks and loops
 
-// Inside brackets, line breaks never end an expression.
+# Inside brackets, line breaks never end an expression.
 function Parser.block(mut self): Result[Node, string] {
     immut saved = self.newlineEndsExpression
     self.newlineEndsExpression = false
@@ -651,7 +651,7 @@ function Parser.loopBody(mut self): Result[Node, string] {
     return body
 }
 
-// A function body: `break` and `continue` do not cross functions.
+# A function body: `break` and `continue` do not cross functions.
 function Parser.functionBody(mut self, blockOnly: boolean): Result[Node, string] {
     immut savedLoops = self.loopDepth
     self.loopDepth = 0
@@ -662,7 +662,7 @@ function Parser.functionBody(mut self, blockOnly: boolean): Result[Node, string]
     return body
 }
 
-// Conditions are in parentheses: `(x > 1)`, `not (x > 1)` or `(a) and (b)`.
+# Conditions are in parentheses: `(x > 1)`, `not (x > 1)` or `(a) and (b)`.
 function Parser.condition(mut self, keyword: string): Result[Node, string] {
     mut index = self.position
 
@@ -697,7 +697,7 @@ function Parser.forLoop(mut self): Result[Node, string] {
     return Ok(self.node(For(variable, isMut, iterable, body)))
 }
 
-// Functions
+# Functions
 
 function Parser.param(mut self): Result[Param, string] {
     immut isMut = self.isKeyword('mut')
@@ -742,7 +742,7 @@ function Parser.optionalReturnType(mut self): Result[Option[TypeExpr], string] {
 function Parser.functionDeclaration(mut self): Result[Node, string] {
     self.advance()
     mut name = self.expectIdentifier('function name')?
-    // `function Person.greet(self)`: a method (or associated function) of `Person`.
+    # `function Person.greet(self)`: a method (or associated function) of `Person`.
     mut owner: Option[string] = None
 
     if (self.isSymbol('.')) {
@@ -784,7 +784,7 @@ function Parser.externDeclaration(mut self): Result[Node, string] {
     return Ok(self.node(ExternDecl(name, params, returns, symbol, blocking)))
 }
 
-// `foreign 'library' {`, at the top level.
+# `foreign 'library' {`, at the top level.
 function Parser.startsForeign(self): boolean {
     if (self.current() != Identifier('foreign')) { return false }
 
@@ -794,10 +794,10 @@ function Parser.startsForeign(self): boolean {
     }
 }
 
-// `foreign 'sqlite3' { type Database = handle(sqlite3_close) ... function sqlite3_open(...): CInt }`:
-// handles, and functions without bodies (`blocking function` for those that wait, `from 'symbol'`
-// for another name in the library). `exclusive` after the name: its functions run one at a time
-// (a library that is not safe for threads).
+# `foreign 'sqlite3' { type Database = handle(sqlite3_close) ... function sqlite3_open(...): CInt }`:
+# handles, and functions without bodies (`blocking function` for those that wait, `from 'symbol'`
+# for another name in the library). `exclusive` after the name: its functions run one at a time
+# (a library that is not safe for threads).
 function Parser.foreignBlock(mut self): Result[Node, string] {
     self.advance()
     immut library = self.expectString('the name of the library')?
@@ -858,7 +858,7 @@ function Parser.foreignBlock(mut self): Result[Node, string] {
     return Ok(self.node(Foreign(library, handles, functions, exclusive)))
 }
 
-// Whether the `(` at `open` starts an anonymous function: `(...) =>` or `(...): type =>`.
+# Whether the `(` at `open` starts an anonymous function: `(...) =>` or `(...): type =>`.
 function Parser.lambdaStarts(self, open: int): boolean {
     mut depth = 0
     mut index = open
@@ -891,12 +891,12 @@ function Parser.lambda(mut self): Result[Node, string] {
     return Ok(self.node(Lambda(params, returns, body)))
 }
 
-// Modules
+# Modules
 
 function Parser.export(mut self): Result[Node, string] {
     immut line = self.currentLine()
     self.advance()
-    // `export opaque type`: `opaque` is a name anywhere else.
+    # `export opaque type`: `opaque` is a name anywhere else.
     immut opaque = self.current() == Identifier('opaque') and self.peek() == Keyword('type')
 
     if (opaque) { self.advance() }
@@ -946,9 +946,9 @@ function Parser.importStatement(mut self): Result[Node, string] {
     return Ok(self.node(ImportModule(name, path)))
 }
 
-// Type declarations
+# Type declarations
 
-// Fields `name: type` separated by newlines or commas, up to and including `}`.
+# Fields `name: type` separated by newlines or commas, up to and including `}`.
 function Parser.fields(mut self): Result[Field[], string] {
     mut fields: Field[] = []
 
@@ -1012,7 +1012,7 @@ function Parser.typeParameter(mut self): Result[TypeParam, string] {
     return Ok({ name: name, constraint: constraint, take: moves })
 }
 
-// `[A, B: orderable]` after the name of a generic type or function.
+# `[A, B: orderable]` after the name of a generic type or function.
 function Parser.typeParameters(mut self): Result[TypeParam[], string] {
     mut params: TypeParam[] = []
 
@@ -1045,7 +1045,7 @@ function Parser.typeParameters(mut self): Result[TypeParam[], string] {
     return Ok(params)
 }
 
-// One operand of a type definition: a `{ ... }` body or a type name.
+# One operand of a type definition: a `{ ... }` body or a type name.
 function Parser.typePart(mut self): Result[TypeDef, string] {
     if (not self.isSymbol('{')) { return Ok(Alias(self.typeExpression()?)) }
 
@@ -1118,7 +1118,7 @@ function Parser.variant(mut self): Result[VariantDef, string] {
     return Ok({ name: name, fields: fields })
 }
 
-// Expressions
+# Expressions
 
 function binaryPower(token: Token): int {
     return match (token) {
@@ -1144,6 +1144,7 @@ function binaryPower(token: Token): int {
             '/' => multiplicativePower
             '%' => multiplicativePower
             '**' => powerPower
+            '//' => powerPower
             _ => 0
         }
         _ => 0
@@ -1169,8 +1170,8 @@ function Parser.expressionFrom(mut self, minimum: int): Result[Node, string] {
     mut left = self.prefix()?
 
     while (true) {
-        // Postfix operators bind more tightly than any binary operator. A `(` or `[` on a new
-        // line starts a new statement instead of continuing the previous expression.
+        # Postfix operators bind more tightly than any binary operator. A `(` or `[` on a new
+        # line starts a new statement instead of continuing the previous expression.
         if (self.isSymbol('(') and not self.atNewLine()) {
             left = self.call(left)?
             continue
@@ -1201,8 +1202,8 @@ function Parser.expressionFrom(mut self, minimum: int): Result[Node, string] {
         if (power == 0 or power < minimum) { break }
 
         immut op = operatorText(self.advance())
-        // `**` is right-associative; the others are left-associative.
-        immut next = if (op == '**') { power } else { power + 1 }
+        # `**` and `//` are right-associative; the others are left-associative.
+        immut next = if (op == '**' or op == '//') { power } else { power + 1 }
         immut right = self.expression(next)?
         left = self.node(Binary(op, left, right))
     }
@@ -1210,7 +1211,7 @@ function Parser.expressionFrom(mut self, minimum: int): Result[Node, string] {
     return Ok(left)
 }
 
-// Inside brackets, line breaks never end an expression.
+# Inside brackets, line breaks never end an expression.
 function Parser.groupedExpression(mut self): Result[Node, string] {
     immut saved = self.newlineEndsExpression
     self.newlineEndsExpression = false
@@ -1262,7 +1263,7 @@ function Parser.prefix(mut self): Result[Node, string] {
     }
 }
 
-// After `[` (a list or a map) or `{` (an object): line breaks never end an expression inside.
+# After `[` (a list or a map) or `{` (an object): line breaks never end an expression inside.
 function Parser.grouped(mut self, brackets: boolean): Result[Node, string] {
     immut saved = self.newlineEndsExpression
     self.newlineEndsExpression = false
@@ -1271,7 +1272,7 @@ function Parser.grouped(mut self, brackets: boolean): Result[Node, string] {
     return result
 }
 
-// Called after consuming `{`. Entries are separated by commas or newlines.
+# Called after consuming `{`. Entries are separated by commas or newlines.
 function Parser.objectLiteral(mut self): Result[Node, string] {
     mut entries: ObjectEntry[] = []
 
@@ -1336,7 +1337,7 @@ function Parser.call(mut self, callee: Node): Result[Node, string] {
     return Ok(self.node(Asserted(self.sourceText(first, last), call)))
 }
 
-// The arguments of `assert`, and where its first one (the condition) ends, in `last`.
+# The arguments of `assert`, and where its first one (the condition) ends, in `last`.
 function Parser.assertArguments(mut self, mut last: int): Result[Node[], string] {
     mut args = [self.argument()?]
     last = self.tokens[self.position - 1].end
@@ -1348,12 +1349,12 @@ function Parser.assertArguments(mut self, mut last: int): Result[Node[], string]
     return Ok(args)
 }
 
-// `unsafe mut`: `unsafe`, a word only there.
+# `unsafe mut`: `unsafe`, a word only there.
 function Parser.startsUnsafe(self): boolean {
     return self.current() == Identifier('unsafe') and self.peek() == Keyword('mut')
 }
 
-// `test 'name' { ... }` at the top level of a file: `test`, a word only there, then a string.
+# `test 'name' { ... }` at the top level of a file: `test`, a word only there, then a string.
 function Parser.startsTest(self): boolean {
     if (self.current() != Identifier('test')) { return false }
 
@@ -1363,8 +1364,8 @@ function Parser.startsTest(self): boolean {
     }
 }
 
-// A test: a function of its own, named `test 'name'` (no program can name one so), which only
-// `kojic test` calls. Its name is unique in its file.
+# A test: a function of its own, named `test 'name'` (no program can name one so), which only
+# `kojic test` calls. Its name is unique in its file.
 function Parser.test(mut self, mut tests: Set[string]): Result[Node, string] {
     immut line = self.currentLine()
     immut start = self.position
@@ -1389,17 +1390,17 @@ function Parser.test(mut self, mut tests: Set[string]): Result[Node, string] {
     return Ok(located)
 }
 
-// The name of the function of a test.
+# The name of the function of a test.
 export function testName(name: string): string {
     return `test ${name.debug()}`
 }
 
-// Whether a function is a test (its name is not an identifier).
+# Whether a function is a test (its name is not an identifier).
 export function isTestName(name: string): boolean {
     return name.startsWith('test \'')
 }
 
-// The characters of the source from `start` to `end` (none inside an interpolation).
+# The characters of the source from `start` to `end` (none inside an interpolation).
 function Parser.sourceText(self, start: int, end: int): string {
     mut text = ''
 
@@ -1426,7 +1427,7 @@ function Parser.arguments(mut self): Result[Node[], string] {
     return Ok(args)
 }
 
-// After `[`: a list `[1, 2]`, or a map `['Ana': 30]` (`[:]` is the empty map).
+# After `[`: a list `[1, 2]`, or a map `['Ana': 30]` (`[:]` is the empty map).
 function Parser.brackets(mut self): Result[Node, string] {
     if (self.isSymbol(':')) {
         self.advance()
@@ -1469,7 +1470,7 @@ function Parser.brackets(mut self): Result[Node, string] {
     return Ok(self.node(MapLiteral(entries)))
 }
 
-// The inside of `[...]` after a value: an index `[i]` or a slice `[a..b]`, `[..b]`, `[a..]`.
+# The inside of `[...]` after a value: an index `[i]` or a slice `[a..b]`, `[..b]`, `[a..]`.
 type IndexParts = {
     start: Option[Node]
     isSlice: boolean
@@ -1508,7 +1509,7 @@ function Parser.indexParts(mut self): Result[IndexParts, string] {
     return Ok({ start: start, isSlice: true, end: end })
 }
 
-// After `if`.
+# After `if`.
 function Parser.ifExpression(mut self): Result[Node, string] {
     immut condition = self.condition('if')?
     immut thenBranch = self.block()?
@@ -1523,7 +1524,7 @@ function Parser.ifExpression(mut self): Result[Node, string] {
     return Ok(self.node(If(condition, thenBranch, Some(elseBranch))))
 }
 
-// After `match`.
+# After `match`.
 function Parser.matchExpression(mut self): Result[Node, string] {
     self.expectSymbol('(', "'(' after 'match'")?
     immut scrutinee = self.expression(0)?
@@ -1565,7 +1566,7 @@ function Parser.matchArm(mut self): Result[Arm, string] {
     return Ok({ pattern: pattern, guard: guard, body: body, line: line })
 }
 
-// Arm bodies may be statements such as `x += 1` or `break`, as well as expressions.
+# Arm bodies may be statements such as `x += 1` or `break`, as well as expressions.
 function Parser.armExpression(mut self): Result[Node, string] {
     immut saved = self.newlineEndsExpression
     self.newlineEndsExpression = true
@@ -1634,9 +1635,9 @@ function Parser.pattern(mut self): Result[Pattern, string] {
     }
 }
 
-// Template strings
+# Template strings
 
-// Splits the raw contents of a template string into text and `${...}` expressions.
+# Splits the raw contents of a template string into text and `${...}` expressions.
 function Parser.template(mut self, raw: string, line: int): Result[Node, string] {
     immut chars = raw.chars()
     mut parts: Part[] = []
@@ -1698,7 +1699,7 @@ function Parser.template(mut self, raw: string, line: int): Result[Node, string]
     return Ok(self.node(Template(parts)))
 }
 
-// The expression inside `${...}`, parsed without lines (its errors take the template's line).
+# The expression inside `${...}`, parsed without lines (its errors take the template's line).
 function Parser.interpolation(mut self, source: string, line: int): Result[Node, string] {
     mut tokens: Spanned[] = []
 
@@ -1723,21 +1724,21 @@ function Parser.interpolation(mut self, source: string, line: int): Result[Node,
     return Ok(expression)
 }
 
-// Files
+# Files
 
-// A parsed file: its statements, and the id its nodes did not use (the first one of the next file,
-// so that the nodes of a program have different ids).
+# A parsed file: its statements, and the id its nodes did not use (the first one of the next file,
+# so that the nodes of a program have different ids).
 export type ParsedFile = {
     statements: Node[]
     nextId: int
 }
 
-// The statements of a file, or the message of its syntax error (`line 3: expected ...`).
+# The statements of a file, or the message of its syntax error (`line 3: expected ...`).
 export function parse(source: string): Result[Node[], string] {
     return Ok(parseFrom(source, 0)?.statements)
 }
 
-// Like `parse`, numbering the nodes from `firstId`.
+# Like `parse`, numbering the nodes from `firstId`.
 export function parseFrom(source: string, firstId: int): Result[ParsedFile, string] {
     immut tokens = tokenize(source)
 
@@ -1796,7 +1797,7 @@ export function parseFrom(source: string, firstId: int): Result[ParsedFile, stri
     return Ok({ statements: statements, nextId: parser.nextId })
 }
 
-// The text form of the tree (`kojic dump ast`): one S-expression per node.
+# The text form of the tree (`kojic dump ast`): one S-expression per node.
 
 function optional(node: Option[Node], a: (Node) => string): string {
     return match (node) {
@@ -1825,7 +1826,7 @@ function typeList(types: TypeExpr[]): string {
     return texts.join(', ')
 }
 
-// A written type, as in the source: `int`, `Map[string, int]`, `int[]`, `(int) => string`.
+# A written type, as in the source: `int`, `Map[string, int]`, `int[]`, `(int) => string`.
 export function typeText(written: TypeExpr): string {
     return match (written) {
         Named(name) => name
@@ -1950,20 +1951,20 @@ function armsText(arms: Arm[], a: (Node) => string): string {
     return text
 }
 
-// One node as an S-expression: `(binary + (int 1) (name x))`.
+# One node as an S-expression: `(binary + (int 1) (name x))`.
 export function dump(node: Node): string {
     return annotated(node, (ignored: Node) => '')
 }
 
-// `dump`, with what `a` gives for each node after it (`kojic dump types` adds `:int`, `!move`...).
-// `Located` and `Export` are the node they wrap: only that node is annotated.
+# `dump`, with what `a` gives for each node after it (`kojic dump types` adds `:int`, `!move`...).
+# `Located` and `Export` are the node they wrap: only that node is annotated.
 export function annotated(node: Node, a: (Node) => string): string {
     return match (node.kind) {
         Located(line, statement) => `(at ${line} ${annotated(statement, a)})`
         Export(declaration, opaque) => `(export ${if (opaque) { 'opaque ' } else { '' }}${annotated(declaration, a)})`
         ForC(declaration) => `(for-c ${annotated(declaration, a)})`
         Unsafe(declaration) => `(unsafe ${annotated(declaration, a)})`
-        // The call of `assert` as it was written.
+        # The call of `assert` as it was written.
         Asserted(_, call) => annotated(call, a)
         _ => `${plain(node, a)}${a(node)}`
     }
@@ -2051,7 +2052,7 @@ function plain(node: Node, a: (Node) => string): string {
     }
 }
 
-// The nodes inside a node.
+# The nodes inside a node.
 export function children(node: Node): Node[] {
     mut out: Node[] = []
 

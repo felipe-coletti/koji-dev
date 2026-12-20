@@ -1,7 +1,7 @@
-// The relocatable object of ELF64 (Linux, x86-64 or arm64) of the code and the data of the native
-// backend (native.kj), the counterpart of its objects of Mach-O and COFF: the sections .text,
-// .rodata, .data and .bss, their relocations, the symbols (the sections, a file, the functions of
-// Koji named as in Koji, those defined for others, those of other objects) and their names.
+# The relocatable object of ELF64 (Linux, x86-64 or arm64) of the code and the data of the native
+# backend (native.kj), the counterpart of its objects of Mach-O and COFF: the sections .text,
+# .rodata, .data and .bss, their relocations, the symbols (the sections, a file, the functions of
+# Koji named as in Koji, those defined for others, those of other objects) and their names.
 
 import { ObjectFile, ObjectRelocation, append, putBytes, putInt32, putWord, utf8 } from 'objects.kj'
 
@@ -26,14 +26,14 @@ type Symbol = {
 }
 
 export function elfObject(file: ObjectFile): byte[] {
-    // The sections: 1 .text, 2 .rodata, 3 .data, 4 .bss, then the relocations and the tables.
+    # The sections: 1 .text, 2 .rodata, 3 .data, 4 .bss, then the relocations and the tables.
     immut sectionIndex: Map[string, int] = ['.text': 1, '.rodata': 2, '.data': 3, '.bss': 4]
     mut symbols: Symbol[] = [{ name: '', info: 0, section: 0, value: 0, size: 0 }]
 
-    // The sections as local symbols (STT_SECTION: symbol i is section i), the file of the local
-    // symbols (STT_FILE, absolute: named the same for every program, so that the linker does not
-    // name it after the object, a temporary file, and builds the same program the same), then the
-    // functions of Koji (local, STT_FUNC), then the global ones.
+    # The sections as local symbols (STT_SECTION: symbol i is section i), the file of the local
+    # symbols (STT_FILE, absolute: named the same for every program, so that the linker does not
+    # name it after the object, a temporary file, and builds the same program the same), then the
+    # functions of Koji (local, STT_FUNC), then the global ones.
     for i in range(1, 5) {
         symbols.push({ name: '', info: 3, section: i, value: 0, size: 0 })
     }
@@ -47,7 +47,7 @@ export function elfObject(file: ObjectFile): byte[] {
     immut firstGlobal = symbols.length()
     mut external: Map[string, int] = [:]
 
-    // The symbols it defines for others (a relocation to one of them uses it, not another undefined).
+    # The symbols it defines for others (a relocation to one of them uses it, not another undefined).
     for each in file.symbols {
         if (each.global) {
             external[each.name] = symbols.length()
@@ -68,7 +68,7 @@ export function elfObject(file: ObjectFile): byte[] {
         symbols.push({ name: relocation.symbol, info: 0x10, section: 0, value: 0, size: 0 })
     }
 
-    // The relocations: offset, (symbol << 32) | type, addend.
+    # The relocations: offset, (symbol << 32) | type, addend.
     immut rela = relocationBytes(textRelocations, sectionIndex, external, file.arm)
     immut relaData = relocationBytes(dataRelocations, sectionIndex, external, file.arm)
     mut strtab: byte[] = [0]
@@ -93,20 +93,20 @@ export function elfObject(file: ObjectFile): byte[] {
 
     mut sections: Section[] = [
         { name: '', kind: 0, flags: 0, bytes: [], size: 0, link: 0, info: 0, alignment: 0, entry: 0 },
-        // SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR.
+        # SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR.
         { name: '.text', kind: 1, flags: 6, bytes: file.code, size: file.code.length(), link: 0, info: 0, alignment: 16, entry: 0 },
         { name: '.rodata', kind: 1, flags: 2, bytes: file.rodata, size: file.rodata.length(), link: 0, info: 0, alignment: 8, entry: 0 },
-        // SHF_ALLOC | SHF_WRITE.
+        # SHF_ALLOC | SHF_WRITE.
         { name: '.data', kind: 1, flags: 3, bytes: file.data, size: file.data.length(), link: 0, info: 0, alignment: 8, entry: 0 },
-        // SHT_NOBITS.
+        # SHT_NOBITS.
         { name: '.bss', kind: 8, flags: 3, bytes: [], size: file.bss, link: 0, info: 0, alignment: 16, entry: 0 },
-        // SHT_RELA, linked to .symtab (7), for .text (1) and .data (3); SHF_INFO_LINK.
+        # SHT_RELA, linked to .symtab (7), for .text (1) and .data (3); SHF_INFO_LINK.
         { name: '.rela.text', kind: 4, flags: 0x40, bytes: rela, size: rela.length(), link: 7, info: 1, alignment: 8, entry: 24 },
         { name: '.rela.data', kind: 4, flags: 0x40, bytes: relaData, size: relaData.length(), link: 7, info: 3, alignment: 8, entry: 24 },
-        // SHT_SYMTAB, its strings in .strtab (8), the first global symbol.
+        # SHT_SYMTAB, its strings in .strtab (8), the first global symbol.
         { name: '.symtab', kind: 2, flags: 0, bytes: symtab, size: symtab.length(), link: 8, info: firstGlobal, alignment: 8, entry: 24 },
         { name: '.strtab', kind: 3, flags: 0, bytes: strtab, size: strtab.length(), link: 0, info: 0, alignment: 1, entry: 0 },
-        // No executable stack.
+        # No executable stack.
         { name: '.note.GNU-stack', kind: 1, flags: 0, bytes: [], size: 0, link: 0, info: 0, alignment: 1, entry: 0 },
         { name: '.shstrtab', kind: 3, flags: 0, bytes: [], size: 0, link: 0, info: 0, alignment: 1, entry: 0 }
     ]
@@ -128,7 +128,7 @@ export function elfObject(file: ObjectFile): byte[] {
     sections[last].bytes = shstrtab
     sections[last].size = shstrtab.length()
 
-    // The header (64 bytes), the contents of the sections, then their headers.
+    # The header (64 bytes), the contents of the sections, then their headers.
     mut out: byte[] = []
     mut offsets: int[] = [0]
     mut body: byte[] = []
@@ -148,10 +148,10 @@ export function elfObject(file: ObjectFile): byte[] {
     }
 
     immut headers = 64 + body.length()
-    // e_ident: ELF, 64 bits, little-endian, version 1, System V.
+    # e_ident: ELF, 64 bits, little-endian, version 1, System V.
     out = out + [0x7F, 0x45, 0x4C, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     putBytes(mut out, 1, 2)
-    // EM_X86_64, or EM_AARCH64.
+    # EM_X86_64, or EM_AARCH64.
     putBytes(mut out, if (file.arm) { 183 } else { 62 }, 2)
     putInt32(mut out, 1)
     putWord(mut out, 0)
@@ -183,8 +183,8 @@ export function elfObject(file: ObjectFile): byte[] {
     return out
 }
 
-// The relocations: offset, (symbol << 32) | type, addend. The address of a word (257, as Mach-O and
-// COFF have it) is R_X86_64_64 on x86-64, R_AARCH64_ABS64 on arm64.
+# The relocations: offset, (symbol << 32) | type, addend. The address of a word (257, as Mach-O and
+# COFF have it) is R_X86_64_64 on x86-64, R_AARCH64_ABS64 on arm64.
 function relocationBytes(relocations: ObjectRelocation[], sectionIndex: Map[string, int], external: Map[string, int], arm: boolean): byte[] {
     mut bytes: byte[] = []
 

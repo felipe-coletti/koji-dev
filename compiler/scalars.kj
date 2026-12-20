@@ -1,12 +1,12 @@
-// Records kept in locals instead of blocks of memory: a record whose fields are all numbers,
-// booleans or characters (as `Option[int]`), made in a function (`RecordNewIns`, a `map.get` of an
-// `Option`) and only copied, matched (its tag) and read (its fields) there, is a local for its tag
-// and one for each field. Nothing allocates it, counts its references or frees it.
-//
-// The fields of the variants share their places (the field `k` of each variant is the word `k`
-// after the tag), so a field `k` has one type in every variant; a variant with fewer fields leaves
-// the others 0 (a number or a boolean: never read, as a match reads the fields of the variant its
-// tag says).
+# Records kept in locals instead of blocks of memory: a record whose fields are all numbers,
+# booleans or characters (as `Option[int]`), made in a function (`RecordNewIns`, a `map.get` of an
+# `Option`) and only copied, matched (its tag) and read (its fields) there, is a local for its tag
+# and one for each field. Nothing allocates it, counts its references or frees it.
+#
+# The fields of the variants share their places (the field `k` of each variant is the word `k`
+# after the tag), so a field `k` has one type in every variant; a variant with fewer fields leaves
+# the others 0 (a number or a boolean: never read, as a match reads the fields of the variant its
+# tag says).
 
 import { Ty, Operand, Place, Instruction, IrFunction, IrLocal, IrProgram, IrRecord } from 'ir.kj'
 import { defs, uses, terminatorUses } from 'liveness.kj'
@@ -39,8 +39,8 @@ export function scalarRecords(program: IrProgram): IrProgram {
     return result
 }
 
-// The types of the places of the fields of a record (the field `k` of each variant), or none when
-// a field is not of one word without references, or two at a place differ.
+# The types of the places of the fields of a record (the field `k` of each variant), or none when
+# a field is not of one word without references, or two at a place differ.
 function slotTypes(record: IrRecord): Option[Ty[]] {
     mut found: Ty[] = []
 
@@ -61,7 +61,7 @@ function slotTypes(record: IrRecord): Option[Ty[]] {
     return Some(found)
 }
 
-// Whether a record can be kept in locals: the places a variant leaves empty can be 0.
+# Whether a record can be kept in locals: the places a variant leaves empty can be 0.
 function kept(record: IrRecord, slots: Ty[]): boolean {
     if (record.variants.length() == 0) { return false }
 
@@ -97,7 +97,7 @@ function zero(ty: Ty): Option[Operand] {
     }
 }
 
-// The record a local holds, if it can be kept in locals, or -1.
+# The record a local holds, if it can be kept in locals, or -1.
 function recordOf(flat: boolean[], local: IrLocal): int {
     return match (local.ty) {
         RecordTy(id) if (flat[id]) => id
@@ -123,12 +123,12 @@ function scalarsIn(program: IrProgram, flat: boolean[], slots: Ty[][], routine: 
 
     if (not any) { return routine }
 
-    // What reads or writes them: a record made, looked up, copied (which ties two locals: both
-    // kept, or neither), matched or read. Any other place of a local (as an operand of these too)
-    // keeps it a record.
+    # What reads or writes them: a record made, looked up, copied (which ties two locals: both
+    # kept, or neither), matched or read. Any other place of a local (as an operand of these too)
+    # keeps it a record.
     for block in routine.blocks {
         for instruction in block.instructions {
-            // The local made, or read, where it may be one kept.
+            # The local made, or read, where it may be one kept.
             mut allowed = -1
 
             match (instruction) {
@@ -223,7 +223,7 @@ function scalarsIn(program: IrProgram, flat: boolean[], slots: Ty[][], routine: 
     return result
 }
 
-// Whether a record is an `Option` of one value: a variant with it and one with nothing.
+# Whether a record is an `Option` of one value: a variant with it and one with nothing.
 function optionOf(record: IrRecord): boolean {
     if (record.variants.length() != 2) { return false }
 
@@ -239,7 +239,7 @@ function zeroOf(ty: Ty): Operand {
     }
 }
 
-// The locals of a copy in one group (each local's group is its root).
+# The locals of a copy in one group (each local's group is its root).
 function joined(mut group: int[], a: int, b: int) {
     immut first = rootOf(group, a)
     immut second = rootOf(group, b)

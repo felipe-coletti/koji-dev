@@ -1,14 +1,14 @@
-// The values an `int` local can hold, as an interval: what each of its assignments can give it,
-// whatever the order they run in (so a loop's counter that only grows has no upper bound, while
-// the item of a `range` stays inside its range). From them: a sum, a difference or a product that
-// cannot overflow checks nothing, `x / 8` of an `x` not below 0 is a shift, a shift by a count
-// from 0 to 63 (as `8 * (i & 7)`) checks none, and a float made of an int that is not 0 is no
-// division by zero.
-//
-// A length is at most 2^57 (no list, string or map holds more items than the bytes of an address
-// space). The bounds are ints themselves: an interval of a sum that could overflow is not
-// computed but taken as any int (of its sign, when both operands are not below 0, as a check that
-// passed leaves it).
+# The values an `int` local can hold, as an interval: what each of its assignments can give it,
+# whatever the order they run in (so a loop's counter that only grows has no upper bound, while
+# the item of a `range` stays inside its range). From them: a sum, a difference or a product that
+# cannot overflow checks nothing, `x / 8` of an `x` not below 0 is a shift, a shift by a count
+# from 0 to 63 (as `8 * (i & 7)`) checks none, and a float made of an int that is not 0 is no
+# division by zero.
+#
+# A length is at most 2^57 (no list, string or map holds more items than the bytes of an address
+# space). The bounds are ints themselves: an interval of a sum that could overflow is not
+# computed but taken as any int (of its sign, when both operands are not below 0, as a check that
+# passed leaves it).
 
 import { Ty, Operand, Place, Instruction, IrFunction } from 'ir.kj'
 import { changes } from 'borrow.kj'
@@ -20,8 +20,8 @@ immut longest = 144115188075855872
 export type Ranges = {
     lows: int[]
     highs: int[]
-    // Whether each int local is given values at all, and each float local only floats of ints
-    // that are not 0.
+    # Whether each int local is given values at all, and each float local only floats of ints
+    # that are not 0.
     known: boolean[]
     nonzero: boolean[]
 }
@@ -51,7 +51,7 @@ export function intRanges(routine: IrFunction): Ranges {
             FloatTy => true
             _ => false
         })
-        // Parameters can be any int; others hold nothing until an assignment gives them a value.
+        # Parameters can be any int; others hold nothing until an assignment gives them a value.
         immut any = local < routine.params
         lows.push(if (any) { lowest } else { 0 })
         highs.push(if (any) { highest } else { 0 })
@@ -61,7 +61,7 @@ export function intRanges(routine: IrFunction): Ranges {
         nonzero.push(false)
     }
 
-    // The instructions that give int locals a value, and those that give float locals one.
+    # The instructions that give int locals a value, and those that give float locals one.
     mut giving: Instruction[] = []
     mut makingFloats: Instruction[] = []
     mut used = false
@@ -90,8 +90,8 @@ export function intRanges(routine: IrFunction): Ranges {
         }
     }
 
-    // A local nothing assigns (as one emptied on the way in) is any int; all are, when nothing
-    // would use what they hold.
+    # A local nothing assigns (as one emptied on the way in) is any int; all are, when nothing
+    # would use what they hold.
     for local in range(count) {
         if (ints[local] and (not used or not changed[local])) {
             lows[local] = lowest
@@ -118,7 +118,7 @@ export function intRanges(routine: IrFunction): Ranges {
         }
     }
 
-    // A local only given values from locals that never had one: any int, to be safe.
+    # A local only given values from locals that never had one: any int, to be safe.
     for local in range(count) {
         if (ints[local] and not self.known[local]) {
             self.lows[local] = lowest
@@ -150,7 +150,7 @@ export function intRanges(routine: IrFunction): Ranges {
     return self
 }
 
-// An assignment to an int local: the local, and the interval of what it gives.
+# An assignment to an int local: the local, and the interval of what it gives.
 type Given = {
     local: int
     interval: Interval
@@ -182,7 +182,7 @@ function givenBy(self: Ranges, routine: IrFunction, instruction: Instruction): G
 
             if (start.low > start.high or until.low > until.high) { return given }
 
-            // The item: from the start, below the end; the next one at most the end.
+            # The item: from the start, below the end; the next one at most the end.
             if (until.high > lowest) { given.push({ local: item, interval: between(start.low, until.high - 1) }) }
 
             given.push({ local: next, interval: between(start.low, maximum(start.high, until.high)) })
@@ -203,7 +203,7 @@ function givenBy(self: Ranges, routine: IrFunction, instruction: Instruction): G
         _ => {}
     }
 
-    // Any other change: any int.
+    # Any other change: any int.
     mut given: Given[] = []
 
     for local in changes(instruction) {
@@ -213,8 +213,8 @@ function givenBy(self: Ranges, routine: IrFunction, instruction: Instruction): G
     return given
 }
 
-// Whether the interval of the local grew to hold the one given (after a few times, to any int,
-// so that the loops end).
+# Whether the interval of the local grew to hold the one given (after a few times, to any int,
+# so that the loops end).
 function widen(mut self: Ranges, mut updates: int[], local: int, interval: Interval): boolean {
     if (not self.known[local]) {
         self.lows[local] = interval.low
@@ -242,13 +242,13 @@ function intervalOf(self: Ranges, value: Operand): Interval {
     return match (value) {
         IntOp(number) => between(number, number)
         LocalOp(local) if (self.known[local]) => between(self.lows[local], self.highs[local])
-        // Not given a value yet: nothing (while the intervals grow), else any int.
+        # Not given a value yet: nothing (while the intervals grow), else any int.
         LocalOp(_) => between(1, 0)
         _ => between(lowest, highest)
     }
 }
 
-// Whether the operation on the operands cannot overflow (`IntAdd`, `IntSub`, `IntMul`).
+# Whether the operation on the operands cannot overflow (`IntAdd`, `IntSub`, `IntMul`).
 export function cannotOverflow(self: Ranges, op: string, left: Operand, right: Operand): boolean {
     immut a = intervalOf(self, left)
     immut b = intervalOf(self, right)
@@ -263,19 +263,19 @@ export function cannotOverflow(self: Ranges, op: string, left: Operand, right: O
     }
 }
 
-// Whether a shift by the operand needs no check: the count is from 0 to 63.
+# Whether a shift by the operand needs no check: the count is from 0 to 63.
 export function shiftCount(self: Ranges, value: Operand): boolean {
     immut interval = intervalOf(self, value)
     return interval.low <= interval.high and interval.low >= 0 and interval.high < 64
 }
 
-// Whether the operand is never below 0.
+# Whether the operand is never below 0.
 export function notNegative(self: Ranges, value: Operand): boolean {
     immut interval = intervalOf(self, value)
     return interval.low <= interval.high and interval.low >= 0
 }
 
-// Whether the operand is a float local only ever made of ints that are not 0.
+# Whether the operand is a float local only ever made of ints that are not 0.
 export function nonzeroFloat(self: Ranges, value: Operand): boolean {
     return match (value) {
         LocalOp(local) => self.nonzero[local]
@@ -290,7 +290,7 @@ function binary(self: Ranges, op: string, left: Operand, right: Operand): Interv
     if (a.low > a.high or b.low > b.high) { return between(1, 0) }
 
     immut any: Interval = between(lowest, highest)
-    // A checked sum or product of operands not below 0 that did not overflow is not below 0.
+    # A checked sum or product of operands not below 0 that did not overflow is not below 0.
     immut signed: Interval = if (a.low >= 0 and b.low >= 0) { between(0, highest) } else { any }
 
     return match (op) {
@@ -310,9 +310,9 @@ function binary(self: Ranges, op: string, left: Operand, right: Operand): Interv
 
             between(low, high)
         }
-        // By a constant above 0: the division rounds toward 0, in the same order.
+        # By a constant above 0: the division rounds toward 0, in the same order.
         'IntDiv' => if (b.low == b.high and b.low > 0) { between(a.low / b.low, a.high / b.low) } else { any }
-        // With an operand not below 0: at most it (its bits only).
+        # With an operand not below 0: at most it (its bits only).
         'BitAnd' => {
             if (a.low >= 0 and b.low >= 0) { return between(0, minimum(a.high, b.high)) }
 
@@ -322,7 +322,7 @@ function binary(self: Ranges, op: string, left: Operand, right: Operand): Interv
 
             any
         }
-        // Of an int not below 0 by a count from 0 to 63, when the largest keeps its bits.
+        # Of an int not below 0 by a count from 0 to 63, when the largest keeps its bits.
         'ShiftLeft' => {
             if (a.low >= 0 and b.low >= 0 and b.high < 64 and a.high <= highest >> b.high) {
                 return between(a.low << b.low, a.high << b.high)
@@ -330,7 +330,7 @@ function binary(self: Ranges, op: string, left: Operand, right: Operand): Interv
 
             any
         }
-        // By a constant count: the same order, each bound shifted.
+        # By a constant count: the same order, each bound shifted.
         'ShiftRight' => if (b.low == b.high and b.low >= 0 and b.low < 64) { between(a.low >> b.low, a.high >> b.low) } else { any }
         'IntRem' => {
             if (b.low == b.high and b.low > 0) {
