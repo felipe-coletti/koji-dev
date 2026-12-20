@@ -1202,7 +1202,7 @@ function Parser.expressionFrom(mut self, minimum: int): Result[Node, string] {
         if (power == 0 or power < minimum) { break }
 
         immut op = operatorText(self.advance())
-        # `**` is right-associative; the others are left-associative.
+        # `**` and `//` are right-associative; the others are left-associative.
         immut next = if (op == '**' or op == '//') { power } else { power + 1 }
         immut right = self.expression(next)?
         left = self.node(Binary(op, left, right))
