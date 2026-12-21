@@ -432,6 +432,25 @@ test 'lsp_shows_loop_copies' {
     assert(answers[1] == `{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"${uri}","diagnostics":[{"range":{"start":{"line":8,"character":4},"end":{"line":8,"character":39}},"severity":4,"source":"kojic","message":"copies the record on every round of the loop: 'line' holds it too, and is read after this change (finish with 'line' before changing it)"}]}}`, answers[1])
 }
 
+# The declaration of a name imported from another file: its `file://` URI.
+test 'lsp_finds_a_declaration_in_another_file' {
+    immut directory = scratch('lsp-other-file')
+    immut uri = `file://${path.join(directory, 'main.kj')}`
+    writeFile(path.join(directory, 'lib.kj'), 'export function twice(n: int): int {\n    return n * 2\n}\n')
+    immut text = '"import { twice } from \'lib.kj\'\\n\\nprint(twice(3))\\n"'
+    mut server = compiler(['lsp'], directory)
+    server.input = message('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}')
+        + message(`{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","text":${text}}}}`)
+        + message(`{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"${uri}"},"position":{"line":2,"character":7}}}`)
+        + message('{"jsonrpc":"2.0","id":5,"method":"shutdown"}') + message('{"jsonrpc":"2.0","method":"exit"}')
+    immut output = finish(server)
+    assert(output.status == 0, output.stderr)
+    immut answers = messages(output.stdout)
+    assert(answers.length() == 4, output.stdout)
+    assert(answers[1] == `{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"${uri}","diagnostics":[]}}`, answers[1])
+    assert(`"uri":"file://${path.join(directory, 'lib.kj')}"` in answers[2], answers[2])
+}
+
 test 'task_requests_run_concurrently' {
     # A server that answers each request after 0.3 seconds, several at once.
     immut server = listenLocally()
@@ -501,6 +520,9 @@ test 'a_server_answers_requests_in_tasks' {
             # What is not HTTP, a length and chunks at once (how requests are smuggled), another
             # version.
             assert(exchange(port, 'GARBAGE\r\n\r\n').startsWith('HTTP/1.1 400 Bad Request\r\n'))
+            # A target in absolute form names the same path.
+            immut absolute = exchange(port, 'GET http://here/a HTTP/1.1\r\nConnection: close\r\n\r\n')
+            assert(absolute.startsWith('HTTP/1.1 404 ') and absolute.endsWith('no /a'), absolute)
             assert(exchange(port, 'GET / HTTP/1.1\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n').startsWith('HTTP/1.1 400 '))
             assert(exchange(port, 'GET / HTTP/2.0\r\n\r\n').startsWith('HTTP/1.1 505 '))
             # A header of the handler cannot add another one; the handler closes the connection.

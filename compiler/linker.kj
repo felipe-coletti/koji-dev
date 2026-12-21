@@ -76,7 +76,7 @@ export function archiveObjects(bytes: byte[]): Result[byte[][], string] {
 
         if (start + size > bytes.length()) { return Err('an archive cut short') }
 
-        if (name != '/' and name != '#' and not name.startsWith('/SYM64/')) { objects.push(bytes[start..start + size]) }
+        if (name != '/' and name != '//' and not name.startsWith('/SYM64/')) { objects.push(bytes[start..start + size]) }
 
         at = start + size + size % 2
     }

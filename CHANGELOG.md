@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+-   Texts that 0.6.0 took for comments when `//` became `#` are as they were: the URIs `file://` of the language server, the target of a request in absolute form that `http.serve` reads (`http://host/path`), and the table of long names of an archive (`//`) that the linker skips.
+
 ## 0.6.0 (preview)
 
 ### Breaking changes
