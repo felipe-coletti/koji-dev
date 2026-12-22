@@ -9,7 +9,6 @@
 
 ### Fixed
 
--   Texts that 0.6.0 took for comments when `//` became `#` are as they were: the URIs `file://` of the language server, the target of a request in absolute form that `http.serve` reads (`http://host/path`), and the table of long names of an archive (`//`) that the linker skips.
 -   A task is no longer preempted while it holds a lock of the runtime: one preempted in the lock of an `exclusive` block left the tasks that wanted it spinning on every thread, and the program never ended (on one thread, most of the time).
 -   An operation on floats whose result is never read checks it again: `mut s = x * y` overflowing, then `s = z`, panics, as an `int` does (the checks of one line made one counted a result read nowhere as covered).
 
@@ -70,6 +69,12 @@
 -   A small loop with no loop in it (16 instructions) runs two rounds at a time: its blocks once more after it, each round with its own test, and only the second checks for preemption; the values of a round only get registers of their own in the second. Fannkuch from 0.23 s to 0.21 s (7% fewer instructions), spectralnorm 4% fewer instructions; building the compiler takes 1.6% more.
 -   A function of up to 8 instructions that calls one too large to inline (more than 8 blocks or 40 instructions) is inlined, with that call: the lookups of maps go through `noted` and `positionOf` without their calls. The count of words from 0.107 s to 0.099 s (4% fewer instructions); building the compiler takes 0.5% more.
 -   A small function that reads the bytes of a string or the items of a list by their address is inlined too: the string or the list it is given lives until the inlined body ends, as it would for a call. The count of words splits its lines with no call (2% fewer instructions); building the compiler takes 1% more.
+
+## 0.6.1 (preview)
+
+### Fixed
+
+-   Texts that 0.6.0 took for comments when `//` became `#` are as they were: the URIs `file://` of the language server, the target of a request in absolute form that `http.serve` reads (`http://host/path`), and the table of long names of an archive (`//`) that the linker skips.
 
 ## 0.6.0 (preview)
 
