@@ -126,9 +126,9 @@ function hexDigit(c: char): int {
     return -1
 }
 
-# The path of a `file:#` URI (its `%XX` decoded, as UTF-8).
+# The path of a `file://` URI (its `%XX` decoded, as UTF-8).
 export function pathOfUri(uri: string): string {
-    immut rest = if (uri.startsWith('file:#')) { uri[7..] } else { uri }
+    immut rest = if (uri.startsWith('file://')) { uri[7..] } else { uri }
     immut chars = rest.chars()
     mut text = ''
     mut bytes: int[] = []
@@ -175,9 +175,9 @@ function decoded(bytes: int[]): string {
     return text
 }
 
-# The URI of a path: `file:#`, the characters outside letters, digits and `/-._~` as `%XX`.
+# The URI of a path: `file://`, the characters outside letters, digits and `/-._~` as `%XX`.
 export function uriOfPath(name: string): string {
-    mut text = 'file:#'
+    mut text = 'file://'
 
     for c in name {
         immut code = c.code()

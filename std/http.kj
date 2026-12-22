@@ -1133,7 +1133,7 @@ function nextRequest(fd: int, mut received: Received, seconds: int): Result[Pars
 
     # A target of the absolute form (`http://host/path`) is a path too.
     if (not path.startsWith('/')) {
-        immut afterScheme = match (path.indexOf(':#')) {
+        immut afterScheme = match (path.indexOf('://')) {
             Some(at) => at + 3
             None => -1
         }
