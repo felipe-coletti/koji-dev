@@ -839,6 +839,42 @@ test 'koji_links_executables_itself' {
     assert(ran.status == 0, ran.stderr)
 }
 
+# An archive of GNU `ar` whose members have names longer than 15 characters keeps them in a table
+# named `//`, which Koji's linker skips (it is no object): the runtime library, made again so,
+# links a program.
+test 'koji_links_an_archive_of_long_names' {
+    if (not onLinuxX64 or not available('ar')) { return }
+
+    immut directory = scratch('long-names')
+    immut library = path.join(directory, 'libkoji_runtime.a')
+    immut made = kojicWith(directory, ['library', '-o', library], [:])
+    assert(made.status == 0, made.stderr)
+
+    function ar(arguments: string[]): string {
+        mut command = system.command('ar', arguments)
+        command.directory = directory
+        immut output = finish(command)
+        assert(output.status == 0, output.stderr)
+        return output.stdout
+    }
+
+    immut members = trimEnd(ar(['t', library])).split('\n')
+    ar(['x', library])
+    mut renamed: string[] = []
+
+    for i in range(members.length()) {
+        immut name = `a_member_with_a_long_name_${i}.o`
+        copyFile(path.join(directory, members[i]), path.join(directory, name))
+        renamed.push(name)
+    }
+
+    immut long = path.join(directory, 'libkoji_long.a')
+    ar(['rcs', long] + renamed)
+    immut executable = built('long_names', 'print(\'linked\')\n', ['KOJI_LINKER': 'koji', 'KOJI_RUNTIME': long])
+    immut ran = runBuilt(executable, false)
+    assert(ran.stdout == 'linked\n', ran.stdout + ran.stderr)
+}
+
 # On Linux the clock is read by the vDSO, without entering the kernel: under strace (where there is
 # one), no clock_gettime among the calls, the clocks right all the same.
 test 'the_clocks_are_read_by_the_vdso' {
