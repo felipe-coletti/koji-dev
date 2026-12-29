@@ -407,14 +407,14 @@ function targetLocals(target: Target, mut found: int[]) {
     }
 }
 
-function placeLocal(where: Place): int[] {
+export function placeLocal(where: Place): int[] {
     return match (where) {
         LocalPlace(id) => [id]
         GlobalPlace(_) => []
     }
 }
 
-function optional(dest: Option[int]): int[] {
+export function optional(dest: Option[int]): int[] {
     return match (dest) {
         Some(local) => [local]
         None => []

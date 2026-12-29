@@ -15,7 +15,7 @@
 # (`points[i].x` in a program's code, where `points` is a global).
 
 import { Operand, Place, Target, Instruction, IrFunction, IrProgram, isManaged } from 'ir.kj'
-import { uses, terminatorUses } from 'liveness.kj'
+import { uses, terminatorUses, optional, placeLocal } from 'liveness.kj'
 
 # For each function, which of its parameters are borrowed.
 export function borrowedParams(program: IrProgram): boolean[][] {
@@ -424,20 +424,6 @@ export function changes(instruction: Instruction): int[] {
         PrintIns(_, _) => []
         RangeNextIns(hasValue, value, next, _, _, done) => [hasValue, value, next, done]
         RangeCheckIns(_, _) => []
-    }
-}
-
-function optional(dest: Option[int]): int[] {
-    return match (dest) {
-        Some(local) => [local]
-        None => []
-    }
-}
-
-function placeLocal(where: Place): int[] {
-    return match (where) {
-        LocalPlace(id) => [id]
-        GlobalPlace(_) => []
     }
 }
 

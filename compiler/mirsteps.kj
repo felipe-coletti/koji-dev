@@ -11,7 +11,7 @@
 # the loop does not change (as the address of its items, in `sum += v[j]`), and the floats it
 # sets to constants (which x86-64 loads from memory).
 
-import { MValue, MAddress, MInstruction, MBlock, MFunctionCode, MStep } from 'mir.kj'
+import { MValue, MAddress, MInstruction, MBlock, MFunctionCode, MStep, intoItems } from 'mir.kj'
 import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
 
 export function steppedLoops(code: MFunctionCode): MFunctionCode {
@@ -413,13 +413,4 @@ function movedOut(mut blocks: MBlock[], code: MFunctionCode, inLoop: int[], fact
     }
 
     return moved
-}
-
-# Whether an address is based on a register that holds the items of a list.
-function intoItems(at: MAddress, buffers: boolean[]): boolean {
-    return match (at) {
-        MBase(base, _) => buffers[base]
-        MIndexed(base, _, _, _) => buffers[base]
-        _ => false
-    }
 }

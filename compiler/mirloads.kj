@@ -5,7 +5,7 @@
 # (two bases may address the same memory), a call or a release everything. Over extended blocks:
 # a block with one predecessor laid out before it starts with what is known at the end of it.
 
-import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode, MCallee } from 'mir.kj'
+import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode, MCallee, coldOf, intoItems } from 'mir.kj'
 import { readOf, writtenBy, successorsOf, terminatorReads } from 'mirregs.kj'
 
 # A word known at an address: `base` and `offset` (MBase), with `index` and `scale` (MIndexed;
@@ -162,15 +162,6 @@ function anyListWord(known: Known[], lists: boolean[]): boolean {
     }
 
     return false
-}
-
-# Whether an address is based on a register that holds the items of a list.
-function intoItems(at: MAddress, buffers: boolean[]): boolean {
-    return match (at) {
-        MBase(base, _) => buffers[base]
-        MIndexed(base, _, _, _) => buffers[base]
-        _ => false
-    }
 }
 
 # The address with the registers it reads replaced by those they copy (`same`).
@@ -991,8 +982,4 @@ function keepsLists(instruction: MInstruction, buffers: boolean[]): boolean {
         MStore(MIndexed(base, _, _, _), _, _) => buffers[base]
         _ => true
     }
-}
-
-function coldOf(cold: boolean[], block: int): boolean {
-    return block < cold.length() and cold[block]
 }

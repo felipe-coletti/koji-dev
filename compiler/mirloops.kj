@@ -24,7 +24,7 @@
 # that is a length) goes. The loop without the checks stays in place, after the guards; the loop as
 # written goes after all the blocks.
 
-import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
+import { MValue, MAddress, MInstruction, MTerminator, MBlock, MFunctionCode, coldOf } from 'mir.kj'
 import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
 
 export function versionedLoops(code: MFunctionCode): MFunctionCode {
@@ -754,10 +754,6 @@ function moved(terminator: MTerminator, place: int[]): MTerminator {
 
 function placeOf(place: int[], block: int): int {
     return if (place[block] >= 0) { place[block] } else { block }
-}
-
-function coldOf(cold: boolean[], block: int): boolean {
-    return block < cold.length() and cold[block]
 }
 
 # Small loops with no loop in them made of two rounds each: the blocks from the head to the one

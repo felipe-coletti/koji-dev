@@ -2159,3 +2159,19 @@ export function children(node: Node): Node[] {
 
     return out
 }
+
+# The node without its `Located` and `Export` wrappers.
+export function unlocated(node: Node): Node {
+    return match (node.kind) {
+        Located(_, statement) => unlocated(statement)
+        Export(declaration, _) => unlocated(declaration)
+        ForC(declaration) => unlocated(declaration)
+        Unsafe(declaration) => unlocated(declaration)
+        _ => node
+    }
+}
+
+# The id the checker records a node by (that of the node without its wrappers).
+export function nodeId(node: Node): int {
+    return unlocated(node).id
+}

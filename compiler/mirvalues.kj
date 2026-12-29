@@ -6,7 +6,7 @@
 # only one block before it goes to starts with the values of that one (the side of an `if` reuses
 # what the code before it computed), and adding 0 (`offset(nullAddress(), x)`) is a copy.
 
-import { MValue, MInstruction, MTerminator, MBlock, MFunctionCode } from 'mir.kj'
+import { MValue, MInstruction, MTerminator, MBlock, MFunctionCode, coldOf } from 'mir.kj'
 import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
 
 # An operation seen in the block: the register of its result, its version then, and whether it
@@ -275,10 +275,6 @@ function joinTarget(terminator: MTerminator, index: int, predecessors: int[], co
         MJump(target) if (target != 0 and target != index and predecessors[target] == 1 and coldOf(cold, target) == coldOf(cold, index)) => target
         _ => -1
     }
-}
-
-function coldOf(cold: boolean[], block: int): boolean {
-    return block < cold.length() and cold[block]
 }
 
 # Without the blocks no path reaches (as the panic of a comparison `signedComparisons` made a

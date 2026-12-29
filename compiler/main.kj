@@ -7,7 +7,7 @@ import system
 import time
 import { tokenize, dump } from 'lexer.kj'
 import parser from 'parser.kj'
-import { dumpTypes, check, checkLibrary, sourceError } from 'checker.kj'
+import { dumpTypes, check, checkLibrary, sourceError, ioMessage } from 'checker.kj'
 import { lower, lowerTests } from 'lower.kj'
 import { IrExtern, IrProgram, programText } from 'ir.kj'
 import { generateNative } from 'native.kj'
@@ -54,17 +54,6 @@ immut usage = [
     'or where the environment variable KOJI_RUNTIME says. KOJI_TARGET compiles for another platform',
     '(x64, arm64, macos-x64, macos-arm64, windows-x64).'
 ].join('\n')
-
-# The text of a system error (the one of the runtime).
-function ioMessage(error: file.FileError): string {
-    return match (error) {
-        NotFound(_) => 'No such file or directory (os error 2)'
-        PermissionDenied(_) => 'Permission denied (os error 13)'
-        IsDirectory(_) => 'Is a directory (os error 21)'
-        InvalidUtf8(_) => 'the file is not UTF-8'
-        Io(_, message) => message
-    }
-}
 
 function readSource(name: string): Result[string, file.FileError] {
     immut input = file.open(name, file.Read)?

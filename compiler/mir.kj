@@ -400,3 +400,17 @@ export type Emitted = {
     texts: EmittedText[]
     words: EmittedWord[]
 }
+
+# Whether a block is cold (run rarely: a panic, a slow path), with no mark meaning it is not.
+export function coldOf(cold: boolean[], block: int): boolean {
+    return block < cold.length() and cold[block]
+}
+
+# Whether an address is based on a register that holds the items of a list.
+export function intoItems(at: MAddress, buffers: boolean[]): boolean {
+    return match (at) {
+        MBase(base, _) => buffers[base]
+        MIndexed(base, _, _, _) => buffers[base]
+        _ => false
+    }
+}

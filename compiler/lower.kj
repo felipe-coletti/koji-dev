@@ -1,7 +1,7 @@
 # Lowering, in the Koji compiler: from the checked syntax tree to the IR, with a message for what
 # `kojic build` does not support yet.
 
-import { Node, Pattern, TypeExpr, Param, Arm, Entry, ObjectEntry, isTestName } from 'parser.kj'
+import { Node, Pattern, TypeExpr, Param, Arm, Entry, ObjectEntry, isTestName, unlocated, nodeId } from 'parser.kj'
 import { Type, TypeInfo, FieldType, substitute, display } from 'types.kj'
 import { MethodRef, LoadedModule, Tables, Program, coreStringMethods, listFunctionMethods, hostModules, inLibrary, parentDir, resolvedModule, resolvePath, foreignPrefix, foreignPath } from 'checker.kj'
 import { IrExtern, IrForC, IrTest, Ty, Operand, Place, Step, Target, IrField, IrVariant, IrRecord, StdArg, Writeback, MapEntry, Instruction, Terminator, IrBlock, IrLocal, IrFunction, IrGlobal, IrProgram, isManaged, itemOf, tyText, tysText } from 'ir.kj'
@@ -268,20 +268,6 @@ type Lowerer = {
 }
 
 # Nodes
-
-function unlocated(node: Node): Node {
-    return match (node.kind) {
-        Located(_, statement) => unlocated(statement)
-        Export(declaration, _) => unlocated(declaration)
-        ForC(declaration) => unlocated(declaration)
-        Unsafe(declaration) => unlocated(declaration)
-        _ => node
-    }
-}
-
-function nodeId(node: Node): int {
-    return unlocated(node).id
-}
 
 function lineOf(node: Node): Option[int] {
     return match (node.kind) {
