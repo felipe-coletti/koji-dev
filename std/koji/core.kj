@@ -389,7 +389,7 @@ export function isUtf8(bytes: Address, size: int): boolean {
 # The bytes of the valid character at `at`, or minus those of the longest start of one there
 # (at least one byte).
 function validAt(bytes: Address, at: int, size: int): int {
-    immut first = byteAt(bytes, at, size)
+    immut first = byteWithin(bytes, at, size)
 
     if (first < 0x80) { return 1 }
 
@@ -415,12 +415,12 @@ function validAt(bytes: Address, at: int, size: int): int {
 
     if (first == 0xF4) { high = 0x8F }
 
-    immut second = byteAt(bytes, at + 1, size)
+    immut second = byteWithin(bytes, at + 1, size)
 
     if (second < low or second > high) { return -1 }
 
     for i in range(2, width) {
-        immut next = byteAt(bytes, at + i, size)
+        immut next = byteWithin(bytes, at + i, size)
 
         if (next < 0x80 or next > 0xBF) { return -i }
     }
@@ -429,7 +429,7 @@ function validAt(bytes: Address, at: int, size: int): int {
 }
 
 # The byte at `at`, or -1 past the end.
-function byteAt(bytes: Address, at: int, size: int): int {
+function byteWithin(bytes: Address, at: int, size: int): int {
     if (at >= size) { return -1 }
 
     immut b: byte = read(bytes, at)
@@ -464,7 +464,7 @@ export function hasNul(text: string): boolean {
     immut bytes = stringBytes(text)
 
     for i in range(stringSize(text)) {
-        if (byteAt(bytes, i, stringSize(text)) == 0) { return true }
+        if (byteWithin(bytes, i, stringSize(text)) == 0) { return true }
     }
 
     return false
@@ -614,11 +614,11 @@ function floatOf(text: string): Result[float, ParseError] {
     immut end = spaceStart(bytes, start, size)
     mut first = start
 
-    while (first < end and (byteAt(bytes, first, end) == 43 or byteAt(bytes, first, end) == 45)) {
+    while (first < end and (byteWithin(bytes, first, end) == 43 or byteWithin(bytes, first, end) == 45)) {
         first += 1
     }
 
-    if (byteAt(bytes, first, end) == 48 and byteAt(bytes, first + 1, end) == 120) {
+    if (byteWithin(bytes, first, end) == 48 and byteWithin(bytes, first + 1, end) == 120) {
         mut code = 0
         # The trimmed text is an argument, which lives while it is read.
         immut value = hexFloat(copyBytes(bytes, start, end), mut code)
@@ -647,8 +647,8 @@ function decimalFloat(bytes: Address, start: int, end: int, mut value: float): i
     mut at = start
     mut negative = false
 
-    if (at < end and isSign(byteAt(bytes, at, end))) {
-        negative = byteAt(bytes, at, end) == 45
+    if (at < end and isSign(byteWithin(bytes, at, end))) {
+        negative = byteWithin(bytes, at, end) == 45
         at += 1
     }
 
@@ -660,19 +660,19 @@ function decimalFloat(bytes: Address, start: int, end: int, mut value: float): i
     mut scale = 0
     mut whole = 0
 
-    while (at < end and isDigit(byteAt(bytes, at, end))) {
-        keepDigit(byteAt(bytes, at, end) - 48, mut digits, mut count, mut lost, mut scale, false)
+    while (at < end and isDigit(byteWithin(bytes, at, end))) {
+        keepDigit(byteWithin(bytes, at, end) - 48, mut digits, mut count, mut lost, mut scale, false)
         whole += 1
         at += 1
     }
 
     mut fraction = 0
 
-    if (byteAt(bytes, at, end) == 46) {
+    if (byteWithin(bytes, at, end) == 46) {
         at += 1
 
-        while (at < end and isDigit(byteAt(bytes, at, end))) {
-            keepDigit(byteAt(bytes, at, end) - 48, mut digits, mut count, mut lost, mut scale, true)
+        while (at < end and isDigit(byteWithin(bytes, at, end))) {
+            keepDigit(byteWithin(bytes, at, end) - 48, mut digits, mut count, mut lost, mut scale, true)
             fraction += 1
             at += 1
         }
@@ -682,19 +682,19 @@ function decimalFloat(bytes: Address, start: int, end: int, mut value: float): i
 
     mut power = 0
 
-    if (byteAt(bytes, at, end) == 101 or byteAt(bytes, at, end) == 69) {
+    if (byteWithin(bytes, at, end) == 101 or byteWithin(bytes, at, end) == 69) {
         at += 1
         mut negativePower = false
 
-        if (at < end and isSign(byteAt(bytes, at, end))) {
-            negativePower = byteAt(bytes, at, end) == 45
+        if (at < end and isSign(byteWithin(bytes, at, end))) {
+            negativePower = byteWithin(bytes, at, end) == 45
             at += 1
         }
 
-        if (not (at < end and isDigit(byteAt(bytes, at, end)))) { return 1 }
+        if (not (at < end and isDigit(byteWithin(bytes, at, end)))) { return 1 }
 
-        while (at < end and isDigit(byteAt(bytes, at, end))) {
-            if (power < 100000) { power = power * 10 + byteAt(bytes, at, end) - 48 }
+        while (at < end and isDigit(byteWithin(bytes, at, end))) {
+            if (power < 100000) { power = power * 10 + byteWithin(bytes, at, end) - 48 }
 
             at += 1
         }
@@ -740,7 +740,8 @@ function keepDigit(digit: int, mut digits: int, mut count: int, mut lost: boolea
     if (not inFraction) { scale += 1 }
 }
 
-function isDigit(b: int): boolean {
+# Whether a byte is an ASCII digit.
+export function isDigit(b: int): boolean {
     return b >= 48 and b <= 57
 }
 
@@ -1161,4 +1162,26 @@ export function linuxErrorText(code: int): string {
     if (code < 1 or code > texts.length()) { return `Unknown error ${code}` }
 
     return texts[code - 1]
+}
+
+# The byte at `at` of the bytes at an address.
+export function byteAt(bytes: Address, at: int): int {
+    immut b: byte = read(bytes, at)
+    return int(b)
+}
+
+# The value of the hexadecimal digit (lowercase) at `at` of a text.
+export function hexAt(text: string, at: int): int {
+    immut c = text[at]
+    return if (c >= 'a') { c.code() - 87 } else { c.code() - 48 }
+}
+
+# The smaller of two integers.
+export function minOf(a: int, b: int): int {
+    return if (a < b) { a } else { b }
+}
+
+# The larger of two integers.
+export function maxOf(a: int, b: int): int {
+    return if (a > b) { a } else { b }
 }

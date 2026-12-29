@@ -7,7 +7,7 @@
 import task
 import time
 import { Address, CInt, CSize, allocate, free, offset, read, stringBytes, stringSize, write } from 'koji:unsafe'
-import { cString, cText, isSpace, textOf } from 'koji:core'
+import { byteAt, cString, cText, isSpace, minOf, textOf } from 'koji:core'
 
 extern function koji_system_error(code: int): string
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
@@ -446,10 +446,6 @@ function addHeader(mut headers: Map[string, string], name: string, value: string
     }
 }
 
-function minOf(a: int, b: int): int {
-    return if (a < b) { a } else { b }
-}
-
 # Reads more bytes into `buffer` (`size` of them, in a block of `capacity`), which grows: their
 # number, 0 at the end of the connection, -errno, or `tlsProblems - problem` for a problem of TLS.
 function fill(connection: Connection, mut buffer: Address, mut size: int, mut capacity: int): int {
@@ -484,11 +480,6 @@ function fill(connection: Connection, mut buffer: Address, mut size: int, mut ca
     }
 
     return 0
-}
-
-function byteAt(bytes: Address, at: int): int {
-    immut b: byte = read(bytes, at)
-    return int(b)
 }
 
 # Where the headers end (the empty line), or -1.

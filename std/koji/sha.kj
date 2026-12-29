@@ -5,6 +5,7 @@
 # int (its sums wrap through U128, its shifts to the right are logical).
 
 import { Address, CInt, CSize, U128, allocate, fence, free, isNull, lowWord, nullAddress, offset, read, stringBytes, stringSize, wide, write } from 'koji:unsafe'
+import { byteAt } from 'koji:core'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
@@ -74,11 +75,6 @@ function wordsOf(text: string, digits: int): Address {
 function wordAt(words: Address, i: int): int {
     immut word: int = read(words, i * 8)
     return word
-}
-
-function byteAt(bytes: Address, i: int): int {
-    immut b: byte = read(bytes, i)
-    return int(b)
 }
 
 function putByte(bytes: Address, i: int, value: int) {

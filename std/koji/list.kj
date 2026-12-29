@@ -7,7 +7,7 @@
 
 import { Address, CInt, CSize, Location, Never, U128, blankString, distance, lowWord, nullAddress, offset, panicAt, read, stringBytes, stringSize, wide, write } from 'koji:unsafe'
 import { mixed } from 'koji:text'
-import { dropped } from 'koji:core'
+import { dropped, minOf } from 'koji:core'
 
 # The blocks of the pool, and the functions of the type of the items (koji:prelude).
 extern function koji_memory_take(words: int): Address
@@ -333,10 +333,6 @@ extern function koji_list_sort(variable: Address) {
     if (distance(source, itemsOf(list)) != 0) { moveBytes(itemsOf(list), source, length * size) }
 
     koji_memory_give(other, words)
-}
-
-function minOf(a: int, b: int): int {
-    return if (a < b) { a } else { b }
 }
 
 # `a + b`: a new list.

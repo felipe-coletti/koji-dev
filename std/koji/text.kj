@@ -5,7 +5,7 @@
 # it is given, but those it takes (`take`: the caller gives its reference).
 
 import { Address, CInt, CSize, Location, U128, allocate, blankString, charOfCode, distance, fence, isNull, lowWord, newString, nullAddress, offset, panicAt, read, reverseBytes, setStringSize, stringBytes, stringCapacity, stringReferences, stringSize, wide, wordProduct, write } from 'koji:unsafe'
-import { firstMarked, isContinuation, isSpace, isUtf8, textOf, zeros } from 'koji:core'
+import { firstMarked, isContinuation, isSpace, isUtf8, maxOf, minOf, textOf, zeros } from 'koji:core'
 import { alphabetic, cased, ignorable, lowerMultiple, lowerSingle, lowercase, numeric, upperMultiple, upperSingle, uppercase } from 'koji:unicode'
 
 extern function koji_memory_give(block: Address, words: int)
@@ -683,14 +683,6 @@ function encode(buffer: Address, code: int): int {
     write(buffer, 2, byte(0x80 | ((code >> 6) & 0x3F)))
     write(buffer, 3, byte(0x80 | (code & 0x3F)))
     return 4
-}
-
-function maxOf(a: int, b: int): int {
-    return if (a > b) { a } else { b }
-}
-
-function minOf(a: int, b: int): int {
-    return if (a < b) { a } else { b }
 }
 
 # `text[index]`: the character at that position (in characters).

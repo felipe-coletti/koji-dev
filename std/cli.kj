@@ -12,6 +12,7 @@
 # arguments left, at least one; `[names...]`, any).
 
 import system
+import { minOf } from 'koji:core'
 
 # What kind of value a declaration takes.
 type Kind = {
@@ -348,12 +349,6 @@ function readInto(command: Command, path: string, args: string[], mut parsed: Pa
 
     setDefaults(command, mut parsed)
     return Ok()
-}
-
-function minOf(a: int, b: int): int {
-    if (a < b) { return a }
-
-    return b
 }
 
 # The value of an option, checked for its kind.

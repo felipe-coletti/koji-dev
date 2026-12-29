@@ -5,8 +5,9 @@
 # decides, in fixed point with big integers, as many bits as it takes, when it does not; and the
 # float of a decimal text, from the digits as a big integer.
 
-import { Address, U128, floatBits, floatOfBits, floatSqrt, leadingZeros, lowWord, markShared, read, stringBytes, truncate, wide } from 'koji:unsafe'
+import { Address, U128, floatBits, floatOfBits, floatSqrt, leadingZeros, lowWord, markShared, stringBytes, truncate, wide } from 'koji:unsafe'
 import { inversePowersOfFive, powersOfFive } from 'koji:ryu'
+import { byteAt, isDigit } from 'koji:core'
 
 # The lock of the tables made the first time they are needed (native.kj, koji:task).
 extern function koji_tables_lock(): Address
@@ -1293,15 +1294,6 @@ extern function koji_float_parse(text: Address, size: int): float {
     }
 
     return nearestOfDecimal(digits, exponent, negative)
-}
-
-function byteAt(text: Address, at: int): int {
-    immut b: byte = read(text, at)
-    return int(b)
-}
-
-function isDigit(b: int): boolean {
-    return b >= 48 and b <= 57
 }
 
 # Adds a digit to the significant ones: none before the first that is not 0.
