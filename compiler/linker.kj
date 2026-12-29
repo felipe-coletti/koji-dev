@@ -13,6 +13,8 @@
 # addresses (the GOT), which the dynamic loader fills when the program starts (`BIND_NOW`). On
 # arm64 the segments are aligned for pages of 64 KB, the largest its systems use.
 
+import { align, putBytes, putInt32, putWord, putInt32At, putWordAt, append, readNumber, readInt32, text, cString } from 'bytes.kj'
+
 # A section of an object.
 type InputSection = {
     name: string
@@ -512,7 +514,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     putZeros(mut got, gotSize)
 
     for i in range(localGotKeys.length()) {
-        patchWord(mut got, 8 * (externals.length() + i), keyAddress(localGotKeys[i], inputs, addresses, defined))
+        putWordAt(mut got, 8 * (externals.length() + i), keyAddress(localGotKeys[i], inputs, addresses, defined))
     }
 
     # The code of the start, and the stubs.
@@ -531,17 +533,17 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         }
 
         for i in range(words.length()) {
-            patch32(mut text, 4 * i, words[i])
+            putInt32At(mut text, 4 * i, words[i])
         }
 
         # adrp x16, entry; ldr x17, [x16, :lo12:entry]; br x17; nop
         for i in range(externals.length()) {
             immut at = startSize + stubSize * i
             immut entry = gotAddress + 8 * i
-            patch32(mut text, at, adrp(16, base + textAt + at, entry))
-            patch32(mut text, at + 4, 0xF9400211 | ((entry & 0xFFF) >> 3) << 10)
-            patch32(mut text, at + 8, 0xD61F0220)
-            patch32(mut text, at + 12, 0xD503201F)
+            putInt32At(mut text, at, adrp(16, base + textAt + at, entry))
+            putInt32At(mut text, at + 4, 0xF9400211 | ((entry & 0xFFF) >> 3) << 10)
+            putInt32At(mut text, at + 8, 0xD61F0220)
+            putInt32At(mut text, at + 12, 0xD503201F)
         }
     }
 
@@ -569,7 +571,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         immut at = 48 + 8 * i
         text[at] = 0xFF
         text[at + 1] = 0x25
-        patch32(mut text, at + 2, gotAddress + 8 * i - (base + textAt + at + 6))
+        putInt32At(mut text, at + 2, gotAddress + 8 * i - (base + textAt + at + 6))
         text[at + 6] = 0xCC
         text[at + 7] = 0xCC
     }
@@ -602,9 +604,9 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
             if (arm) {
                 immut address = target + relocation.addend
                 mut instruction = match (section.output) {
-                    'text' => read32(text, offsetIn)
-                    'rodata' => read32(rodata, offsetIn)
-                    _ => read32(data, offsetIn)
+                    'text' => readInt32(text, offsetIn)
+                    'rodata' => readInt32(rodata, offsetIn)
+                    _ => readInt32(data, offsetIn)
                 }
 
                 match (relocation.kind) {
@@ -657,9 +659,9 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
                 }
 
                 match (section.output) {
-                    'text' => if (width == 8) { patchWord(mut text, offsetIn, value) } else { patch32(mut text, offsetIn, value) }
-                    'rodata' => if (width == 8) { patchWord(mut rodata, offsetIn, value) } else { patch32(mut rodata, offsetIn, value) }
-                    _ => if (width == 8) { patchWord(mut data, offsetIn, value) } else { patch32(mut data, offsetIn, value) }
+                    'text' => if (width == 8) { putWordAt(mut text, offsetIn, value) } else { putInt32At(mut text, offsetIn, value) }
+                    'rodata' => if (width == 8) { putWordAt(mut rodata, offsetIn, value) } else { putInt32At(mut rodata, offsetIn, value) }
+                    _ => if (width == 8) { putWordAt(mut data, offsetIn, value) } else { putInt32At(mut data, offsetIn, value) }
                 }
 
                 continue
@@ -701,9 +703,9 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
             if (width == 4 and (value < -2147483648 or value > 4294967295)) { return Err(`a relocation out of range in '${section.name}'`) }
 
             match (section.output) {
-                'text' => if (width == 8) { patchWord(mut text, offsetIn, value) } else { patch32(mut text, offsetIn, value) }
-                'rodata' => if (width == 8) { patchWord(mut rodata, offsetIn, value) } else { patch32(mut rodata, offsetIn, value) }
-                _ => if (width == 8) { patchWord(mut data, offsetIn, value) } else { patch32(mut data, offsetIn, value) }
+                'text' => if (width == 8) { putWordAt(mut text, offsetIn, value) } else { putInt32At(mut text, offsetIn, value) }
+                'rodata' => if (width == 8) { putWordAt(mut rodata, offsetIn, value) } else { putInt32At(mut rodata, offsetIn, value) }
+                _ => if (width == 8) { putWordAt(mut data, offsetIn, value) } else { putInt32At(mut data, offsetIn, value) }
             }
         }
     }
@@ -842,7 +844,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     append(mut out, shstrtab)
     immut sectionsAt = align(out.length(), 8)
     putZeros(mut out, sectionsAt - out.length())
-    patchWord(mut out, 40, sectionsAt)
+    putWordAt(mut out, 40, sectionsAt)
     # name, type, flags, address, offset, size, link, info, alignment, size of an entry.
     immut table = [
         [0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -888,20 +890,9 @@ function isGotRelocation(kind: int, arm: boolean): boolean {
 }
 
 # adrp register, the page of `target` from that of `place`.
-function adrp(register: int, place: int, target: int): int {
+export function adrp(register: int, place: int, target: int): int {
     immut pages = ((target >> 12) - (place >> 12)) & 0x1FFFFF
     return 0x90000000 | (pages & 3) << 29 | (pages >> 2) << 5 | register
-}
-
-# The instruction (4 bytes, little-endian) at `at`.
-function read32(bytes: byte[], at: int): int {
-    mut number = 0
-
-    for i in range(4) {
-        number = number | int(bytes[at + i]) << (8 * i)
-    }
-
-    return number
 }
 
 # A key for the defined symbol a relocation names (its global name, or the object and the index
@@ -1027,44 +1018,6 @@ function parseObject(bytes: byte[]): Result[InputObject, string] {
     return Ok({ sections: sections, symbols: symbols, relocations: relocations, machine: readNumber(bytes, 18, 2) })
 }
 
-# A number of `size` bytes at `at`, little-endian (8 bytes: a word, signed).
-function readNumber(bytes: byte[], at: int, size: int): int {
-    mut number = 0
-
-    for i in range(size) {
-        number = number | int(bytes[at + i]) << (8 * i)
-    }
-
-    return number
-}
-
-function cString(bytes: byte[], at: int): string {
-    mut end = at
-
-    while (end < bytes.length() and bytes[end] != 0) {
-        end += 1
-    }
-
-    return text(bytes, at, end - at)
-}
-
-function text(bytes: byte[], at: int, size: int): string {
-    mut out = ''
-
-    for i in range(at, at + size) {
-        out += string(charOf(bytes[i]))
-    }
-
-    return out
-}
-
-function charOf(b: byte): char {
-    return match (char(int(b))) {
-        Some(c) => c
-        None => '?'
-    }
-}
-
 # The bytes of a text in UTF-8.
 function bytesOf(text: string): byte[] {
     mut bytes: byte[] = []
@@ -1099,10 +1052,6 @@ function bytesOf(text: string): byte[] {
     return bytes
 }
 
-function align(number: int, size: int): int {
-    return (number + size - 1) / size * size
-}
-
 function place(mut out: byte[], at: int, bytes: byte[]) {
     for i in range(bytes.length()) {
         out[at + i] = bytes[i]
@@ -1112,37 +1061,5 @@ function place(mut out: byte[], at: int, bytes: byte[]) {
 function putZeros(mut out: byte[], count: int) {
     for _ in range(count) {
         out.push(0)
-    }
-}
-
-function putBytes(mut out: byte[], number: int, count: int) {
-    for i in range(count) {
-        out.push(byte((number >> (8 * i)) & 0xFF))
-    }
-}
-
-function putInt32(mut out: byte[], number: int) {
-    putBytes(mut out, number, 4)
-}
-
-function putWord(mut out: byte[], number: int) {
-    putBytes(mut out, number, 8)
-}
-
-function patch32(mut out: byte[], at: int, number: int) {
-    for i in range(4) {
-        out[at + i] = byte((number >> (8 * i)) & 0xFF)
-    }
-}
-
-function patchWord(mut out: byte[], at: int, number: int) {
-    for i in range(8) {
-        out[at + i] = byte((number >> (8 * i)) & 0xFF)
-    }
-}
-
-function append(mut out: byte[], bytes: byte[]) {
-    for b in bytes {
-        out.push(b)
     }
 }

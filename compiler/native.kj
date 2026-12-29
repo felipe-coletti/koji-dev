@@ -31,10 +31,11 @@ import { MBuilder, builder } from 'mircode.kj'
 import { allocate } from 'mirregs.kj'
 import { emitX64, x64Registers } from 'x64.kj'
 import { emitA64, a64Registers } from 'a64.kj'
-import { ObjectRelocation, ObjectSymbol, append, utf8 } from 'objects.kj'
+import { ObjectRelocation, ObjectSymbol } from 'objects.kj'
 import { environmentAccess, errnoFunction, kernelCalls, objectOf, ownCalls, ownEntry, sleepsInMilliseconds, stackLimitsInThread, systemName, targetArm, threadAdapters, variadicsOnStack, windowsCalls } from 'systems.kj'
 import { ThroughTable, FromFunction, FromCFunction, FromEntry } from 'platform.kj'
 import system
+import { append, putInt32At, putWord, putWordAt, utf8 } from 'bytes.kj'
 
 # Relocations of x86-64.
 immut absolute64 = 1
@@ -1695,21 +1696,15 @@ function Native.int32(mut self, number: int) {
 }
 
 function Native.patch32(mut self, at: int, number: int) {
-    for i in range(4) {
-        self.code[at + i] = byte(number >> (8 * i) & 0xFF)
-    }
+    putInt32At(mut self.code, at, number)
 }
 
 function Native.dataWord(mut self, number: int) {
-    for i in range(8) {
-        self.data.push(byte(number >> (8 * i) & 0xFF))
-    }
+    putWord(mut self.data, number)
 }
 
 function Native.patchData(mut self, at: int, number: int) {
-    for i in range(8) {
-        self.data[at + i] = byte(number >> (8 * i) & 0xFF)
-    }
+    putWordAt(mut self.data, at, number)
 }
 
 function Native.alignData(mut self, size: int) {

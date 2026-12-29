@@ -9,6 +9,7 @@
 # displacement counted from the end of its field (ELF's addend and 4).
 
 import { ObjectFile, ObjectRelocation, ObjectSymbol } from 'objects.kj'
+import { align, pad, putBytes, putInt32, putWord, putInt32At, putWordAt, append, utf8, readNumber } from 'bytes.kj'
 
 immut sectionNames = ['', '.text', '.rodata', '.data', '.bss']
 
@@ -118,7 +119,7 @@ function machBytes(arm: boolean, given: byte[], rodata: byte[], givenData: byte[
 
         if (relocation.section == 3) {
             # ARM64_RELOC_UNSIGNED of 8 bytes: the addend in the word itself.
-            putWord8(mut data, relocation.at, addend)
+            putWordAt(mut data, relocation.at, addend)
             putInt32(mut dataRelocations, relocation.at)
             putInt32(mut dataRelocations, symbol | 3 << 25 | 1 << 27)
             continue
@@ -250,12 +251,6 @@ function placeOf(relocation: ObjectRelocation, arm: boolean): int[] {
     return [offset, value - offset]
 }
 
-function putInt32At(mut out: byte[], at: int, number: int) {
-    for i in range(4) {
-        out[at + i] = byte((number >> (8 * i)) & 0xFF)
-    }
-}
-
 # The section of ELF a relocation names (1 to 4), or 0 for a symbol.
 function sectionNumber(name: string): int {
     for i in range(1, 5) {
@@ -282,82 +277,12 @@ function section(mut out: byte[], name: string, segment: string, address: int, s
 }
 
 # A name of 16 bytes (zeros after it).
-function putName(mut out: byte[], name: string) {
+export function putName(mut out: byte[], name: string) {
     immut bytes = utf8(name)
 
     for i in range(16) {
         out.push(if (i < bytes.length()) { bytes[i] } else { 0 })
     }
-}
-
-function pad(mut out: byte[], size: int) {
-    while (out.length() < size) {
-        out.push(0)
-    }
-}
-
-function align(number: int, size: int): int {
-    return (number + size - 1) / size * size
-}
-
-function putInt32(mut out: byte[], number: int) {
-    putBytes(mut out, number, 4)
-}
-
-function putWord(mut out: byte[], number: int) {
-    putBytes(mut out, number, 8)
-}
-
-function putBytes(mut out: byte[], number: int, count: int) {
-    for i in range(count) {
-        out.push(byte((number >> (8 * i)) & 0xFF))
-    }
-}
-
-function putWord8(mut out: byte[], at: int, number: int) {
-    for i in range(8) {
-        out[at + i] = byte((number >> (8 * i)) & 0xFF)
-    }
-}
-
-function append(mut out: byte[], bytes: byte[]) {
-    for each in bytes {
-        out.push(each)
-    }
-}
-
-# The bytes of a text in UTF-8.
-function utf8(text: string): byte[] {
-    mut bytes: byte[] = []
-
-    for c in text.chars() {
-        immut code = c.code()
-
-        if (code < 0x80) {
-            bytes.push(byte(code))
-            continue
-        }
-
-        if (code < 0x800) {
-            bytes.push(byte(0xC0 | code >> 6))
-            bytes.push(byte(0x80 | (code & 0x3F)))
-            continue
-        }
-
-        if (code < 0x10000) {
-            bytes.push(byte(0xE0 | code >> 12))
-            bytes.push(byte(0x80 | (code >> 6 & 0x3F)))
-            bytes.push(byte(0x80 | (code & 0x3F)))
-            continue
-        }
-
-        bytes.push(byte(0xF0 | code >> 18))
-        bytes.push(byte(0x80 | (code >> 12 & 0x3F)))
-        bytes.push(byte(0x80 | (code >> 6 & 0x3F)))
-        bytes.push(byte(0x80 | (code & 0x3F)))
-    }
-
-    return bytes
 }
 
 # An archive of objects of Mach-O, as the linker of macOS reads it: in the format of BSD, its table
@@ -480,17 +405,17 @@ function spaced(text: string, width: int): string {
 # The global symbols an object of Mach-O defines (N_EXT and N_SECT), from its table.
 function machGlobals(bytes: byte[]): string[] {
     mut found: string[] = []
-    immut count = number(bytes, 16, 4)
+    immut count = readNumber(bytes, 16, 4)
     mut at = 32
 
     for _ in range(count) {
-        immut command = number(bytes, at, 4)
+        immut command = readNumber(bytes, at, 4)
 
         # LC_SYMTAB: the symbols (16 bytes each) and their names.
         if (command == 2) {
-            immut symbols = number(bytes, at + 8, 4)
-            immut total = number(bytes, at + 12, 4)
-            immut names = number(bytes, at + 16, 4)
+            immut symbols = readNumber(bytes, at + 8, 4)
+            immut total = readNumber(bytes, at + 12, 4)
+            immut names = readNumber(bytes, at + 16, 4)
 
             for k in range(total) {
                 immut entry = symbols + 16 * k
@@ -498,7 +423,7 @@ function machGlobals(bytes: byte[]): string[] {
 
                 if (kind & 1 == 1 and kind & 0x0E == 0x0E) {
                     mut name = ''
-                    mut place = names + number(bytes, entry, 4)
+                    mut place = names + readNumber(bytes, entry, 4)
 
                     while (bytes[place] != 0) {
                         name += match (char(int(bytes[place]))) {
@@ -513,21 +438,10 @@ function machGlobals(bytes: byte[]): string[] {
             }
         }
 
-        at += number(bytes, at + 4, 4)
+        at += readNumber(bytes, at + 4, 4)
     }
 
     return found
-}
-
-# A number of `size` bytes at `at`, little-endian.
-function number(bytes: byte[], at: int, size: int): int {
-    mut value = 0
-
-    for i in range(size) {
-        value = value | int(bytes[at + i]) << (8 * i)
-    }
-
-    return value
 }
 
 # The name of a function of libSystem in an object: an underscore before it, and on x86-64 the

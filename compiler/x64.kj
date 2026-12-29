@@ -13,6 +13,7 @@
 
 import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, EmittedWord, Emitted, threadPreempt, isLaneOperation } from 'mir.kj'
 import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt, readOf, terminatorReads } from 'mirregs.kj'
+import { putInt32At } from 'bytes.kj'
 
 immut rax = 0
 immut rcx = 1
@@ -225,11 +226,11 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
     }
 
     for jump in self.jumps {
-        patch32(mut self.out, jump[0], self.blockAt[jump[1]] - (jump[0] + 4))
+        putInt32At(mut self.out, jump[0], self.blockAt[jump[1]] - (jump[0] + 4))
     }
 
     for entry in self.tables {
-        patch32(mut self.out, entry[0], self.blockAt[entry[2]] - entry[1])
+        putInt32At(mut self.out, entry[0], self.blockAt[entry[2]] - entry[1])
     }
 
     # The panics: lea rdi, [place]; lea rsi, [message]; call koji_panic.
@@ -237,7 +238,7 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         immut stub = self.out.length()
 
         for jump in self.panicJumps {
-            if (jump[1] == i) { patch32(mut self.out, jump[0], stub - (jump[0] + 4)) }
+            if (jump[1] == i) { putInt32At(mut self.out, jump[0], stub - (jump[0] + 4)) }
         }
 
         self.bytes([0x48, 0x8D, 0x3D])
@@ -1447,7 +1448,7 @@ function Emitter.terminator(mut self, block: int, terminator: MTerminator) {
             self.int32(0)
             self.bytes([0x48, 0x63, 0x04, 0x81, 0x48, 0x01, 0xC8, 0xFF, 0xE0])
             immut table = self.out.length()
-            patch32(mut self.out, place, table - (place + 4))
+            putInt32At(mut self.out, place, table - (place + 4))
 
             for target in targets {
                 self.tables.push([self.out.length(), table, target])
@@ -1951,7 +1952,7 @@ function Emitter.jumpForward(mut self, code: int): int {
 }
 
 function Emitter.patchHere(mut self, at: int) {
-    patch32(mut self.out, at, self.out.length() - (at + 4))
+    putInt32At(mut self.out, at, self.out.length() - (at + 4))
 }
 
 function Emitter.bytes(mut self, values: int[]) {
@@ -1997,11 +1998,5 @@ function conditionCode(condition: string): int {
         # Of floats: unordered (one is not a number), the parity flag of ucomisd.
         'uo' => 0xA
         _ => 0x4
-    }
-}
-
-function patch32(mut out: byte[], at: int, number: int) {
-    for i in range(4) {
-        out[at + i] = byte((number >> (8 * i)) & 0xFF)
     }
 }

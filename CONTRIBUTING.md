@@ -61,7 +61,8 @@ A program goes through these files of `compiler/`, in order:
     allocation of its registers.
 6.  `x64.kj` and `a64.kj`: the machine code of each processor; `native.kj` drives them.
 7.  `elf.kj`, `macho.kj` and `coff.kj`: the object files of Linux, macOS and Windows (from the same
-    `ObjectFile`, `objects.kj`); `linker.kj`, `machlink.kj` and `pelink.kj`: their linkers.
+    `ObjectFile`, `objects.kj`); `linker.kj`, `machlink.kj` and `pelink.kj`: their linkers. The
+    numbers and texts in bytes that all of them read and write are in `bytes.kj`.
 
 Each system describes itself in a module of its own: `linux.kj`, `macos.kj`, `windows.kj` for the
 compiler, `std/koji/linux.kj`, `macos.kj`, `windows.kj` (`koji:os`) for the runtime; see
