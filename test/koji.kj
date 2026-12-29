@@ -84,6 +84,17 @@ export function readFile(source: string): string {
     }
 }
 
+# The bytes of a file.
+export function readBytes(source: string): byte[] {
+    return match (file.open(source, file.Read)) {
+        Ok(opened) => match (opened.readBytes()) {
+            Ok(bytes) => bytes
+            Err(error) => panic(`${source}: ${error}`)
+        }
+        Err(error) => panic(`${source}: ${error}`)
+    }
+}
+
 function expect(result: Result[void, file.FileError], what: string) {
     match (result) {
         Ok(_) => {}

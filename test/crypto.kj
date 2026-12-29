@@ -4,9 +4,8 @@
 # the test cases of GCM), on keys, signatures and certificates made by OpenSSL, and on sessions of
 # TLS 1.3 recorded with `openssl s_server`.
 
-import file
 import path
-import { scratch, writeFile } from 'koji.kj'
+import { readBytes, scratch, writeFile } from 'koji.kj'
 
 # The functions of the library (every program is linked with it), and those of the C library the
 # tests need.
@@ -326,16 +325,6 @@ test 'x509_chains' {
     setenv('SSL_CERT_DIR', path.join(directory, 'no-authorities'), 1)
     found += `${koji_x509_authority_count(0)} ${koji_x509_verify(chain, size, root, -1, 'koji.test', in2030)}\n`
     assert(found == '0 0 0 0 5 5 5 2 3 4\n118 3 1 0\n', found)
-}
-
-function readBytes(source: string): byte[] {
-    return match (file.open(source, file.Read)) {
-        Ok(opened) => match (opened.readBytes()) {
-            Ok(bytes) => bytes
-            Err(error) => panic(`${source}: ${error}`)
-        }
-        Err(error) => panic(`${source}: ${error}`)
-    }
 }
 
 # The session replayed through a socketpair: 0 as recorded, 1 the handshake refused, 2 a record

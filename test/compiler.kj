@@ -7,7 +7,7 @@ import path
 import system
 import task
 import time
-import { acceptConnection, closeSocket, compiler, exchange, finish, hasValgrind, kojic, lastLine, listenLocally, readFile, receive, removeAll, root, runBuilt, runWine, scratch, send, trimEnd, writeFile } from 'koji.kj'
+import { acceptConnection, closeSocket, compiler, exchange, finish, hasValgrind, kojic, lastLine, listenLocally, readBytes, readFile, receive, removeAll, root, runBuilt, runWine, scratch, send, trimEnd, writeFile } from 'koji.kj'
 
 # A command of the compiler in `directory`, with variables of the environment.
 function kojicWith(directory: string, args: string[], variables: Map[string, string]): system.Output {
@@ -40,16 +40,6 @@ function available(program: string): boolean {
     return match (system.capture(program, ['--version'])) {
         Ok(output) => output.status == 0
         Err(_) => false
-    }
-}
-
-function readBytes(source: string): byte[] {
-    return match (file.open(source, file.Read)) {
-        Ok(opened) => match (opened.readBytes()) {
-            Ok(bytes) => bytes
-            Err(error) => panic(`${source}: ${error}`)
-        }
-        Err(error) => panic(`${source}: ${error}`)
     }
 }
 
