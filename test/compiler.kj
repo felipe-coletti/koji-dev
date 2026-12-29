@@ -443,14 +443,13 @@ test 'lsp_finds_a_declaration_in_another_file' {
 }
 
 test 'task_requests_run_concurrently' {
-    # A server that answers each request after 0.3 seconds, several at once.
+    # A server that answers no request before all four have arrived: requests made one after
+    # another would each find fewer, after waiting for the others as long as it gives them.
     immut server = listenLocally()
     immut port = server.port
     immut executable = built('task_requests', `import http
 import task
-import time
 
-immut start = time.monotonic()
 immut bodies = task.all([
     () => http.get('http://127.0.0.1:${port}/a'),
     () => http.get('http://127.0.0.1:${port}/b'),
@@ -463,8 +462,8 @@ for each in bodies {
         Err(error) => print(error)
     }
 }
-print(time.monotonic() - start < 0.9)
 `, [:])
+    immut arrived: task.Shared[int] = task.shared(0)
     immut results = task.all([
         () => {
             task.group((answers) => {
@@ -473,8 +472,15 @@ print(time.monotonic() - start < 0.9)
                     answers.spawn(() => {
                         immut request = receive(fd)
                         immut parts = request.split(' ')
-                        immut body = `path ${if (parts.length() > 1) { parts[1] } else { '' }}`
-                        time.sleep(0.3)
+                        arrived.update((count) => count + 1)
+                        mut waits = 0
+
+                        while (arrived.get() < 4 and waits < 3000) {
+                            time.sleep(0.01)
+                            waits += 1
+                        }
+
+                        immut body = `path ${if (parts.length() > 1) { parts[1] } else { '' }} with ${arrived.get()}`
                         send(fd, `HTTP/1.1 200 OK\r\nContent-Length: ${body.length()}\r\nConnection: close\r\n\r\n${body}`)
                         closeSocket(fd)
                     })
@@ -485,7 +491,7 @@ print(time.monotonic() - start < 0.9)
         },
         () => finish(system.command(executable, [])).stdout,
     ])
-    assert(results[1] == 'path /a\npath /b\npath /c\npath /d\ntrue\n', results[1])
+    assert(results[1] == 'path /a with 4\npath /b with 4\npath /c with 4\npath /d with 4\n', results[1])
 }
 
 test 'a_server_answers_requests_in_tasks' {
@@ -526,7 +532,7 @@ test 'a_server_answers_requests_in_tasks' {
             # Ten slow requests at once, and one that computes for long, from a program of Koji (whose
             # requests wait as tasks), which ends the server.
             immut client = finish(system.command(builtFile('server_client'), [string(port)]))
-            assert(client.stdout == '10 slow slow true\nno /quick true\n', client.stdout + client.stderr)
+            assert(client.stdout == '10 with 10 with 10\nwhile /cpu runs\ntrue true\n', client.stdout + client.stderr)
             return ''
         },
     ])

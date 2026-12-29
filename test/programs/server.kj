@@ -2,6 +2,7 @@
 
 import http
 import system
+import task
 import time
 
 immut port = match (int(system.args()[0])) {
@@ -9,21 +10,55 @@ immut port = match (int(system.args()[0])) {
     Err(_) => 0
 }
 
+# How many requests of /slow have arrived, whether /cpu is computing, and whether /quick has been
+# answered.
+immut slow: task.Shared[int] = task.shared(0)
+immut computing: task.Shared[boolean] = task.shared(false)
+immut answered: task.Shared[boolean] = task.shared(false)
+
+# Waits until `ready` says so, but not for ever: a server that runs one handler at a time would.
+function waitUntil(ready: () => boolean) {
+    mut waits = 0
+
+    while (not ready() and waits < 3000) {
+        time.sleep(0.01)
+        waits += 1
+    }
+}
+
 immut failed = http.serve(port, (request) => {
     if (request.path == '/quit') { system.exit(0) }
     if (request.path == '/slow') {
-        time.sleep(0.3)
-        return http.text(200, 'slow')
+        # Answered once ten have arrived.
+        slow.update((count) => count + 1)
+        waitUntil(() => slow.get() >= 10)
+        return http.text(200, `with ${slow.get()}`)
     }
     if (request.path == '/echo') {
         return http.json(201, `{"method": "${request.method}", "body": "${request.body}", "q": "${request.query.get('q')}", "host": "${request.headers.get('host')}"}`)
     }
     if (request.path == '/cpu') {
+        # Computes until /quick is answered (or for a long time).
+        computing.set(true)
         mut total = 0
-        for i in range(3000000000) {
-            total += i % 7
+        mut rounds = 0
+
+        while (not answered.get() and rounds < 3000) {
+            for i in range(1000000) {
+                total += i % 7
+            }
+
+            rounds += 1
         }
-        return http.text(200, `${total}`)
+
+        computing.set(false)
+        return http.text(200, `${answered.get()} ${total > 0}`)
+    }
+    if (request.path == '/quick') {
+        waitUntil(() => computing.get())
+        immut running = computing.get()
+        answered.set(true)
+        return http.text(200, if (running) { 'while /cpu runs' } else { 'after /cpu' })
     }
     if (request.path == '/close') {
         immut response: http.Response = { status: 200, body: 'bye', headers: ['connection': 'close', 'x-custom': 'one\r\ntwo'] }

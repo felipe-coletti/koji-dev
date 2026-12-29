@@ -1,35 +1,33 @@
-# A client of test/programs/server.kj, for test/compiler.kj: ten slow requests at once take the time
-# of one, and a handler that computes for long does not hold the others up.
+# A client of test/programs/server.kj, for test/compiler.kj: ten requests at once are all in the
+# server together, and a handler that computes for long does not hold the others up.
 
 import http
 import system
 import task
-import time
 
 immut port = system.args()[0]
 mut slow: (() => string)[] = []
 
 for _ in range(10) {
-    slow.push(() => match (http.get(`http://127.0.0.1:${port}/slow`)) {
-        Ok(response) => response.body
-        Err(error) => `${error}`
-    })
+    slow.push(() => body(`http://127.0.0.1:${port}/slow`))
 }
 
-immut start = time.monotonic()
 immut bodies = task.all(slow)
-print(bodies.length(), bodies[0], bodies[9], time.monotonic() - start < 1.5)
+print(bodies.length(), bodies[0], bodies[9])
 
-task.group((others) => {
-    others.spawn(() => http.get(`http://127.0.0.1:${port}/cpu`))
-    time.sleep(0.1)
-    immut before = time.monotonic()
+# /quick is answered while /cpu computes, and /cpu learns it.
+immut both = task.all([
+    () => body(`http://127.0.0.1:${port}/cpu`),
+    () => body(`http://127.0.0.1:${port}/quick`),
+])
 
-    match (http.get(`http://127.0.0.1:${port}/quick`)) {
-        Ok(response) => print(response.body, time.monotonic() - before < 0.5)
-        Err(error) => print(error)
+print(both[1])
+print(both[0])
+http.get(`http://127.0.0.1:${port}/quit`)
+
+function body(address: string): string {
+    return match (http.get(address)) {
+        Ok(response) => response.body
+        Err(error) => `${error}`
     }
-
-    # The server ends, and the request of /cpu with it.
-    http.get(`http://127.0.0.1:${port}/quit`)
-})
+}
