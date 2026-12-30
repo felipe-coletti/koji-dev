@@ -9,6 +9,7 @@
 
 ### Fixed
 
+-   On Windows, a program with tasks no longer dies now and then, with no message, when one of them starts a process or calls deep into the system: the stack of the program is committed whole when the tasks start, because Windows grows a stack page by page only for its own thread and the program goes on on any thread of tasks.
 -   A task is no longer preempted while it holds a lock of the runtime: one preempted in the lock of an `exclusive` block left the tasks that wanted it spinning on every thread, and the program never ended (on one thread, most of the time).
 -   An operation on floats whose result is never read checks it again: `mut s = x * y` overflowing, then `s = z`, panics, as an `int` does (the checks of one line made one counted a result read nowhere as covered).
 

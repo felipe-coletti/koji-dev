@@ -218,6 +218,12 @@ export function outputReady(fd: int, place: Address): boolean {
 }
 
 # Lets the other threads run first.
+# The stack of the program needs nothing before other threads run its task: the system grows it for
+# any thread that reaches it.
+export function programStackWhole(): boolean {
+    return true
+}
+
 export function threadYield() {
     sched_yield()
 }

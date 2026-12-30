@@ -5,7 +5,8 @@
 # of a thread that helps) or has run long enough (`koji_task_preempt`), and then the next task that
 # is ready runs on that thread. The tasks of several threads run at once, so what the library
 # shares between them is kept with a lock (`koji_task_lock`), or made once and given after a fence.
-# The first task, 0, is the program itself, on the stack the system gave it.
+# The first task, 0, is the program itself, on the stack the system gave it (on Windows committed
+# whole first: `programStackWhole`).
 #
 # A task waits in `suspend`, and returns from it when something wakes it: `koji_task_wake`, its
 # socket, its time. A wait may also end early (a task woken for something it waited for before),
@@ -14,7 +15,7 @@
 # and the program stops with a panic.
 
 import system
-import { monotonicNanoseconds, pagesNew, pollerNew, pollerWait, pollerWatch, processorCount, sleepFor, stackFree, stackNew, stackStart, threadYield } from 'koji:os'
+import { monotonicNanoseconds, pagesNew, pollerNew, pollerWait, pollerWatch, processorCount, programStackWhole, sleepFor, stackFree, stackNew, stackStart, threadYield } from 'koji:os'
 import { Address, CInt, allocate, atomicAdd, atomicCompareSwap, atomicSwap, free, isNull, nullAddress, offset, read, switchStacks, write } from 'koji:unsafe'
 
 extern function koji_system_errno(): CInt
@@ -333,6 +334,8 @@ function currentTask(): int {
 # the idle context of this one, the pipes of the jobs and the poller (`schedulerLock` held).
 function start() {
     if (begun) { return }
+
+    if (not programStackWhole()) { panic('there is no memory for the stack of the program') }
 
     tasks.push(newTask(nullAddress()))
     tasks[0].state = running

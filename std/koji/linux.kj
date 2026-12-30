@@ -430,6 +430,12 @@ export function outputReady(fd: int, place: Address): boolean {
 # A pipe, its two ends (ints of C) at `ends`, which the programs a program runs do not get
 # (pipe2, O_CLOEXEC): whether the system made it.
 # Lets the other threads run first (sched_yield).
+# The stack of the program needs nothing before other threads run its task: the system grows it for
+# any thread that reaches it.
+export function programStackWhole(): boolean {
+    return true
+}
+
 export function threadYield() {
     koji_system_call(forProcessor(24, 124), 0, 0, 0, 0, 0, 0)
 }
