@@ -7,7 +7,7 @@
 # system asks for it" in doc/internals.md).
 
 import { SocketNumbers } from 'koji:sockets'
-import { posixAbort, posixAccept, posixBind, posixClose, posixConnect, posixDirectoryNames, posixDnsMessage, posixErrorText, posixExit, posixListen, posixNamesFind, posixNamesFree, posixNanoseconds, posixOpenRead, posixOptionGet, posixOptionOn, posixOptionSet, posixOutputReady, posixPagesFree, posixPagesNew, posixPagesRelease, posixPipe, posixOpen, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixSocket, posixStackFree, posixStackNew, posixStackStart, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
+import { posixAbort, posixAccept, posixBind, posixClose, posixConnect, posixDirectoryNames, posixDnsMessage, posixErrorText, posixExit, posixListen, posixNamesFind, posixNamesFree, posixNanoseconds, posixOpenRead, posixOptionGet, posixOptionOn, posixOptionSet, posixOutputReady, posixPagesFree, posixPagesNew, posixPagesRelease, posixPeer, posixPipe, posixOpen, posixPrivate, posixRandom, posixRead, posixReceive, posixSeconds, posixSend, posixSetWaiting, posixSleep, posixSocket, posixStackFree, posixStackNew, posixStackStart, posixThreadStart, posixWrite, posixWritev } from 'koji:posix'
 import { Address, Never, CInt, CSize, distance, isNull, nullAddress, offset, read, write } from 'koji:unsafe'
 
 extern function kqueue(): CInt
@@ -173,6 +173,11 @@ export function socketOptionSet(fd: int, level: int, name: int, value: Address, 
 
 export function socketOptionGet(fd: int, level: int, name: int, value: Address, length: Address): int {
     return posixOptionGet(fd, level, name, value, length)
+}
+
+# getpeername: 0 when the socket is connected (its peer's address at `address`), else -1 and errno.
+export function socketPeer(fd: int, address: Address, length: Address): int {
+    return posixPeer(fd, address, length)
 }
 
 # The error of a call of the sockets, already in errno.

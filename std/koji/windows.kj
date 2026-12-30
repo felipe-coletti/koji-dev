@@ -1041,6 +1041,7 @@ extern function listen(fd: CInt, backlog: CInt): CInt
 extern function accept(fd: CInt, address: Address, length: Address): CInt
 extern function setsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: CInt): CInt
 extern function getsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: Address): CInt
+extern function getpeername(fd: CInt, address: Address, length: Address): CInt
 extern function ioctlsocket(fd: CInt, command: CInt, argument: Address): CInt
 # They give an int of C (32 bits), not a size.
 extern function windowsSendC(fd: CInt, bytes: Address, size: CInt, flags: CInt): CInt from 'send'
@@ -1124,6 +1125,11 @@ export function socketOptionSet(fd: int, level: int, name: int, value: Address, 
 
 export function socketOptionGet(fd: int, level: int, name: int, value: Address, length: Address): int {
     return getsockopt(fd, level, name, value, length)
+}
+
+# getpeername: 0 when the socket is connected (its peer's address at `address`), else -1 and errno.
+export function socketPeer(fd: int, address: Address, length: Address): int {
+    return getpeername(fd, address, length)
 }
 
 # The error of a call of the sockets (Winsock's own) in errno, which the public modules read after

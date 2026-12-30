@@ -384,6 +384,11 @@ export function socketOptionGet(fd: int, level: int, name: int, value: Address, 
     return kernel(koji_system_call(forProcessor(55, 209), fd, level, name, word(value), word(length), 0))
 }
 
+# getpeername: 0 when the socket is connected (its peer's address at `address`), else -1 and errno.
+export function socketPeer(fd: int, address: Address, length: Address): int {
+    return kernel(koji_system_call(forProcessor(52, 205), fd, word(address), word(length), 0, 0, 0))
+}
+
 # The error of a call of the sockets, already in errno.
 export function keepSocketError(error: int) {}
 
