@@ -42,6 +42,8 @@ For a standard library error, `display()` is a readable message (`'abc' is not a
 
 The `is...` methods return `false` for an empty string.
 
+In a `for` loop, `split` makes the parts one at a time: `for word in text.split(' ')` does not build the list of the words.
+
 ## List Methods
 
 | Method                | Description                                                    | Example                              |

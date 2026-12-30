@@ -38,6 +38,7 @@ extern function bind(fd: CInt, address: Address, length: CInt): CInt
 extern function listen(fd: CInt, backlog: CInt): CInt
 extern function accept(fd: CInt, address: Address, length: Address): CInt
 extern function getsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: Address): CInt
+extern function getpeername(fd: CInt, address: Address, length: Address): CInt
 extern function gai_strerror(code: CInt): Address
 # Finding the addresses of a host waits for the network: a thread that helps makes the call.
 extern blocking function getaddrinfo(node: Address, service: Address, hints: Address, found: Address): CInt
@@ -250,6 +251,10 @@ export function posixOptionSet(fd: int, level: int, name: int, value: Address, l
 
 export function posixOptionGet(fd: int, level: int, name: int, value: Address, length: Address): int {
     return getsockopt(fd, level, name, value, length)
+}
+
+export function posixPeer(fd: int, address: Address, length: Address): int {
+    return getpeername(fd, address, length)
 }
 
 export function posixClose(fd: int) {

@@ -12,7 +12,7 @@
 # Numbers of 256 bits (products, dividends) are two `U128`: `high` and `low`.
 
 import { Address, CInt, CSize, Location, U128, allocate, decimalHigh, decimalLow, decimalOf, fence, floatBits, free, highWord, isNull, leadingZeros, listItems, lowWord, markShared, nullAddress, offset, panicAt, read, reserve, setListLength, stringBytes, stringSize, wide, wideToFloat, wordProduct, write } from 'koji:unsafe'
-import { trim } from 'koji:core'
+import { maxOf, minOf, trim } from 'koji:core'
 import { inversePowersOfFive, powersOfFive } from 'koji:ryu'
 
 # The C library, for memory.
@@ -125,14 +125,6 @@ function widePowers(high: boolean): U128[] {
     immut highHalf = top * 10 + (middle >> 64)
     table.push(if (high) { highHalf } else { lowHalf })
     return table
-}
-
-function maxOf(a: int, b: int): int {
-    return if (a > b) { a } else { b }
-}
-
-function minOf(a: int, b: int): int {
-    return if (a < b) { a } else { b }
 }
 
 # The number of decimal digits, without dividing: from the number of bits and a table.

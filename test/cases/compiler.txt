@@ -611,6 +611,7 @@ print(words, before, flags, amounts, grid, row, names)
 ---- source
 mut words = ['a']
 words[5] = 'z'
+print(words)
 ---- panic
 index 5 out of range (length 1)
 ==== values_moved_at_their_last_use
@@ -699,6 +700,7 @@ print(x, items, total)
 ---- source
 mut x = 1
 x <<= 64
+print(x)
 ---- panic
 invalid shift amount 64
 ==== nested_functions_ranges_sets_and_module_variants #1
@@ -754,6 +756,1507 @@ integer overflow
 print(float(1e308) * float(10))
 ---- panic
 float overflow
+==== float_checks_of_one_line_are_merged #1
+---- source
+immut big = [float(1e308)]
+print('start')
+print(big[0] * float(10) * float(0) + float(1))
+print('not reached')
+---- output
+start
+---- panic
+test.kj:3: float overflow
+==== float_checks_of_one_line_are_merged #2
+---- source
+immut big = [float(1e308)]
+print('start')
+print(float(1) / (big[0] * float(10)))
+print('not reached')
+---- output
+start
+---- panic
+test.kj:3: float overflow
+==== float_checks_of_one_line_are_merged #3
+---- source
+function shout(): float {
+    print('shouted')
+    return float(1)
+}
+
+immut big = [float(1e308)]
+print('start')
+print(big[0] * float(10) + shout())
+---- output
+start
+---- panic
+test.kj:8: float overflow
+==== constant_ints_become_floats_when_compiled
+---- source
+print(float(0), float(-7), float(9007199254740992), float(9007199254740993), float(-9223372036854775807))
+---- output
+0x0p0 -0x1.cp2 0x1p53 0x1p53 -0x1p63
+==== items_are_changed_in_place_only_when_alone #1
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function moved(mut points: Point[], i: int): Point {
+    points[i].x = 10
+    immut kept = points[i]
+    points[i].y = 20
+    return kept
+}
+
+mut points: Point[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
+immut kept = moved(mut points, 0)
+print(kept.x, kept.y, points[0].x, points[0].y)
+---- output
+10 2 10 20
+==== items_are_changed_in_place_only_when_alone #2
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function copied(mut points: Point[], i: int): Point[] {
+    points[i].x = 10
+    immut copy = points
+    points[i].y = 20
+    return copy
+}
+
+mut points: Point[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
+immut copy = copied(mut points, 1)
+print(copy[1].x, copy[1].y, points[1].x, points[1].y)
+---- output
+10 4 10 20
+==== items_are_changed_in_place_only_when_alone #3
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function shifted(mut points: Point[], start: int) {
+    mut i = start - 1
+    points[i].x = 10
+    i += 1
+    points[i].y = 20
+}
+
+mut points: Point[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
+immut before = points
+shifted(mut points, 1)
+print(before[0].x, before[1].y, points[0].x, points[1].y)
+---- output
+1 4 10 20
+==== items_are_changed_in_place_only_when_alone #4
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function scaled(mut points: Point[]) {
+    for i in range(points.length()) {
+        points[i].x = points[i].x * 2
+        points[i].y = points[i].y * 3
+    }
+}
+
+immut shared: Point = { x: 1, y: 2 }
+mut points: Point[] = [shared, shared, { x: 5, y: 6 }]
+immut before = points
+scaled(mut points)
+print(shared.x, shared.y, before[1].x, points[0].x, points[0].y, points[1].x, points[1].y, points[2].y)
+---- output
+1 2 1 2 6 2 6 18
+==== checks_of_floats_together_keep_their_order #1
+---- source
+function parts(x: float, y: float, z: float): float {
+    immut a = x * y
+    immut b = x * z
+    immut c = y + z
+    return a + b + c
+}
+
+immut values = [float(1e308), float(10), float(100)]
+print('start')
+print(parts(values[0], values[1], values[2]))
+---- output
+start
+---- panic
+test.kj:2: float overflow
+==== checks_of_floats_together_keep_their_order #2
+---- source
+function parts(x: float, y: float, z: float): float {
+    immut a = y * z
+    immut b = x * z
+    immut c = y + z
+    return a + b + c
+}
+
+immut values = [float(1e308), float(10), float(100)]
+print('start')
+print(parts(values[0], values[1], values[2]))
+---- output
+start
+---- panic
+test.kj:3: float overflow
+==== checks_of_floats_together_keep_their_order #3
+---- source
+function parts(x: float, y: float, z: float): float {
+    immut a = x * y
+    immut b = x + z
+    immut c = y - z
+    return a - b + c
+}
+
+immut values = [float(1e308), float(1), float(0)]
+print(parts(values[0], values[1], values[2]))
+---- output
+0x1p0
+==== checks_of_floats_together_keep_their_order #4
+---- source
+function shout(): float {
+    print('shouted')
+    return float(1)
+}
+
+function parts(x: float, y: float): float {
+    immut a = x * y
+    immut b = shout()
+    immut c = y + b
+    return a + c
+}
+
+immut values = [float(1e308), float(10)]
+print('start')
+print(parts(values[0], values[1]))
+---- output
+start
+---- panic
+test.kj:7: float overflow
+==== checks_of_floats_together_keep_their_order #5
+---- source
+function total(values: float[], big: float): float {
+    mut sum = float(0)
+
+    for i in range(values.length()) {
+        sum = sum + values[i]
+        sum = sum * big
+    }
+
+    return sum
+}
+
+immut values = [float(1e300)]
+print('start')
+print(total(values, float(1e10)))
+---- output
+start
+---- panic
+test.kj:6: float overflow
+==== checks_of_floats_together_keep_their_order #6
+---- source
+function ratio(x: float, y: float, z: float): float {
+    immut d = x * y
+    immut q = z / d
+    immut r = q + y
+    return r
+}
+
+immut values = [float(1e308), float(10), float(1)]
+print('start')
+print(ratio(values[0], values[1], values[2]))
+---- output
+start
+---- panic
+test.kj:2: float overflow
+==== checks_of_floats_together_keep_their_order #7
+---- source
+function ratio(x: float, y: float, z: float): float {
+    immut d = x * y
+    immut q = z / d
+    immut r = q + y
+    return r
+}
+
+immut values = [float(5), float(0), float(1)]
+print('start')
+print(ratio(values[0], values[1], values[2]))
+---- output
+start
+---- panic
+test.kj:3: division by zero
+==== checks_of_floats_together_keep_their_order #8
+---- source
+function parts(x: float, y: float): float {
+    immut a = x + y
+    immut b = x - y
+    immut c = y * y
+    immut d = a + b
+    immut e = c - a
+    immut f = d + e
+    immut g = x * f
+    return a + b + c + d + e + f + g
+}
+
+immut values = [float(1e200), float(1e150)]
+print('start')
+print(parts(values[0], values[1]))
+---- output
+start
+---- panic
+test.kj:8: float overflow
+==== checks_of_floats_together_keep_their_order #9
+---- source
+function parts(x: float, y: float): float {
+    immut a = x + y
+    immut b = a * y
+    immut c = b + y
+    immut d = c - x
+    immut e = d * y
+    immut f = e * x
+    immut g = f * x
+    immut h = g * x
+    immut i = h + y
+    return i
+}
+
+immut values = [float(1e150), float(1e30)]
+print('start')
+print(parts(values[0], values[1]))
+---- output
+start
+---- panic
+test.kj:7: float overflow
+==== checks_of_floats_together_keep_their_order #10
+---- source
+function least(x: float, y: float, z: float): float {
+    immut a = x * y
+    immut b = x * z
+
+    if (a < b) { return a }
+
+    return b
+}
+
+immut values = [float(-1e308), float(0.9), float(0.8)]
+print(least(values[0], values[1], values[2]))
+---- output
+-0x1.005419221015dp1023
+==== floats_summed_with_a_value_that_ends_there
+---- source
+function mix(x: float, y: float, z: float): float[] {
+    immut a = y * z
+    immut b = x + a
+    immut c = x * y
+    immut d = z + c
+    immut e = x - d
+    return [b, d, e, x * (z + c * c * c)]
+}
+
+print(mix(float(2), float(3), float(4.5))[0..3])
+print(mix(float(1e200), float(1e100), float(1)))
+---- output
+[0x1.fp3, 0x1.5p3, -0x1.1p3]
+---- panic
+test.kj:7: float overflow
+==== floats_an_operation_reads_from_memory
+---- source
+type Point = {
+    x: float
+    y: float
+}
+
+function apply(values: float[], point: Point): float[] {
+    return [float(10) - values[0], float(10) / values[1], point.x * values[2], point.y + values[0] - point.x]
+}
+
+print(apply([float(4), float(8), float(0.5)], { x: float(3), y: float(-2) }))
+print(apply([float(1), float(2), float(1e200)], { x: float(1e200), y: float(0) }))
+---- output
+[0x1.8p2, 0x1.4p0, 0x1.8p0, -0x1p0]
+---- panic
+test.kj:7: float overflow
+==== items_of_a_shared_list_set_in_nested_loops
+---- source
+type Body = {
+    speed: int
+}
+
+mut bodies: Body[] = [{ speed: 1 }, { speed: 2 }, { speed: 3 }]
+immut before = bodies
+immut first = bodies[0]
+
+for i in range(bodies.length()) {
+    for j in range(i + 1, bodies.length()) {
+        bodies[i].speed += bodies[j].speed
+        bodies[j].speed *= 2
+    }
+}
+
+print(`${bodies[0].speed} ${bodies[1].speed} ${bodies[2].speed}`)
+print(`${before[0].speed} ${before[1].speed} ${before[2].speed} ${first.speed}`)
+---- output
+6 10 12
+1 2 3 1
+==== float_results_never_read_still_check
+---- source
+function parts(x: float, y: float, z: float): float {
+    mut s = x * y
+    print('between')
+    s = z
+    immut t = z * s
+    return t + s
+}
+
+immut values = [float(1e308), float(10), float(2)]
+print('start')
+print(parts(values[0], values[1], values[2]))
+---- output
+start
+---- panic
+test.kj:2: float overflow
+==== items_made_alone_before_loops_keep_copies_apart
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function moved(mut points: Point[], at: int, rounds: int) {
+    for k in range(rounds) {
+        for j in range(points.length()) {
+            points[at].x += 1
+            points[j].y += k
+        }
+    }
+}
+
+mut points: Point[] = [{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 20, y: 20 }]
+immut before = points
+immut second = points[1]
+moved(mut points, 1, 2)
+print(`${before[1].x} ${before[2].y} ${second.x} ${points[1].x} ${points[2].y}`)
+moved(mut points, 9, 0)
+print(points[1].x)
+moved(mut points, 9, 1)
+---- output
+10 20 10 16 21
+16
+---- panic
+test.kj:9: index 9 out of range (length 3)
+==== values_never_read_still_panic #1
+---- source
+function sum(a: int, b: int): int {
+    immut _ = a + b
+    return 1
+}
+
+function item(items: int[], at: int): int {
+    immut _ = items[at]
+    return 2
+}
+
+function product(a: float, b: float): int {
+    immut _ = a * b
+    return 3
+}
+
+print(sum(1, 2) + item([5], 0) + product(float(2), float(3)))
+print(product(float(1e300), float(1e300)))
+---- output
+6
+---- panic
+test.kj:12: float overflow
+==== values_never_read_still_panic #2
+---- source
+function item(items: int[], at: int): int {
+    immut _ = items[at]
+    return 2
+}
+
+print(item([5], 0))
+print(item([5], 1))
+---- output
+2
+---- panic
+test.kj:2: index 1 out of range (length 1)
+==== floats_checked_through_what_they_make #1
+---- source
+function spread(x: float, y: float, z: float): float {
+    immut dx = x * z
+    immut dy = y * z
+    immut squared = dx * dx + dy * dy
+    return squared * z
+}
+
+print(spread(float(1), float(2), float(3)))
+print(spread(float(1e300), float(1e300), float(1e300)))
+---- output
+0x1.0ep7
+---- panic
+test.kj:2: float overflow
+==== floats_checked_through_what_they_make #2
+---- source
+function part(x: float, y: float, z: float): float {
+    immut big = x * y
+    immut small = z / big
+    immut sum = small + z
+    return sum * z
+}
+
+print(part(float(2), float(3), float(6)))
+print(part(float(1e300), float(1e300), float(1)))
+---- output
+0x1.5p5
+---- panic
+test.kj:2: float overflow
+==== checks_of_many_floats_read_the_flags_of_the_processor #1
+---- source
+function spread(x: float, y: float, z: float): float[] {
+    immut a = x * y
+    immut b = y * z
+    immut c = z * x
+    immut d = x + z
+    return [a, b, c, d]
+}
+
+print(spread(float(2), float(3), float(4)))
+print(spread(float(1), float(1e200), float(1e200)))
+---- output
+[0x1.8p2, 0x1.8p3, 0x1p3, 0x1.8p2]
+---- panic
+test.kj:3: float overflow
+---- without valgrind
+==== checks_of_many_floats_read_the_flags_of_the_processor #2
+---- source
+function spread(x: float, y: float, z: float): float[] {
+    immut a = x * y
+    immut b = y * z
+    immut c = z * x
+    immut d = x + z
+    return [a, b, c, d]
+}
+
+print(spread(float(1e200), float(1e200), float(1e200)))
+---- output
+---- panic
+test.kj:2: float overflow
+---- without valgrind
+==== checks_of_many_floats_read_the_flags_of_the_processor #3
+---- source
+function pair(x: float, y: float): float[] {
+    return [x * float(1), y * float(1)]
+}
+
+function spread(x: float, y: float, z: float): float[] {
+    immut a = x * y
+    immut b = y * z
+    immut c = z * x
+    immut d = x + z
+    return [a, b, c, d]
+}
+
+print(pair(float(1e308), float(1e308)))
+print(spread(float(2), float(3), float(4)))
+print(spread(float(5), float(6), float(7)))
+---- output
+[0x1.1ccf385ebc8ap1023, 0x1.1ccf385ebc8ap1023]
+[0x1.8p2, 0x1.8p3, 0x1p3, 0x1.8p2]
+[0x1.ep4, 0x1.5p5, 0x1.18p5, 0x1.8p3]
+---- without valgrind
+==== checks_of_many_floats_read_the_flags_of_the_processor #4
+---- source
+function spread(x: float, y: float, z: float): float[] {
+    immut a = x * y
+    immut b = y * z
+    immut c = z * x
+    immut d = x + z
+    return [a, b, c, d]
+}
+
+print(spread(float(2), float(3), float(4)))
+print(spread(float(1), float(1e200), float(1e200)))
+---- output
+[0x1.8p2, 0x1.8p3, 0x1p3, 0x1.8p2]
+---- panic
+test.kj:3: float overflow
+==== a_division_by_0_is_found_by_the_checks_of_the_floats_around_it #1
+---- source
+function spread(x: float, y: float, z: float): float[] {
+    immut a = x * y
+    immut b = y * z
+    immut c = x / (z - y)
+    immut d = x + z
+    return [a, b, c, d]
+}
+
+print(spread(float(2), float(3), float(4)))
+print(spread(float(2), float(3), float(3)))
+---- output
+[0x1.8p2, 0x1.8p3, 0x1p1, 0x1.8p2]
+---- panic
+test.kj:4: division by zero
+---- without valgrind
+==== a_division_by_0_is_found_by_the_checks_of_the_floats_around_it #2
+---- source
+function spread(x: float, y: float, z: float): float[] {
+    immut a = x * y
+    immut b = y * z
+    immut c = x / (z - y)
+    immut d = x + z
+    return [a, b, c, d]
+}
+
+print(spread(float(0), float(3), float(3)))
+---- output
+---- panic
+test.kj:4: division by zero
+---- without valgrind
+==== a_division_by_0_is_found_by_the_checks_of_the_floats_around_it #3
+---- source
+function spread(x: float, y: float, z: float): float[] {
+    immut a = x * y
+    immut b = y * z
+    immut c = x / (z - y)
+    immut d = x + z
+    return [a, b, c, d]
+}
+
+print(spread(float(1e200), float(1e200), float(1e200)))
+---- output
+---- panic
+test.kj:2: float overflow
+---- without valgrind
+==== a_division_by_0_is_found_by_the_checks_of_the_floats_around_it #4
+---- source
+function ratio(x: float, y: float, z: float): float {
+    immut difference = z - y
+    immut part = x / difference
+    return part + x
+}
+
+immut values = [float(1), float(3), float(4), float(1e308), float(-1e308)]
+print(ratio(values[0], values[1], values[2]))
+print(ratio(values[0], values[1], values[1]))
+---- output
+0x1p1
+---- panic
+test.kj:3: division by zero
+==== a_division_by_0_is_found_by_the_checks_of_the_floats_around_it #5
+---- source
+function ratio(x: float, y: float, z: float): float {
+    immut difference = z - y
+    immut part = x / difference
+    return part + x
+}
+
+immut values = [float(1), float(3), float(4), float(1e308), float(-1e308)]
+print(ratio(values[0], values[4], values[3]))
+---- output
+---- panic
+test.kj:2: float overflow
+==== a_square_root_is_checked_with_the_floats_before_it
+---- source
+import math
+
+function scaled(x: float, y: float, scale: float): float {
+    immut squared = x * x + y * y
+    immut root = match (math.sqrt(squared)) {
+        Ok(value) => value
+        Err(_) => float(-1)
+    }
+    return root * scale
+}
+
+immut values = [float(3), float(4), float(2), float(1e200), float(1e300)]
+print(scaled(values[0], values[1], values[2]))
+print(scaled(values[0], values[1], values[4]))
+print(scaled(values[3], values[1], values[2]))
+---- output
+0x1.4p3
+0x1.ddd4baa009303p998
+---- panic
+test.kj:4: float overflow
+==== values_loaded_before_the_flags_of_floats_are_read_are_used_after
+---- source
+type Body = {
+    x: float
+    v: float
+}
+
+function step(mut bodies: Body[], dt: float) {
+    for i in range(bodies.length()) {
+        for j in range(i + 1, bodies.length()) {
+            immut d = bodies[i].x - bodies[j].x
+            immut f = dt / (d * d)
+            bodies[i].v -= d * f
+            bodies[j].v += d * f
+            bodies[i].x += bodies[i].v * dt
+            bodies[j].x += bodies[j].v * dt
+        }
+    }
+}
+
+mut bodies: Body[] = [{ x: float(0), v: float(0) }, { x: float(1), v: float(0) }, { x: float(3), v: float(0) }]
+mut copy = bodies
+step(mut bodies, float(0.5))
+print(bodies)
+print(copy)
+---- output
+[{ x: 0x1.2e8ba2e8ba2e9p-1, v: 0x1.5d1745d1745d2p-1 }, { x: 0x1.3b48c20563b49p-1, v: -0x1.12dcf7ea712ddp-2 }, { x: 0x1.59e7fe0a49fbap1, v: -0x1.a75193b8778c6p-2 }]
+[{ x: 0x0p0, v: 0x0p0 }, { x: 0x1p0, v: 0x0p0 }, { x: 0x1.8p1, v: 0x0p0 }]
+==== words_of_a_list_a_loop_keeps_are_loaded_before_it #1
+---- source
+function reverse(mut items: int[], last: int) {
+    mut i = 0
+    mut j = last
+
+    while (i < j) {
+        immut t = items[i]
+        items[i] = items[j]
+        items[j] = t
+        i += 1
+        j -= 1
+    }
+}
+
+mut a = [1, 2, 3, 4, 5]
+immut b = a
+reverse(mut a, 4)
+print(a, b)
+mut c = [1, 2, 3]
+reverse(mut c, 3)
+---- output
+[5, 4, 3, 2, 1] [1, 2, 3, 4, 5]
+---- panic
+test.kj:7: index 3 out of range (length 3)
+==== words_of_a_list_a_loop_keeps_are_loaded_before_it #2
+---- source
+mut target = [0, 0, 0, 0]
+immut kept = target
+immut source = [5, 6, 7, 8]
+
+for i in range(source.length()) {
+    target[i] = source[i] + kept[i] * 10
+}
+
+print(target, kept)
+
+for i in range(source.length() + 1) {
+    target[i] = source[i - 1 + 1 - i]
+}
+---- output
+[5, 6, 7, 8] [0, 0, 0, 0]
+---- panic
+test.kj:12: index 4 out of range (length 4)
+==== words_of_a_list_a_loop_keeps_are_loaded_before_it #3
+---- source
+function rotated(mut items: int[], rounds: int): int {
+    mut sum = 0
+
+    for _ in range(rounds) {
+        immut first = items[0]
+
+        for i in range(items.length() - 1) {
+            items[i] = items[i + 1]
+            sum += items[i]
+        }
+
+        items[items.length() - 1] = first
+    }
+
+    return sum
+}
+
+mut a = [1, 2, 3, 4]
+immut b = a
+print(rotated(mut a, 5), a, b)
+---- output
+39 [2, 3, 4, 1] [1, 2, 3, 4]
+==== words_of_a_list_a_loop_keeps_are_loaded_before_it #4
+---- source
+function grown(mut items: int[], most: int): int {
+    mut i = 0
+
+    while (i < items.length() and i < most) {
+        items.push(items[i] * 2)
+        i += 1
+    }
+
+    return items.length()
+}
+
+mut items = [1]
+print(grown(mut items, 4), items)
+---- output
+5 [1, 2, 4, 8, 16]
+==== checks_of_indices_a_loop_keeps_in_range_are_made_before_it #1
+---- source
+function reverse(mut items: int[], first: int, last: int) {
+    mut i = first
+    mut j = last
+
+    while (i < j) {
+        immut t = items[i]
+        items[i] = items[j]
+        items[j] = t
+        i += 1
+        j -= 1
+    }
+}
+
+mut a = [1, 2, 3, 4, 5, 6]
+reverse(mut a, 0, 5)
+print(a)
+reverse(mut a, 1, 4)
+print(a)
+reverse(mut a, -1, 2)
+---- output
+[6, 5, 4, 3, 2, 1]
+[6, 2, 3, 4, 5, 1]
+---- panic
+test.kj:6: index -1 out of range (length 6)
+==== checks_of_indices_a_loop_keeps_in_range_are_made_before_it #2
+---- source
+function copy(mut target: int[], source: int[], count: int) {
+    for i in range(count) {
+        target[i] = source[i]
+    }
+}
+
+mut a = [0, 0, 0]
+copy(mut a, [4, 5, 6, 7], 3)
+print(a)
+mut b = [0, 0, 0]
+copy(mut b, [1, 2], 3)
+---- output
+[4, 5, 6]
+---- panic
+test.kj:3: index 2 out of range (length 2)
+==== checks_of_indices_a_loop_keeps_in_range_are_made_before_it #3
+---- source
+function rotate(mut items: int[], count: int) {
+    immut first = items[0]
+
+    for i in range(count) {
+        items[i] = items[i + 1]
+    }
+
+    items[count] = first
+}
+
+mut a = [1, 2, 3, 4, 5]
+rotate(mut a, 4)
+print(a)
+rotate(mut a, 2)
+print(a)
+rotate(mut a, 5)
+---- output
+[2, 3, 4, 5, 1]
+[3, 4, 2, 5, 1]
+---- panic
+test.kj:5: index 5 out of range (length 5)
+==== checks_of_indices_a_loop_keeps_in_range_are_made_before_it #4
+---- source
+function total(items: int[], at: int, count: int): int {
+    mut sum = 0
+    mut i = 0
+
+    while (i < count) {
+        sum += items[at + 2] * i + items[at - 1]
+        i += 1
+    }
+
+    return sum
+}
+
+function run() {
+    immut a = [1, 2, 3, 4, 5]
+    immut n = a.length()
+    print(total(a, n - 4, 3), total(a, n - 3, 0), total(a, n - 3, n - 1))
+    print(total(a, n - 2, 2))
+}
+
+run()
+---- output
+15 0 38
+---- panic
+test.kj:6: index 5 out of range (length 5)
+==== checks_of_indices_a_loop_keeps_in_range_are_made_before_it #5
+---- source
+function down(items: int[], last: int): int {
+    mut sum = 0
+    mut i = 0
+    mut j = last
+
+    while (i < j) {
+        sum = sum * 3 + items[j]
+        j -= 1
+    }
+
+    return sum
+}
+
+function run() {
+    immut a = [1, 2, 3, 4]
+    print(down(a, 3), down(a, 0), down(a, -2))
+    print(down(a, 4))
+}
+
+run()
+---- output
+47 0 0
+---- panic
+test.kj:7: index 4 out of range (length 4)
+==== checks_of_indices_a_loop_keeps_in_range_are_made_before_it #6
+---- source
+function sum(items: int[]): int {
+    mut total = 0
+
+    for i in range(4) {
+        total = total * 10 + items[i]
+    }
+
+    return total
+}
+
+function run() {
+    print(sum([1, 2, 3, 4, 5]), sum([4, 3, 2, 1]))
+    print(sum([1, 2, 3]))
+}
+
+run()
+---- output
+1234 4321
+---- panic
+test.kj:5: index 3 out of range (length 3)
+==== checks_of_indices_a_loop_keeps_in_range_are_made_before_it #7
+---- source
+function until(items: int[], count: int, stop: int): int {
+    mut total = 0
+
+    for i in range(count) {
+        if (items[i] == stop) { break }
+
+        total += items[i]
+    }
+
+    return total
+}
+
+function run() {
+    immut a = [1, 2, 3]
+    print(until(a, 3, 0), until(a, 10, 3), until(a, a.length(), 2))
+    print(until(a, 4, 9))
+}
+
+run()
+---- output
+6 3 1
+---- panic
+test.kj:5: index 3 out of range (length 3)
+==== small_loops_run_two_rounds_at_a_time #1
+---- source
+function squares(count: int): int {
+    mut total = 0
+    mut i = 0
+
+    while (i < count) {
+        total = total * 3 + i * i
+        i += 1
+    }
+
+    return total
+}
+
+print(squares(0), squares(1), squares(2), squares(3), squares(7))
+---- output
+0 0 1 7 1065
+==== small_loops_run_two_rounds_at_a_time #2
+---- source
+function found(items: int[], above: int): int {
+    mut i = 0
+    mut seen = -1
+
+    while (i < items.length()) {
+        immut tripled = items[i] * 3
+
+        if (tripled > above) {
+            seen = tripled + i
+            break
+        }
+
+        i += 1
+    }
+
+    return seen
+}
+
+immut a = [1, 2, 3, 4, 5]
+print(found(a, 0), found(a, 3), found(a, 8), found(a, 11), found(a, 100))
+---- output
+3 7 11 15 -1
+==== small_loops_run_two_rounds_at_a_time #3
+---- source
+function total(items: int[], count: int): int {
+    mut sum = 0
+    mut i = 0
+
+    while (i < count) {
+        sum += items[i]
+        i += 1
+    }
+
+    return sum
+}
+
+print(total([1, 2, 3, 4], 4), total([1, 2, 3], 3))
+print(total([1, 2, 3, 4], 5))
+---- output
+10 6
+---- panic
+test.kj:6: index 4 out of range (length 4)
+==== small_loops_run_two_rounds_at_a_time #4
+---- source
+function total(items: int[], count: int): int {
+    mut sum = 0
+    mut i = 0
+
+    while (i < count) {
+        sum += items[i]
+        i += 1
+    }
+
+    return sum
+}
+
+print(total([1, 2, 3], 4))
+---- output
+---- panic
+test.kj:6: index 3 out of range (length 3)
+==== small_loops_run_two_rounds_at_a_time #5
+---- source
+mut i = 0
+
+while (i < 5) {
+    immut doubled = i * 2
+    print(doubled, i)
+    i += 1
+}
+---- output
+0 0
+2 1
+4 2
+6 3
+8 4
+==== float_loops_run_two_rounds_as_one #1
+---- source
+type Body = {
+    x: float
+    y: float
+    vx: float
+    vy: float
+    mass: float
+}
+
+function pull(mut bodies: Body[], dt: float) {
+    immut count = bodies.length()
+
+    for i in range(count) {
+        for j in range(i + 1, count) {
+            immut dx = bodies[i].x - bodies[j].x
+            immut dy = bodies[i].y - bodies[j].y
+            immut squared = dx * dx + dy * dy
+            immut magnitude = dt / (squared * squared)
+            bodies[i].vx -= dx * bodies[j].mass * magnitude
+            bodies[i].vy -= dy * bodies[j].mass * magnitude
+            bodies[j].vx += dx * bodies[i].mass * magnitude
+            bodies[j].vy += dy * bodies[i].mass * magnitude
+        }
+    }
+}
+
+function speeds(bodies: Body[]): int {
+    mut total = float(0)
+
+    for b in bodies {
+        total += b.vx * float(3) + b.vy
+    }
+
+    return int(total * float(1000000))
+}
+
+function made(count: int): Body[] {
+    mut bodies: Body[] = []
+
+    for k in range(count) {
+        bodies.push({ x: float(k * k + 1), y: float(3 * k - 2), vx: float(0), vy: float(0), mass: float(k + 1) })
+    }
+
+    return bodies
+}
+
+for count in [1, 2, 3, 4, 5, 6, 7] {
+    mut bodies = made(count)
+
+    for _ in range(3) {
+        pull(mut bodies, float(0.01))
+    }
+
+    print(count, speeds(bodies))
+}
+---- output
+1 0
+2 1800
+3 3310
+4 4081
+5 4469
+6 4680
+7 4804
+==== float_loops_run_two_rounds_as_one #2
+---- source
+type Body = {
+    x: float
+    y: float
+    vx: float
+    vy: float
+    mass: float
+}
+
+function pull(mut bodies: Body[], dt: float) {
+    immut count = bodies.length()
+
+    for i in range(count) {
+        for j in range(i + 1, count) {
+            immut dx = bodies[i].x - bodies[j].x
+            immut dy = bodies[i].y - bodies[j].y
+            immut squared = dx * dx + dy * dy
+            immut magnitude = dt / (squared * squared)
+            bodies[i].vx -= dx * bodies[j].mass * magnitude
+            bodies[i].vy -= dy * bodies[j].mass * magnitude
+            bodies[j].vx += dx * bodies[i].mass * magnitude
+            bodies[j].vy += dy * bodies[i].mass * magnitude
+        }
+    }
+}
+
+function speeds(bodies: Body[]): int {
+    mut total = float(0)
+
+    for b in bodies {
+        total += b.vx * float(3) + b.vy
+    }
+
+    return int(total * float(1000000))
+}
+
+function made(count: int): Body[] {
+    mut bodies: Body[] = []
+
+    for k in range(count) {
+        bodies.push({ x: float(k * k + 1), y: float(3 * k - 2), vx: float(0), vy: float(0), mass: float(k + 1) })
+    }
+
+    return bodies
+}
+
+immut one = made(8)[7]
+mut bodies = made(4)
+bodies.push(one)
+bodies.push(made(9)[8])
+immut other = bodies
+pull(mut bodies, float(0.01))
+print(speeds(bodies), speeds(other), one.vx)
+---- output
+1378 0 0x0p0
+==== float_loops_run_two_rounds_as_one #3
+---- source
+type Body = {
+    x: float
+    y: float
+    vx: float
+    vy: float
+    mass: float
+}
+
+function pull(mut bodies: Body[], dt: float) {
+    immut count = bodies.length()
+
+    for i in range(count) {
+        for j in range(i + 1, count) {
+            immut dx = bodies[i].x - bodies[j].x
+            immut dy = bodies[i].y - bodies[j].y
+            immut squared = dx * dx + dy * dy
+            immut magnitude = dt / (squared * squared)
+            bodies[i].vx -= dx * bodies[j].mass * magnitude
+            bodies[i].vy -= dy * bodies[j].mass * magnitude
+            bodies[j].vx += dx * bodies[i].mass * magnitude
+            bodies[j].vy += dy * bodies[i].mass * magnitude
+        }
+    }
+}
+
+function speeds(bodies: Body[]): int {
+    mut total = float(0)
+
+    for b in bodies {
+        total += b.vx * float(3) + b.vy
+    }
+
+    return int(total * float(1000000))
+}
+
+function made(count: int): Body[] {
+    mut bodies: Body[] = []
+
+    for k in range(count) {
+        bodies.push({ x: float(k * k + 1), y: float(3 * k - 2), vx: float(0), vy: float(0), mass: float(k + 1) })
+    }
+
+    return bodies
+}
+
+immut one = made(1)[0]
+mut bodies = made(4)
+bodies.push(one)
+bodies.push(one)
+mut other = bodies
+pull(mut bodies, float(0.01))
+print(speeds(bodies), speeds(other))
+---- output
+---- panic
+test.kj:17: division by zero
+==== float_loops_run_two_rounds_as_one #4
+---- source
+type Body = {
+    x: float
+    y: float
+    vx: float
+    vy: float
+    mass: float
+}
+
+function pull(mut bodies: Body[], dt: float) {
+    immut count = bodies.length()
+
+    for i in range(count) {
+        for j in range(i + 1, count) {
+            immut dx = bodies[i].x - bodies[j].x
+            immut dy = bodies[i].y - bodies[j].y
+            immut squared = dx * dx + dy * dy
+            immut magnitude = dt / (squared * squared)
+            bodies[i].vx -= dx * bodies[j].mass * magnitude
+            bodies[i].vy -= dy * bodies[j].mass * magnitude
+            bodies[j].vx += dx * bodies[i].mass * magnitude
+            bodies[j].vy += dy * bodies[i].mass * magnitude
+        }
+    }
+}
+
+function speeds(bodies: Body[]): int {
+    mut total = float(0)
+
+    for b in bodies {
+        total += b.vx * float(3) + b.vy
+    }
+
+    return int(total * float(1000000))
+}
+
+function made(count: int): Body[] {
+    mut bodies: Body[] = []
+
+    for k in range(count) {
+        bodies.push({ x: float(k * k + 1), y: float(3 * k - 2), vx: float(0), vy: float(0), mass: float(k + 1) })
+    }
+
+    return bodies
+}
+
+mut bodies = made(5)
+bodies[3].mass = float(1e307)
+pull(mut bodies, float(1e300))
+print(speeds(bodies))
+---- output
+---- panic
+test.kj:18: float overflow
+==== float_loops_run_two_rounds_as_one #5
+---- source
+type Body = {
+    x: float
+    y: float
+    vx: float
+    vy: float
+    mass: float
+}
+
+function pull(mut bodies: Body[], dt: float) {
+    immut count = bodies.length()
+
+    for i in range(count) {
+        for j in range(i + 1, count) {
+            immut dx = bodies[i].x - bodies[j].x
+            immut dy = bodies[i].y - bodies[j].y
+            immut squared = dx * dx + dy * dy
+            immut magnitude = dt / (squared * squared)
+            bodies[i].vx -= dx * bodies[j].mass * magnitude
+            bodies[i].vy -= dy * bodies[j].mass * magnitude
+            bodies[j].vx += dx * bodies[i].mass * magnitude
+            bodies[j].vy += dy * bodies[i].mass * magnitude
+        }
+    }
+}
+
+function speeds(bodies: Body[]): int {
+    mut total = float(0)
+
+    for b in bodies {
+        total += b.vx * float(3) + b.vy
+    }
+
+    return int(total * float(1000000))
+}
+
+function made(count: int): Body[] {
+    mut bodies: Body[] = []
+
+    for k in range(count) {
+        bodies.push({ x: float(k * k + 1), y: float(3 * k - 2), vx: float(0), vy: float(0), mass: float(k + 1) })
+    }
+
+    return bodies
+}
+
+mut bodies = made(4)
+bodies.push(made(4)[2])
+print(speeds(bodies))
+pull(mut bodies, float(0.01))
+print(speeds(bodies))
+---- output
+0
+---- panic
+test.kj:17: division by zero
+==== a_few_instructions_that_call_a_large_function_are_inlined #1
+---- source
+function steps(n: int): int {
+    return if (n <= 0) { 0 } else { 1 + collatz(n) }
+}
+
+function collatz(n: int): int {
+    mut next = n
+    mut total = 0
+
+    if (next % 2 == 0) {
+        next = next / 2
+        total += 1
+    } else {
+        next = next * 3 + 1
+        total += 2
+    }
+
+    if (next == 1) { return total }
+
+    if (next % 3 == 0) { total += 10 }
+
+    if (next % 5 == 0) { total += 100 }
+
+    if (next % 7 == 0) { total += 1000 }
+
+    if (next > 1000000) { return -1 }
+
+    return total + steps(next)
+}
+
+print(steps(6), steps(7), steps(27), steps(0))
+---- output
+228 437 16563 0
+==== a_few_instructions_that_call_a_large_function_are_inlined #2
+---- source
+function even(n: int): boolean {
+    return if (n == 0) { true } else { odd(n - 1) }
+}
+
+function odd(n: int): boolean {
+    return if (n == 0) { false } else { even(n - 1) }
+}
+
+print(even(10), odd(7), even(3), odd(0))
+---- output
+true true false false
+==== a_text_an_inlined_function_reads_by_its_bytes_lives_until_it_returns
+---- source
+function run(text: string, chars: char[]) {
+    for c in chars {
+        print(c in text)
+    }
+}
+
+run('aéb', ['é', 'ü', 'a'])
+---- output
+true
+false
+true
+==== ranges_drop_only_checks_that_cannot_fail #1
+---- source
+function parts(items: int[], shift: int): string {
+    mut text = ''
+
+    for i in range(items.length()) {
+        for j in range(i, items.length()) {
+            immut pair = (i + j) * (i + j + 1) / 2 + i + 1
+            immut low = (items[j] + shift) / 4
+            immut rest = (items[j] + shift) % 4
+            text = `${text}${pair}:${low}:${rest}:${float(1) / float(pair)} `
+        }
+    }
+
+    return text
+}
+
+function grow(start: int, rounds: int): int {
+    mut count = start
+
+    for _ in range(rounds) {
+        count += 1
+    }
+
+    return count
+}
+
+print(parts([5, -7, 9], 2))
+print(parts([0, 1], -3))
+print(grow(9223372036854775800, 7))
+print(grow(9223372036854775800, 8))
+---- output
+1:1:3:0x1p0 2:-1:-1:0x1p-1 4:2:3:0x1p-2 5:-1:-1:0x1.999999999999ap-3 8:2:3:0x1p-3 13:2:3:0x1.3b13b13b13b14p-4 
+1:0:-3:0x1p0 2:0:-2:0x1p-1 5:0:-2:0x1.999999999999ap-3 
+9223372036854775807
+---- panic
+test.kj:20: integer overflow
+==== ranges_drop_only_checks_that_cannot_fail #2
+---- source
+function scaled(count: int, by: int): int {
+    mut total = 0
+
+    for i in range(count) {
+        total = i * by
+    }
+
+    return total
+}
+
+function inverse(count: int): float {
+    mut total = float(0)
+
+    for i in range(count) {
+        total += float(1) / float(i)
+    }
+
+    return total
+}
+
+print(scaled(2, 4611686018427387904))
+print(inverse(1))
+print(inverse(2))
+---- output
+4611686018427387904
+---- panic
+test.kj:15: division by zero
+==== ranges_drop_only_checks_that_cannot_fail #3
+---- source
+function scaled(count: int, by: int): int {
+    mut total = 0
+
+    for i in range(count) {
+        total = i * by
+    }
+
+    return total
+}
+
+print(scaled(2, 4611686018427387904))
+print(scaled(3, 4611686018427387904))
+---- output
+4611686018427387904
+---- panic
+test.kj:5: integer overflow
+==== values_computed_again_are_shared
+---- source
+function again(x: int, y: int): int {
+    mut i = x
+    immut a = i + y
+    i = i * 2
+    immut b = i + y
+    mut n = b
+    n = n + 1
+    n = n + 1
+    return (a + b) * (a + b + 1) * 1000 + n
+}
+
+print(again(3, 4))
+---- output
+306012
+==== float_constants_are_read_from_memory
+---- source
+function scale(x: float): float {
+    print('odd')
+    return x * float(1.5) + float(0.25) - x / float(4) + x * float(1.5)
+}
+
+immut values = [float(2), float(-0.5)]
+print(scale(values[0]), scale(values[1]))
+---- output
+odd
+odd
+0x1.7p2 -0x1.2p0
+==== a_float_set_through_one_item_is_read_through_another
+---- source
+type Point = {
+    x: float
+    y: float
+}
+
+function moved(mut points: Point[], i: int, j: int): float {
+    points[i].y = float(1)
+    immut a = points[j].x
+    points[i].x = a + float(1)
+    return points[j].x
+}
+
+mut same: Point[] = [{ x: float(2), y: float(0) }]
+mut other: Point[] = [{ x: float(2), y: float(0) }, { x: float(3), y: float(0) }]
+print(moved(mut same, 0, 0), moved(mut other, 0, 1))
+---- output
+0x1.8p1 0x1.8p1
+==== square_roots_of_squares_check_no_sign
+---- source
+import math
+
+function root(x: float, y: float): float {
+    return match (math.sqrt(x * x + y * y)) {
+        Ok(value) => value
+        Err(_) => float(-1)
+    }
+}
+
+function product(x: float, y: float): float {
+    return match (math.sqrt(x * y)) {
+        Ok(value) => value
+        Err(_) => float(-1)
+    }
+}
+
+immut values = [float(3), float(4), float(-4)]
+print(root(values[0], values[1]), root(values[2], values[0]), product(values[1], values[0]), product(values[2], values[0]))
+---- output
+0x1.4p2 0x1.4p2 0x1.bb67ae8584caap1 -0x1p0
 ==== panics #5
 ---- source
 print(1 << 64)
@@ -866,6 +2369,7 @@ index 2 out of range (length 2)
 ---- source
 mut items = [1]
 items[-1] = 0
+print(items)
 ---- panic
 index -1 out of range (length 1)
 ==== list_panics #3
@@ -1502,21 +3006,29 @@ Some(1) None Some('x') b Some(7) <function first>
 import task
 import time
 
-immut start = time.monotonic()
+# The slow task waits for the fast one, which starts after it: one after the other, the slow one
+# would give up waiting (and say it was alone).
+immut fastDone = task.shared(false)
 immut results = task.group((tasks) => {
     immut slow = tasks.spawn(() => {
-        time.sleep(0.4)
-        return 'slow'
+        mut waits = 0
+
+        while (not fastDone.get() and waits < 3000) {
+            time.sleep(0.01)
+            waits += 1
+        }
+
+        return if (fastDone.get()) { 'slow' } else { 'alone' }
     })
     immut fast = tasks.spawn(() => {
-        time.sleep(0.2)
+        time.sleep(0.02)
         print('fast first')
+        fastDone.set(true)
         return 'fast'
     })
     return [slow.wait(), fast.wait()]
 })
 print(results)
-print(time.monotonic() - start < 0.55)
 print(task.all([() => 1, () => 2, () => 3]))
 
 # Tasks without a result, which start more tasks of the group.
@@ -1549,7 +3061,6 @@ print(sum)
 ---- output
 fast first
 ['slow', 'fast']
-true
 [1, 2, 3]
 outer
 inner
@@ -1797,38 +3308,85 @@ function fib(n: int): int {
     return fib(n - 1) + fib(n - 2)
 }
 
-# Two tasks that compute for half a second without waiting (time.monotonic does not wait), and one
-# that sleeps: it wakes long before they end all the same (without preemption, it would wait the half
-# second; the margin is for slow machines).
-immut start = time.monotonic()
-immut late = task.group((tasks) => {
-    tasks.spawn(() => {
+# Two tasks that compute without waiting (reading a shared value does not wait) until one that
+# sleeps has woken five times: without preemption, it would wake only after they gave up (and they
+# would say so).
+immut woke = task.shared(false)
+immut ended = task.group((tasks) => {
+    immut first = tasks.spawn(() => {
         mut total = 0
-        while (time.monotonic() - start < 0.5) {
+        while (not woke.get() and total < 200000000) {
             total += 1
         }
-        return total
+        return woke.get()
+    })
+    immut second = tasks.spawn(() => {
+        mut rounds = 0
+        mut total = 0
+        while (not woke.get() and rounds < 1000000) {
+            total += fib(15)
+            rounds += 1
+        }
+        return woke.get() and total > 0
     })
     tasks.spawn(() => {
-        mut total = 0
-        while (time.monotonic() - start < 0.5) {
-            total += fib(15)
-        }
-        return total
-    })
-    immut sleeper = tasks.spawn(() => {
-        mut worst: decimal = 0
         for _ in range(5) {
-            immut before = time.monotonic()
             time.sleep(0.02)
-            immut delay = time.monotonic() - before - 0.02
-            if (delay > worst) { worst = delay }
         }
-        return worst
+        woke.set(true)
     })
-    return sleeper.wait()
+    return [first.wait(), second.wait()]
 })
-print(late < 0.25)
+print(ended)
+---- output
+[true, true]
+---- without valgrind
+==== loops_that_go_back_from_an_inner_head_let_others_run
+---- source
+import task
+import time
+
+function rounds(woke: task.Shared[boolean], inner: int): boolean {
+    mut total = 0
+
+    for _ in range(200000000) {
+        if (woke.get()) { return true }
+
+        for _ in range(inner) {
+            total += 1
+        }
+    }
+
+    return total < 0
+}
+
+# A loop that goes back only from the head of an inner one, which ends at once: tasks in it (more
+# than the threads of most machines that run the tests) let one that sleeps wake all the same,
+# before they give up.
+immut woke = task.shared(false)
+immut ended = task.group((tasks) => {
+    mut loops: task.Task[boolean][] = []
+
+    for _ in range(6) {
+        loops.push(tasks.spawn(() => rounds(woke, 0)))
+    }
+
+    tasks.spawn(() => {
+        for _ in range(5) {
+            time.sleep(0.02)
+        }
+        woke.set(true)
+    })
+
+    mut all = true
+
+    for each in loops {
+        all = all and each.wait()
+    }
+
+    return all
+})
+print(ended)
 ---- output
 true
 ---- without valgrind
@@ -1839,22 +3397,21 @@ import system
 import task
 import time
 
-# One after the other, the calls would take 1.3 seconds; at the same time, about 0.5 (the margin
-# is for slow machines, where starting a process takes long).
-immut start = time.monotonic()
-immut ticks = task.shared(0)
+# Two processes wait for a folder that a task makes after it has slept: if the calls that wait for
+# them held the threads, the folder would come only after the processes gave up (with the status 1).
+immut waits = 'n=0; while [ ! -e flag ] && [ $n -lt 3000 ]; do sleep 0.01; n=$((n + 1)); done; [ -e flag ]'
 immut results = task.group((tasks) => {
     tasks.spawn(() => {
-        for _ in range(20) {
+        for _ in range(5) {
             time.sleep(0.02)
-            ticks.update((n) => n + 1)
         }
+        file.createDir('flag')
     })
-    immut sleeper = tasks.spawn(() => match (system.capture('sleep', ['0.5'])) {
+    immut captured = tasks.spawn(() => match (system.capture('sh', ['-c', waits])) {
         Ok(output) => output.status
         Err(_) => -1
     })
-    immut echo = tasks.spawn(() => match (system.run('sh', ['-c', 'sleep 0.4'])) {
+    immut ran = tasks.spawn(() => match (system.run('sh', ['-c', waits])) {
         Ok(status) => status
         Err(_) => -1
     })
@@ -1862,13 +3419,11 @@ immut results = task.group((tasks) => {
         Ok(names) => names.length() > 0
         Err(_) => false
     })
-    return `${sleeper.wait()} ${echo.wait()} ${listed.wait()} ${ticks.get() >= 10}`
+    return `${captured.wait()} ${ran.wait()} ${listed.wait()}`
 })
 print(results)
-print(time.monotonic() - start < 1)
 ---- output
-0 0 true true
-true
+0 0 true
 ---- without valgrind
 ==== digests_of_texts
 ---- source
@@ -2112,3 +3667,675 @@ points[1].x = 0
 print(points)
 ---- panic
 index 1 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #1
+---- source
+mut items = [1, 2, 3]
+immut count = items.length()
+
+for i in range(count) {
+    print(items[i])
+    items.pop()
+}
+---- output
+1
+2
+---- panic
+index 2 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #2
+---- source
+immut items = [1, 2, 3]
+
+for i in range(-1, items.length()) {
+    print(items[i])
+}
+---- panic
+index -1 out of range (length 3)
+==== indexes_of_ranges_are_checked_when_needed #3
+---- source
+immut items = [1, 2, 3]
+immut longer = [1, 2, 3, 4]
+
+for i in range(longer.length()) {
+    print(items[i])
+}
+---- output
+1
+2
+3
+---- panic
+index 3 out of range (length 3)
+==== indexes_of_ranges_are_checked_when_needed #4
+---- source
+mut items = [1, 2, 3]
+immut count = items.length()
+
+for i in range(count) {
+    print(items[i])
+    items = [0]
+}
+---- output
+1
+---- panic
+index 1 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #5
+---- source
+mut n = 0
+
+for k in range(2) {
+    immut items = if (k == 0) { [1, 2, 3] } else { [7] }
+
+    if (k == 0) { n = items.length() }
+
+    for i in range(n) {
+        print(items[i])
+    }
+}
+---- output
+1
+2
+3
+7
+---- panic
+index 1 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #6
+---- source
+function shrink(mut items: int[]) {
+    immut count = items.length()
+
+    for i in range(count) {
+        print(items[i])
+        drop(mut items)
+    }
+}
+
+function drop(mut items: int[]) {
+    items.pop()
+}
+
+mut list = [5, 6]
+shrink(mut list)
+---- output
+5
+---- panic
+index 1 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #7
+---- source
+function total(items: int[]): int {
+    mut sum = 0
+
+    for i in range(items.length()) {
+        for j in range(i + 1, items.length()) {
+            sum += items[i] * items[j]
+        }
+    }
+
+    return sum
+}
+
+print(total([1, 2, 3, 4]))
+---- output
+35
+==== indexes_of_ranges_are_checked_when_needed #8
+---- source
+mut items = [1, 2, 3]
+
+for i in range(items.length()) {
+    if (i == 1) { items = [9] }
+
+    print(items[i])
+}
+---- output
+1
+---- panic
+index 1 out of range (length 1)
+==== indexes_of_ranges_are_checked_when_needed #9
+---- source
+function total(items: int[]): int {
+    mut sum = 0
+
+    for i in range(items.length()) {
+        sum += items[i]
+    }
+
+    return sum
+}
+
+mut all = 0
+
+for k in range(3) {
+    all += total(range(k + 1))
+}
+
+print(all)
+---- output
+4
+==== indexes_of_ranges_are_checked_when_needed #10
+---- source
+mut items = [1, 2, 3]
+immut copy = items
+
+for i in range(items.length()) {
+    items[i] = items[i] * 10
+}
+
+print(items, copy)
+items.pop()
+
+for i in range(3) {
+    items[i] = 0
+}
+---- output
+[10, 20, 30] [1, 2, 3]
+---- panic
+index 2 out of range (length 2)
+==== variants_of_inlined_results_are_known
+---- source
+import math
+
+type Pair = { left: int, right: int }
+
+function half(value: int): Result[Pair, string] {
+    if (value % 2 != 0) { return Err(`${value} is odd`) }
+
+    return Ok({ left: value / 2, right: value - value / 2 })
+}
+
+function find(items: int[], wanted: int): Option[int] {
+    for i in range(items.length()) {
+        if (items[i] == wanted) { return Some(i) }
+    }
+
+    return None
+}
+
+mut total = 0
+
+for value in [2, 4, 10] {
+    match (half(value)) {
+        Ok(pair) => total += pair.left * 10 + pair.right
+        Err(message) => print(message)
+    }
+}
+
+immut roots = match (math.sqrt(float(2))) {
+    Ok(root) => root
+    Err(_) => float(0)
+}
+
+print(total, find([3, 5], 5), find([3], 4), roots > float(1.41), math.sqrt(float(-1)))
+
+match (half(7)) {
+    Ok(pair) => print(pair)
+    Err(message) => panic(message)
+}
+---- output
+88 Some(1) None true Err(Complex)
+---- panic
+7 is odd
+==== items_set_alone_still_copy_shared_lists #1
+---- source
+# Sets of items in loops, of lists shared before the loop and during it.
+mut a = [1, 2, 3]
+immut b = a
+mut kept: int[][] = []
+
+for i in range(3) {
+    a[i] = a[i] * 10
+
+    if (i == 1) { kept.push(a) }
+}
+
+mut words = ['x', 'y']
+immut copy = words
+
+for i in range(2) {
+    words[i] = words[i] + '!'
+}
+
+print(a, b, kept, words, copy)
+---- output
+[10, 20, 30] [1, 2, 3] [[10, 20, 3]] ['x!', 'y!'] ['x', 'y']
+==== items_set_alone_still_copy_shared_lists #2
+---- source
+# A list shared by the outer loop after each inner one: each inner loop copies it once.
+mut a = [0, 0]
+mut snapshots: int[][] = []
+
+for round in range(2) {
+    for i in range(2) {
+        a[i] = a[i] + round + 1
+    }
+
+    snapshots.push(a)
+}
+
+print(a, snapshots)
+---- output
+[3, 3] [[1, 1], [3, 3]]
+==== indexes_reached_stay_in_range_until_changed #1
+---- source
+# An index read in range, then the list shorter: the set at it checks again.
+mut a = [1, 2, 3]
+mut i = 2
+immut t = a[i]
+mut j = i
+a.pop()
+print(t, j)
+a[j] = t
+---- output
+3 2
+---- panic
+test.kj:8: index 2 out of range (length 2)
+==== indexes_reached_stay_in_range_until_changed #2
+---- source
+# An index in range, then given the item it reached: the next read checks again.
+mut a = [5, 7, 0]
+mut i = 0
+i = a[i]
+print(i)
+i = a[i]
+print(i)
+---- output
+5
+---- panic
+test.kj:6: index 5 out of range (length 3)
+==== records_kept_in_locals_behave_as_records #1
+---- source
+function count(counts: Map[string, int], word: string): int {
+    match (counts.get(word)) {
+        Some(n) => return n + 1
+        None => return 1
+    }
+}
+
+function half(x: int): Option[int] {
+    if (x % 2 == 0) { return Some(x / 2) }
+    return None
+}
+
+function twice(x: int): int {
+    match (half(x)) {
+        Some(h) => return h * 4
+        None => return 0
+    }
+}
+
+immut m: Map[string, int] = ['a': 1]
+print(count(m, 'a'), count(m, 'b'), twice(6), twice(7))
+---- output
+2 1 12 0
+==== records_kept_in_locals_behave_as_records #2
+---- source
+# Records kept in locals where they stay in the function, and records that leave it.
+type Shape = {
+    Circle(r: float)
+    Square(side: float)
+    Empty
+}
+
+type Point = {
+    x: int
+    y: int
+}
+
+function area(kind: int, size: float): float {
+    immut shape: Shape = if (kind == 0) { Circle(size) } else { if (kind == 1) { Square(size) } else { Empty } }
+    immut same = shape
+
+    return match (same) {
+        Circle(r) => r * r * float(3)
+        Square(side) => side * side
+        Empty => float(0)
+    }
+}
+
+function moved(dx: int): int {
+    mut p: Point = { x: 1, y: 2 }
+    immut q = p
+    p.x = dx
+    return p.x * 10 + q.x + q.y
+}
+
+function kept(): Point[] {
+    immut p: Point = { x: 3, y: 4 }
+    return [p, p]
+}
+
+immut floats: Map[string, float] = ['a': float(1.5)]
+immut flags: Map[string, boolean] = ['yes': true]
+mut found: Option[float][] = []
+
+for key in ['a', 'b'] {
+    match (floats.get(key)) {
+        Some(value) => print(value * float(2))
+        None => print('none')
+    }
+
+    found.push(floats.get(key))
+}
+
+match (flags.get('yes')) {
+    Some(flag) => print(not flag)
+    None => print('none')
+}
+
+print(area(0, float(2)), area(1, float(2)), area(2, float(2)), moved(7), kept(), found)
+---- output
+0x1.8p1
+none
+false
+0x1.8p3 0x1p2 0x0p0 73 [{ x: 3, y: 4 }, { x: 3, y: 4 }] [Some(0x1.8p0), None]
+==== split_in_a_for_loop_makes_each_part_in_its_turn
+---- source
+function parts(text: string, separator: string): string[] {
+    mut found: string[] = []
+
+    for part in text.split(separator) {
+        found.push(part)
+    }
+
+    return found
+}
+
+for text in ['', ' ', 'a ', ' a', 'a  b', 'abcdefgh ijklmnop qrstuvw xyz', 'ação é bom', '        x       '] {
+    immut lazy = parts(text, ' ')
+    assert(lazy == text.split(' '))
+    print(lazy)
+}
+
+for text in ['', '--', 'a--b----c', 'a-b--'] {
+    immut lazy = parts(text, '--')
+    assert(lazy == text.split('--'))
+    print(lazy)
+}
+
+mut text = 'a b c d'
+mut counted = 0
+
+for word in text.split(' ') {
+    text = 'x'
+
+    if (word == 'd') { break }
+
+    if (word == 'a') { continue }
+
+    counted += 1
+}
+
+print(`${counted} ${text}`)
+
+for word in ['one', 'two'].join(',').split(',') {
+    print(word)
+}
+---- output
+['']
+['', '']
+['a', '']
+['', 'a']
+['a', '', 'b']
+['abcdefgh', 'ijklmnop', 'qrstuvw', 'xyz']
+['ação', 'é', 'bom']
+['', '', '', '', '', '', '', '', 'x', '', '', '', '', '', '', '']
+['']
+['', '']
+['a', 'b', '', 'c']
+['a-b', '']
+2 x
+one
+two
+==== split_in_a_for_loop_panics_on_an_empty_separator
+---- source
+immut separator = ''
+
+for word in 'ab'.split(separator) {
+    print(word)
+}
+---- panic
+test.kj:3: split() separator cannot be empty
+==== values_of_a_block_are_reused_in_the_blocks_only_it_goes_to #1
+---- source
+function shifted(a: int, b: int): int {
+    immut d = a - b
+
+    if (d > 3) { return (a - b) * 2 }
+
+    mut c = a
+    c -= 1
+    return a - b + c
+}
+
+mut i = 0
+mut total = 0
+
+while (i < 4) {
+    immut a = i * 3
+
+    if (a > 3) { total += i * 3 }
+
+    i += 1
+}
+
+print(`${shifted(10, 2)} ${shifted(3, 2)} ${total} ${i + 0} ${0 + i} ${i - 0} ${i | 0} ${i ^ 0}`)
+---- output
+16 3 15 4 4 4 4 4
+==== values_of_a_block_are_reused_in_the_blocks_only_it_goes_to #2
+---- source
+function shifted(a: int, b: int): int {
+    immut d = a - b
+
+    if (b > 0) { return (a - b) * 2 }
+
+    return d
+}
+
+print(shifted(5, 1))
+print(shifted(-9223372036854775807, 2))
+---- output
+8
+---- panic
+integer overflow
+==== split_by_a_byte_in_a_for_loop_finds_it_at_every_place
+---- source
+immut separator = ','
+mut text = ''
+
+for i in range(20) {
+    mut literal: string[] = []
+    mut given: string[] = []
+
+    for part in text.split(',') {
+        literal.push(part)
+    }
+
+    for part in text.split(separator) {
+        given.push(part)
+    }
+
+    assert(literal == text.split(','))
+    assert(given == literal)
+    text = if (i % 3 == 0) { `${text},` } else { `${text}${i}` }
+}
+
+print(text)
+print(text.indexOf(','))
+print(text.replace(',', ';'))
+---- output
+,12,45,78,1011,1314,1617,19
+Some(0)
+;12;45;78;1011;1314;1617;19
+==== shifts_by_counts_known_in_range_check_nothing #1
+---- source
+function masks(n: int): int[] {
+    mut found: int[] = []
+
+    for i in range(n) {
+        found.push((1 << ((i & 7) << 3)) - 1)
+        found.push(-1 << (i & 63))
+        found.push((i * 1000) >> (i & 3))
+    }
+
+    return found
+}
+
+print(masks(3))
+print(1 << (70 & 7))
+---- output
+[0, -1, 0, 255, -2, 500, 65535, -4, 500]
+64
+==== shifts_by_counts_known_in_range_check_nothing #2
+---- source
+function shifted(n: int): int {
+    return 1 << (n & 127)
+}
+
+print(shifted(63))
+print(shifted(64))
+---- output
+-9223372036854775808
+---- panic
+invalid shift amount 64
+==== strings_of_every_size_are_compared_by_words
+---- source
+mut texts: string[] = ['']
+
+for size in range(1, 20) {
+    texts.push('abcdefghijklmnopqrstuvwxyz'[0..size])
+    texts.push(`${'abcdefghijklmnopqrstuvwxyz'[0..size - 1]}Z`)
+    texts.push(`Z${'abcdefghijklmnopqrstuvwxyz'[1..size]}`)
+}
+
+mut equal = 0
+
+for a in texts {
+    for b in texts {
+        if (a == b) { equal += 1 }
+
+        immut copy = `${b}`
+
+        if (a == copy) { equal += 1 }
+    }
+}
+
+mut keys: Map[string, int] = [:]
+
+for text in texts {
+    keys[`${text}`] = text.length()
+}
+
+print(`${texts.length()} ${equal} ${keys.length()} ${keys.get('abc')} ${keys.get('')}`)
+---- output
+58 120 57 Some(3) Some(0)
+==== a_set_after_a_get_of_the_same_key_writes_where_it_found_it #1
+---- source
+function tally(words: string[]): Map[string, int] {
+    mut counts: Map[string, int] = [:]
+
+    for word in words {
+        match (counts.get(word)) {
+            Some(n) => counts[word] = n + 1
+            None => counts[word] = 1
+        }
+    }
+
+    return counts
+}
+
+function bump(mut sums: Map[string, float], key: string) {
+    match (sums.get(key)) {
+        Some(x) => sums[key] = x * float(2)
+        None => sums[key] = float(1)
+    }
+}
+
+mut shared: Map[string, int] = ['a': 1]
+mut copies: Map[string, int][] = []
+
+for _ in range(2) {
+    copies.push(shared)
+
+    match (shared.get('a')) {
+        Some(n) => shared['a'] = n + 1
+        None => {}
+    }
+}
+
+mut key = 'a'
+
+match (shared.get(key)) {
+    Some(n) => {
+        key = 'b'
+        shared[key] = n * 10
+    }
+    None => {}
+}
+
+print(shared)
+
+match (shared.get('a')) {
+    Some(n) => {
+        shared = ['c': 0]
+        shared['a'] = n
+    }
+    None => {}
+}
+
+mut sums: Map[string, float] = [:]
+bump(mut sums, 'x')
+bump(mut sums, 'x')
+bump(mut sums, 'y')
+print(tally(['a', 'b', 'a', 'c', 'a']))
+print(copies)
+print(shared)
+print(sums)
+---- output
+['a': 3, 'b': 30]
+['a': 3, 'b': 1, 'c': 1]
+[['a': 1], ['a': 2]]
+['c': 0, 'a': 3]
+['x': 0x1p1, 'y': 0x1p0]
+==== a_set_after_a_get_of_the_same_key_writes_where_it_found_it #2
+---- source
+mut counts: Map[string, int] = ['big': 9223372036854775807]
+
+for word in ['big', 'big'] {
+    match (counts.get(word)) {
+        Some(n) => counts[word] = n + 1
+        None => counts[word] = 1
+    }
+}
+---- panic
+integer overflow
+==== short_texts_are_copied_as_words_by_join_and_split
+---- source
+immut letters = 'abcdefghijklmnopqrstuvwxyz'
+mut words: string[] = []
+
+for size in range(21) {
+    words.push(letters[0..size])
+}
+
+mut total = 0
+
+for separator in ['', '-', '::', 'a longer separator!'] {
+    for count in range(words.length() + 1) {
+        immut joined = words[0..count].join(separator)
+        mut expected = ''
+
+        for i in range(count) {
+            if (i > 0) { expected = `${expected}${separator}` }
+
+            expected = `${expected}${words[i]}`
+        }
+
+        assert(joined == expected)
+        if (separator != '' and count > 1) { assert(joined.split(separator).length() >= count) }
+
+        total += joined.length()
+    }
+}
+
+print(total)
+print(['ab', '', 'cd'].join(' '))
+---- output
+10780
+ab  cd

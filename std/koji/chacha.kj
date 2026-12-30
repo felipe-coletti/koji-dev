@@ -5,17 +5,13 @@
 # no branch, no address (the tag is compared with no early exit).
 
 import { Address, CSize, allocate, free, offset, read, write } from 'koji:unsafe'
+import { byteAt } from 'koji:core'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
 
 immut mask32 = 0xFFFFFFFF
 immut mask26 = 0x3FFFFFF
-
-function byteAt(bytes: Address, i: int): int {
-    immut b: byte = read(bytes, i)
-    return int(b)
-}
 
 function putByte(bytes: Address, i: int, value: int) {
     write(bytes, i, byte(value & 0xFF))

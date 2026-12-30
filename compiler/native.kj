@@ -13,11 +13,17 @@
 # with its own reference, and the address where the function writes its last value, after the
 # other parameters.
 
-import { reusedLoads, foldedCopies } from 'mirloads.kj'
+import { reusedLoads, foldedCopies, propagatedCopies, hoistedLoads } from 'mirloads.kj'
+import { joinedBlocks, placedColdBlocks, reachedBlocks, sharedValues, unreadValues } from 'mirvalues.kj'
+import { steppedLoops } from 'mirsteps.kj'
+import { coveredChecks, groupedChecks, signedComparisons, boundedSteps } from 'mirchecks.kj'
+import { versionedLoops, unrolledLoops } from 'mirloops.kj'
+import { laneRounds } from 'mirlanes.kj'
 import { Ty, IrProgram, IrExtern, IrForC } from 'ir.kj'
 import { globalsSeen } from 'globals.kj'
 import { borrowedParams, constantGlobals } from 'borrow.kj'
 import { inlineSmall, targetPlatform } from 'inline.kj'
+import { scalarRecords } from 'scalars.kj'
 import { reachableFunctions } from 'target.kj'
 import { mirRefusal, lowerMir, MirContext } from 'mirlower.kj'
 import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, mirText, threadBytes, threadErrno, threadHeap, threadPreempt, threadsMost } from 'mir.kj'
@@ -25,10 +31,11 @@ import { MBuilder, builder } from 'mircode.kj'
 import { allocate } from 'mirregs.kj'
 import { emitX64, x64Registers } from 'x64.kj'
 import { emitA64, a64Registers } from 'a64.kj'
-import { ObjectRelocation, ObjectSymbol, append, utf8 } from 'objects.kj'
+import { ObjectRelocation, ObjectSymbol } from 'objects.kj'
 import { environmentAccess, errnoFunction, kernelCalls, objectOf, ownCalls, ownEntry, sleepsInMilliseconds, stackLimitsInThread, systemName, targetArm, threadAdapters, variadicsOnStack, windowsCalls } from 'systems.kj'
 import { ThroughTable, FromFunction, FromCFunction, FromEntry } from 'platform.kj'
 import system
+import { append, putInt32At, putWord, putWordAt, utf8 } from 'bytes.kj'
 
 # Relocations of x86-64.
 immut absolute64 = 1
@@ -64,6 +71,8 @@ type Native = {
     uses: FunctionUse[]
     starts: int[]
     texts: Map[string, int]
+    # The words of the constants in .rodata (each once, aligned): their offsets.
+    words: Map[int, int]
     strings: int[]
     globals: int[]
     records: int[]
@@ -84,11 +93,12 @@ type Native = {
 
 # The object file of a program, or why the native backend cannot make it yet.
 export function generateNative(given: IrProgram): Result[byte[], string] {
-    # The small functions inlined where they are called (inline.kj).
-    immut program = inlineSmall(given)
+    # The small functions inlined where they are called (inline.kj), then the records that stay in
+    # a function kept in locals (scalars.kj).
+    immut program = scalarRecords(inlineSmall(given))
 
     mut native: Native = {
-        program: program, code: [], rodata: [], data: [], bss: 0, relocations: [], dataRelocations: [], uses: [], starts: [], texts: [:], strings: [], globals: [], records: [],
+        program: program, code: [], rodata: [], data: [], bss: 0, relocations: [], dataRelocations: [], uses: [], starts: [], texts: [:], words: [:], strings: [], globals: [], records: [],
         trampolines: [:], trampolineUses: [], seen: globalsSeen(program), borrowed: borrowedParams(program), constants: constantGlobals(program), trampolineStart: 0, arm: targetArm()
     }
 
@@ -465,6 +475,11 @@ function Native.runtimeCode(mut self): Export[] {
     immut off = self.data.length()
     self.dataWord(0)
     exported.push({ name: 'koji_pool_off', at: off, size: 8, section: 3 })
+    # Not 0 where the flags of the floats are not kept (under valgrind): the checks of floats that
+    # read them then test each value (see `groupedChecks`).
+    immut unkept = self.data.length()
+    self.dataWord(0)
+    exported.push({ name: 'koji_float_flags_unkept', at: unkept, size: 8, section: 3 })
     # The lock of the tables of the library made the first time they are needed (koji:text...),
     # there before any module starts.
     immut tables = self.data.length()
@@ -495,6 +510,10 @@ function Native.runtimeCode(mut self): Export[] {
     switchOff.add(MStore(MSymbol('koji_pool_off', 0), MImm(1), 1))
     switchOff.end(MReturn([]), -1)
     exported.push(self.exportCode(switchOff))
+    mut flagsOff = builder('koji_float_flags_switch_off', [], [])
+    flagsOff.add(MStore(MSymbol('koji_float_flags_unkept', 0), MImm(1), 8))
+    flagsOff.end(MReturn([]), -1)
+    exported.push(self.exportCode(flagsOff))
     # The variable of C `environ`, through the table of the linker (on macOS, its address from
     # _NSGetEnviron). Where the program starts itself (Linux), the object of the program has it.
     mut environment = builder('koji_system_environment', [], [false])
@@ -1577,7 +1596,7 @@ function Native.generateMir(mut self, id: int) {
 # A function of the machine IR, its registers allocated and encoded, put in the object: its code, its
 # relocations, its calls of functions of the program and its texts. Where it starts.
 function Native.emitCode(mut self, given: MFunctionCode): int {
-    immut code = reusedLoads(foldedCopies(given))
+    immut code = placedColdBlocks(laneRounds(unrolledLoops(versionedLoops(steppedLoops(unreadValues(boundedSteps(propagatedCopies(hoistedLoads(reusedLoads(reachedBlocks(foldedCopies(groupedChecks(coveredChecks(joinedBlocks(signedComparisons(sharedValues(given)))), not self.arm)))))))))))))
     immut emitted = if (self.arm) { emitA64(code, allocate(code, a64Registers), variadicsOnStack()) } else { emitX64(code, allocate(code, x64Registers), windowsCalls()) }
     immut start = self.code.length()
 
@@ -1596,6 +1615,11 @@ function Native.emitCode(mut self, given: MFunctionCode): int {
 
     for call in emitted.calls {
         self.uses.push({ at: start + call.at, target: call.target, inData: false, kind: call.kind })
+    }
+
+    for use in emitted.words {
+        immut offset = self.word(use.value)
+        self.relocations.push({ at: start + use.at, symbol: '.rodata', kind: pc32, addend: offset - 4 })
     }
 
     for use in emitted.texts {
@@ -1629,6 +1653,27 @@ function Native.bytes(mut self, values: int[]) {
     }
 }
 
+# A word of the constants in .rodata (each once, on a multiple of 8): its offset.
+function Native.word(mut self, value: int): int {
+    match (self.words.get(value)) {
+        Some(offset) => return offset
+        None => {}
+    }
+
+    while (self.rodata.length() % 8 != 0) {
+        self.rodata.push(0)
+    }
+
+    immut offset = self.rodata.length()
+
+    for i in range(8) {
+        self.rodata.push(byte(value >> (8 * i) & 0xFF))
+    }
+
+    self.words[value] = offset
+    return offset
+}
+
 # A string of C in .rodata (each once): its offset.
 function Native.text(mut self, text: string): int {
     match (self.texts.get(text)) {
@@ -1651,21 +1696,15 @@ function Native.int32(mut self, number: int) {
 }
 
 function Native.patch32(mut self, at: int, number: int) {
-    for i in range(4) {
-        self.code[at + i] = byte(number >> (8 * i) & 0xFF)
-    }
+    putInt32At(mut self.code, at, number)
 }
 
 function Native.dataWord(mut self, number: int) {
-    for i in range(8) {
-        self.data.push(byte(number >> (8 * i) & 0xFF))
-    }
+    putWord(mut self.data, number)
 }
 
 function Native.patchData(mut self, at: int, number: int) {
-    for i in range(8) {
-        self.data[at + i] = byte(number >> (8 * i) & 0xFF)
-    }
+    putWordAt(mut self.data, at, number)
 }
 
 function Native.alignData(mut self, size: int) {

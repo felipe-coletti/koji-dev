@@ -74,7 +74,10 @@ export type MInstruction = {
     # `neg` (checked like an operation), `not` (of the bits), `sext32` (the low 32 bits
     # sign-extended: an `int` of C); `fneg`, `fsqrt`, `itof` (an int to the nearest
     # float), `ftoi` (a float truncated to an int), `fcheck` (a copy of a float that panics with
-    # `check` when it is not finite).
+    # `check` when it is not finite). On x86-64, `fflags`: not 0 when an operation on floats made a
+    # value that is not finite since the flags were cleared (the sticky flags of MXCSR: invalid,
+    # divided by 0, overflow), or where they are not kept (valgrind); `fclear` clears them. Both go
+    # through the slot `value` (MImm) of the frame.
     MUnary(dest: int, op: string, value: MValue, check: int)
     # 1 when the condition holds between the values, else 0.
     MSet(dest: int, condition: string, left: MValue, right: MValue)
@@ -92,10 +95,17 @@ export type MInstruction = {
     # the product of the low words); `zeros` (the zeros before the first bit set, 128 for none).
     MWide(dests: int[], op: string, left: MValue[], right: MValue[])
     # An instruction of the processor `koji:unsafe` names: `bswap` (the bytes of a word reversed),
+    # `trailingZeros` (the zeros after the last bit set of a word, 64 for none),
     # `aesAvailable` (AES-NI, PCLMULQDQ and SSSE3), `aesRound`, `aesLastRound` (of a state and a key
     # of two words each), `carryless` (the product of two words without carries, two words),
     # `floatControl` (the controls of the floats, written at the address given), `valgrind` (a
-    # request at the address given, `otherwise` its answer when not under valgrind).
+    # request at the address given, `otherwise` its answer when not under valgrind). On two floats in
+    # one register (a register of two lanes: see `laneRegisters`), `laneJoin` (of two floats, the
+    # first the low lane), `laneSplat` (of one, in both), `laneAdd`, `laneSub`, `laneMul`,
+    # `laneDiv`, `laneSqrt` (lane by lane), `laneHigh` (the float of the high lane; any other
+    # instruction reads the low one), `laneLoad` (the floats at [base + offset] of its first two
+    # values and of its last two), `laneStoreHigh` (no result: the high lane of its first value to
+    # [base + offset] of the other two).
     MMachine(dests: int[], op: string, args: MValue[])
     # The arguments of the next call (their positions) that start a value of two words: by the
     # convention, one that does not fit whole in the registers goes on the stack whole; those of
@@ -148,6 +158,54 @@ export type MFunctionCode = {
     # The blocks rarely run (panics, slow paths): their calls save the registers alive across them
     # themselves, so that the allocator does not count them (see `allocate`).
     cold: boolean[]
+    # Registers that hold lists (the addresses of their blocks), and registers that hold the
+    # addresses of the items of lists: a list's block is never among the items of one, so a store
+    # to items changes no word of a list (`reusedLoads`).
+    lists: int[]
+    buffers: int[]
+    # The loops over `range(...)` by steps of one: where their heads take the item (see `MStep`).
+    steps: MStep[]
+}
+
+# A loop over `range(...)` by steps of one (+1 or -1, `unit`): its head copies the next number to
+# the item, steps the next number, then branches by the item (`steppedLoops`).
+export type MStep = {
+    item: int
+    next: int
+    unit: int
+}
+
+# The operations of `MMachine` on registers of two lanes.
+immut laneOperations = ['laneJoin', 'laneSplat', 'laneAdd', 'laneSub', 'laneMul', 'laneDiv', 'laneSqrt', 'laneHigh', 'laneLoad', 'laneStoreHigh']
+
+export function isLaneOperation(op: string): boolean {
+    return op in laneOperations
+}
+
+# For each virtual register, whether it holds two floats (those `MMachine` makes but `laneHigh`):
+# two slots of the frame when it is spilled, its low lane first (where a float would be). Any other
+# instruction reads it as the float of its low lane.
+export function laneRegisters(code: MFunctionCode): boolean[] {
+    mut lanes: boolean[] = []
+
+    for _ in code.floats {
+        lanes.push(false)
+    }
+
+    for block in code.blocks {
+        for instruction in block.instructions {
+            match (instruction) {
+                MMachine(dests, op, _) if (op in laneOperations and op != 'laneHigh') => {
+                    for dest in dests {
+                        lanes[dest] = true
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    return lanes
 }
 
 # The text of a function of the machine IR (`kojic dump mir`).
@@ -327,9 +385,32 @@ export type EmittedText = {
     kind: int
 }
 
+# A word of the constants (a float the code reads from memory): where, and the kind of the
+# relocation, as for a text.
+export type EmittedWord = {
+    at: int
+    value: int
+    kind: int
+}
+
 export type Emitted = {
     code: byte[]
     relocations: EmittedRelocation[]
     calls: EmittedUse[]
     texts: EmittedText[]
+    words: EmittedWord[]
+}
+
+# Whether a block is cold (run rarely: a panic, a slow path), with no mark meaning it is not.
+export function coldOf(cold: boolean[], block: int): boolean {
+    return block < cold.length() and cold[block]
+}
+
+# Whether an address is based on a register that holds the items of a list.
+export function intoItems(at: MAddress, buffers: boolean[]): boolean {
+    return match (at) {
+        MBase(base, _) => buffers[base]
+        MIndexed(base, _, _, _) => buffers[base]
+        _ => false
+    }
 }

@@ -12,13 +12,14 @@
 # koji_tls_send, koji_tls_receive, koji_tls_close, and the text of a problem.
 
 import { systemRandom } from 'koji:os'
-import { Address, CInt, CSize, allocate, free, newString, nullAddress, offset, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
+import { Address, CInt, CSize, allocate, free, newString, nullAddress, offset, resize, stringBytes, stringSize, write } from 'koji:unsafe'
 import { digest, digestSize, hkdfExpand, hkdfExtract, hmac } from 'koji:sha'
 import { x25519, x25519Base } from 'koji:x25519'
 import { publicKey, sharedSecret } from 'koji:ecc'
 import { Algorithm, Authority, Certificate, PublicKey, authoritiesOfPem, certificateOf, now, problemText, trustedAuthorities, verifyChain, verifySignature } from 'koji:x509'
 import aes from 'koji:aes'
 import chacha from 'koji:chacha'
+import { byteAt, hexAt } from 'koji:core'
 
 # The lock of a word (koji:task).
 extern function koji_task_lock(place: Address)
@@ -101,11 +102,6 @@ function alertName(description: int): string {
         120 => 'no_application_protocol'
         _ => `${description}`
     }
-}
-
-function byteAt(bytes: Address, i: int): int {
-    immut b: byte = read(bytes, i)
-    return int(b)
 }
 
 function number(bytes: Address, at: int, size: int): int {
@@ -813,11 +809,6 @@ function badHello(problem: int): ServerHello {
     return { good: false, problem: problem, retry: false, suite: 0, group: 0, keyStart: 0, keySize: 0, cookieStart: 0, cookieSize: 0 }
 }
 
-function hexValue(text: string, at: int): int {
-    immut c = text[at]
-    return if (c >= 'a') { c.code() - 87 } else { c.code() - 48 }
-}
-
 # The ServerHello of `size` bytes at `m` (after its type and size).
 function serverHello(m: Address, size: int, sessionId: Address): ServerHello {
     if (size < 38 or number(m, 0, 2) != 0x0303) { return badHello(badMessage) }
@@ -825,7 +816,7 @@ function serverHello(m: Address, size: int, sessionId: Address): ServerHello {
     mut retry = true
 
     for i in range(32) {
-        if (byteAt(m, 2 + i) != hexValue(retryRandom, 2 * i) * 16 + hexValue(retryRandom, 2 * i + 1)) { retry = false }
+        if (byteAt(m, 2 + i) != hexAt(retryRandom, 2 * i) * 16 + hexAt(retryRandom, 2 * i + 1)) { retry = false }
     }
 
     # The session ID echoed.

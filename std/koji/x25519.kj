@@ -6,6 +6,7 @@
 # with masks, so that nothing depends on the bits of the secret scalar (no branch, no address).
 
 import { Address, CSize, U128, allocate, free, lowWord, read, wide, wordProduct, write } from 'koji:unsafe'
+import { byteAt } from 'koji:core'
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 
@@ -19,11 +20,6 @@ function limb(f: Address, i: int): int {
 
 function setLimb(f: Address, i: int, value: int) {
     write(f, i * 8, value)
-}
-
-function byteAt(bytes: Address, i: int): int {
-    immut b: byte = read(bytes, i)
-    return int(b)
 }
 
 function newElement(): Address {

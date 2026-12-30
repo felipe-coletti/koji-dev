@@ -13,11 +13,14 @@
 # hold a reference at each point is known (`held`): only those are released, and a local held where
 # paths meet is set to none at the end of the paths where it is not.
 
-import { Ty, Operand, Place, Target, Instruction, Terminator, IrFunction, IrProgram, StdArg, isManaged, itemOf, tyText } from 'ir.kj'
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MBlock, MPanic, MFunctionCode, threadHeap } from 'mir.kj'
-import { lastUses, liveAtStart, defs, uses, terminatorUses, successors, targetReads } from 'liveness.kj'
+import { Ty, Operand, Place, Target, Instruction, Terminator, IrFunction, IrProgram, StdArg, isManaged, itemOf, tyText, lineText } from 'ir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MBlock, MPanic, MFunctionCode, MStep, threadHeap } from 'mir.kj'
+import { liveness, defs, uses, terminatorUses, successors, targetReads } from 'liveness.kj'
 import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
 import { borrowedLocals, changes } from 'borrow.kj'
+import { inRange } from 'bounds.kj'
+import { Alone, Prepared, aloneItems } from 'unique.kj'
+import { Ranges, intRanges, cannotOverflow, notNegative, nonzeroFloat, shiftCount } from 'ranges.kj'
 import { floatWord, decimalBits } from 'constants.kj'
 import { armFeatures, kernelCalls, targetArm, windowsCalls } from 'systems.kj'
 import { AlwaysThere, FromAuxiliaryVector, NoArmBuild } from 'platform.kj'
@@ -167,6 +170,7 @@ function operandsOf(instruction: Instruction): Operand[] {
         }
         MapGetIns(_, map, key, _) => found = [map, key]
         MapLookupIns(_, map, key) => found = [map, key]
+        MapFindIns(_, _, map, key, _, _) => found = [map, key]
         MapSetIns(map, key, value, _) => {
             found = stepOperands(map) + [key]
 
@@ -220,6 +224,7 @@ function wideLowered(program: IrProgram, routine: IrFunction, instruction: Instr
         MapNewIns(_, _) => true
         MapGetIns(_, _, _, _) => true
         MapLookupIns(_, _, _) => true
+        MapFindIns(_, _, _, _, _, _) => true
         MapSetIns(_, _, _, _) => true
         MapRemoveIns(_, _, _, _) => true
         _ => false
@@ -312,10 +317,10 @@ immut accessors: Map[string, int] = ['koji_list_length': 32, 'koji_record_tag': 
 immut memoryWidths: Map[string, int] = ['koji_unsafe_read_int': 8, 'koji_unsafe_read_float': 8, 'koji_unsafe_read_bool': 1, 'koji_unsafe_read_byte': 1, 'koji_unsafe_read_char': 4, 'koji_unsafe_write_int': 8, 'koji_unsafe_write_float': 8, 'koji_unsafe_write_bool': 1, 'koji_unsafe_write_byte': 1, 'koji_unsafe_write_char': 4]
 
 # The instructions of the processor `koji:unsafe` names (`MMachine`).
-immut machineInstructions: Map[string, string] = ['koji_unsafe_reverse_bytes': 'bswap', 'koji_aes_available': 'aesAvailable', 'koji_unsafe_aes_round': 'aesRound', 'koji_unsafe_aes_last_round': 'aesLastRound', 'koji_unsafe_carryless_product': 'carryless', 'koji_unsafe_float_control': 'floatControl', 'koji_unsafe_valgrind': 'valgrind', 'koji_unsafe_atomic_add': 'atomicAdd', 'koji_unsafe_atomic_swap': 'atomicSwap', 'koji_unsafe_atomic_compare_swap': 'atomicCompareSwap', 'koji_unsafe_fence': 'fence']
+immut machineInstructions: Map[string, string] = ['koji_unsafe_reverse_bytes': 'bswap', 'koji_unsafe_trailing_zeros': 'trailingZeros', 'koji_aes_available': 'aesAvailable', 'koji_unsafe_aes_round': 'aesRound', 'koji_unsafe_aes_last_round': 'aesLastRound', 'koji_unsafe_carryless_product': 'carryless', 'koji_unsafe_float_control': 'floatControl', 'koji_unsafe_valgrind': 'valgrind', 'koji_unsafe_atomic_add': 'atomicAdd', 'koji_unsafe_atomic_swap': 'atomicSwap', 'koji_unsafe_atomic_compare_swap': 'atomicCompareSwap', 'koji_unsafe_fence': 'fence']
 
 # The functions of `koji:unsafe` and of the pool the machine IR writes itself (see `libraryCall`).
-immut inlineLibrary = ['koji_unsafe_switch_stacks', 'koji_unsafe_task_entry', 'koji_unsafe_wide', 'koji_unsafe_float_bits', 'koji_unsafe_float_of_bits', 'koji_unsafe_float_sqrt', 'koji_unsafe_low_word', 'koji_unsafe_high_word', 'koji_unsafe_word_product', 'koji_unsafe_word_quotient', 'koji_unsafe_decimal_low', 'koji_unsafe_decimal_high', 'koji_unsafe_decimal_of', 'koji_unsafe_leading_zeros', 'koji_unsafe_offset', 'koji_unsafe_distance', 'koji_unsafe_allocate', 'koji_unsafe_free', 'koji_unsafe_resize', 'koji_heap_state', 'koji_unsafe_new_string', 'koji_unsafe_blank_string', 'koji_unsafe_set_string_size', 'koji_unsafe_set_list_length', 'koji_pool_heads', 'koji_thread_block', 'koji_pool_is_off', 'koji_memory_take', 'koji_pool_take', 'koji_memory_give', 'koji_pool_give', 'koji_record_field_count', 'koji_record_field_type', 'koji_record_field_slot', 'koji_record_get', 'koji_element_counted', 'koji_element_retain', 'koji_element_release', 'koji_element_mark']
+immut inlineLibrary = ['koji_keep', 'koji_unsafe_switch_stacks', 'koji_unsafe_task_entry', 'koji_unsafe_wide', 'koji_unsafe_float_bits', 'koji_unsafe_float_of_bits', 'koji_unsafe_float_sqrt', 'koji_unsafe_low_word', 'koji_unsafe_high_word', 'koji_unsafe_word_product', 'koji_unsafe_word_quotient', 'koji_unsafe_decimal_low', 'koji_unsafe_decimal_high', 'koji_unsafe_decimal_of', 'koji_unsafe_leading_zeros', 'koji_unsafe_offset', 'koji_unsafe_distance', 'koji_unsafe_allocate', 'koji_unsafe_free', 'koji_unsafe_resize', 'koji_heap_state', 'koji_unsafe_new_string', 'koji_unsafe_blank_string', 'koji_unsafe_set_string_size', 'koji_unsafe_set_list_length', 'koji_pool_heads', 'koji_thread_block', 'koji_pool_is_off', 'koji_memory_take', 'koji_pool_take', 'koji_memory_give', 'koji_pool_give', 'koji_record_field_count', 'koji_record_field_type', 'koji_record_field_slot', 'koji_record_get', 'koji_element_counted', 'koji_element_retain', 'koji_element_release', 'koji_element_mark']
 
 function lowered(program: IrProgram, instruction: Instruction): boolean {
     return match (instruction) {
@@ -387,6 +392,7 @@ function lowered(program: IrProgram, instruction: Instruction): boolean {
         }
         MapGetIns(_, map, key, _) => simpleOperand(program, map) and simpleOperand(program, key)
         MapLookupIns(_, map, key) => simpleOperand(program, map) and simpleOperand(program, key)
+        MapFindIns(_, _, map, key, _, _) => simpleOperand(program, map) and simpleOperand(program, key)
         MapSetIns(map, key, value, _) => simpleTarget(program, map) and simpleOperand(program, key) and match (value) {
             Some(given) => simpleOperand(program, given)
             None => true
@@ -516,6 +522,11 @@ type Lowering = {
     blocks: MBlock[]
     current: MInstruction[]
     panics: MPanic[]
+    # The registers that hold lists and those that hold the items of lists (`MFunctionCode`).
+    lists: int[]
+    buffers: int[]
+    # The loops over `range(...)` by steps of one (`MFunctionCode`).
+    steps: MStep[]
     # The panic of each place and message, by `place|message`.
     panicIndex: Map[string, int]
     reads: int[]
@@ -548,13 +559,31 @@ type Lowering = {
     # The block of the machine IR being written: that of the block of the IR (the same number), or
     # one after them that goes on with it or that an instruction branches to (`newBlock`).
     piece: int
+    # For each block and instruction, whether it reads an item at an index known to be in range
+    # (bounds.kj).
+    inRange: boolean[][]
+    # For each block and each item it makes alone (`alone.prepared`), whether its index is known to
+    # be in range of its list there.
+    preparedInRange: boolean[][]
+    # For each instruction, whether a set of a field of an item finds the list and the item alone
+    # (2), the list only (1) or neither known; what the ends of blocks make alone (unique.kj).
+    alone: Alone
+    # For each block, the locals live at its start (liveness.kj).
+    starts: Set[int][]
+    # The values the int locals can hold (ranges.kj).
+    ranges: Ranges
+    # The sets of a key a find just found (`foundSets`), by `block:position`: that of the find; and
+    # the register of the slot each find gave.
+    foundSets: Map[string, string]
+    foundSlots: Map[string, int]
 }
 
 # The machine IR of the function `id` (which `mirLowers`); `preemptible` tells whether it checks
 # for preemption (where it starts when it calls, and at the jumps back of its loops).
 export function lowerMir(program: IrProgram, id: int, context: MirContext, preemptible: boolean): MFunctionCode {
     immut routine = program.functions[id]
-    immut borrowed = borrowedLocals(routine, context.borrowed[id], context.constants)
+    immut live = liveness(routine)
+    immut borrowed = borrowedLocals(routine, context.borrowed[id], context.constants, live.lasts)
     mut floats: boolean[] = []
     mut reads: int[] = []
     mut owned: boolean[] = []
@@ -596,7 +625,9 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         if (tagOnly[local] >= 0) { owned[local] = false }
     }
 
-    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: lastUses(routine), block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0 }
+    immut alone = aloneItems(routine, owned)
+    immut known = inRange(routine, alone.prepared)
+    mut self: Lowering = { program: program, routine: routine, context: context, floats: floats, blocks: [], current: [], panics: [], panicIndex: [:], reads: reads, owned: owned, held: [], live: live.lasts, block: 0, position: 0, emptied: emptied, tagOnly: tagOnly, highs: [], writeback: writeback, outs: [], slots: [], slotsUsed: 0, owners: [], charValue: MImm(0), piece: 0, inRange: known.reads, preparedInRange: known.prepared, alone: alone, starts: live.starts, ranges: intRanges(routine), lists: [], buffers: [], steps: [], foundSets: foundSets(program, routine), foundSlots: [:] }
     # The high words of the locals of two words, each in a virtual register of its own.
     for local in range(routine.locals.length()) {
         self.highs.push(if (wideType(routine.locals[local].ty)) { self.temporary() } else { -1 })
@@ -632,7 +663,11 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
 
     immut heldIn = self.heldAtBlocks()
     immut calls = makesCalls(routine)
-    immut starts = liveAtStart(routine)
+    immut starts = self.starts
+    # The check of a task that ran long: where a loop jumps back, or, for a branch that may go back,
+    # at the head it goes back to (the head of an inner loop goes back to the outer one when it
+    # ends: checked before its branch, it would be checked at each of its rounds).
+    immut heads = branchedHeads(routine)
 
     for block in range(routine.blocks.length()) {
         self.startPiece(block)
@@ -650,8 +685,10 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
                 if (owned[local] and emptied[local]) { self.current.push(MMove(local, MImm(0))) }
             }
 
-            if (preemptible and calls) { self.current.push(MPreempt) }
+            if (preemptible and calls and not heads[0]) { self.current.push(MPreempt) }
         }
+
+        if (preemptible and heads[block]) { self.current.push(MPreempt) }
 
         # A reference held on the way in by a local that is no longer read: released here, rather
         # than when the local is next written (the list a `for` went through, after the loop,
@@ -668,16 +705,31 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
 
         for position in range(instructions.length()) {
             self.position = position
+
+            for k in range(self.alone.prepared[block].length()) {
+                if (self.alone.prepared[block][k].at == position) {
+                    self.slotsUsed = 0
+                    self.prepare(self.alone.prepared[block][k], self.preparedInRange[block][k])
+                }
+            }
+
             self.slotsUsed = 0
             self.instruction(instructions[position])
             self.step(mut self.held, instructions[position], block, position, true)
         }
 
         self.position = instructions.length()
+
+        for k in range(self.alone.prepared[block].length()) {
+            if (self.alone.prepared[block][k].at == instructions.length()) {
+                self.slotsUsed = 0
+                self.prepare(self.alone.prepared[block][k], self.preparedInRange[block][k])
+            }
+        }
+
         immut terminator = routine.blocks[block].terminator
         immut back = match (terminator) {
             GotoT(target) => target <= block
-            BranchT(_, thenBlock, elseBlock) => thenBlock <= block or elseBlock <= block
             _ => false
         }
 
@@ -707,7 +759,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
     }
 
     immut order = self.layout()
-    return { name: routine.name, params: params, floats: self.floats, blocks: self.ordered(order), cold: self.coldOrdered(order), slots: self.slots, panics: self.panics, results: if (routine.returns == VoidTy) { [] } else { if (wideType(routine.returns)) { [false, false] } else { [routine.returns == FloatTy] } }, pairs: pairs, aligned: aligned }
+    return { name: routine.name, params: params, floats: self.floats, blocks: self.ordered(order), cold: self.coldOrdered(order), lists: self.lists, buffers: self.buffers, steps: self.steps, slots: self.slots, panics: self.panics, results: if (routine.returns == VoidTy) { [] } else { if (wideType(routine.returns)) { [false, false] } else { [routine.returns == FloatTy] } }, pairs: pairs, aligned: aligned }
 }
 
 function Lowering.tagOf(self, operand: Operand): int {
@@ -1022,20 +1074,36 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
             match (target.path[0]) {
                 IndexStep(index) => {
                     immut at = self.register(self.value(index))
-                    immut join = self.newBlock()
+                    immut known = self.alone.flags[self.block][self.position]
+
+                    # Both alone since a set before (which also found the index in range).
+                    if (known == 2) {
+                        immut slots = self.temporary()
+                        self.itemsOf(slots, local)
+                        self.current.push(MLoad(own, MIndexed(slots, at, 8, 0), 8))
+                        return own
+                    }
+
                     immut slow = self.coldBlock()
-                    immut listCount = self.temporary()
-                    self.current.push(MLoad(listCount, MBase(local, 0), 8))
-                    immut inRange = self.newBlock()
-                    self.endPiece(MBranch('a', MReg(listCount), MImm(1), slow, inRange))
-                    self.startPiece(inRange)
-                    immut length = self.temporary()
-                    self.current.push(MLoad(length, MBase(local, 32), 8))
-                    immut found = self.newBlock()
-                    self.endPiece(MBranch('ae', MReg(at), MReg(length), slow, found))
-                    self.startPiece(found)
+
+                    if (known == 0) {
+                        immut listCount = self.temporary()
+                        self.current.push(MLoad(listCount, MBase(local, 0), 8))
+                        immut alive = self.newBlock()
+                        self.endPiece(MBranch('a', MReg(listCount), MImm(1), slow, alive))
+                        self.startPiece(alive)
+                    }
+
+                    if (not self.knownInRange()) {
+                        immut length = self.temporary()
+                        self.current.push(MLoad(length, MBase(local, 32), 8))
+                        immut found = self.newBlock()
+                        self.endPiece(MBranch('ae', MReg(at), MReg(length), slow, found))
+                        self.startPiece(found)
+                    }
+
                     immut slots = self.temporary()
-                    self.current.push(MLoad(slots, MBase(local, 24), 8))
+                    self.itemsOf(slots, local)
                     immut item = self.temporary()
                     self.current.push(MLoad(item, MIndexed(slots, at, 8, 0), 8))
                     immut itemCount = self.temporary()
@@ -1044,6 +1112,8 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
                     self.endPiece(MBranch('a', MReg(itemCount), MImm(1), slow, alone))
                     self.startPiece(alone)
                     self.current.push(MMove(own, MReg(item)))
+                    # Made after the others: laid out after them, reached without a jump.
+                    immut join = self.newBlock()
                     self.endPiece(MJump(join))
                     self.startPiece(slow)
                     self.unsharedThrough(target, line, unshare, own)
@@ -1059,6 +1129,72 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
 
     self.unsharedThrough(target, line, unshare, own)
     return own
+}
+
+# Before a loop: the list, and its item at the index when in range, made alone (unique.kj): the
+# library when either is shared.
+# `inRange`: whether the index is known to be in range of the list there (bounds.kj), so that it is
+# not compared with the length first.
+function Lowering.prepare(mut self, made: Prepared, inRange: boolean) {
+    if (not self.oneWordItems(made.list) or (made.listKnown and made.index < 0)) { return }
+
+    immut slow = self.coldBlock()
+    # The library makes them alone, then the checks run again and pass: the block after them has
+    # only the checks before it, which keep what they loaded (`reusedLoads`).
+    immut check = self.newBlock()
+    self.endPiece(MJump(check))
+    self.startPiece(check)
+
+    if (not made.listKnown) {
+        immut listCount = self.temporary()
+        self.current.push(MLoad(listCount, MBase(made.list, 0), 8))
+        immut alive = self.newBlock()
+        self.endPiece(MBranch('a', MReg(listCount), MImm(1), slow, alive))
+        self.startPiece(alive)
+    }
+
+    mut index = MImm(-1)
+    # Made after the others, as in `unshared`.
+    mut done = -1
+
+    if (made.index >= 0) {
+        immut at = self.register(self.value(LocalOp(made.index)))
+        index = MReg(at)
+        done = self.newBlock()
+
+        if (not inRange) {
+            immut length = self.temporary()
+            self.current.push(MLoad(length, MBase(made.list, 32), 8))
+            immut found = self.newBlock()
+            self.endPiece(MBranch('ae', MReg(at), MReg(length), done, found))
+            self.startPiece(found)
+        }
+
+        immut slots = self.temporary()
+        self.itemsOf(slots, made.list)
+        immut item = self.temporary()
+        self.current.push(MLoad(item, MIndexed(slots, at, 8, 0), 8))
+        immut itemCount = self.temporary()
+        self.current.push(MLoad(itemCount, MBase(item, 0), 8))
+        self.endPiece(MBranch('a', MReg(itemCount), MImm(1), slow, done))
+    } else {
+        done = self.newBlock()
+        self.endPiece(MJump(done))
+    }
+
+    self.startPiece(slow)
+    immut slot = self.slot()
+    self.current.push(MStore(MSlot(slot, 0), MReg(made.list), 8))
+    immut address = self.addressOf(MSlot(slot, 0))
+    self.current.push(MCall(MExternal('koji_list_prepare'), [address, index], []))
+    self.current.push(MLoad(made.list, MSlot(slot, 0), 8))
+    self.endPiece(MJump(check))
+    self.startPiece(done)
+}
+
+# Whether the instruction being lowered reads an item at an index known to be in range (bounds.kj).
+function Lowering.knownInRange(self): boolean {
+    return self.inRange[self.block][self.position]
 }
 
 # Whether the local is a list of items of one word.
@@ -1357,17 +1493,24 @@ function Lowering.heldAtBlocks(mut self): int[][] {
     mut given: int[][] = []
     mut kept: int[][] = []
     mut following: int[][] = []
-    immut starts = liveAtStart(routine)
+    immut starts = self.starts
+    # Every local but the owned ones (not `mut` parameters), which the blocks keep only when read
+    # from their starts.
+    mut unowned = all
+
+    for local in range(routine.locals.length()) {
+        if (self.owned[local] and not self.writeback[local]) { removeBit(mut unowned, local) }
+    }
 
     for block in range(routine.blocks.length()) {
         mut low = none
-        mut high = all
+        mut high = unowned
 
         # An owned local that is not read from the start of the block is released there (in
         # `lowerMir`): it holds nothing after the block, so a loop does not release it again each
         # round.
-        for local in range(routine.locals.length()) {
-            if (self.owned[local] and not self.writeback[local] and not starts[block].has(local)) { removeBit(mut high, local) }
+        for local in starts[block] {
+            if (self.owned[local] and not self.writeback[local]) { addBit(mut high, local) }
         }
 
         immut instructions = routine.blocks[block].instructions
@@ -1644,6 +1787,29 @@ function Lowering.movable(self, local: int, block: int, position: int): int {
     return if (self.owned[local] and not self.writeback[local] and local in self.live[block][position]) { local } else { -1 }
 }
 
+# For each block, whether a branch of a block after it (or of itself) may go to it: the head of a
+# loop that a branch goes back to.
+function branchedHeads(routine: IrFunction): boolean[] {
+    mut heads: boolean[] = []
+
+    for _ in routine.blocks {
+        heads.push(false)
+    }
+
+    for block in range(routine.blocks.length()) {
+        match (routine.blocks[block].terminator) {
+            GotoT(_) => continue
+            _ => {}
+        }
+
+        for target in successors(routine.blocks[block].terminator) {
+            if (target <= block) { heads[target] = true }
+        }
+    }
+
+    return heads
+}
+
 function makesCalls(routine: IrFunction): boolean {
     for block in routine.blocks {
         for instruction in block.instructions {
@@ -1669,7 +1835,7 @@ function Lowering.floatTemporary(mut self): int {
 
 # The text of the place of an instruction (`main.kj:12`).
 function Lowering.location(self, line: int): string {
-    return if (line == 0) { self.routine.file } else { `${self.routine.file}:${line}` }
+    return lineText(self.routine, line)
 }
 
 # A panic of the function: its place (the line of the instruction) and its message.
@@ -2228,7 +2394,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.endPiece(MBranch('ge', MReg(length), MReg(room), slow, fast))
             self.startPiece(fast)
             immut slots = self.temporary()
-            self.current.push(MLoad(slots, MBase(items, 24), 8))
+            self.itemsOf(slots, items)
             self.current.push(MStore(MIndexed(slots, length, 8, 0), fresh, 8))
             immut grown = self.temporary()
             self.current.push(MBinary(grown, 'add', MReg(length), MImm(1), -1))
@@ -2276,20 +2442,33 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                 self.current.push(MLoad(items, MBase(variable.address, 0), 8))
             }
 
-            immut count = self.temporary()
-            self.current.push(MLoad(count, MBase(items, 0), 8))
             immut check = self.newBlock()
             immut fast = self.newBlock()
             immut slow = self.coldBlock()
             immut done = self.newBlock()
-            self.endPiece(MBranch('ne', MReg(count), MImm(1), slow, check))
+
+            # The list alone since a set before, or made alone before the loop (unique.kj).
+            if (direct >= 0 and self.alone.flags[self.block][self.position] >= 1) {
+                self.endPiece(MJump(check))
+            } else {
+                immut count = self.temporary()
+                self.current.push(MLoad(count, MBase(items, 0), 8))
+                self.endPiece(MBranch('ne', MReg(count), MImm(1), slow, check))
+            }
+
             self.startPiece(check)
-            immut length = self.temporary()
-            self.current.push(MLoad(length, MBase(items, 32), 8))
-            self.endPiece(MBranch('ae', MReg(at), MReg(length), slow, fast))
+
+            if (self.knownInRange()) {
+                self.endPiece(MJump(fast))
+            } else {
+                immut length = self.temporary()
+                self.current.push(MLoad(length, MBase(items, 32), 8))
+                self.endPiece(MBranch('ae', MReg(at), MReg(length), slow, fast))
+            }
+
             self.startPiece(fast)
             immut slots = self.temporary()
-            self.current.push(MLoad(slots, MBase(items, 24), 8))
+            self.itemsOf(slots, items)
 
             if (isManaged(ty)) {
                 immut old = self.temporary()
@@ -2423,16 +2602,57 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.current.push(MCall(MExternal('koji_map_find'), [found, place], [slot]))
             self.optionFrom(dest, MReg(slot), MReg(slot), -1)
         }
-        MapSetIns(map, key, value, line) => {
+        # The slot of the value of the key (0 for none): the tag of the variant, and the value read.
+        MapFindIns(tag, value, map, key, present, absent) => {
+            immut found = self.value(map)
             immut place = self.operandInSlot(key)
-            immut stored = match (value) {
-                Some(given) => self.operandInSlot(given)
-                None => MImm(0)
-            }
-            immut variable = self.variable(map, line)
-            self.current.push(MCall(MExternal('koji_map_set'), [MReg(variable.address), place, stored], []))
-            self.closeVariable(variable)
+            immut slot = self.temporary()
+            self.current.push(MCall(MExternal('koji_map_find'), [found, place], [slot]))
+            self.foundSlots[`${self.block}:${self.position}`] = slot
+            immut there = self.newBlock()
+            immut missing = self.newBlock()
+            immut done = self.newBlock()
+            self.endPiece(MBranch('eq', MReg(slot), MImm(0), missing, there))
+            self.startPiece(there)
+            self.current.push(MMove(tag, MImm(present)))
+            self.loadItem(value, MBase(slot, 0))
+            self.endPiece(MJump(done))
+            self.startPiece(missing)
+            self.current.push(MMove(tag, MImm(absent)))
+            self.current.push(MMove(value, MImm(0)))
+            self.endPiece(MJump(done))
+            self.startPiece(done)
         }
+        # The value of a key a find just found, in the slot it found: when the map has one owner (the
+        # slot is then still its own), and the find found it.
+        MapSetIns(map, _, Some(value), _) if (self.foundSlotOf() >= 0) => {
+            immut slot = self.foundSlotOf()
+            immut fast = self.newBlock()
+            immut owners = self.newBlock()
+            immut taskOwned = self.newBlock()
+            immut slow = self.newBlock()
+            immut done = self.newBlock()
+            immut stored = self.value(value)
+            immut held = self.value(match (map.root) {
+                LocalPlace(local) => LocalOp(local)
+                GlobalPlace(global) => GlobalOp(global)
+            })
+            self.endPiece(MBranch('eq', MReg(slot), MImm(0), slow, owners))
+            self.startPiece(owners)
+            immut references = self.temporary()
+            self.current.push(MLoad(references, MBase(self.register(held), 0), 8))
+            self.endPiece(MBranch('eq', MReg(references), MImm(1), fast, taskOwned))
+            self.startPiece(taskOwned)
+            self.endPiece(MBranch('eq', MReg(references), MImm(-1), fast, slow))
+            self.startPiece(fast)
+            self.current.push(MStore(MBase(slot, 0), stored, 8))
+            self.endPiece(MJump(done))
+            self.startPiece(slow)
+            self.mapSet(instruction)
+            self.endPiece(MJump(done))
+            self.startPiece(done)
+        }
+        MapSetIns(_, _, _, _) => self.mapSet(instruction)
         # The value removed in an `Option` (or whether there was one).
         MapRemoveIns(dest, map, key, line) => {
             immut place = self.operandInSlot(key)
@@ -2482,7 +2702,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
 
             if (items.length() > 0) {
                 immut slots = self.temporary()
-                self.current.push(MLoad(slots, MBase(target, 24), 8))
+                self.itemsOf(slots, target)
 
                 for index in range(values.length()) {
                     self.current.push(MStore(MBase(slots, 8 * index), values[index], 8))
@@ -2498,18 +2718,22 @@ function Lowering.instruction(mut self, instruction: Instruction) {
         ListGetIns(dest, list, index, line) => {
             immut base = self.register(self.value(list))
             immut at = self.register(self.value(index))
-            immut length = self.temporary()
-            self.current.push(MLoad(length, MBase(base, 32), 8))
-            immut next = self.newBlock()
-            immut wrong = self.coldBlock()
-            self.endPiece(MBranch('ae', MReg(at), MReg(length), wrong, next))
-            self.startPiece(wrong)
-            immut place = self.addressOf(MText(self.location(line)))
-            self.current.push(MCall(MExternal('koji_list_index_panic'), [MReg(at), MReg(length), place], []))
-            self.endPiece(MUnreachable)
-            self.startPiece(next)
+
+            if (not self.knownInRange()) {
+                immut length = self.temporary()
+                self.current.push(MLoad(length, MBase(base, 32), 8))
+                immut next = self.newBlock()
+                immut wrong = self.coldBlock()
+                self.endPiece(MBranch('ae', MReg(at), MReg(length), wrong, next))
+                self.startPiece(wrong)
+                immut place = self.addressOf(MText(self.location(line)))
+                self.current.push(MCall(MExternal('koji_list_index_panic'), [MReg(at), MReg(length), place], []))
+                self.endPiece(MUnreachable)
+                self.startPiece(next)
+            }
+
             immut slots = self.temporary()
-            self.current.push(MLoad(slots, MBase(base, 24), 8))
+            self.itemsOf(slots, base)
 
             # An item of two words: at twice the index.
             if (self.highs[dest] >= 0) {
@@ -2651,8 +2875,8 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.callLibrary('koji_list_append', [first, second], Some(dest), false)
         }
         # A shift of an int by a count: checked (0 to 63, unsigned so that a negative one fails
-        # too), the count in the message of the panic.
-        BinaryIns(dest, op, left, right, line) if ((op == 'ShiftLeft' or op == 'ShiftRight') and not shift(op, right)) => {
+        # too), the count in the message of the panic; not when the count is known in range.
+        BinaryIns(dest, op, left, right, line) if ((op == 'ShiftLeft' or op == 'ShiftRight') and not shift(op, right) and not shiftCount(self.ranges, right)) => {
             immut first = self.value(left)
             immut count = self.register(self.value(right))
             immut next = self.newBlock()
@@ -2714,7 +2938,11 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                 # The low 32 bits.
                 'CodeToChar' => self.current.push(MBinary(dest, 'and', source, MImm(0xFFFFFFFF), -1))
                 'FloatNeg' => self.current.push(MUnary(dest, 'fneg', source, -1))
-                'IntToFloat' => self.current.push(MUnary(dest, 'itof', source, -1))
+                # A constant exactly a float (2^53 at most) is the float, made when compiling.
+                'IntToFloat' => match (source) {
+                    MImm(number) if (number >= -9007199254740992 and number <= 9007199254740992) => self.current.push(MMove(dest, MImm(floatWord(float(number)))))
+                    _ => self.current.push(MUnary(dest, 'itof', source, -1))
+                }
                 'FloatTruncate' => self.current.push(MUnary(dest, 'ftoi', source, -1))
                 # Below 0 is above 255 as unsigned.
                 _ => {
@@ -2735,17 +2963,10 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             }
 
             match (op) {
-                'IntAdd' => {
-                    immut overflow = self.panic(line, 'integer overflow')
-                    self.current.push(MBinary(dest, 'add', first, second, overflow))
-                }
-                'IntSub' => {
-                    immut overflow = self.panic(line, 'integer overflow')
-                    self.current.push(MBinary(dest, 'sub', first, second, overflow))
-                }
-                'IntMul' => {
-                    immut overflow = self.panic(line, 'integer overflow')
-                    self.current.push(MBinary(dest, 'mul', first, second, overflow))
+                # Checked unless the values they can hold cannot overflow.
+                other if (other == 'IntAdd' or other == 'IntSub' or other == 'IntMul') => {
+                    immut overflow = if (cannotOverflow(self.ranges, other, left, right)) { -1 } else { self.panic(line, 'integer overflow') }
+                    self.current.push(MBinary(dest, if (other == 'IntAdd') { 'add' } else { if (other == 'IntSub') { 'sub' } else { 'mul' } }, first, second, overflow))
                 }
                 'IntMulWrapping' => self.current.push(MBinary(dest, 'mul', first, second, -1))
                 # Floats: a result that is not finite panics (a float has no infinity).
@@ -2754,9 +2975,13 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                     self.current.push(MBinary(dest, if (other == 'FloatAdd') { 'fadd' } else { if (other == 'FloatSub') { 'fsub' } else { 'fmul' } }, first, second, overflow))
                 }
                 other if (other == 'FloatDiv' or other == 'FloatRem') => {
-                    immut zero = self.panic(line, 'division by zero')
                     immut overflow = self.panic(line, 'float overflow')
-                    self.current.push(MPanicIf('eq', second, MImm(0), zero))
+
+                    # Not by a float made of an int that is not 0.
+                    if (not nonzeroFloat(self.ranges, right)) {
+                        immut zero = self.panic(line, 'division by zero')
+                        self.current.push(MPanicIf('eq', second, MImm(0), zero))
+                    }
 
                     if (other == 'FloatDiv') {
                         self.current.push(MBinary(dest, 'fdiv', first, second, overflow))
@@ -2778,6 +3003,14 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                     immut operation = if (other == 'IntDiv') { 'div' } else { 'rem' }
 
                     match (second) {
+                        # Of a value not below 0, by a power of 2: a shift, or its low bits.
+                        MImm(number) if (powerOfTwo(number) >= 1 and notNegative(self.ranges, left)) => {
+                            if (other == 'IntDiv') {
+                                self.current.push(MBinary(dest, 'sar', first, MImm(powerOfTwo(number)), -1))
+                            } else {
+                                self.current.push(MBinary(dest, 'and', first, MImm(number - 1), -1))
+                            }
+                        }
                         # By a power of 2: shifts, which round toward zero as the division does.
                         MImm(number) if (powerOfTwo(number) >= 1 and isRegister(first)) => {
                             immut shift = powerOfTwo(number)
@@ -3082,6 +3315,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.current.push(MMove(item, MReg(next)))
             self.current.push(MBinary(next, 'add', MReg(next), MImm(unit), -1))
             self.current.push(MSet(hasValue, if (unit == 1) { 'lt' } else { 'gt' }, MReg(item), limit))
+            self.steps.push({ item: item, next: next, unit: unit })
         }
         _ => {}
     }
@@ -3188,6 +3422,10 @@ function Lowering.releaseHeld(mut self) {
 # A call of a function of the standard library (or of a foreign block): its arguments of one
 # word each, the descriptions of records and of items by their addresses.
 function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: StdArg[]) {
+    # A read of a value that keeps it alive until there (an inlined function's parameter: see
+    # `splice` in inline.kj), with no code.
+    if (name == 'koji_keep') { return }
+
     mut values: MValue[] = []
     mut pairs: int[] = []
     mut aligned: int[] = []
@@ -3312,7 +3550,7 @@ function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: S
 
         immut results = match (dest) {
             Some(local) => self.registersOf(local)
-            None => if (op == 'bswap' or op == 'aesAvailable' or op == 'floatControl' or op == 'valgrind' or op == 'atomicAdd' or op == 'atomicSwap' or op == 'atomicCompareSwap' or op == 'fence') { [self.temporary()] } else { [self.temporary(), self.temporary()] }
+            None => if (op == 'bswap' or op == 'trailingZeros' or op == 'aesAvailable' or op == 'floatControl' or op == 'valgrind' or op == 'atomicAdd' or op == 'atomicSwap' or op == 'atomicCompareSwap' or op == 'fence') { [self.temporary()] } else { [self.temporary(), self.temporary()] }
         }
         self.current.push(MMachine(results, op, given))
         return
@@ -3705,6 +3943,7 @@ function kindText(instruction: Instruction): string {
         MapNewIns(_, _) => 'MapNewIns'
         MapGetIns(_, _, _, _) => 'MapGetIns'
         MapLookupIns(_, _, _) => 'MapLookupIns'
+        MapFindIns(_, _, _, _, _, _) => 'MapFindIns'
         MapSetIns(_, _, _, _) => 'MapSetIns'
         MapRemoveIns(_, _, _, _) => 'MapRemoveIns'
         FailIns(_, _) => 'FailIns'
@@ -3733,5 +3972,167 @@ function isRegister(value: MValue): boolean {
     return match (value) {
         MReg(_) => true
         _ => false
+    }
+}
+
+# Loads the address of the items of the list in `list` into `slots`, both noted (`MFunctionCode`).
+function Lowering.itemsOf(mut self, slots: int, list: int) {
+    self.current.push(MLoad(slots, MBase(list, 24), 8))
+    self.lists.push(list)
+    self.buffers.push(slots)
+}
+
+# The sets of a map that come right after a find of the same key in the same map, by
+# `block:position` (that of the find): `match (m.get(k)) { Some(n) => m[k] = n + 1 ... }`. Between
+# them only operations on values that change neither the map nor the key, through blocks that only
+# the block before goes to; the value an `int` or a `float`, which the map holds in its first word.
+function foundSets(program: IrProgram, routine: IrFunction): Map[string, string] {
+    mut entries: int[] = []
+
+    for _ in routine.blocks {
+        entries.push(0)
+    }
+
+    for block in routine.blocks {
+        for next in successors(block.terminator) {
+            entries[next] += 1
+        }
+    }
+
+    mut sets: Map[string, string] = [:]
+
+    for b in range(routine.blocks.length()) {
+        immut instructions = routine.blocks[b].instructions
+
+        for p in range(instructions.length()) {
+            match (instructions[p]) {
+                MapFindIns(_, _, operand, key, _, _) => {
+                    immut map = match (operand) {
+                        LocalOp(local) => LocalPlace(local)
+                        GlobalOp(global) => GlobalPlace(global)
+                        _ => continue
+                    }
+                    immut ty = match (map) {
+                        LocalPlace(local) => routine.locals[local].ty
+                        GlobalPlace(global) => program.globals[global].ty
+                    }
+                    immut scalar = match (ty) {
+                        MapTy(_, IntTy) => true
+                        MapTy(_, FloatTy) => true
+                        _ => false
+                    }
+
+                    if (scalar and plainKey(key)) { setsAfter(routine, entries, b, p + 1, map, key, [], `${b}:${p}`, [b], mut sets) }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    return sets
+}
+
+function plainKey(key: Operand): boolean {
+    return match (key) {
+        LocalOp(_) => true
+        StrOp(_) => true
+        IntOp(_) => true
+        _ => false
+    }
+}
+
+# The sets after `position` of `block` of the key a find found (see `foundSets`): the key, or a
+# local that holds a copy of it (`same`).
+function setsAfter(routine: IrFunction, entries: int[], block: int, position: int, map: Place, key: Operand, same: int[], found: string, visited: int[], mut sets: Map[string, string]) {
+    immut instructions = routine.blocks[block].instructions
+    mut copies = same
+
+    for p in range(position, instructions.length()) {
+        immut instruction = instructions[p]
+
+        match (instruction) {
+            MapSetIns(target, setKey, Some(_), _) if (target.path.length() == 0 and target.root == map and sameKey(setKey, key, copies)) => {
+                sets[`${block}:${p}`] = found
+                return
+            }
+            CopyIns(dest, _) => if (dest == map) { return }
+            BinaryIns(_, _, _, _, _) => {}
+            UnaryIns(_, _, _, _) => {}
+            _ => return
+        }
+
+        immut changed = changes(instruction)
+
+        match (map) {
+            LocalPlace(local) => if (local in changed) { return }
+            GlobalPlace(_) => {}
+        }
+
+        mut kept: int[] = []
+
+        for local in copies {
+            if (not (local in changed)) { kept.push(local) }
+        }
+
+        match (instruction) {
+            CopyIns(LocalPlace(dest), value) if (sameKey(value, key, copies)) => kept.push(dest)
+            _ => {}
+        }
+
+        # The key itself written: no set after is of it.
+        if (keyChanged(key, changed)) { return }
+
+        copies = kept
+    }
+
+    for next in successors(routine.blocks[block].terminator) {
+        if (entries[next] == 1 and not (next in visited)) { setsAfter(routine, entries, next, 0, map, key, copies, found, visited + [next], mut sets) }
+    }
+}
+
+# Whether `operand` is the key (or a local holding a copy of it).
+function sameKey(operand: Operand, key: Operand, copies: int[]): boolean {
+    if (operand == key) { return true }
+
+    return match (operand) {
+        LocalOp(local) => local in copies
+        _ => false
+    }
+}
+
+function keyChanged(key: Operand, changed: int[]): boolean {
+    return match (key) {
+        LocalOp(local) => local in changed
+        _ => false
+    }
+}
+
+# `map[key] = value` by the library (adds or replaces), or `set.add(key)`.
+function Lowering.mapSet(mut self, instruction: Instruction) {
+    match (instruction) {
+        MapSetIns(map, key, value, line) => {
+            immut place = self.operandInSlot(key)
+            immut stored = match (value) {
+                Some(given) => self.operandInSlot(given)
+                None => MImm(0)
+            }
+            immut variable = self.variable(map, line)
+            self.current.push(MCall(MExternal('koji_map_set'), [MReg(variable.address), place, stored], []))
+            self.closeVariable(variable)
+        }
+        _ => {}
+    }
+}
+
+# The register of the slot a find just found for the set being lowered (`foundSets`), or -1.
+function Lowering.foundSlotOf(self): int {
+    immut found = match (self.foundSets.get(`${self.block}:${self.position}`)) {
+        Some(found) => found
+        None => return -1
+    }
+
+    return match (self.foundSlots.get(found)) {
+        Some(slot) => slot
+        None => -1
     }
 }

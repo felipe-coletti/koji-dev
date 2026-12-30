@@ -384,6 +384,11 @@ export function socketOptionGet(fd: int, level: int, name: int, value: Address, 
     return kernel(koji_system_call(forProcessor(55, 209), fd, level, name, word(value), word(length), 0))
 }
 
+# getpeername: 0 when the socket is connected (its peer's address at `address`), else -1 and errno.
+export function socketPeer(fd: int, address: Address, length: Address): int {
+    return kernel(koji_system_call(forProcessor(52, 205), fd, word(address), word(length), 0, 0, 0))
+}
+
 # The error of a call of the sockets, already in errno.
 export function keepSocketError(error: int) {}
 
@@ -430,6 +435,12 @@ export function outputReady(fd: int, place: Address): boolean {
 # A pipe, its two ends (ints of C) at `ends`, which the programs a program runs do not get
 # (pipe2, O_CLOEXEC): whether the system made it.
 # Lets the other threads run first (sched_yield).
+# The stack of the program needs nothing before other threads run its task: the system grows it for
+# any thread that reaches it.
+export function programStackWhole(): boolean {
+    return true
+}
+
 export function threadYield() {
     koji_system_call(forProcessor(24, 124), 0, 0, 0, 0, 0, 0)
 }

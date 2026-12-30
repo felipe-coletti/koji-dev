@@ -21,6 +21,7 @@ import { digest, digestSize } from 'koji:sha'
 import { verifyPkcs1, verifyPss } from 'koji:rsa'
 import { verify } from 'koji:ecc'
 import { rootCount, roots } from 'koji:roots'
+import { byteAt, hexAt, isDigit } from 'koji:core'
 
 # The lock of the tables made the first time they are needed (native.kj, koji:task).
 extern function koji_tables_lock(): Address
@@ -54,11 +55,6 @@ export function problemText(problem: int): string {
         6 => 'a certificate is not authorized for this use'
         _ => 'a certificate uses an algorithm that is not supported'
     }
-}
-
-function byteAt(bytes: Address, i: int): int {
-    immut b: byte = read(bytes, i)
-    return int(b)
 }
 
 # DER
@@ -127,15 +123,10 @@ function contentsAre(bytes: Address, e: Element, hex: string): boolean {
     if (e.end - e.start != size) { return false }
 
     for i in range(size) {
-        if (byteAt(bytes, e.start + i) != hexValue(hex, 2 * i) * 16 + hexValue(hex, 2 * i + 1)) { return false }
+        if (byteAt(bytes, e.start + i) != hexAt(hex, 2 * i) * 16 + hexAt(hex, 2 * i + 1)) { return false }
     }
 
     return true
-}
-
-function hexValue(text: string, at: int): int {
-    immut c = text[at]
-    return if (c >= 'a') { c.code() - 87 } else { c.code() - 48 }
 }
 
 # Whether two runs of bytes are the same.
@@ -1121,10 +1112,6 @@ function hostOf(host: string): Host {
 function freeHost(host: Host) {
     free(host.name)
     free(host.address)
-}
-
-function isDigit(c: int): boolean {
-    return c >= 0x30 and c <= 0x39
 }
 
 function hexDigit(c: int): int {

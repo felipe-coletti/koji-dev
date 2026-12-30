@@ -12,6 +12,7 @@
 # it meanwhile makes its wait end at once (koji:task).
 
 import { Address, listItems, markShared, sharedGet, sharedSet } from 'koji:unsafe'
+import { maxOf } from 'koji:core'
 
 extern function koji_task_spawn(work: () => void): int
 extern function koji_task_current(): int
@@ -300,12 +301,6 @@ export function channel[T](capacity: int): Channel[T] {
     }
 
     return { guard: newLock(), places: places, capacity: capacity, ring: [0, 0, 0, 0, 0], senders: cellOf([]), receivers: cellOf([]) }
-}
-
-function maxOf(a: int, b: int): int {
-    if (a > b) { return a }
-
-    return b
 }
 
 # Sends a value, after waiting for room for it (and with a capacity of 0, until it is received). A

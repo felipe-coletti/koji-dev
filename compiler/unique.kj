@@ -1,0 +1,668 @@
+# Sets of fields of items, and of items, known to have one owner, which check nothing: after
+# `list[i].f = v`, the list and its item at `i` have one reference each (the set copied them when
+# they had more), until something could give either another one. So a second `list[i].g = w`, with
+# nothing such between, changes the item in place without looking at the counts of references.
+#
+# Over the blocks, as a forward analysis of what must hold: the facts are "the list is alone" and
+# "the list and its item at the index in that local are alone". A set of a field of an item through
+# a local index, of a value with no references, makes both; within a block, a copy of the index
+# stands for it. A set of an item (`list[i] = v`) of such a value makes the first. A read of an
+# item into a local that owns it (a reference more to the item) ends the facts of the items of that
+# list; any other read or change of the list (a copy, a call, a push...) or a new value of it ends
+# all of its facts, and a new value of an index those of it.
+
+import { Operand, Instruction, IrFunction, isManaged } from 'ir.kj'
+import { defs, uses, successors } from 'liveness.kj'
+
+# Before a loop whose sets of fields of items would check the list (and the item at an index the
+# loop keeps), the entries into it make them alone once (`prepared`, at the end of each block that
+# only goes into the loop): the facts then hold at its head, through each round. In a loop, a set
+# that still checks makes them alone at the start of its block instead, so that the operations
+# before it go on in one piece (the checks of their floats together). A copy made earlier than at
+# the set is the same value, so only kept where it lets a set check less.
+export type Prepared = {
+    # The instruction of the block it goes before (their number: at the end).
+    at: int
+    list: int
+    # The local of the index of the item made alone too (when in range), or -1.
+    index: int
+    # Whether the list is known alone there already.
+    listKnown: boolean
+}
+
+export type Alone = {
+    # For each block, and each instruction in it: 2 when it is a set of a field of an item whose
+    # list and item are known to be alone, 1 when only the list is (or a set of an item, its list),
+    # else 0.
+    flags: int[][]
+    # For each block, what it makes alone, in the order of their places.
+    prepared: Prepared[][]
+}
+
+export function aloneItems(routine: IrFunction, owned: boolean[]): Alone {
+    mut prepared: Prepared[][] = []
+
+    for _ in routine.blocks {
+        prepared.push([])
+    }
+
+    if (not setsItems(routine, [], false)) { return { flags: noFlags(routine), prepared: prepared } }
+
+    immut loops = loopsOf(routine)
+
+    # Sets of items only gain in loops that keep their lists alone.
+    if (not setsItems(routine, loops, true)) { return { flags: noFlags(routine), prepared: prepared } }
+
+    if (not setsFields(routine)) { return wholeSetsAlone(routine, loops) }
+
+    mut found = analysed(routine, owned, prepared)
+
+    for block in range(routine.blocks.length()) {
+        immut instructions = routine.blocks[block].instructions
+
+        for position in range(instructions.length()) {
+            immut flag = found.alone.flags[block][position]
+
+            match (itemSet(instructions[position])) {
+                Some(set) => {
+                    # The most a set can know: its list alone, and the item too for a field.
+                    immut most = if (set.whole) { 1 } else { 2 }
+                    immut loop = innermost(loops, block)
+
+                    # A set of an item gains only where nothing else in the loop gives its list
+                    # another reference (and only before the loop: at the start of a round, a
+                    # check costs what the set's own does).
+                    if (flag == most or loop < 0 or (set.whole and not keptIn(routine, loops[loop].body, set.list))) { continue }
+
+                    immut index = if (definedIn(routine, loops[loop].body, found.indexes[block][position])) { -1 } else { found.indexes[block][position] }
+
+                    if (flag == 0 or index >= 0) {
+                        match (withEntries(routine, loops[loop], found.alone.prepared, set.list, index)) {
+                            Some(trial) => {
+                                immut tried = analysed(routine, owned, trial)
+
+                                if (tried.alone.flags[block][position] > flag) { found = tried }
+                            }
+                            None => {}
+                        }
+                    }
+
+                    # At the start of the round (the block the head goes on to), else of the block.
+                    for start in [bodyStart(routine, loops[loop]), block] {
+                        immut still = found.alone.flags[block][position]
+
+                        if (still == most or set.whole or start < 0 or (start == block and position == 0) or prepares(found.alone.prepared[start], 0, set.list)) { continue }
+
+                        mut trial = found.alone.prepared
+                        immut first: Prepared = { at: 0, list: set.list, index: found.indexes[block][position], listKnown: false }
+                        trial[start] = [first] + trial[start]
+                        immut tried = analysed(routine, owned, trial)
+
+                        if (tried.alone.flags[block][position] > still) { found = tried }
+                    }
+                }
+                None => {}
+            }
+        }
+    }
+
+    return found.alone
+}
+
+function noFlags(routine: IrFunction): int[][] {
+    mut flags: int[][] = []
+
+    for block in routine.blocks {
+        mut row: int[] = []
+
+        for _ in block.instructions {
+            row.push(0)
+        }
+
+        flags.push(row)
+    }
+
+    return flags
+}
+
+# A loop: its head, and its blocks (the head among them).
+type Loop = {
+    head: int
+    body: int[]
+}
+
+# The loops, by the jumps back (to a block not after the one that jumps, as the IR is laid out).
+function loopsOf(routine: IrFunction): Loop[] {
+    immut blocks = routine.blocks.length()
+    mut predecessors: int[][] = []
+
+    for _ in range(blocks) {
+        predecessors.push([])
+    }
+
+    for block in range(blocks) {
+        for next in successors(routine.blocks[block].terminator) {
+            predecessors[next].push(block)
+        }
+    }
+
+    mut loops: Loop[] = []
+
+    for head in range(blocks) {
+        mut body = [head]
+        mut pending: int[] = []
+
+        for source in predecessors[head] {
+            if (source >= head and not (source in body)) {
+                body.push(source)
+                pending.push(source)
+            }
+        }
+
+        if (pending.length() == 0) { continue }
+
+        while (pending.length() > 0) {
+            match (pending.pop()) {
+                Some(block) => {
+                    for source in predecessors[block] {
+                        if (not (source in body)) {
+                            body.push(source)
+                            pending.push(source)
+                        }
+                    }
+                }
+                None => {}
+            }
+        }
+
+        loops.push({ head: head, body: body })
+    }
+
+    return loops
+}
+
+# The block of the loop its head goes on to, when only the head goes to it, or -1.
+function bodyStart(routine: IrFunction, loop: Loop): int {
+    for next in successors(routine.blocks[loop.head].terminator) {
+        if (next == loop.head or not (next in loop.body)) { continue }
+
+        mut sources = 0
+
+        for block in range(routine.blocks.length()) {
+            if (next in successors(routine.blocks[block].terminator)) { sources += 1 }
+        }
+
+        return if (sources == 1) { next } else { -1 }
+    }
+
+    return -1
+}
+
+# The smallest loop with the block, or -1.
+function innermost(loops: Loop[], block: int): int {
+    mut best = -1
+
+    for k in range(loops.length()) {
+        if (block in loops[k].body and (best < 0 or loops[k].body.length() < loops[best].body.length())) { best = k }
+    }
+
+    return best
+}
+
+# Whether a block of the loop gives the local a new value (any local, for -1).
+function definedIn(routine: IrFunction, body: int[], local: int): boolean {
+    if (local < 0) { return true }
+
+    for block in body {
+        for instruction in routine.blocks[block].instructions {
+            if (local in defs(instruction)) { return true }
+        }
+    }
+
+    return false
+}
+
+# The preparations with the list (and index) made alone on each way into the loop: None when a
+# way in comes from a block that also goes elsewhere, or it is already there.
+function withEntries(routine: IrFunction, loop: Loop, prepared: Prepared[][], list: int, index: int): Option[Prepared[][]] {
+    mut trial = prepared
+    mut entries = 0
+
+    for block in range(routine.blocks.length()) {
+        if (block in loop.body) { continue }
+
+        immut next = successors(routine.blocks[block].terminator)
+
+        if (not (loop.head in next)) { continue }
+
+        if (next.length() != 1) { return None }
+
+        for already in prepared[block] {
+            if (already.list == list and already.index == index) { return None }
+        }
+
+        trial[block].push({ at: routine.blocks[block].instructions.length(), list: list, index: index, listKnown: false })
+        entries += 1
+    }
+
+    return if (entries > 0) { Some(trial) } else { None }
+}
+
+# The facts, and for each set of a field of an item the local its index stands for (else -1).
+type Analysis = {
+    alone: Alone
+    indexes: int[][]
+}
+
+function analysed(routine: IrFunction, owned: boolean[], given: Prepared[][]): Analysis {
+    mut found = noFlags(routine)
+    mut indexes: int[][] = []
+    mut prepared = given
+
+    for row in found {
+        mut minus: int[] = []
+
+        for _ in row {
+            minus.push(-1)
+        }
+
+        indexes.push(minus)
+    }
+
+    immut count = routine.locals.length()
+    immut blocks = routine.blocks.length()
+    mut starts: int[][] = []
+    mut reached: boolean[] = []
+
+    for block in range(blocks) {
+        starts.push([])
+        reached.push(block == 0)
+    }
+
+    mut changed = true
+
+    while (changed) {
+        changed = false
+
+        for block in range(blocks) {
+            if (not reached[block]) { continue }
+
+            mut held = starts[block]
+            mut copies: int[][] = []
+            immut instructions = routine.blocks[block].instructions
+
+            for position in range(instructions.length()) {
+                for made in prepared[block] {
+                    if (made.at == position) { held = withPrepared(held, count, made) }
+                }
+
+                step(routine, owned, count, mut held, mut copies, instructions[position])
+            }
+
+            for made in prepared[block] {
+                if (made.at == instructions.length()) { held = withPrepared(held, count, made) }
+            }
+
+            for next in successors(routine.blocks[block].terminator) {
+                if (not reached[next]) {
+                    reached[next] = true
+                    starts[next] = held
+                    changed = true
+                    continue
+                }
+
+                mut meet: int[] = []
+
+                for fact in starts[next] {
+                    if (fact in held) { meet.push(fact) }
+                }
+
+                if (meet.length() != starts[next].length()) {
+                    starts[next] = meet
+                    changed = true
+                }
+            }
+        }
+    }
+
+    for block in range(blocks) {
+        if (not reached[block]) { continue }
+
+        mut held = starts[block]
+        mut copies: int[][] = []
+        immut instructions = routine.blocks[block].instructions
+
+        for position in range(instructions.length()) {
+            immut instruction = instructions[position]
+
+            for k in range(prepared[block].length()) {
+                if (prepared[block][k].at == position) {
+                    prepared[block][k].listKnown = prepared[block][k].list in held
+                    held = withPrepared(held, count, prepared[block][k])
+                }
+            }
+
+            match (itemSet(instruction)) {
+                Some(set) => {
+                    immut index = if (set.whole) { -1 } else { canonical(copies, set.index) }
+                    indexes[block][position] = index
+
+                    if (set.list in held) {
+                        found[block][position] = if (not set.whole and itemFact(count, set.list, index) in held) { 2 } else { 1 }
+                    }
+                }
+                None => {}
+            }
+
+            step(routine, owned, count, mut held, mut copies, instruction)
+        }
+
+        for k in range(prepared[block].length()) {
+            if (prepared[block][k].at == instructions.length()) {
+                prepared[block][k].listKnown = prepared[block][k].list in held
+                held = withPrepared(held, count, prepared[block][k])
+            }
+        }
+    }
+
+    return { alone: { flags: found, prepared: prepared }, indexes: indexes }
+}
+
+# Whether the block makes the list alone at the instruction already.
+function prepares(prepared: Prepared[], at: int, list: int): boolean {
+    for made in prepared {
+        if (made.at == at and made.list == list) { return true }
+    }
+
+    return false
+}
+
+# The facts after a preparation.
+function withPrepared(held: int[], count: int, made: Prepared): int[] {
+    mut facts = held
+
+    if (not (made.list in facts)) { facts.push(made.list) }
+
+    if (made.index >= 0 and not (itemFact(count, made.list, made.index) in facts)) { facts.push(itemFact(count, made.list, made.index)) }
+
+    return facts
+}
+
+# A set of a field of an item of a local list at a local index, or of an item of a local list
+# (`whole`, its index a local or -1): the list, the index and the value.
+type ItemSet = {
+    list: int
+    index: int
+    value: Operand
+    whole: boolean
+}
+
+function itemSet(instruction: Instruction): Option[ItemSet] {
+    match (instruction) {
+        FieldSetIns(record, _, value, _) if (record.path.length() == 1) => {
+            match (record.root) {
+                LocalPlace(list) => match (record.path[0]) {
+                    IndexStep(LocalOp(index)) => return Some({ list: list, index: index, value: value, whole: false })
+                    _ => {}
+                }
+                _ => {}
+            }
+        }
+        ListSetIns(target, at, value, _) if (target.path.length() == 0) => {
+            match (target.root) {
+                LocalPlace(list) => {
+                    immut index = match (at) {
+                        LocalOp(local) => local
+                        _ => -1
+                    }
+
+                    return Some({ list: list, index: index, value: value, whole: true })
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+
+    return None
+}
+
+# Whether the blocks only read the list's length and items, and set its items to values with no
+# references.
+function keptIn(routine: IrFunction, body: int[], list: int): boolean {
+    for block in body {
+        for instruction in routine.blocks[block].instructions {
+            if (list in defs(instruction)) { return false }
+
+            immut kept = match (instruction) {
+                UnaryIns(_, 'ListLength', LocalOp(read), _) => read == list
+                ListGetIns(_, LocalOp(read), _, _) => read == list
+                _ => match (itemSet(instruction)) {
+                    Some(set) => set.list == list and not operandManaged(routine, set.value)
+                    None => false
+                }
+            }
+
+            if (not kept and list in uses(instruction)) { return false }
+        }
+    }
+
+    return true
+}
+
+# Without sets of fields of items: in the largest loop around a set of an item that keeps its list
+# alone (`keptIn`), the list made alone on the ways into the loop, and its sets in the loop
+# checking nothing.
+function wholeSetsAlone(routine: IrFunction, loops: Loop[]): Alone {
+    mut flags = noFlags(routine)
+    mut prepared: Prepared[][] = []
+
+    for _ in routine.blocks {
+        prepared.push([])
+    }
+
+    # The loops and the lists made alone before them.
+    mut done: int[][] = []
+
+    for block in range(routine.blocks.length()) {
+        immut instructions = routine.blocks[block].instructions
+
+        for position in range(instructions.length()) {
+            match (itemSet(instructions[position])) {
+                Some(set) if (set.whole) => {
+                    # The loops around the set, the largest first (each holds the smaller ones).
+                    mut around: int[] = []
+
+                    for k in range(loops.length()) {
+                        if (not (block in loops[k].body)) { continue }
+
+                        mut at = around.length()
+
+                        while (at > 0 and loops[around[at - 1]].body.length() < loops[k].body.length()) {
+                            at -= 1
+                        }
+
+                        around.insert(at, k)
+                    }
+
+                    for loop in around {
+                        if (not keptIn(routine, loops[loop].body, set.list)) { continue }
+
+                        if (not ([loop, set.list] in done)) {
+                            match (withEntries(routine, loops[loop], prepared, set.list, -1)) {
+                                Some(trial) => prepared = trial
+                                None => continue
+                            }
+
+                            done.push([loop, set.list])
+                        }
+
+                        flags[block][position] = 1
+                        break
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    return { flags: flags, prepared: prepared }
+}
+
+function setsFields(routine: IrFunction): boolean {
+    for block in routine.blocks {
+        for instruction in block.instructions {
+            match (itemSet(instruction)) {
+                Some(set) if (not set.whole) => return true
+                _ => {}
+            }
+        }
+    }
+
+    return false
+}
+
+# Whether the routine sets a field of an item, or an item (in one of the loops that keeps its list
+# alone, when `inLoops`).
+function setsItems(routine: IrFunction, loops: Loop[], inLoops: boolean): boolean {
+    for block in range(routine.blocks.length()) {
+        for instruction in routine.blocks[block].instructions {
+            match (itemSet(instruction)) {
+                Some(set) => {
+                    if (not set.whole or not inLoops) { return true }
+
+                    immut loop = innermost(loops, block)
+
+                    if (loop >= 0 and keptIn(routine, loops[loop].body, set.list)) { return true }
+                }
+                None => {}
+            }
+        }
+    }
+
+    return false
+}
+
+# The fact of a list is its local; that of an item is above all locals.
+function itemFact(count: int, list: int, index: int): int {
+    return (list + 1) * count + index
+}
+
+# The local a copy in the block stands for (`copies`: pairs of a copy and its source).
+function canonical(copies: int[][], local: int): int {
+    for pair in copies {
+        if (pair[0] == local) { return pair[1] }
+    }
+
+    return local
+}
+
+function step(routine: IrFunction, owned: boolean[], count: int, mut held: int[], mut copies: int[][], instruction: Instruction) {
+    # What the instruction reads: a list read only as these allow keeps its facts.
+    mut kept = -1
+
+    match (instruction) {
+        UnaryIns(_, 'ListLength', LocalOp(list), _) => kept = list
+        ListGetIns(dest, LocalOp(list), _, _) => {
+            kept = list
+
+            if (owned[dest]) { held = withoutItems(held, count, list) }
+        }
+        _ => {}
+    }
+
+    match (itemSet(instruction)) {
+        Some(set) => {
+            kept = set.list
+
+            if (operandManaged(routine, set.value)) { held = withoutList(held, count, set.list) }
+        }
+        None => {}
+    }
+
+    for local in uses(instruction) {
+        if (local != kept and isList(routine, local)) { held = withoutList(held, count, local) }
+    }
+
+    for local in defs(instruction) {
+        held = withoutLocal(held, count, local)
+        mut left: int[][] = []
+
+        for pair in copies {
+            if (pair[0] != local and pair[1] != local) { left.push(pair) }
+        }
+
+        copies = left
+    }
+
+    match (instruction) {
+        CopyIns(LocalPlace(dest), LocalOp(source)) if (dest != source) => copies.push([dest, canonical(copies, source)])
+        _ => {}
+    }
+
+    match (itemSet(instruction)) {
+        Some(set) if (not operandManaged(routine, set.value)) => {
+            if (not (set.list in held)) { held.push(set.list) }
+
+            if (set.whole) { return }
+
+            immut fact = itemFact(count, set.list, canonical(copies, set.index))
+
+            if (not (fact in held)) { held.push(fact) }
+        }
+        _ => {}
+    }
+}
+
+function isList(routine: IrFunction, local: int): boolean {
+    return match (routine.locals[local].ty) {
+        ListTy(_) => true
+        _ => false
+    }
+}
+
+function operandManaged(routine: IrFunction, value: Operand): boolean {
+    return match (value) {
+        LocalOp(local) => isManaged(routine.locals[local].ty)
+        StrOp(_) => true
+        GlobalOp(_) => true
+        _ => false
+    }
+}
+
+# Without the facts of the list and of its items.
+function withoutList(held: int[], count: int, list: int): int[] {
+    mut kept: int[] = []
+
+    for fact in held {
+        if (fact != list and (fact < count or fact / count - 1 != list)) { kept.push(fact) }
+    }
+
+    return kept
+}
+
+# Without the facts of the items of the list.
+function withoutItems(held: int[], count: int, list: int): int[] {
+    mut kept: int[] = []
+
+    for fact in held {
+        if (fact < count or fact / count - 1 != list) { kept.push(fact) }
+    }
+
+    return kept
+}
+
+# Without the facts of a local given a new value: as a list, or as an index.
+function withoutLocal(held: int[], count: int, local: int): int[] {
+    mut kept: int[] = []
+
+    for fact in held {
+        if (fact < count) {
+            if (fact != local) { kept.push(fact) }
+        } else {
+            if (fact / count - 1 != local and fact % count != local) { kept.push(fact) }
+        }
+    }
+
+    return kept
+}

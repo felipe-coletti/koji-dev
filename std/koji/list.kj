@@ -7,7 +7,7 @@
 
 import { Address, CInt, CSize, Location, Never, U128, blankString, distance, lowWord, nullAddress, offset, panicAt, read, stringBytes, stringSize, wide, write } from 'koji:unsafe'
 import { mixed } from 'koji:text'
-import { dropped } from 'koji:core'
+import { dropped, minOf } from 'koji:core'
 
 # The blocks of the pool, and the functions of the type of the items (koji:prelude).
 extern function koji_memory_take(words: int): Address
@@ -23,6 +23,7 @@ extern function koji_element_equal(element: Address, a: Address, b: Address): bo
 extern function koji_element_orderable(element: Address): boolean
 extern function koji_element_compare(element: Address, a: Address, b: Address): CInt
 extern function koji_element_hash(element: Address, slot: Address): int
+extern function koji_record_unshare(variable: Address)
 extern function koji_call_before(call: Address, comparison: Address, a: Address, b: Address): boolean
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 
@@ -208,6 +209,14 @@ extern function koji_list_slot(variable: Address, index: int, here: Location): A
     return slotOf(list, position(index, lengthOf(list), false, here))
 }
 
+# Makes the list in `variable`, and its item at `index` when in range, their own: for the generated
+# code before a loop that changes fields of items (it calls this only when one of them is shared).
+extern function koji_list_prepare(variable: Address, index: int) {
+    immut list = unshared(variable)
+
+    if (index >= 0 and index < lengthOf(list)) { koji_record_unshare(slotOf(list, index)) }
+}
+
 # `items[index] = value`.
 extern function koji_list_set(variable: Address, index: int, value: Address, here: Location) {
     immut list = unshared(variable)
@@ -324,10 +333,6 @@ extern function koji_list_sort(variable: Address) {
     if (distance(source, itemsOf(list)) != 0) { moveBytes(itemsOf(list), source, length * size) }
 
     koji_memory_give(other, words)
-}
-
-function minOf(a: int, b: int): int {
-    return if (a < b) { a } else { b }
 }
 
 # `a + b`: a new list.
@@ -457,23 +462,50 @@ extern function koji_list_join(list: Address, separator: string): string {
 
     immut joined = blankString(total, total)
     immut bytes = stringBytes(joined)
+    # The end of the words of the block, rounded up as `blankString` rounds its room.
+    immut end = offset(bytes, (total + 7) & -8)
     mut at = 0
     index = 0
 
     while (index < length) {
         if (index > 0) {
-            moveBytes(offset(bytes, at), stringBytes(separator), gap)
+            copyText(offset(bytes, at), stringBytes(separator), gap, end)
             at += gap
         }
 
         immut text: Address = read(slotOf(list, index), 0)
         immut size: int = read(text, 8)
-        moveBytes(offset(bytes, at), offset(text, 24), size)
+        copyText(offset(bytes, at), offset(text, 24), size, end)
         at += size
         index += 1
     }
 
     return joined
+}
+
+# Copies the `size` bytes of a string (at `source`, which its block holds in whole words) to
+# `target`, in a block whose words end at `end`: up to 16 bytes as whole words when they end
+# there (the bytes after the copy are written next), more by `moveBytes`.
+function copyText(target: Address, source: Address, size: int, end: Address) {
+    if (size == 0) { return }
+
+    immut room = distance(target, end)
+
+    if (size <= 8 and room >= 8) {
+        immut word: int = read(source, 0)
+        write(target, 0, word)
+        return
+    }
+
+    if (size > 8 and size <= 16 and room >= 16) {
+        immut first: int = read(source, 0)
+        immut second: int = read(source, 8)
+        write(target, 0, first)
+        write(target, 8, second)
+        return
+    }
+
+    moveBytes(target, source, size)
 }
 
 # `items.pop()`: copies the last item to `out` (the caller now holds its reference), or false for

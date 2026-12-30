@@ -154,6 +154,9 @@ export type Instruction = {
     MapNewIns(dest: int, entries: MapEntry[])
     MapGetIns(dest: int, map: Operand, key: Operand, line: int)
     MapLookupIns(dest: int, map: Operand, key: Operand)
+    # `map.get(key)` of an `Option` kept in locals (scalars.kj): its tag, the variant `present` or
+    # `absent`, and the value when present (else 0).
+    MapFindIns(tag: int, value: int, map: Operand, key: Operand, present: int, absent: int)
     MapSetIns(map: Target, key: Operand, value: Option[Operand], line: int)
     MapRemoveIns(dest: int, map: Target, key: Operand, line: int)
     FailIns(message: Operand, line: int)
@@ -185,6 +188,9 @@ export type IrFunction = {
     name: string
     # The file it was declared in, for the messages of panics.
     file: string
+    # The files of the functions inlined in it: the line of an instruction is `line + k * lineFile`
+    # for line `line` of `files[k - 1]` (`file` for 0, see `lineText`).
+    files: string[]
     # The first locals are the parameters, in order.
     params: int
     # For each parameter, whether it is `mut`: its final value is given back to the caller.
@@ -501,6 +507,7 @@ export function instructionText(instruction: Instruction): string {
         }
         MapGetIns(dest, map, key, _) => return `l${dest} = ${operandText(map)}{${operandText(key)}}`
         MapLookupIns(dest, map, key) => return `l${dest} = lookup ${operandText(map)}, ${operandText(key)}`
+        MapFindIns(tag, value, map, key, present, absent) => return `l${tag}, l${value} = find ${operandText(map)}, ${operandText(key)} (${present} or ${absent})`
         MapSetIns(map, key, Some(value), _) => return `${targetText(map)}{${operandText(key)}} = ${operandText(value)}`
         MapSetIns(map, key, None, _) => return `add ${targetText(map)}, ${operandText(key)}`
         MapRemoveIns(dest, map, key, _) => return `l${dest} = remove ${targetText(map)}, ${operandText(key)}`
@@ -585,4 +592,16 @@ export function programText(program: IrProgram): string[] {
     }
 
     return lines
+}
+
+# The lines of a file other than the function's own are counted from a multiple of this (see
+# `IrFunction.files`).
+export immut lineFile = 4294967296
+
+# The place of a line of a function: `main.kj:12`, or the file alone for line 0.
+export function lineText(routine: IrFunction, line: int): string {
+    immut index = line / lineFile
+    immut file = if (index == 0) { routine.file } else { routine.files[index - 1] }
+    immut number = line % lineFile
+    return if (number == 0) { file } else { `${file}:${number}` }
 }

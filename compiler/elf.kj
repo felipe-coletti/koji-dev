@@ -3,7 +3,8 @@
 # .rodata, .data and .bss, their relocations, the symbols (the sections, a file, the functions of
 # Koji named as in Koji, those defined for others, those of other objects) and their names.
 
-import { ObjectFile, ObjectRelocation, append, putBytes, putInt32, putWord, utf8 } from 'objects.kj'
+import { ObjectFile, ObjectRelocation } from 'objects.kj'
+import { putBytes, putInt32, putWord, append, utf8 } from 'bytes.kj'
 
 type Section = {
     name: string

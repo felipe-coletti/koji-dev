@@ -7,6 +7,7 @@
 # to the symbol of the section. Names keep no underscore (x86-64).
 
 import { ObjectFile, ObjectRelocation, ObjectSymbol } from 'objects.kj'
+import { align, pad, putBytes, putInt32, putInt32At, putWordAt, utf8, readNumber, letter } from 'bytes.kj'
 
 immut sectionNames = ['', '.text', '.rdata', '.data', '.bss']
 immut elfSections = ['', '.text', '.rodata', '.data', '.bss']
@@ -150,8 +151,8 @@ function coffBytes(given: byte[], rodata: byte[], givenData: byte[], bss: int, d
 
 # The global symbols an object of COFF defines (IMAGE_SYM_CLASS_EXTERNAL in a section).
 export function coffGlobals(bytes: byte[]): string[] {
-    immut tableAt = number(bytes, 8, 4)
-    immut count = number(bytes, 12, 4)
+    immut tableAt = readNumber(bytes, 8, 4)
+    immut count = readNumber(bytes, 12, 4)
     immut stringsAt = tableAt + 18 * count
     mut found: string[] = []
     mut k = 0
@@ -159,11 +160,11 @@ export function coffGlobals(bytes: byte[]): string[] {
     while (k < count) {
         immut entry = tableAt + 18 * k
 
-        if (bytes[entry + 16] == 2 and number(bytes, entry + 12, 2) > 0) {
+        if (bytes[entry + 16] == 2 and readNumber(bytes, entry + 12, 2) > 0) {
             mut name = ''
 
-            if (number(bytes, entry, 4) == 0) {
-                mut at = stringsAt + number(bytes, entry + 4, 4)
+            if (readNumber(bytes, entry, 4) == 0) {
+                mut at = stringsAt + readNumber(bytes, entry + 4, 4)
 
                 while (bytes[at] != 0) {
                     name += letter(bytes[at])
@@ -182,24 +183,6 @@ export function coffGlobals(bytes: byte[]): string[] {
     }
 
     return found
-}
-
-function letter(value: byte): string {
-    return match (char(int(value))) {
-        Some(c) => string(c)
-        None => '?'
-    }
-}
-
-# A number of `size` bytes at `at`, little-endian.
-function number(bytes: byte[], at: int, size: int): int {
-    mut value = 0
-
-    for i in range(size) {
-        value = value | int(bytes[at + i]) << (8 * i)
-    }
-
-    return value
 }
 
 # The section of ELF a relocation names (1 to 4), or 0 for a symbol.
@@ -251,70 +234,4 @@ function sectionHeader(mut out: byte[], name: string, size: int, at: int, reloca
     putBytes(mut out, count, 2)
     putBytes(mut out, 0, 2)
     putInt32(mut out, flags)
-}
-
-function pad(mut out: byte[], size: int) {
-    while (out.length() < size) {
-        out.push(0)
-    }
-}
-
-function align(number: int, size: int): int {
-    return (number + size - 1) / size * size
-}
-
-function putInt32(mut out: byte[], number: int) {
-    putBytes(mut out, number, 4)
-}
-
-function putBytes(mut out: byte[], number: int, count: int) {
-    for i in range(count) {
-        out.push(byte((number >> (8 * i)) & 0xFF))
-    }
-}
-
-function putInt32At(mut out: byte[], at: int, number: int) {
-    for i in range(4) {
-        out[at + i] = byte((number >> (8 * i)) & 0xFF)
-    }
-}
-
-function putWordAt(mut out: byte[], at: int, number: int) {
-    for i in range(8) {
-        out[at + i] = byte((number >> (8 * i)) & 0xFF)
-    }
-}
-
-# The bytes of a text in UTF-8.
-function utf8(text: string): byte[] {
-    mut bytes: byte[] = []
-
-    for c in text.chars() {
-        immut code = c.code()
-
-        if (code < 0x80) {
-            bytes.push(byte(code))
-            continue
-        }
-
-        if (code < 0x800) {
-            bytes.push(byte(0xC0 | code >> 6))
-            bytes.push(byte(0x80 | (code & 0x3F)))
-            continue
-        }
-
-        if (code < 0x10000) {
-            bytes.push(byte(0xE0 | code >> 12))
-            bytes.push(byte(0x80 | (code >> 6 & 0x3F)))
-            bytes.push(byte(0x80 | (code & 0x3F)))
-            continue
-        }
-
-        bytes.push(byte(0xF0 | code >> 18))
-        bytes.push(byte(0x80 | (code >> 12 & 0x3F)))
-        bytes.push(byte(0x80 | (code >> 6 & 0x3F)))
-        bytes.push(byte(0x80 | (code & 0x3F)))
-    }
-
-    return bytes
 }

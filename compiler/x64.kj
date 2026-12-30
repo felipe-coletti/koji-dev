@@ -11,8 +11,9 @@
 # with two results or through an address). The frame: rbp, the registers kept that the function uses, its
 # slots, then the slots of the spilled values, its size a multiple of 16.
 
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted, threadPreempt } from 'mir.kj'
-import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt } from 'mirregs.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, EmittedWord, Emitted, threadPreempt, isLaneOperation } from 'mir.kj'
+import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt, readOf, terminatorReads } from 'mirregs.kj'
+import { putInt32At } from 'bytes.kj'
 
 immut rax = 0
 immut rcx = 1
@@ -42,6 +43,7 @@ type Emitter = {
     relocations: EmittedRelocation[]
     calls: EmittedUse[]
     texts: EmittedText[]
+    words: EmittedWord[]
     # The offset from rbp of each slot of the function, of each spill, and where the kept
     # registers are saved.
     slots: int[]
@@ -62,10 +64,14 @@ type Emitter = {
     sweep: LiveSweep
     # Whether the block being emitted is cold (its calls save the registers alive across them).
     cold: boolean
+    # A float the next operation reads from memory instead of a register (`foldedLoad`): its
+    # register (-1 for none) and its address.
+    folded: int
+    foldedAt: MAddress
 }
 
 export function emitX64(code: MFunctionCode, allocation: Allocation, windows: boolean): Emitted {
-    mut self: Emitter = { windows: windows, code: code, allocation: allocation, out: [], relocations: [], calls: [], texts: [], slots: [], spills: [], frame: 0, blockAt: [], jumps: [], panicJumps: [], position: 0, pairs: [], tables: [], cold: false, sweep: sweepOf(allocation, x64Registers.free + x64Registers.limited, xmm) }
+    mut self: Emitter = { windows: windows, code: code, allocation: allocation, out: [], relocations: [], calls: [], texts: [], words: [], slots: [], spills: [], frame: 0, blockAt: [], jumps: [], panicJumps: [], position: 0, pairs: [], tables: [], cold: false, sweep: sweepOf(allocation, x64Registers.free + x64Registers.limited, xmm), folded: -1, foldedAt: MBase(0, 0) }
     # The frame: the kept registers used, the slots, the spills.
     mut size = 8 * allocation.used.length()
 
@@ -157,26 +163,74 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         }
     }
 
+    immut reads = readsOf(code)
+
     for block in range(code.blocks.length()) {
         self.blockAt.push(self.out.length())
         immut each = code.blocks[block]
         self.cold = block < code.cold.length() and code.cold[block]
+        mut branched = false
 
         for index in range(each.instructions.length()) {
             self.position = positionOf(allocation, block, index)
-            self.instruction(each.instructions[index])
+            immut instruction = each.instructions[index]
+
+            if (index + 1 < each.instructions.length() and foldedLoad(instruction, each.instructions[index + 1], reads, code.floats)) {
+                match (instruction) {
+                    MLoad(dest, at, _) => {
+                        self.folded = dest
+                        self.foldedAt = at
+                    }
+                    _ => {}
+                }
+
+                continue
+            }
+
+            # The flags of floats read by the branch that ends the block only: the branch reads
+            # those of the `and` that masks them (jne).
+            match (instruction) {
+                MUnary(dest, 'fflags', MImm(slot), _) if (index == each.instructions.length() - 1 and reads[dest] == 1) => match (each.terminator) {
+                    MBranch('ne', MReg(flags), MImm(0), thenBlock, elseBlock) if (flags == dest) => {
+                        self.floatFlags(slot)
+                        self.position = positionOf(allocation, block, each.instructions.length())
+                        self.branchOn(block, 0x5, thenBlock, elseBlock)
+                        branched = true
+                        continue
+                    }
+                    _ => {}
+                }
+                _ => {}
+            }
+
+            # The check of preemption that ends a block jumping elsewhere (the end of a loop)
+            # branches there itself when the task goes on.
+            match (instruction) {
+                MPreempt if (index == each.instructions.length() - 1) => match (each.terminator) {
+                    MJump(target) if (target != block + 1) => {
+                        self.preempt(target)
+                        continue
+                    }
+                    _ => {}
+                }
+                _ => {}
+            }
+
+            self.instruction(instruction)
         }
+
+        if (branched) { continue }
 
         self.position = positionOf(allocation, block, each.instructions.length())
         self.terminator(block, each.terminator)
     }
 
     for jump in self.jumps {
-        patch32(mut self.out, jump[0], self.blockAt[jump[1]] - (jump[0] + 4))
+        putInt32At(mut self.out, jump[0], self.blockAt[jump[1]] - (jump[0] + 4))
     }
 
     for entry in self.tables {
-        patch32(mut self.out, entry[0], self.blockAt[entry[2]] - entry[1])
+        putInt32At(mut self.out, entry[0], self.blockAt[entry[2]] - entry[1])
     }
 
     # The panics: lea rdi, [place]; lea rsi, [message]; call koji_panic.
@@ -184,7 +238,7 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         immut stub = self.out.length()
 
         for jump in self.panicJumps {
-            if (jump[1] == i) { patch32(mut self.out, jump[0], stub - (jump[0] + 4)) }
+            if (jump[1] == i) { putInt32At(mut self.out, jump[0], stub - (jump[0] + 4)) }
         }
 
         self.bytes([0x48, 0x8D, 0x3D])
@@ -194,7 +248,49 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         self.callExternal('koji_panic')
     }
 
-    return { code: self.out, relocations: self.relocations, calls: self.calls, texts: self.texts }
+    return { code: self.out, relocations: self.relocations, calls: self.calls, texts: self.texts, words: self.words }
+}
+
+# How many times each virtual register is read.
+function readsOf(code: MFunctionCode): int[] {
+    mut reads: int[] = []
+
+    for _ in range(code.floats.length()) {
+        reads.push(0)
+    }
+
+    for block in code.blocks {
+        for instruction in block.instructions {
+            for id in readOf(instruction) { reads[id] += 1 }
+        }
+
+        for id in terminatorReads(block.terminator) { reads[id] += 1 }
+    }
+
+    return reads
+}
+
+# Whether the load of a float is only the right operand of the operation right after it, which
+# reads it from memory then (`subsd xmm, [memory]`), an instruction less.
+function foldedLoad(instruction: MInstruction, next: MInstruction, reads: int[], floats: boolean[]): boolean {
+    immut loaded = match (instruction) {
+        MLoad(dest, _, width) if (width == 8 and floats[dest] and reads[dest] == 1) => dest
+        _ => -1
+    }
+
+    if (loaded < 0) { return false }
+
+    return match (next) {
+        MBinary(_, op, left, right, _) if (op == 'fadd' or op == 'fsub' or op == 'fmul' or op == 'fdiv') => isRegister(right, loaded) and not isRegister(left, loaded)
+        _ => false
+    }
+}
+
+function isRegister(value: MValue, id: int): boolean {
+    return match (value) {
+        MReg(own) => own == id
+        _ => false
+    }
 }
 
 function Emitter.place(self, id: int): Place {
@@ -210,8 +306,16 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
     match (instruction) {
         MMove(dest, value) => {
             if (self.code.floats[dest]) {
-                self.floatValue(xmm, value)
-                self.storeFloat(dest, xmm)
+                immut source = self.floatRegister(value)
+
+                if (source >= 0) {
+                    self.storeFloat(dest, source)
+                    return
+                }
+
+                immut target = self.floatTarget(dest)
+                self.floatValue(target, value)
+                self.storeFloat(dest, target)
                 return
             }
 
@@ -225,10 +329,11 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
         }
         MLoad(dest, at, width) => {
             if (self.code.floats[dest]) {
-                # movq xmm0, [memory]
+                # movq target, [memory]
+                immut target = self.floatTarget(dest)
                 immut memory = self.memory(at)
-                self.modrm([0xF3, 0x0F, 0x7E], 0, memory, false, 0)
-                self.storeFloat(dest, xmm)
+                self.modrm([0xF3, 0x0F, 0x7E], target - xmm, memory, false, 0)
+                self.storeFloat(dest, target)
                 return
             }
 
@@ -239,10 +344,16 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
         }
         MStore(at, value, width) => {
             if (self.isFloat(value)) {
-                # movq [memory], xmm0
-                self.floatValue(xmm, value)
+                # movq [memory], its register (or xmm0)
+                mut register = self.floatRegister(value)
+
+                if (register < 0) {
+                    register = xmm
+                    self.floatValue(xmm, value)
+                }
+
                 immut memory = self.memory(at)
-                self.modrm([0x66, 0x0F, 0xD6], 0, memory, false, 0)
+                self.modrm([0x66, 0x0F, 0xD6], register - xmm, memory, false, 0)
                 return
             }
 
@@ -285,13 +396,27 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
             self.finish(dest, target)
         }
         MBinary(dest, op, left, right, check) => self.binary(dest, op, left, right, check)
+        # The flags of floats (`floatFlags`), into the register of the value.
+        MUnary(dest, 'fflags', MImm(slot), _) => {
+            self.floatFlags(slot)
+            self.finish(dest, rax)
+        }
+        # stmxcsr [slot]; and dword [slot], -64; ldmxcsr [slot]
+        MUnary(_, 'fclear', MImm(slot), _) => {
+            immut memory = OMemory(rbp, -1, 1, self.slots[slot])
+            self.modrm([0x0F, 0xAE], 3, memory, false, 0)
+            self.modrm([0x83], 4, memory, false, 1)
+            self.out.push(byte(0xC0))
+            self.modrm([0x0F, 0xAE], 2, memory, false, 0)
+        }
         MUnary(dest, op, value, check) if (op == 'fneg' or op == 'itof' or op == 'ftoi' or op == 'fcheck' or op == 'fsqrt') => {
             match (op) {
-                # sqrtsd xmm0, xmm0
+                # sqrtsd target, value
                 'fsqrt' => {
-                    self.floatValue(xmm, value)
-                    self.bytes([0xF2, 0x0F, 0x51, 0xC0])
-                    self.storeFloat(dest, xmm)
+                    immut target = self.floatTarget(dest)
+                    immut operand = self.floatOperand(value)
+                    self.modrm([0xF2, 0x0F, 0x51], target - xmm, operand, false, 0)
+                    self.storeFloat(dest, target)
                 }
                 # movq rax, xmm0; btc rax, 63; movq xmm0, rax
                 'fneg' => {
@@ -299,24 +424,28 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
                     self.bytes([0x66, 0x48, 0x0F, 0x7E, 0xC0, 0x48, 0x0F, 0xBA, 0xF8, 0x3F, 0x66, 0x48, 0x0F, 0x6E, 0xC0])
                     self.storeFloat(dest, xmm)
                 }
-                # xorps xmm0, xmm0; cvtsi2sd xmm0, rax. cvtsi2sd writes only the low half of xmm0:
-                # emptied first, it does not wait for the last value of xmm0 (which made a loop of
-                # float operations one chain).
+                # xorps target, target; cvtsi2sd target, value (its register or its word of the
+                # frame). cvtsi2sd writes only the low half of its register: emptied first, it does
+                # not wait for the last value of the register (which made a loop of float operations
+                # one chain).
                 'itof' => {
-                    self.loadValue(rax, value)
-                    self.bytes([0x0F, 0x57, 0xC0, 0xF2, 0x48, 0x0F, 0x2A, 0xC0])
-                    self.storeFloat(dest, xmm)
+                    immut target = self.floatTarget(dest)
+                    immut operand = self.operand(value, rax)
+                    self.modrm([0x0F, 0x57], target - xmm, ORegister(target - xmm), false, 0)
+                    self.modrm([0xF2, 0x0F, 0x2A], target - xmm, operand, true, 0)
+                    self.storeFloat(dest, target)
                 }
-                # cvttsd2si rax, xmm0
+                # cvttsd2si rax, value
                 'ftoi' => {
-                    self.floatValue(xmm, value)
-                    self.bytes([0xF2, 0x48, 0x0F, 0x2C, 0xC0])
+                    immut operand = self.floatOperand(value)
+                    self.modrm([0xF2, 0x0F, 0x2C], rax, operand, true, 0)
                     self.finish(dest, rax)
                 }
                 _ => {
-                    self.floatValue(xmm, value)
-                    self.finite(check)
-                    self.storeFloat(dest, xmm)
+                    immut target = self.floatTarget(dest)
+                    self.floatValue(target, value)
+                    self.finite(target, check)
+                    self.storeFloat(dest, target)
                 }
             }
         }
@@ -358,7 +487,7 @@ function Emitter.instruction(mut self, instruction: MInstruction) {
             immut code = self.compare(left, right, condition)
             self.panicIf(code, panic)
         }
-        MPreempt => self.preempt()
+        MPreempt => self.preempt(-1)
         MPairs(starts, _) => self.pairs = starts
         MMachine(dests, op, args) => self.machine(dests, op, args)
         MWide(dests, op, left, right) => self.wide(dests, op, left, right)
@@ -459,11 +588,22 @@ function Emitter.wide(mut self, dests: int[], op: string, left: MValue[], right:
 # An instruction of the processor (see `MMachine`), with the registers the allocator gives no
 # value: the result from rax (and rdx).
 function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
+    if (isLaneOperation(op)) {
+        self.lanes(if (dests.length() > 0) { dests[0] } else { -1 }, op, args)
+        return
+    }
+
     match (op) {
         # bswap rax
         'bswap' => {
             self.loadValue(rax, args[0])
             self.bytes([0x48, 0x0F, 0xC8])
+        }
+        # bsf rax, rax; mov edx, 64; cmovz rax, rdx (bsf sets the zero flag for a word of zeros, and
+        # leaves no count then).
+        'trailingZeros' => {
+            self.loadValue(rax, args[0])
+            self.bytes([0x48, 0x0F, 0xBC, 0xC0, 0xBA, 0x40, 0x00, 0x00, 0x00, 0x48, 0x0F, 0x44, 0xC2])
         }
         # cpuid (leaf 1, which changes rbx: kept around it): AES-NI (bit 25 of ecx), PCLMULQDQ (1)
         # and SSSE3 (9), all three.
@@ -535,6 +675,140 @@ function Emitter.machine(mut self, dests: int[], op: string, args: MValue[]) {
     if (dests.length() > 1) { self.finish(dests[1], rdx) }
 }
 
+# An operation on registers of two lanes (see `MMachine`): made in the register of the result (xmm0
+# when it lives in the frame, or holds the second value), the second value from its register (or
+# xmm1); in the frame, a register of two lanes takes 16 bytes from its offset (its low lane first).
+function Emitter.lanes(mut self, dest: int, op: string, given: MValue[]) {
+    # A sum or a product made in the register of its second value takes them the other way.
+    immut args = if ((op == 'laneAdd' or op == 'laneMul') and self.floatRegister(given[1]) == self.floatTarget(dest) and self.floatRegister(given[0]) != self.floatTarget(dest)) { [given[1], given[0]] } else { given }
+
+    match (op) {
+        # movq target, [first]; movhpd target, [second]
+        'laneLoad' => {
+            immut target = self.laneTarget(dest, MImm(0))
+            immut low = self.valueRegister(args[0], rax)
+            self.modrm([0xF3, 0x0F, 0x7E], target - xmm, OMemory(low, -1, 1, offsetOf(args[1])), false, 0)
+            immut high = self.valueRegister(args[2], rax)
+            self.modrm([0x66, 0x0F, 0x16], target - xmm, OMemory(high, -1, 1, offsetOf(args[3])), false, 0)
+            self.laneStore(dest, target)
+        }
+        # movhpd [base + offset], the register
+        'laneStoreHigh' => {
+            immut source = self.laneRegister(args[0], xmm + 1)
+            immut base = self.valueRegister(args[1], rax)
+            self.modrm([0x66, 0x0F, 0x17], source - xmm, OMemory(base, -1, 1, offsetOf(args[2])), false, 0)
+        }
+        # The first in the target; unpcklpd target, the second (movhpd target, its word of the frame).
+        'laneJoin' => {
+            immut target = self.laneTarget(dest, args[1])
+            self.floatValue(target, args[0])
+
+            match (args[1]) {
+                MReg(id) => match (self.place(id)) {
+                    InRegister(source) => self.modrm([0x66, 0x0F, 0x14], target - xmm, ORegister(source - xmm), false, 0)
+                    InFrame(offset) => self.modrm([0x66, 0x0F, 0x16], target - xmm, OMemory(rbp, -1, 1, offset), false, 0)
+                }
+                MImm(_) => {
+                    self.floatValue(xmm + 1, args[1])
+                    self.modrm([0x66, 0x0F, 0x14], target - xmm, ORegister(1), false, 0)
+                }
+            }
+
+            self.laneStore(dest, target)
+        }
+        # unpcklpd target, target
+        'laneSplat' => {
+            immut target = self.laneTarget(dest, MImm(0))
+            self.floatValue(target, args[0])
+            self.modrm([0x66, 0x0F, 0x14], target - xmm, ORegister(target - xmm), false, 0)
+            self.laneStore(dest, target)
+        }
+        # The high lane: movhlps target, the register (movq from the frame).
+        'laneHigh' => match (args[0]) {
+            MReg(id) => match (self.place(id)) {
+                InRegister(source) => {
+                    immut target = self.floatTarget(dest)
+                    self.modrm([0x0F, 0x12], target - xmm, ORegister(source - xmm), false, 0)
+                    self.storeFloat(dest, target)
+                }
+                InFrame(offset) => {
+                    immut target = self.floatTarget(dest)
+                    self.modrm([0xF3, 0x0F, 0x7E], target - xmm, OMemory(rbp, -1, 1, offset + 8), false, 0)
+                    self.storeFloat(dest, target)
+                }
+            }
+            MImm(_) => panic('a lane of a constant')
+        }
+        # sqrtpd target, the value
+        'laneSqrt' => {
+            immut target = self.laneTarget(dest, MImm(0))
+            immut source = self.laneRegister(args[0], xmm + 1)
+            self.modrm([0x66, 0x0F, 0x51], target - xmm, ORegister(source - xmm), false, 0)
+            self.laneStore(dest, target)
+        }
+        # The first in the target; addpd (subpd, mulpd, divpd) target, the second.
+        _ => {
+            immut code = match (op) {
+                'laneAdd' => 0x58
+                'laneSub' => 0x5C
+                'laneMul' => 0x59
+                _ => 0x5E
+            }
+            immut target = self.laneTarget(dest, args[1])
+            immut second = self.laneRegister(args[1], xmm + 1)
+            self.laneValue(target, args[0])
+            self.modrm([0x66, 0x0F, code], target - xmm, ORegister(second - xmm), false, 0)
+            self.laneStore(dest, target)
+        }
+    }
+}
+
+function offsetOf(value: MValue): int {
+    return match (value) {
+        MImm(number) => number
+        MReg(_) => panic('an offset in a register')
+    }
+}
+
+# The register a value of two lanes is made in: its own, unless it lives in the frame or holds
+# `other` (read after the first is put there): xmm0 then.
+function Emitter.laneTarget(self, dest: int, other: MValue): int {
+    immut own = self.floatTarget(dest)
+
+    return match (other) {
+        MReg(id) if (self.floatRegister(MReg(id)) == own) => xmm
+        _ => own
+    }
+}
+
+# The register of a value of two lanes: its own, or `spare` loaded with it (movupd).
+function Emitter.laneRegister(mut self, value: MValue, spare: int): int {
+    return match (value) {
+        MReg(id) => match (self.place(id)) {
+            InRegister(register) => register
+            InFrame(offset) => {
+                self.modrm([0x66, 0x0F, 0x10], spare - xmm, OMemory(rbp, -1, 1, offset), false, 0)
+                spare
+            }
+        }
+        MImm(_) => panic('two lanes of a constant')
+    }
+}
+
+# A value of two lanes into `register` (movaps, movupd from the frame).
+function Emitter.laneValue(mut self, register: int, value: MValue) {
+    immut source = self.laneRegister(value, register)
+    self.moveFloatRegister(register, source)
+}
+
+# A value of two lanes made in `register` into its place (movaps, movupd into the frame).
+function Emitter.laneStore(mut self, dest: int, register: int) {
+    match (self.place(dest)) {
+        InRegister(own) => self.moveFloatRegister(own, register)
+        InFrame(offset) => self.modrm([0x66, 0x0F, 0x11], register - xmm, OMemory(rbp, -1, 1, offset), false, 0)
+    }
+}
+
 # A value in a register: its own, or `spare` loaded with it.
 function Emitter.valueRegister(mut self, value: MValue, spare: int): int {
     return match (value) {
@@ -603,21 +877,50 @@ function Emitter.finish(mut self, dest: int, register: int) {
 }
 
 function Emitter.binary(mut self, dest: int, op: string, left: MValue, right: MValue, check: int) {
-    # On floats: xmm0 = left; op xmm0, xmm1 (the right one); a result not finite panics.
+    # On floats: the left one into the register of the result (xmm0 when it lives in the frame);
+    # op it, the right one (a register or the frame); a result not finite panics. When the right
+    # one is in the register of the result, the two swap places if the operation allows it, else
+    # the result is made in xmm0.
     if (op == 'fadd' or op == 'fsub' or op == 'fmul' or op == 'fdiv') {
-        self.floatValue(xmm, left)
-        self.floatValue(xmm + 1, right)
         immut code = match (op) {
             'fadd' => 0x58
             'fsub' => 0x5C
             'fmul' => 0x59
             _ => 0x5E
         }
-        self.bytes([0xF2, 0x0F, code, 0xC1])
+        mut target = self.floatTarget(dest)
+        mut first = left
+        mut second = right
 
-        if (check >= 0) { self.finite(check) }
+        if (isRegister(right, self.folded)) {
+            # op target, [memory]: the load the operation alone reads, not made.
+            self.floatValue(target, left)
+            immut memory = self.memory(self.foldedAt)
+            self.folded = -1
+            self.modrm([0xF2, 0x0F, code], target - xmm, memory, false, 0)
 
-        self.storeFloat(dest, xmm)
+            if (check >= 0) { self.finite(target, check) }
+
+            self.storeFloat(dest, target)
+            return
+        }
+
+        if (self.floatRegister(right) == target and self.floatRegister(left) != target) {
+            if (op == 'fadd' or op == 'fmul') {
+                first = right
+                second = left
+            } else {
+                target = xmm
+            }
+        }
+
+        self.floatValue(target, first)
+        immut operand = self.floatOperand(second)
+        self.modrm([0xF2, 0x0F, code], target - xmm, operand, false, 0)
+
+        if (check >= 0) { self.finite(target, check) }
+
+        self.storeFloat(dest, target)
         return
     }
 
@@ -748,9 +1051,16 @@ function Emitter.binary(mut self, dest: int, op: string, left: MValue, right: MV
 # xmm0, xmm1, its flags those of an unsigned comparison.
 function Emitter.compare(mut self, left: MValue, right: MValue, condition: string): int {
     if (self.isFloat(left) or self.isFloat(right)) {
-        self.floatValue(xmm, left)
-        self.floatValue(xmm + 1, right)
-        self.bytes([0x66, 0x0F, 0x2E, 0xC1])
+        # ucomisd the left one (its register, or xmm0), the right one
+        mut register = self.floatRegister(left)
+
+        if (register < 0) {
+            register = xmm
+            self.floatValue(xmm, left)
+        }
+
+        immut operand = self.floatOperand(right)
+        self.modrm([0x66, 0x0F, 0x2E], register - xmm, operand, false, 0)
         return conditionCode(match (condition) {
             'lt' => 'b'
             'le' => 'be'
@@ -1017,26 +1327,34 @@ function Emitter.callNow(mut self, callee: MCallee, args: MValue[], results: int
     }
 }
 
-# The float in xmm0 panics when it is not finite (its exponent all ones): movq rax, xmm0;
-# shr rax, 52; and eax, 0x7FF; cmp eax, 0x7FF; je panic
-function Emitter.finite(mut self, check: int) {
-    self.bytes([0x66, 0x48, 0x0F, 0x7E, 0xC0, 0x48, 0xC1, 0xE8, 0x34, 0x25, 0xFF, 0x07, 0x00, 0x00, 0x3D, 0xFF, 0x07, 0x00, 0x00])
-    self.panicIf(0x4, check)
+# The float in the register panics when it is not finite: less itself, it is then not a number
+# (else 0). In xmm1 (xmm0 for xmm1): movaps scratch, register; subsd scratch, scratch; ucomisd
+# scratch, scratch; jp panic
+function Emitter.finite(mut self, register: int, check: int) {
+    immut scratch = if (register == xmm + 1) { xmm } else { xmm + 1 }
+    self.modrm([0x0F, 0x28], scratch - xmm, ORegister(register - xmm), false, 0)
+    self.modrm([0xF2, 0x0F, 0x5C], scratch - xmm, ORegister(scratch - xmm), false, 0)
+    self.modrm([0x66, 0x0F, 0x2E], scratch - xmm, ORegister(scratch - xmm), false, 0)
+    self.panicIf(0xA, check)
 }
 
 # The check of preemption: cmp dword [r15 + threadPreempt], 0 (the flag of the thread, in its
-# block); je on; the registers that calls do not keep and that hold a value alive, saved around
-# call koji_task_preempt.
-function Emitter.preempt(mut self) {
+# block); je on (or to the block `onward`, where the code goes after); the registers that calls do
+# not keep and that hold a value alive, saved around call koji_task_preempt.
+function Emitter.preempt(mut self, onward: int) {
     self.bytes([0x41, 0x83, 0xBF])
     self.int32(threadPreempt)
     self.out.push(0)
-    immut calm = self.jumpForward(0x4)
+
+    if (onward >= 0) { self.jumpTo(0x84, onward) }
+
+    immut calm = if (onward >= 0) { -1 } else { self.jumpForward(0x4) }
     immut saved = self.liveCallerSaved()
     immut size = self.saveRegisters(saved)
     self.callExternal('koji_task_preempt')
     self.restoreRegisters(saved, size)
-    self.patchHere(calm)
+
+    if (calm >= 0) { self.patchHere(calm) }
 }
 
 # mov [rsp + offset], register (movq for xmm)
@@ -1058,6 +1376,31 @@ function Emitter.restoreAt(mut self, register: int, offset: int) {
     self.modrm([0x8B], register, OMemory(4, -1, 1, offset), true, 0)
 }
 
+# The jumps of a branch on the flags (`code`, a condition of jcc), to either block (none to the one
+# after this one).
+function Emitter.branchOn(mut self, block: int, code: int, thenBlock: int, elseBlock: int) {
+    if (thenBlock == block + 1) {
+        self.jumpTo(0x80 + (code ^ 1), elseBlock)
+        return
+    }
+
+    self.jumpTo(0x80 + code, thenBlock)
+
+    if (elseBlock != block + 1) { self.jumpTo(0, elseBlock) }
+}
+
+# The flags of floats into eax: stmxcsr [slot]; mov eax, [slot]; or eax, [koji_float_flags_unkept];
+# and eax, 0xD (those of an operation not valid, a division by 0, an overflow; the zero flag set
+# when none is).
+function Emitter.floatFlags(mut self, slot: int) {
+    immut memory = OMemory(rbp, -1, 1, self.slots[slot])
+    self.modrm([0x0F, 0xAE], 3, memory, false, 0)
+    self.modrm([0x8B], rax, memory, false, 0)
+    immut unkept = self.memory(MSymbol('koji_float_flags_unkept', 0))
+    self.modrm([0x0B], rax, unkept, false, 0)
+    self.bytes([0x83, 0xE0, 0x0D])
+}
+
 function Emitter.terminator(mut self, block: int, terminator: MTerminator) {
     match (terminator) {
         MJump(target) => {
@@ -1065,15 +1408,7 @@ function Emitter.terminator(mut self, block: int, terminator: MTerminator) {
         }
         MBranch(condition, left, right, thenBlock, elseBlock) => {
             immut code = self.compare(left, right, condition)
-
-            if (thenBlock == block + 1) {
-                self.jumpTo(0x80 + (code ^ 1), elseBlock)
-                return
-            }
-
-            self.jumpTo(0x80 + code, thenBlock)
-
-            if (elseBlock != block + 1) { self.jumpTo(0, elseBlock) }
+            self.branchOn(block, code, thenBlock, elseBlock)
         }
         MReturn(values) => {
             mut words = 0
@@ -1113,7 +1448,7 @@ function Emitter.terminator(mut self, block: int, terminator: MTerminator) {
             self.int32(0)
             self.bytes([0x48, 0x63, 0x04, 0x81, 0x48, 0x01, 0xC8, 0xFF, 0xE0])
             immut table = self.out.length()
-            patch32(mut self.out, place, table - (place + 4))
+            putInt32At(mut self.out, place, table - (place + 4))
 
             for target in targets {
                 self.tables.push([self.out.length(), table, target])
@@ -1307,19 +1642,55 @@ function Emitter.loadValue(mut self, register: int, value: MValue) {
     }
 }
 
-# A value of a float into an xmm register (a constant: its bits through rax).
+# A value of a float into an xmm register (a constant: from its word of the constants, but 0).
 function Emitter.floatValue(mut self, register: int, value: MValue) {
     match (value) {
-        MImm(number) => {
-            self.moveConstant(rax, number)
-            # movq xmmN, rax
-            self.modrm([0x66, 0x0F, 0x6E], register - xmm, ORegister(rax), true, 0)
-        }
+        # xorps xmmN, xmmN for 0
+        MImm(0) => self.modrm([0x0F, 0x57], register - xmm, ORegister(register - xmm), false, 0)
+        # movq xmmN, [rip + its word]
+        MImm(number) => self.modrm([0xF3, 0x0F, 0x7E], register - xmm, OWord(number), false, 0)
         MReg(id) => match (self.place(id)) {
             InRegister(source) => self.moveFloatRegister(register, source)
             InFrame(offset) => self.modrm([0xF3, 0x0F, 0x7E], register - xmm, OMemory(rbp, -1, 1, offset), false, 0)
         }
     }
+}
+
+# The register a float is made in: its own, or xmm0 when it lives in the frame.
+function Emitter.floatTarget(self, dest: int): int {
+    return match (self.place(dest)) {
+        InRegister(register) => if (register >= xmm) { register } else { xmm }
+        InFrame(_) => xmm
+    }
+}
+
+# The register of floats of a float value, or -1 when it is not in one (in the frame, or its bits in
+# a register of words).
+function Emitter.floatRegister(self, value: MValue): int {
+    return match (value) {
+        MReg(id) => match (self.place(id)) {
+            InRegister(register) => if (register >= xmm) { register } else { -1 }
+            InFrame(_) => -1
+        }
+        MImm(_) => -1
+    }
+}
+
+# A float as the source operand of an instruction of SSE: its register, its slot of the frame, or
+# xmm1 with its bits (a constant, or bits in a register of words).
+function Emitter.floatOperand(mut self, value: MValue): Operand {
+    match (value) {
+        MReg(id) => match (self.place(id)) {
+            InRegister(register) if (register >= xmm) => return ORegister(register - xmm)
+            InRegister(_) => {}
+            InFrame(offset) => return OMemory(rbp, -1, 1, offset)
+        }
+        MImm(0) => {}
+        MImm(number) => return OWord(number)
+    }
+
+    self.floatValue(xmm + 1, value)
+    return ORegister(1)
 }
 
 function Emitter.storeFloat(mut self, dest: int, register: int) {
@@ -1360,6 +1731,13 @@ function Emitter.moveConstant(mut self, register: int, number: int) {
         if (register >= 8) { self.out.push(0x41) }
 
         self.out.push(byte(0xB8 + (register & 7)))
+        self.int32(number)
+        return
+    }
+
+    if (number < 0 and number >= -0x80000000) {
+        # mov r64, imm32 (sign-extended)
+        self.modrm([0xC7], 0, ORegister(register), true, 0)
         self.int32(number)
         return
     }
@@ -1449,6 +1827,8 @@ type Operand = {
     # The word of the GOT of a symbol, [rip + displacement] (R_X86_64_GOTPCREL).
     OGot(symbol: string)
     OText(text: string)
+    # A word of the constants, [rip + displacement].
+    OWord(value: int)
 }
 
 # An instruction: its prefixes (66, F2, F3) and opcode `opcode`, the register `reg` in ModRM, the
@@ -1500,6 +1880,11 @@ function Emitter.modrm(mut self, opcode: int[], reg: int, rm: Operand, wide: boo
         OText(text) => {
             self.out.push(byte(0x05 | (reg & 7) << 3))
             self.textUse(text)
+        }
+        OWord(value) => {
+            self.out.push(byte(0x05 | (reg & 7) << 3))
+            self.words.push({ at: self.out.length(), value: value, kind: 0 })
+            self.int32(0)
         }
         OMemory(found, indexed, scale, displacement) => {
             immut small = displacement >= -128 and displacement <= 127
@@ -1567,7 +1952,7 @@ function Emitter.jumpForward(mut self, code: int): int {
 }
 
 function Emitter.patchHere(mut self, at: int) {
-    patch32(mut self.out, at, self.out.length() - (at + 4))
+    putInt32At(mut self.out, at, self.out.length() - (at + 4))
 }
 
 function Emitter.bytes(mut self, values: int[]) {
@@ -1610,12 +1995,8 @@ function conditionCode(condition: string): int {
         'ae' => 0x3
         'be' => 0x6
         'a' => 0x7
+        # Of floats: unordered (one is not a number), the parity flag of ucomisd.
+        'uo' => 0xA
         _ => 0x4
-    }
-}
-
-function patch32(mut out: byte[], at: int, number: int) {
-    for i in range(4) {
-        out[at + i] = byte((number >> (8 * i)) & 0xFF)
     }
 }

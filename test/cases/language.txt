@@ -126,6 +126,270 @@ match (answer) {
 }
 ---- error
 type error: test.kj:4: 'value' is bound but never read: write '_' in its place
+==== unused_declarations_are_errors #1
+---- source
+function double(n: int): int {
+    return n * 2
+}
+
+function triple(n: int): int {
+    return n * 3
+}
+
+print(double(2))
+---- error
+type error: test.kj:5:1: 'triple' is declared but never used: remove it
+    5 | function triple(n: int): int {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+==== unused_declarations_are_errors #2
+---- source
+function countdown(n: int) {
+    if (n > 0) { countdown(n - 1) }
+}
+
+print('done')
+---- error
+type error: test.kj:1:1: 'countdown' is declared but never used: remove it
+    1 | function countdown(n: int) {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+==== unused_declarations_are_errors #3
+---- source
+function inner(): int {
+    return 1
+}
+
+function outer(): int {
+    return inner()
+}
+
+immut limit = 10
+print('done')
+---- error
+type error: test.kj:1:1: 'inner' is only used by 'outer', which is never used itself: remove it
+    1 | function inner(): int {
+      | ^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:5:1: 'outer' is declared but never used: remove it
+    5 | function outer(): int {
+      | ^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:9:1: 'limit' is declared but never read: remove it (or name it '_' to discard the value)
+    9 | immut limit = 10
+      | ^^^^^^^^^^^^^^^^
+
+3 errors
+==== declarations_used_or_exported
+---- source
+type Conn = { name: string }
+
+function Conn.drop(mut self) {
+    print(`closing ${self.name}`)
+}
+
+export function shared(): int {
+    return 1
+}
+
+function _unused(): int {
+    return 2
+}
+
+function even(n: int): boolean {
+    return if (n == 0) { true } else { odd(n - 1) }
+}
+
+function odd(n: int): boolean {
+    return if (n == 0) { false } else { even(n - 1) }
+}
+
+function apply(f: (int) => int, x: int): int {
+    return f(x)
+}
+
+function twice(n: int): int {
+    return n * 2
+}
+
+immut _ignored = 3
+immut kept: Conn = { name: 'kept' }
+print(even(4), apply(twice, 5))
+---- output
+true 10
+closing kept
+==== declarations_used_only_by_unused_ones_are_errors #1
+---- source
+type Tree = {
+    Leaf
+    Node(left: Tree, right: Tree)
+}
+
+function even(n: int): boolean {
+    return if (n == 0) { true } else { odd(n - 1) }
+}
+
+function odd(n: int): boolean {
+    return if (n == 0) { false } else { even(n - 1) }
+}
+
+function depth(tree: Tree): int {
+    return match (tree) {
+        Leaf => 0
+        Node(left, right) => 1 + helper(depth(left), depth(right))
+    }
+}
+
+function helper(a: int, b: int): int {
+    return if (a > b) { a } else { b }
+}
+
+immut limit = 3
+
+function checked(n: int): boolean {
+    return n < limit
+}
+
+print('done')
+---- error
+type error: test.kj:1:1: 'Tree' is declared but never used: remove it
+    1 | type Tree = {
+      | ^^^^^^^^^^^^^
+
+type error: test.kj:6:1: 'even' is only used by 'odd', which is never used itself: remove it
+    6 | function even(n: int): boolean {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:10:1: 'odd' is only used by 'even', which is never used itself: remove it
+    10 | function odd(n: int): boolean {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:14:1: 'depth' is declared but never used: remove it
+    14 | function depth(tree: Tree): int {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:21:1: 'helper' is only used by 'depth', which is never used itself: remove it
+    21 | function helper(a: int, b: int): int {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:25:1: 'limit' is only read by 'checked', which is never used itself: remove it
+    25 | immut limit = 3
+       | ^^^^^^^^^^^^^^^
+
+type error: test.kj:27:1: 'checked' is declared but never used: remove it
+    27 | function checked(n: int): boolean {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+7 errors
+==== declarations_used_only_by_unused_ones_are_errors #2
+---- source
+type Ball = { hits: int }
+
+function Ball.ping(self, n: int): int {
+    return if (n == 0) { self.hits } else { self.pong(n - 1) }
+}
+
+function Ball.pong(self, n: int): int {
+    return if (n == 0) { self.hits } else { self.ping(n - 1) }
+}
+
+function Ball.hit(mut self) {
+    self.hits += 1
+}
+
+mut ball: Ball = { hits: 0 }
+ball.hit()
+print(ball.hits)
+---- error
+type error: test.kj:3:1: 'Ball.ping' is only used by 'Ball.pong', which is never used itself: remove it
+    3 | function Ball.ping(self, n: int): int {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:7:1: 'Ball.pong' is only used by 'Ball.ping', which is never used itself: remove it
+    7 | function Ball.pong(self, n: int): int {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+2 errors
+==== unused_methods_and_types_are_errors
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+function Point.sum(self): int {
+    return self.x + self.y
+}
+
+function Point.scaled(self, by: int): Point {
+    return { x: self.x * by, y: self.y * by }
+}
+
+function Point.walk(self, steps: int): int {
+    if (steps == 0) { return 0 }
+
+    return self.walk(steps - 1)
+}
+
+type Unused = {
+    One
+    Two(n: int)
+}
+
+function Unused.describe(self): string {
+    return 'unused'
+}
+
+type Size = { width: int }
+
+function Size.display(self): string {
+    return `${self.width}`
+}
+
+immut p: Point = { x: 1, y: 2 }
+print(p.sum())
+---- error
+type error: test.kj:10:1: 'Point.scaled' is declared but never used: remove it
+    10 | function Point.scaled(self, by: int): Point {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:14:1: 'Point.walk' is declared but never used: remove it
+    14 | function Point.walk(self, steps: int): int {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:20:1: 'Unused' is declared but never used: remove it
+    20 | type Unused = {
+       | ^^^^^^^^^^^^^^^
+
+type error: test.kj:25:1: 'Unused.describe' is declared but never used: remove it
+    25 | function Unused.describe(self): string {
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+type error: test.kj:29:1: 'Size' is declared but never used: remove it
+    29 | type Size = { width: int }
+       | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+5 errors
+==== methods_and_types_used
+---- source
+type Shape = {
+    Circle(radius: int)
+    Square(side: int)
+}
+
+type Counter = { count: int }
+
+function Counter.create(): Counter {
+    return { count: 0 }
+}
+
+function Counter.bump(mut self) {
+    self.count += 1
+}
+
+mut c = Counter.create()
+c.bump()
+print(c.count, Square(2))
+---- output
+1 Square(2)
 ==== variables_read_or_held
 ---- source
 import json
@@ -2039,7 +2303,7 @@ type error: test.kj:1:26: '?' needs the function to declare its return type
 ==== question_mark_rules #4
 ---- source (no line break at the end)
 print(int('1')?)
-immut n = int('oops')?
+print(int('oops')?)
 print('never')
 ---- output
 1
@@ -2162,7 +2426,8 @@ type error: test.kj:2: 'make' is exported, but its type uses the private type 'H
 type Counts = Map[string, int]
 export type Stats = { counts: Map[string, int] }
 immut stats: Stats = { counts: ['a': 1] }
-print(stats.counts)
+immut counts: Counts = stats.counts
+print(counts)
 ---- output
 ['a': 1]
 ==== export_rules #5
@@ -2583,27 +2848,27 @@ print(float(-9.2e18), float(-0.5), float(-0.0))
 -0x1.feb3dd06766p62 -0x1p-1 0x0p0
 ==== floats_have_no_nan_or_infinity #1
 ---- source (no line break at the end)
-immut x = float(1e308) * float(10)
+print(float(1e308) * float(10))
 ---- error
 panic: test.kj:1: float overflow
 ==== floats_have_no_nan_or_infinity #2
 ---- source (no line break at the end)
-immut x = float(1.5) / float(0)
+print(float(1.5) / float(0))
 ---- error
 panic: test.kj:1: division by zero
 ==== floats_have_no_nan_or_infinity #3
 ---- source (no line break at the end)
-immut x = float(-8) ** float(0.5)
+print(float(-8) ** float(0.5))
 ---- error
 panic: test.kj:1: -0x1p3 ** 0x1p-1 is not a real number (use math.pow to handle it)
 ==== floats_have_no_nan_or_infinity #4
 ---- source (no line break at the end)
-immut x = (-8.0) ** 0.5
+print((-8.0) ** 0.5)
 ---- error
 panic: test.kj:1: -8 ** 0.5 is not a real number (use math.pow to handle it)
 ==== floats_have_no_nan_or_infinity #5
 ---- source (no line break at the end)
-immut x = 0.0 ** -1.0
+print(0.0 ** -1.0)
 ---- error
 panic: test.kj:1: division by zero
 ==== floats_have_no_nan_or_infinity #6
@@ -3742,10 +4007,6 @@ function Conn.open(name: string): Conn {
     return { name: name }
 }
 
-function use(conn: Conn) {
-    print(`using ${conn.name}`)
-}
-
     type Pool = {
         first: Conn
         second: Conn
@@ -4079,10 +4340,6 @@ function Conn.open(name: string): Conn {
     return { name: name }
 }
 
-function use(conn: Conn) {
-    print(`using ${conn.name}`)
-}
-
     mut c = Conn.open('a')
     immut d = c
 
@@ -4163,10 +4420,6 @@ function Conn.open(name: string): Conn {
     print(`opening ${name}`)
 
     return { name: name }
-}
-
-function use(conn: Conn) {
-    print(`using ${conn.name}`)
 }
 
     type Pool = {
@@ -4843,9 +5096,12 @@ function max[T: orderable](items: T[]): T { return items[0] }
 function same[T: equatable](a: T, b: T): boolean { return a == b }
 type Set[T: equatable] = { items: T[] }
 immut a: Person = { name: 'a' }
+immut people: Set[Person] = { items: [a] }
 print(same(a, a))
+print(max([3, 1]), people.items.length())
 ---- output
 true
+3 1
 ==== building_text #1
 ---- source
 mut text = ''
@@ -5150,3 +5406,405 @@ function find(items: int[]): int {
 print(find([1, 3]))
 ---- output
 0
+==== string_keys_match_whatever_follows_their_bytes
+---- source
+# Keys built in blocks freed with other bytes in them, and the same keys written in the code.
+mut junk: string[] = []
+
+for i in range(50) {
+    junk.push('z' * (i % 24))
+}
+
+junk = []
+mut counts: Map[string, int] = [:]
+mut built = ''
+
+for i in range(18) {
+    built += `${'abcdefghijklmnopqr'[i]}`
+    counts[built] = i
+}
+
+print(counts['abcde'], counts['abcdefgh'], counts['abcdefghi'], counts['abcdefghijklmnopqr'], counts.get('abcdeg'), counts.get('abcdefgz'))
+print('w1 w22  w333'.split(' '), 'a::b:c'.split(':'), 'x'.split('y'))
+---- output
+4 7 8 17 None None
+['w1', 'w22', '', 'w333'] ['a', '', 'b', 'c'] ['x']
+==== texts_split_by_a_byte_break_where_the_byte_is
+---- source
+# A text split by a byte at the ends, twice in a row, across words, and among characters of more
+# bytes, against the same text split by a text of two bytes.
+mut long = ''
+
+for i in range(40) {
+    long += if (i % 7 == 0) { ',,' } else { `é${i},` }
+}
+
+print(''.split(','), ','.split(','), ',a,,b,'.split(','), 'abcdefgh,'.split(','), 'abcdefg,h'.split(','))
+print(long.split(",").length())
+mut joined = ''
+
+for part in long.split(',') {
+    joined += `[${part}]`
+}
+
+print(joined)
+print('ação é boa'.split(' '), 'x\ty\tz'.split('\t'), 'Ω'.split('Ω'))
+---- output
+[''] ['', ''] ['', 'a', '', 'b', ''] ['abcdefgh', ''] ['abcdefg', 'h']
+47
+[][][é1][é2][é3][é4][é5][é6][][][é8][é9][é10][é11][é12][é13][][][é15][é16][é17][é18][é19][é20][][][é22][é23][é24][é25][é26][é27][][][é29][é30][é31][é32][é33][é34][][][é36][é37][é38][é39][]
+['ação', 'é', 'boa'] ['x', 'y', 'z'] ['', '']
+==== maps_changed_after_a_lookup_change_the_right_entry
+---- source
+# The entry a map found last, then changed through the same key, another key, a removal and a
+# copy that shares the map.
+mut counts: Map[string, int] = [:]
+
+for word in 'a b a c b a d'.split(' ') {
+    match (counts.get(word)) {
+        Some(n) => counts[word] = n + 1
+        None => counts[word] = 1
+    }
+}
+
+print(counts)
+immut found = counts.get('b')
+counts['c'] = 10
+print(found, counts)
+print(counts.get('a'))
+counts.remove('a')
+counts['d'] = 5
+print(counts, counts['b'])
+immut seen = counts.get('c')
+mut copy = counts
+copy['c'] = 99
+print(seen, counts, copy)
+
+if ('b' in counts) { counts['b'] += 1 }
+
+print(counts)
+mut lists: Map[int, int[]] = [:]
+lists[1] = []
+lists[2] = []
+print(lists.get(2))
+lists[1].push(7)
+lists[2].push(8)
+print(lists)
+---- output
+['a': 3, 'b': 2, 'c': 1, 'd': 1]
+Some(2) ['a': 3, 'b': 2, 'c': 10, 'd': 1]
+Some(3)
+['b': 2, 'c': 10, 'd': 5] 2
+Some(10) ['b': 2, 'c': 10, 'd': 5] ['b': 2, 'c': 99, 'd': 5]
+['b': 3, 'c': 10, 'd': 5]
+Some([])
+[1: [7], 2: [8]]
+==== copies_of_variables_keep_the_value_they_copied
+---- source
+# Copies of variables read before and after the variables change: in the same block, after a
+# branch, in a loop, and in the check of an index.
+function reversed(items: int[], count: int): int[] {
+    mut list = items
+    mut i = 0
+    mut j = count - 1
+
+    while (i < j) {
+        immut t = list[i]
+        list[i] = list[j]
+        list[j] = t
+        i += 1
+        j -= 1
+    }
+
+    return list
+}
+
+function swapped(rounds: int): int[] {
+    mut a = 1
+    mut b = 2
+
+    for _ in range(rounds) {
+        immut t = a
+        a = b
+        b = t + a
+    }
+
+    return [a, b]
+}
+
+function joined(flag: boolean): int[] {
+    mut k = 5
+    immut saved = k
+
+    if (flag) { k = 1 }
+
+    immut after = k
+    k += 10
+    return [saved, after, k]
+}
+
+mut i = 0
+mut total = 0
+immut values = [10, 20, 30, 40]
+
+while (i < 3) {
+    immut j = i
+    i += 1
+    total += values[j] * 10 + i
+}
+
+print(total, reversed([1, 2, 3, 4, 5, 6], 6), reversed([1, 2, 3], 2), swapped(6), joined(true), joined(false))
+---- output
+606 [6, 5, 4, 3, 2, 1] [2, 1, 3] [21, 34] [5, 1, 11] [5, 5, 15]
+==== steps_of_one_under_a_comparison_reach_the_ends_of_int
+---- source
+# Steps of one under a comparison: they reach the largest and the smallest int without a panic.
+function up(start: int, end: int): int {
+    mut i = start
+    mut steps = 0
+
+    while (i < end) {
+        i += 1
+        steps += 1
+    }
+
+    return steps
+}
+
+function down(start: int, end: int): int {
+    mut j = start
+    mut steps = 0
+
+    while (j > end) {
+        j -= 1
+        steps += 1
+    }
+
+    return steps
+}
+
+function meet(count: int): int[] {
+    mut i = 0
+    mut j = count
+    mut rounds = 0
+
+    while (i < j) {
+        i += 1
+        j -= 1
+        rounds += 1
+    }
+
+    return [i, j, rounds]
+}
+
+immut largest = 9223372036854775807
+immut smallest = -9223372036854775807 - 1
+print(up(largest - 3, largest), down(smallest + 3, smallest), meet(7), meet(0), up(5, 2))
+---- output
+3 3 [4, 3, 4] [0, 0, 0] 0
+==== steps_of_one_after_a_step_are_checked
+---- source (no line break at the end)
+mut i = 9223372036854775806
+immut j = 9223372036854775807
+
+while (i < j) {
+    i += 1
+    i += 1
+}
+
+print(i)
+---- error
+panic: test.kj:6: integer overflow
+==== items_set_between_reads_of_the_same_lists
+---- source
+# Items set between reads of the same lists: swapped, set while the list grows, in lists of lists
+# and of floats, and in a list that another variable shares.
+function swapEnds(items: int[]): int[] {
+    mut list = items
+    mut i = 0
+    mut j = list.length() - 1
+
+    while (i < j) {
+        immut t = list[i]
+        list[i] = list[j]
+        list[j] = t
+        list.push(t * 10)
+        i += 1
+        j -= 1
+    }
+
+    return list
+}
+
+mut grid = [[1, 2], [3, 4], [5]]
+
+for row in range(grid.length()) {
+    grid[row][0] = grid[row].length() * 100
+    grid[row].push(grid[(row + 1) % grid.length()][0])
+}
+
+mut floats = [float(1.5), float(2.5)]
+immut shared = floats
+floats[0] = floats[1] * float(2)
+floats[1] = floats[0] + float(1)
+print(swapEnds([1, 2, 3, 4, 5]), grid, floats, shared)
+---- output
+[5, 4, 3, 2, 1, 10, 20] [[200, 2, 3], [200, 4, 5], [100, 200]] [0x1.4p2, 0x1.8p2] [0x1.8p0, 0x1.4p1]
+==== range_loops_see_each_item_once
+---- source
+# Loops over ranges stepped at the ends of their rounds: the item each round sees, with `continue`,
+# `break`, loops in loops, steps down, the ends of int and the items closures keep.
+function skipped(count: int): int[] {
+    mut seen: int[] = []
+
+    for i in range(count) {
+        if (i % 3 == 1) { continue }
+
+        seen.push(i * 10 + i)
+    }
+
+    return seen
+}
+
+function pairs(count: int): string[] {
+    mut found: string[] = []
+
+    for i in range(count) {
+        for j in range(i + 1, count) {
+            if (j == 3) { break }
+
+            found.push(`${i}${j}`)
+        }
+    }
+
+    return found
+}
+
+function down(start: int, end: int): int[] {
+    mut seen: int[] = []
+
+    for i in range(start, end, -1) {
+        seen.push(i)
+    }
+
+    return seen
+}
+
+function kept(count: int): int[] {
+    mut functions: (() => int)[] = []
+
+    for i in range(count) {
+        functions.push(() => i * i)
+    }
+
+    return functions.map((f) => f())
+}
+
+immut largest = 9223372036854775807
+immut smallest = -largest - 1
+mut last: int[] = []
+
+for i in range(largest - 2, largest) {
+    last.push(largest - i)
+}
+
+for i in range(smallest + 2, smallest, -1) {
+    last.push(i - smallest)
+}
+
+print(`${skipped(7)} ${pairs(5)} ${down(3, -2)} ${kept(4)} ${last}`)
+---- output
+[0, 22, 33, 55, 66] ['01', '02', '12', '34'] [3, 2, 1, 0, -1] [0, 1, 4, 9] [2, 1, 2, 1]
+==== loops_load_once_what_their_rounds_do_not_change
+---- source
+# What loops load once before them: the items of a list they read, set or grow, and constants.
+function scaled(v: float[]): float {
+    mut sum = float(0)
+
+    for j in range(v.length()) {
+        sum += float(2) * v[j]
+    }
+
+    return sum
+}
+
+function doubled(v: int[]): int[] {
+    mut out = v
+    immut kept = out
+
+    for i in range(out.length()) {
+        out[i] = out[i] * 2
+    }
+
+    return out + kept
+}
+
+function grown(count: int): int[] {
+    mut v = [1]
+
+    for i in range(count) {
+        v.push(v[i] + v.length())
+    }
+
+    return v
+}
+
+function rows(grid: int[][]): int[] {
+    mut sums: int[] = []
+
+    for row in range(grid.length()) {
+        mut sum = 0
+
+        for column in range(grid[row].length()) {
+            sum += grid[row][column]
+        }
+
+        sums.push(sum)
+    }
+
+    return sums
+}
+
+print(`${scaled([float(1), float(2.5)])} ${scaled([])} ${doubled([1, 2, 3])} ${grown(4)} ${rows([[1, 2], [], [3, 4, 5]])}`)
+---- output
+0x1.cp2 0x0p0 [2, 4, 6, 1, 2, 3] [1, 2, 4, 7, 11] [3, 0, 12]
+==== fields_of_items_set_in_loops_after_their_items_are_made_alone
+---- source
+# Items made alone before a loop sets their fields, at indexes in range of their lists.
+type Point = {
+    x: int
+    y: int
+}
+
+function moved(mut points: Point[]) {
+    for i in range(points.length()) {
+        for j in range(i + 1, points.length()) {
+            points[j].x += points[i].y
+            points[i].y += 1
+        }
+    }
+}
+
+mut points: Point[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 6 }]
+immut before = points
+moved(mut points)
+print(`${points} ${before}`)
+---- output
+[{ x: 1, y: 4 }, { x: 5, y: 5 }, { x: 12, y: 6 }] [{ x: 1, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 6 }]
+==== fields_of_items_past_the_end_set_in_a_loop_panic
+---- source
+type Point = {
+    x: int
+    y: int
+}
+
+mut points: Point[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
+immut kept = points
+
+for i in range(3) {
+    points[i].x += 1
+}
+
+print(kept)
+---- error
+panic: test.kj:10: index 2 out of range (length 2)

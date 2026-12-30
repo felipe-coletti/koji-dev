@@ -787,6 +787,7 @@ extern function HeapReAlloc(heap: Address, flags: CInt, block: Address, size: CS
 extern function HeapFree(heap: Address, flags: CInt, block: Address): CInt
 extern function VirtualProtect(address: Address, size: CSize, protection: CInt, old: Address): CInt
 extern function VirtualFree(address: Address, size: CSize, kind: CInt): CInt
+extern function GetCurrentThreadStackLimits(low: Address, high: Address)
 extern function QueryPerformanceCounter(count: Address): CInt
 extern function QueryPerformanceFrequency(frequency: Address): CInt
 extern function Sleep(milliseconds: CInt)
@@ -860,6 +861,29 @@ export function stackStart(stack: Address, size: int, task: int): Address {
     write(sp, 56, task)
     write(sp, 72, taskEntry())
     return sp
+}
+
+# The stack the system gave the program (the task 0), committed whole but for its lowest 64 KB,
+# before other threads run tasks: the system grows a stack page by page only for the thread it
+# belongs to, and the task 0 may go on on another thread. The 64 KB left reserved stop the program
+# as the guard of a stack does.
+export function programStackWhole(): boolean {
+    immut limits = allocate(16)
+    GetCurrentThreadStackLimits(limits, offset(limits, 8))
+    immut low: Address = read(limits, 0)
+    immut high: Address = read(limits, 8)
+    free(limits)
+    immut bottom = offset(low, 65536)
+    immut size = distance(bottom, high)
+
+    # MEM_COMMIT, PAGE_READWRITE; then PAGE_READWRITE again, for the pages committed before and the
+    # guard of the system (PAGE_GUARD) among them.
+    if (isNull(VirtualAlloc(bottom, size, 0x1000, 4))) { return false }
+
+    immut old = allocate(8)
+    immut made = VirtualProtect(bottom, size, 4, old) != 0
+    free(old)
+    return made
 }
 
 # The nanoseconds of the counter of performance and its frequency, at `words`.
@@ -1017,6 +1041,7 @@ extern function listen(fd: CInt, backlog: CInt): CInt
 extern function accept(fd: CInt, address: Address, length: Address): CInt
 extern function setsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: CInt): CInt
 extern function getsockopt(fd: CInt, level: CInt, name: CInt, value: Address, length: Address): CInt
+extern function getpeername(fd: CInt, address: Address, length: Address): CInt
 extern function ioctlsocket(fd: CInt, command: CInt, argument: Address): CInt
 # They give an int of C (32 bits), not a size.
 extern function windowsSendC(fd: CInt, bytes: Address, size: CInt, flags: CInt): CInt from 'send'
@@ -1100,6 +1125,11 @@ export function socketOptionSet(fd: int, level: int, name: int, value: Address, 
 
 export function socketOptionGet(fd: int, level: int, name: int, value: Address, length: Address): int {
     return getsockopt(fd, level, name, value, length)
+}
+
+# getpeername: 0 when the socket is connected (its peer's address at `address`), else -1 and errno.
+export function socketPeer(fd: int, address: Address, length: Address): int {
+    return getpeername(fd, address, length)
 }
 
 # The error of a call of the sockets (Winsock's own) in errno, which the public modules read after

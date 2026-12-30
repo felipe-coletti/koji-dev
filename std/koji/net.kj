@@ -5,7 +5,7 @@
 # numbers of its sockets (koji:sockets), and its calls (Winsock on Windows).
 
 import { SocketNumbers } from 'koji:sockets'
-import { accepted, afterConnect, closeSocket, dnsMessage, namesFind, namesFree, errnoPlace, keepSocketError, noPipeSignal, privateSocket, receiveNow, sendNow, setWaiting, socketAccept, socketBind, socketConnect, socketError, socketListen, socketNumbers, socketOpen, socketOptionGet, socketOptionSet, socketsStart } from 'koji:os'
+import { accepted, afterConnect, closeSocket, dnsMessage, namesFind, namesFree, errnoPlace, keepSocketError, noPipeSignal, privateSocket, receiveNow, sendNow, setWaiting, socketAccept, socketBind, socketConnect, socketError, socketListen, socketNumbers, socketOpen, socketOptionGet, socketOptionSet, socketPeer, socketsStart } from 'koji:os'
 import { Address, CInt, allocate, free, isNull, nullAddress, offset, read, write } from 'koji:unsafe'
 
 extern function koji_system_errno(): CInt
@@ -69,6 +69,8 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
     immut first: Address = read(found, 0)
     free(found)
     immut option = allocate(16)
+    # The address of the peer (any address of the sockets fits in 128 bytes).
+    immut peer = allocate(128)
     mut address = first
     mut error = 0
     mut result = -2
@@ -87,15 +89,29 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
             mut connected = socketConnect(fd, place, cInt(address, 16))
 
             if (connected != 0 and netError() == numbers.inProgress) {
-                immut waited = koji_task_wait_fd(fd, true, koji_monotonic_nanoseconds() + seconds * 1000000000)
-                write(option, 0, 0)
-                write(option, 8, 4)
+                immut deadline = koji_monotonic_nanoseconds() + seconds * 1000000000
+                # Until the outcome is known: on macOS the wait can end while the connection is still
+                # being made, with no error yet and no peer.
+                error = -1
 
-                if (waited != 0) {
-                    error = if (waited > 0) { numbers.timedOut } else { koji_system_errno() }
-                } else {
-                    # SO_ERROR: the outcome of the connection.
-                    error = if (socketOptionGet(fd, numbers.level, numbers.socketError, option, offset(option, 8)) != 0) { netError() } else { cInt(option, 0) }
+                while (error == -1) {
+                    immut waited = koji_task_wait_fd(fd, true, deadline)
+                    write(option, 0, 0)
+                    write(option, 8, 4)
+
+                    if (waited != 0) {
+                        error = if (waited > 0) { numbers.timedOut } else { koji_system_errno() }
+                    } else {
+                        # SO_ERROR: the outcome of the connection, then its peer.
+                        immut outcome = if (socketOptionGet(fd, numbers.level, numbers.socketError, option, offset(option, 8)) != 0) { netError() } else { cInt(option, 0) }
+                        write(option, 8, 128)
+
+                        if (outcome != 0) {
+                            error = outcome
+                        } else {
+                            if (socketPeer(fd, peer, offset(option, 8)) == 0) { error = 0 }
+                        }
+                    }
                 }
 
                 connected = if (error == 0) { 0 } else { -1 }
@@ -118,6 +134,7 @@ extern function koji_net_connect(host: Address, port: Address, seconds: int, cod
     }
 
     free(option)
+    free(peer)
     namesFree(first)
 
     if (result >= 0) { return result }

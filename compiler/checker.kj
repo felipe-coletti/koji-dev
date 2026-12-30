@@ -3,7 +3,7 @@
 
 import file
 import system
-import { Node, Pattern, TypeExpr, TypeDef, Param, TypeParam, Field, Arm, Entry, ObjectEntry, Span, parseFrom, annotated, isTestName } from 'parser.kj'
+import { Node, Pattern, TypeExpr, TypeDef, Param, TypeParam, Field, Arm, Entry, ObjectEntry, Span, parseFrom, annotated, isTestName, unlocated, nodeId } from 'parser.kj'
 import { tokenize, isDot } from 'lexer.kj'
 import { Type, TypeKind, TypeInfo, FieldType, VariantInfo, movable, unconstrained, equatable, orderable, constraintName, isNumeric, mixesFloatAndDecimal, containsUnknown, anyUnknown, fillUnknown, substitute, signatureParams, assignable, join, namedParts, display, displayAll, fieldsOf, variantsOf, findField } from 'types.kj'
 import { decimalLiteral } from 'decimal.kj'
@@ -45,6 +45,15 @@ export function resolvedModule(path: string): string {
 
 # The modules of `koji:host`, of each system, and what they share.
 export immut hostModules = ['koji:linuxhost', 'koji:macoshost', 'koji:windowshost', 'koji:posixhost']
+
+# The functions of modules of the library that no module calls, the code the compiler makes does:
+# by the path of the module and the name (and all of koji:core, the methods of strings and lists,
+# the conversions...).
+immut calledByTheCompiler = [
+    'std:system leave',
+    # `math.abs`... for the type of the arguments (`Lowerer.mathCall`).
+    'std:math absInt', 'std:math absFloat', 'std:math absDecimal', 'std:math sqrtFloat', 'std:math sqrtDecimal', 'std:math powFloat', 'std:math powDecimal', 'std:math rootFloat', 'std:math rootDecimal', 'std:math floorFloat', 'std:math floorDecimal', 'std:math ceilFloat', 'std:math ceilDecimal', 'std:math roundFloat', 'std:math roundDecimal'
+]
 
 # Whether a module is in the library of the runtime.
 export function inLibrary(path: string): boolean {
@@ -222,12 +231,17 @@ type ModuleState = {
     borrowingMatch: boolean
     # Its `unsafe mut` variables, which its functions may use.
     unsafeVariables: Set[string]
+    # The declaration of its top level being checked (a function, `Point.move`; '' for the code of
+    # the top level), and what each one uses of the others (by their names).
+    inside: string
+    uses: Map[string, Set[string]]
 }
 
 function emptyState(): ModuleState {
     return {
         isEntry: false, scopes: [], functionScopes: [], returns: [], file: '', path: '', dir: '', line: 0,
-        span: noSpan(), lines: [], moved: [:], loopScopes: [], loopBreaks: [], borrowingMatch: false, unsafeVariables: Set.from([])
+        span: noSpan(), lines: [], moved: [:], loopScopes: [], loopBreaks: [], borrowingMatch: false, unsafeVariables: Set.from([]),
+        inside: '', uses: [:]
     }
 }
 
@@ -610,22 +624,6 @@ function Checker.stdlibModule(mut self, name: string): int {
 
 # Nodes
 
-# The node without its `Located` and `Export` wrappers.
-function unlocated(node: Node): Node {
-    return match (node.kind) {
-        Located(_, statement) => unlocated(statement)
-        Export(declaration, _) => unlocated(declaration)
-        ForC(declaration) => unlocated(declaration)
-        Unsafe(declaration) => unlocated(declaration)
-        _ => node
-    }
-}
-
-# The id the checker records a node by (that of the node without its wrappers).
-function nodeId(node: Node): int {
-    return unlocated(node).id
-}
-
 # Whether this top-level statement is `export opaque type`.
 function isOpaque(node: Node): boolean {
     return match (node.kind) {
@@ -710,7 +708,7 @@ export function resolvePath(dir: string, path: string): string {
 }
 
 # The text of a system error (the one of the runtime).
-function ioMessage(error: file.FileError): string {
+export function ioMessage(error: file.FileError): string {
     return match (error) {
         NotFound(_) => 'No such file or directory (os error 2)'
         PermissionDenied(_) => 'Permission denied (os error 13)'
@@ -1047,7 +1045,11 @@ function Checker.noteLocal(mut self, name: string, kind: string, ty: Type) {
 # The variable `name` is read.
 function Checker.noteRead(mut self, name: string) {
     match (self.scopeOf(name)) {
-        Some(index) => self.state.scopes[index].unread.remove(name)
+        Some(index) => {
+            self.state.scopes[index].unread.remove(name)
+
+            if (index == 1) { self.noteUse(name) }
+        }
         None => {}
     }
 }
@@ -1371,7 +1373,12 @@ function Checker.moduleBody(mut self, statements: Node[], display: string): Resu
     # those of foreign blocks have the same imports each (compiler/foreign.kj).
     immut written = self.state.path == 'std:library' or self.state.path.startsWith(foreignPath(''))
 
-    if (self.errors.length() == before and not written) { self.ensureImportsUsed(statements)? }
+    if (self.errors.length() == before and not written) {
+        mut lines: Map[string, int[]] = [:]
+        writtenLines(self.state.lines.join('\n'), -1, mut lines)
+        self.ensureImportsUsed(statements, lines)?
+        self.ensureDeclarationsUsed(statements, lines)?
+    }
 
     immut moduleScope = self.state.scopes[1]
     return self.moduleExports(statements, moduleScope, display)
@@ -1762,9 +1769,263 @@ function Checker.importNames(mut self, moduleId: int, wanted: string[]): Result[
     return Ok()
 }
 
+# Every function, method, type and variable of the top level that the module does not export must
+# be used by it: reached from the code of the top level, or from what it exports, through what
+# each one uses (functions that only use each other are not). One that is not is left over, as a
+# local variable never read is. Not a test, nor a name that starts with `_`, nor a function the
+# code the compiler makes calls, nor the methods it calls itself (`drop`, `display`).
+function Checker.ensureDeclarationsUsed(mut self, statements: Node[], written: Map[string, int[]]): Result[void, string] {
+    if (self.state.path == 'std:core') { return Ok() }
+
+    # What the code of the top level and what is kept anyway reach.
+    mut reached: Set[string] = Set.from([''])
+    mut pending = ['']
+    # Where the methods of each type begin.
+    mut headers: Map[string, int[]] = [:]
+
+    for statement in statements {
+        immut key = match (unlocated(statement).kind) {
+            FunctionDecl(name, Some(owner), _, _, _, _) => {
+                noteLine(mut headers, owner, statement.span.line)
+                `${owner}.${name}`
+            }
+            FunctionDecl(name, None, _, _, _, _) => name
+            ExternDecl(name, _, _, _, _) => name
+            VarDecl(name, _, _, _) => name
+            _ => continue
+        }
+
+        if (self.keptAnyway(statement, key) and not reached.has(key)) {
+            reached.add(key)
+            pending.push(key)
+        }
+    }
+
+    while (pending.length() > 0) {
+        immut key = pending.pop()
+
+        match (key) {
+            Some(each) => {
+                match (self.state.uses.get(each)) {
+                    Some(used) => {
+                        for name in used.values() {
+                            if (not reached.has(name)) {
+                                reached.add(name)
+                                pending.push(name)
+                            }
+                        }
+                    }
+                    None => {}
+                }
+            }
+            None => {}
+        }
+    }
+
+    # The lines of the declarations not reached: a type written only there is not used.
+    mut skipped: int[] = []
+
+    for statement in statements {
+        immut key = declarationKey(statement)
+
+        if (key == '' or reached.has(key)) { continue }
+
+        for line in range(statement.span.line, statement.span.endLine + 1) {
+            skipped.push(line)
+        }
+    }
+
+    mut messages: string[] = []
+
+    for statement in statements {
+        match (unlocated(statement).kind) {
+            TypeDecl(name, _, definition) => {
+                if (isExported(statement) or name.startsWith('_')) { continue }
+
+                mut outside = skipped
+
+                for line in linesOf(headers, name) {
+                    outside.push(line)
+                }
+
+                for line in range(statement.span.line, statement.span.endLine + 1) {
+                    outside.push(line)
+                }
+
+                if (not typeWritten(name, definition, outside, written)) {
+                    messages.push(self.failureAt(statement, `'${name}' is declared but never used: remove it`))
+                }
+
+                continue
+            }
+            _ => {}
+        }
+
+        immut key = declarationKey(statement)
+
+        if (key == '' or reached.has(key)) { continue }
+
+        immut users = self.usersOf(key, reached)
+        immut isVariable = match (unlocated(statement).kind) {
+            VarDecl(_, _, _, _) => true
+            _ => false
+        }
+        mut message = if (isVariable) {
+            `'${key}' is declared but never read: remove it (or name it '_' to discard the value)`
+        } else {
+            `'${key}' is declared but never used: remove it`
+        }
+
+        if (users.length() > 0) {
+            immut verb = if (isVariable) { 'read' } else { 'used' }
+            immut which = if (users.length() == 1) { 'which is never used itself' } else { 'which are never used themselves' }
+            message = `'${key}' is only ${verb} by ${inWords(users)}, ${which}: remove it`
+        }
+
+        messages.push(self.failureAt(statement, message))
+    }
+
+    if (messages.length() == 0) { return Ok() }
+
+    # In their order: the last is the one returned, which comes after the others.
+    for i in range(messages.length() - 1) {
+        self.errors.push(messages[i])
+    }
+
+    return Err(messages[messages.length() - 1])
+}
+
+# The name of a function, a method (`Point.move`) or a variable of the top level ('' for anything
+# else).
+function declarationKey(statement: Node): string {
+    return match (unlocated(statement).kind) {
+        FunctionDecl(name, Some(owner), _, _, _, _) => `${owner}.${name}`
+        FunctionDecl(name, None, _, _, _, _) => name
+        ExternDecl(name, _, _, _, _) => name
+        VarDecl(name, _, _, _) => name
+        _ => ''
+    }
+}
+
+# Whether a declaration of the top level is kept when nothing uses it: exported, a test, named
+# `_...`, a move-only value (held until the end of the program, where it is dropped, as a local
+# variable is), what the compiler calls itself (`drop`, `display`, the functions of the runtime).
+function Checker.keptAnyway(mut self, statement: Node, key: string): boolean {
+    if (isExported(statement) or key.startsWith('_') or isTestName(key)) { return true }
+
+    match (unlocated(statement).kind) {
+        FunctionDecl(name, Some(_), _, _, _, _) => return name == 'drop' or name == 'display' or name.startsWith('_')
+        VarDecl(name, _, _, _) => {
+            match (self.state.scopes[1].vars.get(name)) {
+                Some(symbol) => return self.isMoveOnly(symbol.ty)
+                None => return false
+            }
+        }
+        _ => {}
+    }
+
+    return `${self.state.path} ${key}` in calledByTheCompiler or (key.startsWith('koji_') and self.state.path.startsWith('std:'))
+}
+
+# The declarations not reached that use `key`, in order.
+function Checker.usersOf(self, key: string, reached: Set[string]): string[] {
+    mut users: string[] = []
+
+    for user in self.state.uses.keys() {
+        if (reached.has(user)) { continue }
+
+        match (self.state.uses.get(user)) {
+            Some(used) if (used.has(key)) => users.push(`'${user}'`)
+            _ => {}
+        }
+    }
+
+    users.sort()
+    return users
+}
+
+# `'a'`, `'a' and 'b'`, `'a', 'b' and 'c'`.
+function inWords(names: string[]): string {
+    if (names.length() <= 1) { return names.join('') }
+
+    return `${names[..names.length() - 1].join(', ')} and ${names[names.length() - 1]}`
+}
+
+# Whether a type is written outside the lines `skipped` (its declaration, the first lines of its
+# methods, the declarations not used): its name, or the name of one of its variants.
+function typeWritten(name: string, definition: TypeDef, skipped: int[], written: Map[string, int[]]): boolean {
+    mut names = [name]
+
+    match (definition) {
+        Sum(variants) => {
+            for variant in variants {
+                names.push(variant.name)
+            }
+        }
+        _ => {}
+    }
+
+    for each in names {
+        for line in linesOf(written, each) {
+            if (not (line in skipped)) { return true }
+        }
+    }
+
+    return false
+}
+
+function linesOf(lines: Map[string, int[]], name: string): int[] {
+    return match (lines.get(name)) {
+        Some(found) => found
+        None => []
+    }
+}
+
+# The lines where each name is written in `source` (not after a `.`), with those of the `${...}` of
+# its template strings (at the line of the string: `at`, when it is not -1).
+function writtenLines(source: string, at: int, mut written: Map[string, int[]]) {
+    mut afterDot = false
+
+    for spanned in tokenize(source) {
+        immut line = if (at == -1) { spanned.line } else { at }
+
+        match (spanned.token) {
+            Identifier(name) => {
+                if (not afterDot) { noteLine(mut written, name, line) }
+            }
+            TemplateString(raw) => {
+                for part in interpolated(raw) {
+                    writtenLines(part, line, mut written)
+                }
+            }
+            _ => {}
+        }
+
+        afterDot = isDot(spanned.token)
+    }
+}
+
+function noteLine(mut written: Map[string, int[]], name: string, line: int) {
+    if (written.has(name)) {
+        written[name].push(line)
+        return
+    }
+
+    written[name] = [line]
+}
+
+# Whether `name` is written on a line that is not one of `skipped`.
+function writtenOutside(written: Map[string, int[]], name: string, skipped: int[]): boolean {
+    for line in linesOf(written, name) {
+        if (not (line in skipped)) { return true }
+    }
+
+    return false
+}
+
 # Every import must be used: its name (or, for a sum type, one of its constructors) is written
 # somewhere else in the module. A name after a `.` is a member, not the import.
-function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, string] {
+function Checker.ensureImportsUsed(mut self, statements: Node[], written: Map[string, int[]]): Result[void, string] {
     mut imports: Node[] = []
 
     for statement in statements {
@@ -1786,9 +2047,6 @@ function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, s
         }
     }
 
-    mut written: Set[string] = Set.from([])
-    writtenNames(self.state.lines.join('\n'), Set.from(skipped), mut written)
-
     mut messages: string[] = []
 
     for statement in imports {
@@ -1799,7 +2057,7 @@ function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, s
         }
 
         for name in names {
-            if (written.has(name)) { continue }
+            if (writtenOutside(written, name, skipped)) { continue }
 
             mut used = false
 
@@ -1808,7 +2066,7 @@ function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, s
                     match (variantsOf(self.table, id)) {
                         Some(variants) => {
                             for variant in variants {
-                                if (written.has(variant.name)) { used = true }
+                                if (writtenOutside(written, variant.name, skipped)) { used = true }
                             }
                         }
                         None => {}
@@ -1828,28 +2086,6 @@ function Checker.ensureImportsUsed(mut self, statements: Node[]): Result[void, s
     }
 
     return Err(messages[0])
-}
-
-# The names written in `source` (not after a `.`, nor on the lines `skipped`), with those of the
-# `${...}` of its template strings.
-function writtenNames(source: string, skipped: Set[int], mut written: Set[string]) {
-    mut afterDot = false
-
-    for spanned in tokenize(source) {
-        match (spanned.token) {
-            Identifier(name) => {
-                if (not afterDot and not skipped.has(spanned.line)) { written.add(name) }
-            }
-            TemplateString(raw) => {
-                for part in interpolated(raw) {
-                    writtenNames(part, Set.from([]), mut written)
-                }
-            }
-            _ => {}
-        }
-
-        afterDot = isDot(spanned.token)
-    }
 }
 
 # The code of the `${...}` of the text of a template string.
@@ -2422,7 +2658,7 @@ function Checker.unsafeModule(mut self): int {
 
     mut module: ModuleInfo = { display: 'koji:unsafe', members: [:], types: [:], private: Set.from([]) }
 
-    for member in ['allocate', 'free', 'resize', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wordQuotient', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'aesAvailable', 'atomicAdd', 'atomicSwap', 'atomicCompareSwap', 'fence', 'markShared'] {
+    for member in ['allocate', 'free', 'resize', 'read', 'write', 'panicAt', 'offset', 'distance', 'stringBytes', 'stringSize', 'newString', 'nullAddress', 'isNull', 'wide', 'lowWord', 'highWord', 'leadingZeros', 'wordProduct', 'wordQuotient', 'wideToFloat', 'floatBits', 'floatOfBits', 'floatSqrt', 'decimalLow', 'decimalHigh', 'decimalOf', 'blankString', 'stringReferences', 'stringCapacity', 'setStringSize', 'charOfCode', 'truncate', 'reserve', 'listItems', 'setListLength', 'locationAddress', 'sharedGet', 'sharedSet', 'switchStacks', 'taskEntry', 'floatControl', 'valgrind', 'aesRound', 'aesLastRound', 'carrylessProduct', 'reverseBytes', 'trailingZeros', 'aesAvailable', 'atomicAdd', 'atomicSwap', 'atomicCompareSwap', 'fence', 'markShared'] {
         module.members[member] = builtinSymbol(`unsafe.${member}`)
     }
 
@@ -3450,7 +3686,10 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
             immut opaque = self.opaqueParams(method.typeParams)?
             immut signature = substitute(method.ty, opaque)
             immut pushed = self.enterTypeParams(method.typeParams, opaque)
+            immut outside = self.state.inside
+            self.state.inside = full
             self.checkFunction(full, params, signature, body)?
+            self.state.inside = outside
             self.exitTypeParams(pushed)
             return Ok(VoidType)
         }
@@ -3483,7 +3722,12 @@ function Checker.statementType(mut self, node: Node, expected: Option[Type]): Re
 
             immut opaque = self.opaqueParams(typeParams)?
             immut pushed = self.enterTypeParams(typeParams, opaque)
+            immut outside = self.state.inside
+
+            if (self.state.functionScopes.length() == 0) { self.state.inside = name }
+
             self.checkFunction(name, params, substitute(signature, opaque), body)?
+            self.state.inside = outside
             self.exitTypeParams(pushed)
             return Ok(VoidType)
         }
@@ -5333,6 +5577,25 @@ function Checker.displayMethod(self, ty: Type): Option[MethodRef] {
     }
 }
 
+# A method of this module is called, by another function than itself.
+function Checker.noteMethodCalled(mut self, info: MethodInfo, full: string) {
+    if (info.module == self.state.path) { self.noteUse(full) }
+}
+
+# The declaration being checked uses the one of the top level named `name`.
+function Checker.noteUse(mut self, name: string) {
+    immut inside = self.state.inside
+
+    if (name == inside) { return }
+
+    if (self.state.uses.has(inside)) {
+        self.state.uses[inside].add(name)
+        return
+    }
+
+    self.state.uses[inside] = Set.from([name])
+}
+
 function Checker.methodName(self, id: int, name: string): string {
     return `${self.table[id].name}.${name}`
 }
@@ -5364,6 +5627,7 @@ function Checker.checkAssociatedCall(mut self, node: Node, id: int, name: string
     if (info.hasSelf) { return Err(self.failure(`'${full}' takes 'self': call it on a value ('value.${name}(...)')`)) }
 
     self.tables.methods[node.id] = { module: info.module, key: full, hasSelf: false }
+    self.noteMethodCalled(info, full)
 
     # `Pair.create(1, 'a')`: the type arguments are inferred, like a generic function.
     if (info.generics > 0) {
@@ -5400,6 +5664,7 @@ function Checker.checkMethod(mut self, node: Node, object: Node, id: int, receiv
     }
 
     self.tables.methods[node.id] = { module: info.module, key: full, hasSelf: true }
+    self.noteMethodCalled(info, full)
     immut ty = match (info.ty) {
         FunctionType(params, returns) => FunctionType(params[1..], returns)
         other => other
@@ -6225,7 +6490,8 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
         }
         # A round of AES (aesenc: ShiftRows, SubBytes, MixColumns, then the round key), its last round
         # (aesenclast, without MixColumns), the product without carries of two words (pclmulqdq), the
-        # bytes of a word in the other order (bswap), and whether the processor has them.
+        # bytes of a word in the other order (bswap), the zeros after the last bit set of a word (64
+        # for none), and whether the processor has them.
         other if (other == 'unsafe.aesRound' or other == 'unsafe.aesLastRound') => {
             self.checkExactly(name, types, [U128Type, U128Type])?
             return Ok(U128Type)
@@ -6234,7 +6500,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [IntType, IntType])?
             return Ok(U128Type)
         }
-        'unsafe.reverseBytes' => {
+        other if (other == 'unsafe.reverseBytes' or other == 'unsafe.trailingZeros') => {
             self.checkExactly(name, types, [IntType])?
             return Ok(IntType)
         }

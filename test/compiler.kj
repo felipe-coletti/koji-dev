@@ -7,7 +7,7 @@ import path
 import system
 import task
 import time
-import { acceptConnection, closeSocket, compiler, exchange, finish, hasValgrind, kojic, lastLine, listenLocally, readFile, receive, removeAll, root, runBuilt, runWine, scratch, send, trimEnd, writeFile } from 'koji.kj'
+import { acceptConnection, closeSocket, compiler, exchange, finish, hasValgrind, kojic, lastLine, listenLocally, readBytes, readFile, receive, removeAll, root, runBuilt, runWine, scratch, send, trimEnd, writeFile } from 'koji.kj'
 
 # A command of the compiler in `directory`, with variables of the environment.
 function kojicWith(directory: string, args: string[], variables: Map[string, string]): system.Output {
@@ -40,16 +40,6 @@ function available(program: string): boolean {
     return match (system.capture(program, ['--version'])) {
         Ok(output) => output.status == 0
         Err(_) => false
-    }
-}
-
-function readBytes(source: string): byte[] {
-    return match (file.open(source, file.Read)) {
-        Ok(opened) => match (opened.readBytes()) {
-            Ok(bytes) => bytes
-            Err(error) => panic(`${source}: ${error}`)
-        }
-        Err(error) => panic(`${source}: ${error}`)
     }
 }
 
@@ -181,14 +171,15 @@ test 'tasks_run_on_several_threads' {
     assert(first.endsWith('3200 19900 24\n'), first)
 }
 
-# Tasks on 4 threads that call the functions of an `exclusive` block take turns, and none is left
-# waiting for its turn (test/programs/blocking_tasks.kj).
+# Tasks on 1, 2 and 4 threads that call the functions of an `exclusive` block take turns, and none
+# is left waiting for its turn (test/programs/blocking_tasks.kj). A task preempted while it held the
+# lock of the block left the others spinning on it: on one thread, most runs never ended.
 test 'blocking_functions_take_turns_across_threads' {
     immut executable = builtFile('blocking_tasks')
 
-    for _ in range(5) {
+    for round in range(9) {
         mut command = system.command(executable, [])
-        command.environment['KOJI_THREADS'] = '4'
+        command.environment['KOJI_THREADS'] = `${[1, 2, 4][round % 3]}`
         immut output = finish(command)
         assert(output.status == 0 and output.stdout == '2400\ntrue\n', output.stdout + output.stderr)
     }
@@ -452,14 +443,13 @@ test 'lsp_finds_a_declaration_in_another_file' {
 }
 
 test 'task_requests_run_concurrently' {
-    # A server that answers each request after 0.3 seconds, several at once.
+    # A server that answers no request before all four have arrived: requests made one after
+    # another would each find fewer, after waiting for the others as long as it gives them.
     immut server = listenLocally()
     immut port = server.port
     immut executable = built('task_requests', `import http
 import task
-import time
 
-immut start = time.monotonic()
 immut bodies = task.all([
     () => http.get('http://127.0.0.1:${port}/a'),
     () => http.get('http://127.0.0.1:${port}/b'),
@@ -472,8 +462,8 @@ for each in bodies {
         Err(error) => print(error)
     }
 }
-print(time.monotonic() - start < 0.9)
 `, [:])
+    immut arrived: task.Shared[int] = task.shared(0)
     immut results = task.all([
         () => {
             task.group((answers) => {
@@ -482,8 +472,15 @@ print(time.monotonic() - start < 0.9)
                     answers.spawn(() => {
                         immut request = receive(fd)
                         immut parts = request.split(' ')
-                        immut body = `path ${if (parts.length() > 1) { parts[1] } else { '' }}`
-                        time.sleep(0.3)
+                        arrived.update((count) => count + 1)
+                        mut waits = 0
+
+                        while (arrived.get() < 4 and waits < 3000) {
+                            time.sleep(0.01)
+                            waits += 1
+                        }
+
+                        immut body = `path ${if (parts.length() > 1) { parts[1] } else { '' }} with ${arrived.get()}`
                         send(fd, `HTTP/1.1 200 OK\r\nContent-Length: ${body.length()}\r\nConnection: close\r\n\r\n${body}`)
                         closeSocket(fd)
                     })
@@ -494,7 +491,7 @@ print(time.monotonic() - start < 0.9)
         },
         () => finish(system.command(executable, [])).stdout,
     ])
-    assert(results[1] == 'path /a\npath /b\npath /c\npath /d\ntrue\n', results[1])
+    assert(results[1] == 'path /a with 4\npath /b with 4\npath /c with 4\npath /d with 4\n', results[1])
 }
 
 test 'a_server_answers_requests_in_tasks' {
@@ -535,7 +532,7 @@ test 'a_server_answers_requests_in_tasks' {
             # Ten slow requests at once, and one that computes for long, from a program of Koji (whose
             # requests wait as tasks), which ends the server.
             immut client = finish(system.command(builtFile('server_client'), [string(port)]))
-            assert(client.stdout == '10 slow slow true\nno /quick true\n', client.stdout + client.stderr)
+            assert(client.stdout == '10 with 10 with 10\nwhile /cpu runs\ntrue true\n', client.stdout + client.stderr)
             return ''
         },
     ])
@@ -563,18 +560,20 @@ test 'full_pipe_does_not_block_tasks' {
 
 # The runtime library built natively (`kojic library`, see "The library of the runtime built by the
 # compiler" in doc/internals.md), given by its path: a program linked with it does what it does with
-# the one next to the compiler.
+# the one next to the compiler, and computes the powers of floats right.
 test 'the_native_library_runs_programs' {
     immut directory = scratch('native-library')
     immut library = path.join(directory, 'libkoji_native.a')
     immut made = kojicWith(directory, ['library', '-o', library], [:])
     assert(made.status == 0, made.stderr)
-    immut source = 'import task\nimport time\n\ntype Shape = {\n    Circle(radius: decimal)\n    Square(side: decimal)\n}\n\nfunction area(shape: Shape): decimal {\n    return match (shape) {\n        Circle(radius) => 3.14 * radius * radius\n        Square(side) => side * side\n    }\n}\n\nmut counts: Map[string, int] = [:]\n\nfor word in \'a b a c b a\'.split(\' \') {\n    counts[word] = match (counts.get(word)) {\n        Some(count) => count + 1\n        None => 1\n    }\n}\n\nprint(counts)\nprint(area(Circle(1.5)) + area(Square(2.0)))\nprint(\'Héllo\'.upper().chars())\nimmut results: task.Shared[int[]] = task.shared([])\n\ntask.group((group) => {\n    for i in range(3) {\n        group.spawn(() => {\n            time.sleep(0.01 * (3 - i))\n            results.update((list) => list + [i])\n        })\n    }\n})\n\nprint(results.get().length())\nprint(`${1 / 3} ${7 % 3} ${\'x\'.length()}`)\n'
+    immut source = 'import task\nimport time\n\ntype Shape = {\n    Circle(radius: decimal)\n    Square(side: decimal)\n}\n\nfunction area(shape: Shape): decimal {\n    return match (shape) {\n        Circle(radius) => 3.14 * radius * radius\n        Square(side) => side * side\n    }\n}\n\nmut counts: Map[string, int] = [:]\n\nfor word in \'a b a c b a\'.split(\' \') {\n    counts[word] = match (counts.get(word)) {\n        Some(count) => count + 1\n        None => 1\n    }\n}\n\nprint(counts)\nprint(area(Circle(1.5)) + area(Square(2.0)))\nprint(\'Héllo\'.upper().chars())\nimmut results: task.Shared[int[]] = task.shared([])\n\ntask.group((group) => {\n    for i in range(3) {\n        group.spawn(() => {\n            time.sleep(0.01 * (3 - i))\n            results.update((list) => list + [i])\n        })\n    }\n})\n\nprint(results.get().length())\nprint(`${1 / 3} ${7 % 3} ${\'x\'.length()}`)\nprint(float(1.5) ** float(3), float(2) ** float(0.5), float(10) ** float(-2))\n'
     immut expected = runBuilt(built('native_library', source, [:]), true)
     assert(expected.status == 0, expected.stderr)
     immut ran = runBuilt(built('native_library_given', source, ['KOJI_RUNTIME': library]), true)
     assert(ran.stdout == expected.stdout, ran.stdout)
     assert(ran.status == 0, ran.stderr)
+    # The library's floats (its powers keep bits of floats in registers of words).
+    assert(ran.stdout.endsWith('0x1.bp1 0x1.6a09e667f3bcdp0 0x1.47ae147ae147bp-7\n'), ran.stdout)
 }
 
 # A condition on `system.os` is decided when the program is compiled: the branch of another system

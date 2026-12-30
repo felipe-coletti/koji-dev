@@ -3,20 +3,9 @@
 # and stage 4 by stage 3. Stages 3 and 4 must be the same executable, byte for byte (the fixed
 # point): the seed written again from stage 2 (`bootstrap/build.sh --seed`) is stage 3.
 
-import file
 import path
 import system
-import { finish, kojic, root, scratch } from 'koji.kj'
-
-function readBytes(source: string): byte[] {
-    return match (file.open(source, file.Read)) {
-        Ok(opened) => match (opened.readBytes()) {
-            Ok(bytes) => bytes
-            Err(error) => panic(`${source}: ${error}`)
-        }
-        Err(error) => panic(`${source}: ${error}`)
-    }
-}
+import { finish, kojic, readBytes, root, scratch } from 'koji.kj'
 
 test 'the_compiler_in_koji_compiles_itself' {
     immut directory = scratch('bootstrap-stages')
