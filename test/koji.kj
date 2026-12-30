@@ -1,5 +1,5 @@
-# What the tests share: the compiler they test (KOJI_COMPILER, or build/kojic from
-# bootstrap/build.sh), directories of their own, files, and the cases of test/cases/, run several at
+# What the tests share: the compiler they test (KOJI_COMPILER or build/kojic from
+# bootstrap/build.sh), directories of their own, files and the cases of test/cases/, run several at
 # a time. The tests run from the root of the repository: `build/kojic test test`.
 
 import file
@@ -42,7 +42,7 @@ export function scratch(name: string): string {
 }
 
 # Removes a file, or a directory and all it holds; nothing when there is none. A link is removed,
-# never followed: `file.remove` takes files and links, and fails only on a directory.
+# never followed: `file.remove` takes files and links and fails only on a directory.
 export function removeAll(target: string) {
     match (file.remove(target)) {
         Ok(_) => return
@@ -203,7 +203,7 @@ function wineShell(script: string, args: string[], directory: string, prefix: st
     return command
 }
 
-# The prefix made once, and a wineserver that stays while the programs run (until 30 seconds after
+# The prefix made once and a wineserver that stays while the programs run (until 30 seconds after
 # the last): neither is then made by programs started at the same time, nor do they wait for the
 # server to end. Its outputs are not ours: it lives on after this command.
 function prepareWine(prefix: string) {
@@ -271,7 +271,7 @@ export function lastLine(text: string): string {
     return lines[lines.length() - 1]
 }
 
-# A case of test/cases/: a program (and the other files it needs), what it reads, and what it
+# A case of test/cases/: a program (and the other files it needs), what it reads and what it
 # must do.
 export type Case = {
     name: string
@@ -373,7 +373,7 @@ export function cases(source: string): Case[] {
     return found
 }
 
-# What went wrong with a case, or '' when it did what it must.
+# What went wrong with a case or '' when it did what it must.
 function checkRun(each: Case, ran: system.Output): string {
     mut problems = ''
 
@@ -502,7 +502,7 @@ foreign 'c' {
     function setsockopt(fd: CInt, level: CInt, name: CInt, value: byte[], size: CInt): CInt
 }
 
-# A socket that listens, and its port.
+# A socket that listens and its port.
 export type Listener = {
     fd: int
     port: int
@@ -540,7 +540,7 @@ export function acceptConnection(listener: Listener): int {
     return fd
 }
 
-# What a connection gives at once (up to 4096 bytes, read as ASCII), or '' at its end.
+# What a connection gives at once (up to 4096 bytes, read as ASCII) or '' at its end.
 export function receive(fd: int): string {
     mut buffer: byte[] = []
 
@@ -578,7 +578,7 @@ export function closeSocket(fd: int) {
     close(fd)
 }
 
-# Sends `request` to the port of 127.0.0.1 (once something listens there), and reads the answer
+# Sends `request` to the port of 127.0.0.1 (once something listens there) and reads the answer
 # until the connection ends, or 5 seconds without a byte.
 export function exchange(port: int, request: string): string {
     mut fd = -1

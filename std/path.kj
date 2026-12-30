@@ -1,7 +1,7 @@
 # The `path` module: paths as text, without the disk (see doc/standard-library/path.md). A path is
 # a sequence of parts separated by `/`; repeated separators and `.` after the first part count for
-# nothing (`a//b/./c` is `a/b/c`), and a path that starts with `/` starts at the root. On Windows,
-# `\` separates parts too, and a path that starts with a drive (`C:\`) starts at a root.
+# nothing (`a//b/./c` is `a/b/c`); a path that starts with `/` starts at the root. On Windows,
+# `\` separates parts too; a path that starts with a drive (`C:\`) starts at a root.
 
 import { backslashes } from 'koji:host'
 
@@ -92,7 +92,7 @@ export function isAbsolute(path: string): boolean {
     return path.startsWith('\\') or (chars.length() >= 3 and chars[1] == ':' and separator(chars[2]))
 }
 
-# The end of `chars[..end]` without the separators and the `.` parts that end it (but the root,
+# The end of `chars[..end]` without the separators and the `.` parts that end it (but the root
 # and a `.` that starts the path).
 function trimmedEnd(chars: char[], end: int): int {
     mut at = end
@@ -125,7 +125,7 @@ function partStart(chars: char[], end: int): int {
     return at
 }
 
-# The position of the last `.` of `text`, or -1.
+# The position of the last `.` of `text` or -1.
 function lastDot(text: string): int {
     mut found = -1
     mut position = 0

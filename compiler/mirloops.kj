@@ -7,7 +7,7 @@
 #
 # A loop here is one with no loop in it (from a head to the one block that jumps back to it), with
 # the cold blocks only it goes to (slow paths, checks of floats), entered by a jump to its head from
-# one block. Its head branches on `low < high` (into it, or out of it). A register that only `add`
+# one block. Its head branches on `low < high` (into it or out of it). A register that only `add`
 # or `sub` of a constant to itself writes in the loop only grows (or shrinks) from what it holds
 # before it. A check `index >= bound` (unsigned) with `bound` written by nothing in the loop, and
 # `index` one of the two sides of the head, plus a constant `c` (or a register nothing in the loop
@@ -102,7 +102,7 @@ function originsOf(code: MFunctionCode): int[][] {
     return origins
 }
 
-# A loop made twice, and the blocks put in before its head.
+# A loop made twice and the blocks put in before its head.
 type Versioned = {
     code: MFunctionCode
     changed: boolean
@@ -122,7 +122,7 @@ type Guard = {
     offset: int
 }
 
-# The registers a loop writes (not in its slow paths), and what of each (see `Fact`).
+# The registers a loop writes (not in its slow paths) and what of each (see `Fact`).
 type Writes = {
     ids: int[]
     facts: Fact[]
@@ -191,7 +191,7 @@ function positionOf(ids: int[], id: int): int {
     return -1
 }
 
-# The constant that a checked index adds to a register, and the register.
+# The constant that a checked index adds to a register and the register.
 type Offset = {
     register: int
     constant: int
@@ -222,7 +222,7 @@ function versioned(code: MFunctionCode, origins: int[][], head: int, last: int):
     immut low = registerOf(lowSide)
     immut high = registerOf(highSide)
 
-    # The blocks of the loop: those from the head to the last, and the cold ones only they go to
+    # The blocks of the loop: those from the head to the last and the cold ones only they go to
     # that go back into them.
     mut members: int[] = []
 
@@ -349,7 +349,7 @@ function versioned(code: MFunctionCode, origins: int[][], head: int, last: int):
         if (origins[block].any((origin) => not (origin in done))) { return unchanged(code) }
     }
 
-    # The guards that the code before the loop decides go (or the loop runs as written always),
+    # The guards that the code before the loop decides go (or the loop runs as written always)
     # and those another holds whenever they do.
     immut before = code.blocks[entry].instructions
     mut known: Guard[] = []
@@ -523,7 +523,7 @@ function holds(condition: string, left: int, right: int): boolean {
     }
 }
 
-# The constant the value is when the instructions end (one, or none when not known).
+# The constant the value is when the instructions end (one or none when not known).
 function constantOf(instructions: MInstruction[], value: MValue): int[] {
     return match (value) {
         MImm(number) => [number]
@@ -620,7 +620,7 @@ function written(instructions: MInstruction[]): int[] {
     return ids
 }
 
-# The register of a side of the head of a loop, or -1 for a constant.
+# The register of a side of the head of a loop or -1 for a constant.
 function registerOf(value: MValue): int {
     return match (value) {
         MReg(id) => id
@@ -667,7 +667,7 @@ function stepOf(instruction: MInstruction): int {
     }
 }
 
-# The register of the bound: itself when the loop does not write it, or the one it copies in the
+# The register of the bound: itself when the loop does not write it or the one it copies in the
 # block (that the loop does not write); else -1.
 function invariant(instructions: MInstruction[], id: int, writes: Writes): int {
     if (factOf(writes, id).change == 0) { return id }
@@ -686,7 +686,7 @@ function invariant(instructions: MInstruction[], id: int, writes: Writes): int {
     return -1
 }
 
-# The index as a register plus a constant: itself (plus 0) when the block does not write it, or the
+# The index as a register plus a constant: itself (plus 0) when the block does not write it or the
 # sum (or difference) of a register and a constant the block last wrote it with.
 function offsetOf(instructions: MInstruction[], id: int): Offset {
     for i in range(instructions.length()) {
@@ -796,7 +796,7 @@ export function unrolledLoops(code: MFunctionCode): MFunctionCode {
 
         if (reads.first.length() == 0) { reads = readsOf(code) }
 
-        # The registers of a round only, and theirs in the second.
+        # The registers of a round only and theirs in the second.
         mut olds: int[] = []
         mut news: int[] = []
 
@@ -940,7 +940,7 @@ function local(code: MFunctionCode, head: int, last: int, id: int): boolean {
 }
 
 # Whether the loop from `head` to `last` has no loop in it, a few instructions (16 in its blocks
-# that are not cold) of the kinds `renamedInstruction` knows, and a check for preemption in its
+# that are not cold) of the kinds `renamedInstruction` knows and a check for preemption in its
 # last block.
 function small(code: MFunctionCode, head: int, last: int): boolean {
     if (last - head >= 12 or not code.blocks[last].instructions.any((instruction) => preempts(instruction))) { return false }

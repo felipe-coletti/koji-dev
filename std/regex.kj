@@ -1,12 +1,12 @@
 # The `regex` module: regular expressions (see doc/standard-library/regex.md). A pattern is parsed
 # into a tree, compiled into a program for a Pike machine (a Thompson automaton run with one
-# thread per state), and matched in a time proportional to the length of the text: no
-# backtracking. The first match is the leftmost one, and among those the one that the pattern
+# thread per state) and matched in a time proportional to the length of the text: no
+# backtracking. The first match is the leftmost one; among those the one that the pattern
 # prefers (the first branch of `|`, the longest repetition unless it is lazy). A look-around is a
 # program of its own, whose answer at every position of the text comes from one pass over it (a
 # table, made when the look-around is first tried): a look-behind matches before a position when
 # its program, started at every position, reaches its end there going forward; a look-ahead, when
-# its program reversed does, going backward. So a look-behind can have any length, and matching
+# its program reversed does, going backward. So a look-behind can have any length; matching
 # stays proportional to the length of the text.
 
 # A compiled regular expression: built by `compile` only.
@@ -66,7 +66,7 @@ type Node = {
     Empty
     # A character, compared without case when `fold`.
     Literal(c: char, fold: boolean)
-    # `.`: any character, or any but a line break.
+    # `.`: any character or any but a line break.
     Dot(all: boolean)
     Set(set: CharClass, fold: boolean)
     Look(kind: int)
@@ -89,7 +89,7 @@ immut notWordBoundary = 5
 immut wordStart = 6
 immut wordEnd = 7
 
-# A set of characters (`[a-z]`, `\d`): ranges of codes, classes of Unicode, and their unions,
+# A set of characters (`[a-z]`, `\d`): ranges of codes, classes of Unicode and their unions,
 # intersections, differences and complements.
 type CharClass = {
     Ranges(ranges: CharRange[])
@@ -177,7 +177,7 @@ export function compile(pattern: string): Result[Regex, RegexError] {
 }
 
 # The instructions that read the first character of a match, in `firsts`; false when a match can
-# read none (it is empty, or starts with an assertion).
+# read none (it is empty or starts with an assertion).
 function firstInstructions(program: Instruction[], mut firsts: Instruction[]): boolean {
     mut seen: boolean[] = []
 
@@ -748,7 +748,7 @@ function Parser.charClass(mut self): Result[CharClass, RegexError] {
     return Ok(set)
 }
 
-# `&&`, `--` or `~~` at the position (read), or `''`.
+# `&&`, `--` or `~~` at the position (read) or `''`.
 function Parser.classOperator(mut self): string {
     if (self.position + 1 >= self.chars.length()) { return '' }
 
@@ -835,7 +835,7 @@ function Parser.classUnion(mut self, first: boolean): Result[CharClass, RegexErr
     return Ok(Union(items))
 }
 
-# A character of a class, or a class escape (`\d`).
+# A character of a class or a class escape (`\d`).
 type ClassItem = {
     ClassChar(c: char)
     ClassSet(set: CharClass)
@@ -1050,7 +1050,7 @@ function reversed(node: Node): Node {
         Alternate(items) => Alternate(items.map((item) => reversed(item)))
         Repeat(inner, min, max, greedy) => Repeat(reversed(inner), min, max, greedy)
         Capture(index, inner) => Capture(index, reversed(inner))
-        # The rest reads one character, or none (an assertion, a look-around of its own, which is
+        # The rest reads one character or none (an assertion, a look-around of its own, which is
         # tried at a position whatever the direction).
         other => other
     }
@@ -1076,7 +1076,7 @@ function startsAnchored(node: Node): boolean {
 
 # Matching
 
-# A thread of the machine: where it is in the program, and the positions of the groups so far.
+# A thread of the machine: where it is in the program and the positions of the groups so far.
 type Thread = {
     pc: int
     slots: int[]
@@ -1601,7 +1601,7 @@ function Regex.expand(self, input: char[], slots: int[], replacement: string): s
     return out
 }
 
-# The text of the group `name` (a number or a name) of a match, or `''`.
+# The text of the group `name` (a number or a name) of a match or `''`.
 function Regex.group(self, input: char[], slots: int[], name: string): string {
     immut index = match (int(name)) {
         Ok(number) => number

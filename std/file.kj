@@ -1,5 +1,5 @@
 # The `file` module: files and directories (see doc/standard-library/file.md). A `File` is
-# move-only: it is closed when it is dropped, and `close()` drops it.
+# move-only: it is closed when it is dropped; `close()` drops it.
 
 import { changeMode, closeDirectory, closeFile, descriptor, directoryRefused, entryNameAt, isLinkAt, openMode, removeDirectory } from 'koji:host'
 import { Address, CInt, Location, allocate, free, isNull, newString, offset, panicAt, read, resize, stringBytes, stringSize, write } from 'koji:unsafe'
@@ -255,7 +255,7 @@ export function exists(path: string): boolean {
 }
 
 # Whether the path is a symbolic link (on Windows, also a junction), whatever it points to: a link
-# to a directory is listed like one, and a walk through directories that follows it can come back
+# to a directory is listed like one; a walk through directories that follows it can come back
 # where it started.
 export function isLink(path: string): boolean {
     if (hasNul(path)) { return false }
@@ -318,7 +318,7 @@ export function setPermissions(path: string, mode: int): Result[void, FileError]
     return Ok()
 }
 
-# Creates the directory at `path`, and the directories missing before it.
+# Creates the directory at `path` and the directories missing before it.
 export function createDir(path: string): Result[void, FileError] {
     if (hasNul(path)) { return Err(invalidPath(path)) }
 
@@ -348,7 +348,7 @@ function createAll(path: string): Result[void, FileError] {
     return Err(failure(path, again))
 }
 
-# `mkdir`: 0, or the error of the system.
+# `mkdir`: 0 or the error of the system.
 function makeDirectory(path: string): int {
     immut cPath = cString(path)
     immut made = koji_blocking_mkdir(cPath, 0x1FF) == 0
@@ -406,7 +406,7 @@ function invalidPath(path: string): FileError {
     return Io(path, 'file name contained an unexpected NUL byte')
 }
 
-# `readv` or `writev` of one buffer: the bytes read or written, or -1.
+# `readv` or `writev` of one buffer: the bytes read or written or -1.
 function transfer(writing: boolean, fd: int, at: Address, size: int): int {
     immut vector = allocate(16)
     write(vector, 0, at)

@@ -1,5 +1,5 @@
 # Writes compiler/stdlib.kj, the sources of the modules of the standard library written in Koji
-# (std/*.kj, and the internal ones of std/koji/), which the compiler carries. Run from the root:
+# (std/*.kj and the internal ones of std/koji/), which the compiler carries. Run from the root:
 #
 #     build/kojic run bootstrap/generate/stdlib.kj > compiler/stdlib.kj
 #

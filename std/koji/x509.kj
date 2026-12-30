@@ -1,5 +1,5 @@
 # `koji:x509`: the certificates of TLS (RFC 5280), in the library of the runtime written in Koji:
-# their DER read, the chain of a server verified up to an authority, and its name checked (RFC 6125).
+# their DER read, the chain of a server verified up to an authority and its name checked (RFC 6125).
 # The authorities are those of the system (`SSL_CERT_FILE`, `SSL_CERT_DIR`, else the usual files
 # of Linux, macOS and the BSDs), or, when the system has none, those of Mozilla's list built into the
 # library (koji:roots). Of an authority only its subject and its key are used, as in
@@ -60,7 +60,7 @@ export function problemText(problem: int): string {
 # DER
 
 # An element: its tag, where its contents start and where it ends (`good` false when it does not
-# fit in the bytes before `limit`, or its length is not in the form of DER).
+# fit in the bytes before `limit` or its length is not in the form of DER).
 export type Element = {
     good: boolean
     tag: int
@@ -135,7 +135,7 @@ function sameBytes(a: Address, aStart: int, aSize: int, b: Address, bStart: int,
 }
 
 # The bytes of a positive INTEGER without its leading zero: where they start (its size is then
-# `e.end - start`), or -1 when it is negative, empty or not in the form of DER.
+# `e.end - start`) or -1 when it is negative, empty or not in the form of DER.
 function unsignedStart(bytes: Address, e: Element): int {
     if (e.end <= e.start) { return -1 }
 
@@ -166,7 +166,7 @@ function unsupportedAlgorithm(): Algorithm {
     return { kind: -1, hash: 0 }
 }
 
-# The hash of the OID of an element of SHA-2 (2.16.840.1.101.3.4.2.1 to 3), or -1.
+# The hash of the OID of an element of SHA-2 (2.16.840.1.101.3.4.2.1 to 3) or -1.
 function hashOf(bytes: Address, e: Element): int {
     for hash in range(3) {
         if (contentsAre(bytes, e, '6086480165030402' + ['01', '02', '03'][hash])) { return hash }
@@ -175,7 +175,7 @@ function hashOf(bytes: Address, e: Element): int {
     return -1
 }
 
-# The hash of an AlgorithmIdentifier of SHA-2 whose parameters are absent or NULL, or -1.
+# The hash of an AlgorithmIdentifier of SHA-2 whose parameters are absent or NULL or -1.
 function hashAlgorithmOf(bytes: Address, e: Element): int {
     immut oid = expect(bytes, e.start, e.end, 0x06)
 
@@ -533,7 +533,7 @@ export type Certificate = {
     keyUsage: int
     # extKeyUsage: 0 absent, 1 serverAuth (or any) in it, 2 present without it.
     serverAuth: int
-    # The GeneralNames of subjectAltName, and the GeneralSubtrees of nameConstraints (permitted and
+    # The GeneralNames of subjectAltName and the GeneralSubtrees of nameConstraints (permitted and
     # excluded); a size of 0 when absent.
     namesStart: int
     namesSize: int
@@ -709,8 +709,8 @@ function readExtensions(mut c: Certificate, list: Element): boolean {
     return true
 }
 
-# The extensions known: basicConstraints, keyUsage, extKeyUsage, subjectAltName, nameConstraints,
-# and those that need no checking here (certificatePolicies, the key identifiers): their index, or
+# The extensions known: basicConstraints, keyUsage, extKeyUsage, subjectAltName, nameConstraints
+# and those that need no checking here (certificatePolicies, the key identifiers): their index or
 # -1.
 function extensionIndex(bytes: Address, oid: Element): int {
     immut known = ['551d13', '551d0f', '551d25', '551d11', '551d1e', '551d20', '551d23', '551d0e']
@@ -1243,7 +1243,7 @@ export type Authority = {
     key: PublicKey
 }
 
-# The value of a base64 digit, or -1.
+# The value of a base64 digit or -1.
 function base64Value(c: int): int {
     if (c >= 0x41 and c <= 0x5A) { return c - 0x41 }
 
@@ -1332,7 +1332,7 @@ export function authoritiesOfPem(text: Address, size: int): Authority[] {
     return authorities
 }
 
-# Where `part` is in the bytes from `at` to `size`, or -1.
+# Where `part` is in the bytes from `at` to `size` or -1.
 function find(text: Address, at: int, size: int, part: string): int {
     immut length = stringSize(part)
     immut bytes = stringBytes(part)
@@ -1422,7 +1422,7 @@ function environment(name: string): string {
     return if (isNull(value)) { '' } else { textOfC(value) }
 }
 
-# The authorities of the system: `SSL_CERT_FILE`, or the first of the usual files that can be read;
+# The authorities of the system: `SSL_CERT_FILE` or the first of the usual files that can be read;
 # then the directories of `SSL_CERT_DIR` (separated by `:`), or, when no file could be read, the
 # usual directories. As Go reads them (which also reads the usual directories after a file).
 function systemAuthorities(): Authority[] {
@@ -1569,7 +1569,7 @@ function worse(a: int, b: int): int {
     return if (order[b] > order[a]) { b } else { a }
 }
 
-# Extends the path from its last certificate: to an authority, or through an intermediate of the
+# Extends the path from its last certificate: to an authority or through an intermediate of the
 # chain; whether a path was found (else `search.problem` tells why not).
 function extend(mut search: Search): boolean {
     immut last = search.chain[search.path[search.path.length() - 1]]

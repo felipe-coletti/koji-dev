@@ -1,6 +1,6 @@
 # `kojic lsp`: a server of the Language Server Protocol on the standard input and output, for
 # editors: the errors of a file as it is edited (all of them, from the checker), the type of what
-# is under the cursor, and where a name is declared. The messages are JSON-RPC, each after a header
+# is under the cursor and where a name is declared. The messages are JSON-RPC, each after a header
 # `Content-Length: <bytes>` and an empty line; the server keeps the text of the open files as the
 # editor sends it (the whole text at each change).
 
@@ -17,7 +17,7 @@ import { stdSource } from 'stdlib.kj'
 
 # Messages
 
-# The next message, or `None` at the end of the input.
+# The next message or `None` at the end of the input.
 function readMessage(): Option[json.Json] {
     mut length = -1
 
@@ -113,7 +113,7 @@ function intAt(value: json.Json, keys: string[]): int {
 
 # Files and positions
 
-# The value of a hexadecimal digit, or -1.
+# The value of a hexadecimal digit or -1.
 function hexDigit(c: char): int {
     immut code = c.code()
 
@@ -386,7 +386,7 @@ function documentation(lines: string[], line: int): string {
 }
 
 # The documentation of the name under the cursor: the comment above its declaration, in the file,
-# in a module it imports, or in a module of the standard library.
+# in a module it imports or in a module of the standard library.
 function documentationAt(statements: Node[], found: Node[], line: int, column: int, fileName: string, lines: string[]): string {
     if (found.length() == 0) { return '' }
 
@@ -466,7 +466,7 @@ function hover(documents: Map[string, string], id: json.Json, message: json.Json
     immut documented = documentationAt(checked.program.modules[0].statements, found, line, column, pathOfUri(uri), lines)
     mut i = found.length() - 1
 
-    # The innermost node with a type: a name shows its name too, and so does the name of a
+    # The innermost node with a type: a name shows its name too and so does the name of a
     # declaration (`immut count = ...`), outside its value.
     while (i >= 0) {
         immut node = found[i]
@@ -786,7 +786,7 @@ function definition(documents: Map[string, string], id: json.Json, message: json
 }
 
 # `textDocument/formatting`: the text in the style of Koji (compiler/format.kj), as one edit of the
-# whole text; none when it is already in it, or does not parse (the errors say why).
+# whole text; none when it is already in it or does not parse (the errors say why).
 function formatting(documents: Map[string, string], id: json.Json, uri: string) {
     immut text = match (documents.get(uri)) {
         Some(found) => found

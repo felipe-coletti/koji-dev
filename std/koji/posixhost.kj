@@ -70,7 +70,7 @@ export function posixArchitectureName(field: int): string {
 
 # A program started (posix_spawnp, which searches PATH): its arguments of C, its environment, its
 # directory (or none), the descriptor of its input (-1 this one's, -2 /dev/null), of its output and
-# of its errors (-1 this one's); its pid, or minus the error.
+# of its errors (-1 this one's); its pid or minus the error.
 export function posixSpawn(argv: Address, variables: Address, directory: Address, input: int, output: int, errors: int): int {
     immut actions = allocate(256)
     posix_spawn_file_actions_init(actions)
@@ -140,7 +140,7 @@ export function posixRemoveDirectory(cPath: Address): boolean {
     return rmdir(cPath) == 0
 }
 
-# Whether the path is a symbolic link (readlink reads one, and fails on anything else).
+# Whether the path is a symbolic link (readlink reads one and fails on anything else).
 export function posixIsLink(cPath: Address): boolean {
     immut buffer = allocate(8)
     immut length = readlink(cPath, buffer, 8)

@@ -1,8 +1,8 @@
 # Code for one system (see "Code for one system" in doc/design.md): a condition on `system.os` or
 # `system.architecture`, globals of std/system.kj, is a constant once the platform (the system and
 # the processor) is known. For a platform, the values that come from those globals (their variants,
-# comparisons of them with a variant, and what they decide) are folded, so each branch on them goes
-# one way, and the blocks the others led to are not reached. The native backend keeps the blocks of
+# comparisons of them with a variant and what they decide) are folded, so each branch on them goes
+# one way; the blocks the others led to are not reached. The native backend keeps the blocks of
 # the platform it compiles for (inline.kj).
 
 import { Operand, IrFunction, IrProgram } from 'ir.kj'
@@ -14,7 +14,7 @@ import { successors } from 'liveness.kj'
 # `system * architectureCount + architecture`.
 immut architectureCount = 3
 
-# A function on one system: the blocks it reaches, and where each block goes when the system decides
+# A function on one system: the blocks it reaches and where each block goes when the system decides
 # it (-1 when it does not).
 export type Folded = {
     reached: boolean[]
@@ -33,7 +33,7 @@ export type Platformed = {
 
 # What is known of a local on the platform (each local given one value only).
 type Known = {
-    # The global whose value it is (`system.os` or `system.architecture`), or -1.
+    # The global whose value it is (`system.os` or `system.architecture`) or -1.
     system: int[]
     numbers: Option[int][]
     flags: Option[boolean][]
@@ -248,7 +248,7 @@ function describe(known: Known, local: int): string {
     return `${known.system[local]} ${known.numbers[local]} ${known.flags[local]} ${known.variants[local]}`
 }
 
-# The platform global an operand is the value of, or -1.
+# The platform global an operand is the value of or -1.
 function globalOf(known: Known, value: Operand, globals: Platformed): int {
     return match (value) {
         GlobalOp(id) => if (isPlatformGlobal(globals, id)) { id } else { -1 }

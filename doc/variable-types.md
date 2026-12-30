@@ -1,4 +1,4 @@
-# Variable Types
+# Variable types
 
 Every variable is declared with one of two keywords:
 
@@ -30,7 +30,7 @@ cuont = 1 # Error! 'cuont' is not declared: declare it with 'mut cuont = ...' (o
 
 ## `mut`
 
-A `mut` variable can be changed in any way: given a new value, or changed in its contents (a field, an element, `push`...).
+A `mut` variable can be changed in any way: given a new value or changed in its contents (a field, an element, `push`...).
 
 ```koji
 type Person = {
@@ -46,7 +46,7 @@ person = { name: 'Bia', age: 25 } # gives it a new value
 
 ## `immut`
 
-An `immut` variable never changes: giving it a new value is an error, and so is changing a field, an element or a nested value.
+An `immut` variable never changes: giving it a new value is an error and so is changing a field, an element or a nested value.
 
 ```koji
 immut person: Person = { name: 'Ana', age: 30 }
@@ -58,7 +58,7 @@ immut matrix = [[1, 2], [3, 4]]
 matrix[0][0] = 5 # Error! cannot modify 'matrix': it is immut
 ```
 
-Values are copied when they are assigned (see [Values and Memory](memory.md)), so changing a `mut` copy of an `immut` value is fine: the `immut` one does not change.
+Values are copied when they are assigned (see [Values and memory](memory.md)), so changing a `mut` copy of an `immut` value is fine: the `immut` one does not change.
 
 ```koji
 immut original = [1, 2]
@@ -73,7 +73,7 @@ Prefer `immut` for values that do not need to change: it tells the reader that t
 
 ## Types
 
-The type of a variable comes from its value, or from an annotation (`mut items: int[] = []`). Every variable must have a known type by the end of its block: an empty value needs an annotation, unless a later use tells its type.
+The type of a variable comes from its value or from an annotation (`mut items: int[] = []`). Every variable must have a known type by the end of its block: an empty value needs an annotation, unless a later use tells its type.
 
 ```koji
 mut items = []
@@ -87,7 +87,7 @@ mut found: Option[string] = None # the annotation gives the type
 
 ## Scope
 
-A variable belongs to the block where it is declared: the file, a function, or any `{ ... }` block such as the body of an `if` or a loop. It is visible in that block and in the blocks inside it.
+A variable belongs to the block where it is declared: the file, a function or any `{ ... }` block such as the body of an `if` or a loop. It is visible in that block and in the blocks inside it.
 
 ```koji
 immut rate = 2 # in the file
@@ -116,17 +116,17 @@ if (true) {
 print(count) # 1
 ```
 
-## Other Read-Only Variables
+## Other read-only variables
 
 Some variables are read-only without a keyword:
 
 -   function parameters, unless they are declared `mut` (see [Functions](functions.md#parameters-are-read-only));
--   the variable of a `for` loop, unless it is written `for mut` (see [Control Flow](control-flow.md#the-loop-variable));
+-   the variable of a `for` loop, unless it is written `for mut` (see [Control flow](control-flow.md#the-loop-variable));
 -   the variables bound by a `match` pattern.
 
-## Variables Must Be Read
+## Variables must be read
 
-A variable that is never read is an error: it is left over, or a mistake. Changing a variable is not reading it, and neither is calling a method that changes it (`seen.push(name)`, `counter.bump()`), unless the method also gives a value (`items.pop()`).
+A variable that is never read is an error: it is left over or a mistake. Changing a variable is not reading it and neither is calling a method that changes it (`seen.push(name)`, `counter.bump()`), unless the method also gives a value (`items.pop()`).
 
 ```koji
 function total(prices: int[]): int {
@@ -143,4 +143,4 @@ function total(prices: int[]): int {
 
 The same holds for the variable of a `for` loop and for the variables bound by a `match` pattern: write `_` in their place when the value is not needed (`for _ in range(3)`, `Some(_) => ...`). A name that starts with `_` is never an error.
 
-A variable of the module (outside functions) that is not exported must be read too, and a function of the module that is not exported must be called (or used as a value) by another one or by the code of the top level. Function parameters can go unread. So can a [move-only](memory.md) value: holding it until the end of its scope, where it is dropped, is its use (a connection kept open while the function runs).
+A variable of the module (outside functions) that is not exported must be read too; a function of the module that is not exported must be called (or used as a value) by another one or by the code of the top level. Function parameters can go unread. So can a [move-only](memory.md) value: holding it until the end of its scope, where it is dropped, is its use (a connection kept open while the function runs).

@@ -1,6 +1,6 @@
 # `koji:chacha`: the cipher ChaCha20 and the authenticator Poly1305, sealed together as the AEAD
 # ChaCha20-Poly1305 of RFC 8439, in the library of the runtime written in Koji (a cipher suite of TLS
-# 1.3). Its words are ints below 2^32 (sums masked), and Poly1305 works on numbers of 130 bits in
+# 1.3). Its words are ints below 2^32 (sums masked); Poly1305 works on numbers of 130 bits in
 # five limbs of 26 bits, whose products fit in an int. Nothing depends on the value of a secret:
 # no branch, no address (the tag is compared with no early exit).
 
@@ -267,7 +267,7 @@ export function seal(key: Address, nonce: Address, aad: Address, aadSize: int, d
 }
 
 # Opens a ciphertext and its tag (`size` bytes, the last 16 the tag): its plaintext at `out`
-# (`size - 16` bytes), or false when the tag is not that of the ciphertext (nothing is written).
+# (`size - 16` bytes) or false when the tag is not that of the ciphertext (nothing is written).
 export function open(key: Address, nonce: Address, aad: Address, aadSize: int, data: Address, size: int, out: Address): boolean {
     if (size < 16) { return false }
 

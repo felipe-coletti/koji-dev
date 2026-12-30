@@ -47,7 +47,7 @@ export opaque type Command = {
     subcommands: Command[]
 }
 
-# What the arguments of a command were: the values of its options and arguments, and the
+# What the arguments of a command were: the values of its options and arguments and the
 # subcommand chosen.
 export opaque type Parsed = {
     commandName: string
@@ -57,7 +57,7 @@ export opaque type Parsed = {
     declared: Command
 }
 
-# Why the arguments were not read: `--help` or `--version` (the text to show), or a mistake.
+# Why the arguments were not read: `--help` or `--version` (the text to show) or a mistake.
 export type CliError = {
     Help(text: string)
     Version(text: string)
@@ -72,7 +72,7 @@ function CliError.display(self): string {
     }
 }
 
-# A command named `name` (the name of the program, or of a subcommand), described in its help.
+# A command named `name` (the name of the program or of a subcommand), described in its help.
 export function command(name: string, description: string): Command {
     return { name: name, description: description, versionText: '', options: [], positionals: [], subcommands: [] }
 }
@@ -189,7 +189,7 @@ function isName(text: string): boolean {
 # Reading
 
 # The arguments of the program, read as `command` declares them. `--help` shows the help and
-# `--version` the version, and the program ends; a mistake is shown with how to get the help, and
+# `--version` the version, then the program ends. A mistake is shown with how to get the help, then
 # the program ends with the code 2.
 export function parse(command: Command): Parsed {
     return match (parseArgs(command, system.args())) {
@@ -567,7 +567,7 @@ export function Parsed.flag(self, name: string): boolean {
     return self.flags.has(name)
 }
 
-# The value of the option or argument `name`: what was given, or its fallback ('' for an argument
+# The value of the option or argument `name`: what was given or its fallback ('' for an argument
 # left out).
 export function Parsed.value(self, name: string): string {
     return match (self.values.get(name)) {

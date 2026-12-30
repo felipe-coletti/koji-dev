@@ -5,7 +5,7 @@
 #
 # What tasks share is in cells: a cell is a list of one item that its copies share, which only
 # `sharedGet` and `sharedSet` of koji:unsafe read and change (in place, for all the copies). A
-# record of cells is copied into the functions of the tasks, and all its copies see the same
+# record of cells is copied into the functions of the tasks; all its copies see the same
 # values. Each such record (a group, a task, a channel, a shared value) has a lock, held while its
 # cells are read and changed: tasks on several threads see them change one at a time. A task that
 # must wait puts itself among the waiters with the lock held, then waits without it: one that wakes
@@ -69,7 +69,7 @@ function waitIn(waiters: Cell[int[]], guard: Lock) {
     guard.take()
 }
 
-# `waitIn`, the task put first among those that wait when `again` (it waited before, and was woken
+# `waitIn`, the task put first among those that wait when `again` (it waited before and was woken
 # but found it taken): it keeps its turn.
 function waitAgain(waiters: Cell[int[]], guard: Lock, again: boolean) {
     immut me = koji_task_current()
@@ -104,7 +104,7 @@ function leave(waiters: Cell[int[]]) {
     waiters.set(kept)
 }
 
-# The first task of `waiters`, taken out (the lock that guards them held), or -1: one task to wake
+# The first task of `waiters`, taken out (the lock that guards them held) or -1: one task to wake
 # with `wakeOne`, where any of them can take what came.
 function takeFirst(waiters: Cell[int[]]): int {
     immut ids = waiters.get()
@@ -155,7 +155,7 @@ export opaque type Task[T] = {
     waiters: Cell[int[]]
 }
 
-# Calls `body` with a new group, then waits for every task of the group (those `body` started,
+# Calls `body` with a new group, then waits for every task of the group (those `body` started
 # and those they started in it) to end: what `body` returned.
 export function group[R](body: (Group) => R): R {
     immut tasks: Group = { guard: newLock(), running: cellOf(0), open: cellOf(true), owner: koji_task_current() }
@@ -239,7 +239,7 @@ export function Task.done(self): boolean {
     return ended
 }
 
-# Runs each function in a task of its own, all at the same time, and waits for them: what they
+# Runs each function in a task of its own, all at the same time and waits for them: what they
 # returned, in order.
 export function all[T](works: (() => T)[]): T[] {
     return group((tasks: Group) => {
@@ -379,7 +379,7 @@ export function Channel.receive(self): Option[T] {
     return value
 }
 
-# Closes the channel: it takes no more values, and once its values are received, `receive` gives
+# Closes the channel: it takes no more values; once its values are received, `receive` gives
 # `None`.
 export function Channel.close(self) {
     self.guard.take()
@@ -400,7 +400,7 @@ export function Channel.close(self) {
 export opaque type Shared[T] = {
     guard: Lock
     value: Cell[T]
-    # The task that changes it (`update`), or -1.
+    # The task that changes it (`update`) or -1.
     owner: Cell[int]
     waiters: Cell[int[]]
     # Whether a task of `waiters` was woken and has not looked again yet: another is not woken.
@@ -441,7 +441,7 @@ export function Shared.update(self, change: (T) => T): T {
 
 # Waits until no other task owns it, then owns it: its value. A task that finds it free takes it,
 # as on one thread a task changes it many times in its turn; one that waits is woken when it is
-# given back (one at a time), and one that waited too long gets it handed (`starving`).
+# given back (one at a time); one that waited too long gets it handed (`starving`).
 function Shared.acquire(self, what: string): T {
     immut me = koji_task_current()
     self.guard.take()
@@ -471,11 +471,11 @@ function Shared.acquire(self, what: string): T {
 
         waitAgain(self.waiters, self.guard, first)
         first = true
-        # Woken (by `release`, or for a wait before): another can be woken now.
+        # Woken (by `release` or for a wait before): another can be woken now.
         self.woken.set(false)
     }
 
-    # Handed it after a short wait, or the last that waits: no task waits too long any more.
+    # Handed it after a short wait or the last that waits: no task waits too long any more.
     if (koji_monotonic_nanoseconds() - start < starvingNanoseconds or self.waiters.get().length() == 0) { self.starving.set(false) }
 
     immut value = self.value.get()

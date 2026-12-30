@@ -20,7 +20,7 @@ function kojicWith(directory: string, args: string[], variables: Map[string, str
     return finish(command)
 }
 
-# `source` written as `name` in a directory of its own, and built there (with variables of the
+# `source` written as `name` in a directory of its own and built there (with variables of the
 # environment): the path of the executable.
 function built(name: string, source: string, variables: Map[string, string]): string {
     immut directory = scratch(name)
@@ -171,7 +171,7 @@ test 'tasks_run_on_several_threads' {
     assert(first.endsWith('3200 19900 24\n'), first)
 }
 
-# Tasks on 1, 2 and 4 threads that call the functions of an `exclusive` block take turns, and none
+# Tasks on 1, 2 and 4 threads that call the functions of an `exclusive` block take turns; none
 # is left waiting for its turn (test/programs/blocking_tasks.kj). A task preempted while it held the
 # lock of the block left the others spinning on it: on one thread, most runs never ended.
 test 'blocking_functions_take_turns_across_threads' {
@@ -276,7 +276,7 @@ test 'assert_shows_both_sides' {
 }
 
 # `kojic test`: the tests of each file in a process of their own, the output of a failing one,
-# files without tests left out, the status of one that ends with nothing to say, and the exit
+# files without tests left out, the status of one that ends with nothing to say and the exit
 # code 1 when a test fails.
 test 'kojic_test_runs_each_test_alone' {
     immut directory = scratch('kojic-test')
@@ -313,8 +313,8 @@ test 'errors_show_the_column_and_the_line' {
     assert(syntax == 'syntax error: column_syntax.kj:3:1: expected \')\', found the end of the file\n    3 | \n      | ^\n', syntax)
 }
 
-# The check goes on after an error, statement by statement: every error is reported, and a variable
-# whose declaration failed is declared all the same (with its written type, or unknown), so that
+# The check goes on after an error, statement by statement: every error is reported; a variable
+# whose declaration failed is declared all the same (with its written type or unknown), so that
 # its uses are not errors too.
 test 'several_errors_are_reported' {
     immut output = checked('several_errors', 'immut a: int = \'one\'\nimmut b = a + 1\nimmut c = missing * 2\nprint(c.upper(), b)\n\nfunction f(): string {\n    return 3\n}\n')
@@ -540,7 +540,7 @@ test 'a_server_answers_requests_in_tasks' {
 
 test 'full_pipe_does_not_block_tasks' {
     immut executable = builtFile('task_print')
-    # The pipe is read only after a second: the tasks that print wait for it, and the one that
+    # The pipe is read only after a second: the tasks that print wait for it; the one that
     # sleeps wakes on time.
     immut ran = finish(system.command('sh', ['-c', `'${executable}' | (sleep 1; cat)`]))
     assert(ran.stderr == 'true\n', ran.stderr)
@@ -710,7 +710,7 @@ function git(directory: string, args: string[]) {
     assert(output.status == 0, `git ${args}: ${output.stderr}`)
 }
 
-# A version of a repository of a module: its tag, and the files it writes.
+# A version of a repository of a module: its tag and the files it writes.
 type Version = {
     tag: string
     names: string[]
@@ -805,7 +805,7 @@ test 'kojic_fmt_writes_the_style_of_koji' {
     assert(readFile(path.join(directory, 'messy.kj')) == expected, readFile(path.join(directory, 'messy.kj')))
     immut after = kojicWith(directory, ['fmt', '--check', 'messy.kj'], [:])
     assert(after.status == 0 and after.stdout == '', after.stdout)
-    # A file that does not parse is left as it is, and named.
+    # A file that does not parse is left as it is and named.
     writeFile(path.join(directory, 'broken.kj'), 'function (')
     immut broken = kojicWith(directory, ['fmt', 'broken.kj'], [:])
     assert(broken.status == 1 and 'broken.kj' in broken.stderr and readFile(path.join(directory, 'broken.kj')) == 'function (', broken.stderr)
@@ -954,7 +954,7 @@ test 'the_allocator_gives_each_block_once' {
 # largest alone, as the pages of one size serve the next (with a list of free blocks for each size
 # alone, they took 1.77 times as much). Four rounds of them take the addresses of one: the pages
 # whose memory goes back to the system stay the allocator's (when their header went with it, each
-# round took new ones, and on Windows writing to it was an access violation).
+# round took new ones; on Windows writing to it was an access violation).
 test 'the_memory_of_one_size_serves_another' {
     if (system.os != system.Linux) { return }
 

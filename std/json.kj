@@ -28,7 +28,7 @@ function JsonError.display(self): string {
     }
 }
 
-# Why a text is not JSON, and where (a position in its characters).
+# Why a text is not JSON and where (a position in its characters).
 type Failure = {
     BadSyntax(message: string, position: int)
     BadNumber(text: string, position: int)
@@ -343,7 +343,7 @@ function Parser.unicodeEscape(mut self): Result[char, Failure] {
     return Ok(charOf(code))
 }
 
-# The character with `code`, or U+FFFD if there is none.
+# The character with `code` or U+FFFD if there is none.
 function charOf(code: int): char {
     return match (char(code)) {
         Some(c) => c
@@ -463,7 +463,7 @@ function escape(c: char): string {
     return string(c)
 }
 
-# The field `key` of an object, or `None`.
+# The field `key` of an object or `None`.
 export function get(value: Json, key: string): Option[Json] {
     return match (value) {
         Object(fields) => fields.get(key)
@@ -485,7 +485,7 @@ export function asInt(value: Json): Option[int] {
     }
 }
 
-# The number of a `Decimal`, or of an `Int` (many writers write `3.0` as `3`).
+# The number of a `Decimal` or of an `Int` (many writers write `3.0` as `3`).
 export function asDecimal(value: Json): Option[decimal] {
     return match (value) {
         Decimal(number) => Some(number)

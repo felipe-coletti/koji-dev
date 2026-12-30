@@ -1,9 +1,9 @@
 # Packages: a program in a directory with a `koji.mod` (or under one) is a module, which may require
 # the modules of others, by the paths of their repositories of git (`github.com/bia/toml`), at a
 # version, a tag (`v1.4.0`). The versions a program builds with are chosen by minimal version
-# selection (MVS, as Go does): each module asks for the least version it works with, and of a module
+# selection (MVS, as Go does): each module asks for the least version it works with; of a module
 # the greatest of the versions asked for is taken. The modules are downloaded with `git` into a
-# cache (`~/.cache/koji/packages/github.com/bia/toml@v1.4.0`), and `koji.sum` keeps the digest of
+# cache (`~/.cache/koji/packages/github.com/bia/toml@v1.4.0`); `koji.sum` keeps the digest of
 # each: a module whose files are not those of its digest is refused.
 #
 #     module github.com/ana/agenda
@@ -18,7 +18,7 @@
 # a directory instead, for working on it (only in the `koji.mod` of the program).
 #
 # An import of a module (`import toml from 'github.com/bia/toml'`) is its file named as the last
-# part of its path (`toml.kj` at the root of the repository), and an import of a path in it is the
+# part of its path (`toml.kj` at the root of the repository); an import of a path in it is the
 # file of that path (`github.com/bia/toml/parser` is `parser.kj`).
 
 import file
@@ -35,7 +35,7 @@ export type Replacement = {
     directory: string
 }
 
-# A `koji.mod`: its directory, and its lines as written (the commands rewrite them).
+# A `koji.mod`: its directory and its lines as written (the commands rewrite them).
 export type ModFile = {
     directory: string
     module: string
@@ -45,7 +45,7 @@ export type ModFile = {
     lines: string[]
 }
 
-# A module of the build: its path, its version ('' for the program and one replaced), and its
+# A module of the build: its path, its version ('' for the program and one replaced) and its
 # directory.
 export type Root = {
     path: string
@@ -53,7 +53,7 @@ export type Root = {
     directory: string
 }
 
-# The modules of the program being built (none outside a module), and the paths of those allowed
+# The modules of the program being built (none outside a module) and the paths of those allowed
 # to have foreign functions.
 export type Packages = {
     roots: Root[]
@@ -525,7 +525,7 @@ function readSums(path: string): Result[Map[string, string], string] {
 }
 
 # Chooses the versions of the modules a program requires (MVS), downloads those missing, checks
-# them against `koji.sum` (and adds the new ones to it), and gives the modules for the imports.
+# them against `koji.sum` (and adds the new ones to it) and gives the modules for the imports.
 export function prepare(mod: ModFile): Result[Packages, string] {
     mut selected: Map[string, string] = [:]
     mut visited: Set[string] = Set.from([])
@@ -633,7 +633,7 @@ export function isPackagePath(path: string): boolean {
     return '.' in first and '/' in path
 }
 
-# The file of an import of a module of a package, or why there is none.
+# The file of an import of a module of a package or why there is none.
 export function packageFile(packages: Packages, path: string): Result[string, string] {
     immut roots = packages.roots
     mut best = -1
@@ -667,7 +667,7 @@ function lastName(path: string): string {
     return parts[parts.length() - 1]
 }
 
-# Whether the file of a module may declare foreign functions: those of the program, and of the
+# Whether the file of a module may declare foreign functions: those of the program and of the
 # modules it allows.
 export function foreignAllowed(packages: Packages, path: string): Result[void, string] {
     immut roots = packages.roots
@@ -707,7 +707,7 @@ function currentModFile(): Result[ModFile, string] {
     return readModFile(found)
 }
 
-# `kojic add <path>[@version]`: requires a module (at its latest version, or the one given).
+# `kojic add <path>[@version]`: requires a module (at its latest version or the one given).
 export function addModule(given: string): Result[string, string] {
     mut mod = currentModFile()?
     immut at = match (given.indexOf('@')) {
@@ -759,7 +759,7 @@ export function updateModules(only: Option[string]): Result[string, string] {
     return Ok(changed.join('\n'))
 }
 
-# Writes the requirement in koji.mod (in place of the one of the module, or after the others), then
+# Writes the requirement in koji.mod (in place of the one of the module or after the others), then
 # prepares the build, which downloads it and adds it to koji.sum.
 function setRequirement(mut mod: ModFile, path: string, version: string): Result[void, string] {
     immut line = `require ${path} ${version}`

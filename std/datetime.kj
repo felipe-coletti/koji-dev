@@ -1,4 +1,4 @@
-# The `datetime` module: dates and times in UTC, and their text (see
+# The `datetime` module: dates and times in UTC and their text (see
 # doc/standard-library/datetime.md). A timestamp is a number of seconds since 0000-01-01 00:00:00
 # UTC, the epoch of Koji, in the proleptic Gregorian calendar (see `time`).
 

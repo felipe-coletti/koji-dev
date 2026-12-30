@@ -6,12 +6,12 @@
 # copy that ends with a zero byte, an int checked to fit its type of the system, a list of bytes as
 # a copy of its bytes, a handle as its address; an address of nothing (NULL) comes back as `None`.
 # A handle is a move-only value whose destructor runs when it is dropped. The functions of a block
-# with a `blocking` one run one at a time, and the `blocking` ones on a thread that helps
+# with a `blocking` one run one at a time and the `blocking` ones on a thread that helps
 # (koji:task) while other tasks are alive.
 
 import { TypeExpr, ForeignHandle, ForeignFunction } from 'parser.kj'
 
-# The module of a block: its text, and the names it gives the module of the block.
+# The module of a block: its text and the names it gives the module of the block.
 export type ForeignModule = {
     source: string
     names: string[]
@@ -26,7 +26,7 @@ type Crossing = {
 
 immut integers = ['int', 'CInt', 'CLong', 'CSize']
 
-# How a value of a written type crosses (as a parameter when `param`), or an error.
+# How a value of a written type crosses (as a parameter when `param`) or an error.
 function crossingOf(written: TypeExpr, handles: ForeignHandle[], param: boolean, isMut: boolean, what: string): Result[Crossing, string] {
     match (written) {
         Named(name) => {
@@ -76,7 +76,7 @@ function typeName(written: TypeExpr): string {
     }
 }
 
-# The module of a block of `library`, or an error (`line N: ...` is the parser's to place): with
+# The module of a block of `library` or an error (`line N: ...` is the parser's to place): with
 # `exclusive`, its functions run one at a time.
 export function foreignModule(library: string, handles: ForeignHandle[], functions: ForeignFunction[], exclusive: boolean): Result[ForeignModule, string] {
     immut serialized = exclusive
@@ -188,7 +188,7 @@ function helpers(): string {
     return text
 }
 
-# The `extern` of a function of the library, and the function of Koji around it.
+# The `extern` of a function of the library and the function of Koji around it.
 function functionText(each: ForeignFunction, handles: ForeignHandle[], serialized: boolean): Result[string, string] {
     mut rawParams: string[] = []
     mut rawTypes: string[] = []
@@ -281,7 +281,7 @@ function functionText(each: ForeignFunction, handles: ForeignHandle[], serialize
     immut marker = if (each.blocking) { 'blocking ' } else { '' }
     kojiParams.push('kojiPlace: Location')
     # The name of the `extern`, the same for the same function of the library with the same types
-    # in any block (and only then): the symbol, the name, and the types of the system.
+    # in any block (and only then): the symbol, the name and the types of the system.
     mut codes = ''
 
     for kind in rawTypes {

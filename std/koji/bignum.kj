@@ -254,7 +254,7 @@ export function subtractModulo(m: Modulus, out: Address, a: Address, b: Address)
     }
 }
 
-# Into the form of Montgomery (a R modulo p), and back out of it.
+# Into the form of Montgomery (a R modulo p) and back out of it.
 export function toForm(m: Modulus, out: Address, a: Address, t: Address) {
     multiply(m, out, a, m.squared, t)
 }

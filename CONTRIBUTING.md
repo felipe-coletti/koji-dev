@@ -1,15 +1,15 @@
 # Contributing to Koji
 
 Thank you for your interest in Koji. Bug reports, ideas, documentation, examples and code are all
-welcome. This guide shows how to build Koji, find your way in it, and send a change.
+welcome. This guide shows how to build Koji, find your way in it and send a change.
 
--   **A bug**: open an [issue](https://github.com/koji-language/koji/issues) with the version
-    (`kojic version`), your system, and the smallest program that shows it.
--   **An idea or a question about the language**: open an issue to talk about it before writing
-    code. A change of the language is a decision of design (see below), and it is easier to agree
+-   **A bug:** open an [issue](https://github.com/koji-language/koji/issues) with the version
+    (`kojic version`), your system and the smallest program that shows it.
+-   **An idea or a question about the language:** open an issue to talk about it before writing
+    code. A change of the language is a decision of design (see below): it is easier to agree
     on it first.
--   **A vulnerability**: do not open an issue; see [SECURITY.md](SECURITY.md).
--   **A fix, or a small improvement**: send a pull request.
+-   **A vulnerability:** do not open an issue; see [SECURITY.md](SECURITY.md).
+-   **A fix or a small improvement:** send a pull request.
 
 ## Building Koji
 
@@ -41,9 +41,9 @@ build/kojic test test/*.kj
 | `compiler/` | The compiler, `kojic`, written in Koji. |
 | `std/` | The standard library, written in Koji. `std/koji/` is the runtime and the internal modules, which programs cannot import. |
 | `compiler/stdlib.kj` | The sources of `std/`, which the compiler carries. Generated: do not edit it (see below). |
-| `test/` | The tests, written in Koji: `test/*.kj`, and the cases they run (`test/cases/`, `test/programs/`...). |
+| `test/` | The tests, written in Koji: `test/*.kj` and the cases they run (`test/cases/`, `test/programs/`...). |
 | `doc/` | The documentation, which the [site](https://koji-language.github.io/koji-website/) shows. `doc/design.md` keeps the reasons of the language, `doc/internals.md` those of the compiler. |
-| `bootstrap/` | The seed, the scripts that build and pack Koji, and the generators of the tables of the library (`bootstrap/generate/`). |
+| `bootstrap/` | The seed, the scripts that build and pack Koji and the generators of the tables of the library (`bootstrap/generate/`). |
 | `examples/` | Small programs, all checked by the tests. |
 | `editors/textmate/` | The grammar for editors (the extension of VS Code is [koji-vscode](https://github.com/koji-language/koji-vscode)). |
 | `bench/` | `bench/compiler.sh`: the speed of the compiler on its own source; `bench/run.sh`: the generated code against the same programs in Rust (`bench/programs/`). |
@@ -77,7 +77,7 @@ is the fastest way to see where a bug starts.
 
 ## Sending a change
 
-1.  Fork the repository, work on a branch of your fork made from `main`, and open the pull
+1.  Fork the repository, work on a branch of your fork made from `main` and open the pull
     request against `main`. The repository keeps `main` and the tags of the releases only.
 2.  Keep a pull request to one change: a fix, a feature, a cleanup. A large change goes easier as
     several small ones.
@@ -85,7 +85,7 @@ is the fastest way to see where a bug starts.
     -   `sh bootstrap/build.sh`, then `build/kojic test test/*.kj`: everything passes;
     -   `build/kojic fmt` on the files you changed, then `build/kojic run bootstrap/lint.kj`: CI
         checks that the code of Koji is in its style, that each file ends with a line break and
-        that none hides characters (those of the direction of text, of zero width), and lints the
+        that none hides characters (those of the direction of text, of zero width). It lints the
         Markdown with the rules of `.markdownlint.jsonc`;
     -   a test for what you fixed or added (see below);
     -   the documentation of what users see, in `doc/`;
@@ -96,7 +96,7 @@ is the fastest way to see where a bug starts.
 
 ### Tests
 
-Most tests are cases in files of text, in `test/cases/`: a program, and what it must do.
+Most tests are cases in files of text, in `test/cases/`: a program and what it must do.
 
 ```text
 ==== a_name_for_the_case
@@ -174,8 +174,8 @@ pull request is about.
 
 ## Changing the language
 
-Koji is a preview, and its design can still change, but each decision is kept in
-[doc/design.md](doc/design.md): what Koji does, why, and what was considered instead. A change of
+Koji is a preview: its design can still change, but each decision is kept in
+[doc/design.md](doc/design.md): what Koji does, why and what was considered instead. A change of
 the language, or of the way the standard library is shaped, adds or changes a decision there, in
 the same pull request. Open an issue first to talk about it: the reasons matter as much as the code.
 

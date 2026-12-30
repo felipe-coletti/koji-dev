@@ -1,5 +1,5 @@
 # `koji:rsa`: the verification of RSA signatures (RFC 8017), in the library of the runtime written in
-# Koji: certificates are signed with PKCS #1 v1.5, and the proof of a server with an RSA key in TLS
+# Koji: certificates are signed with PKCS #1 v1.5; the proof of a server with an RSA key in TLS
 # 1.3 with PSS (its salt as long as the digest). The signature to the power e modulo n (koji:bignum),
 # then its encoding checked. Everything here is public: no constant time is needed.
 
@@ -14,7 +14,7 @@ extern function setBytes(target: Address, value: int, size: CSize): Address from
 
 # The signature to the power e modulo n, as `size` bytes (those of n) at `out`; false when the
 # signature does not have that size or is not below n, or n is not a modulus of RSA (a leading zero
-# byte, or even: Montgomery's multiplication needs an odd one).
+# byte or even: Montgomery's multiplication needs an odd one).
 function publicOperation(signature: Address, signatureSize: int, modulus: Address, size: int, exponent: Address, exponentSize: int, out: Address): boolean {
     if (signatureSize != size or size == 0) { return false }
 

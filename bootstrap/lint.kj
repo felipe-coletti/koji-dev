@@ -1,4 +1,4 @@
-# Checks the files of the repository (those git knows) for what a review can miss, and exits with 1
+# Checks the files of the repository (those git knows) for what a review can miss and exits with 1
 # when one fails (the workflow Lint runs it). Run from the root, after bootstrap/build.sh:
 #
 #     build/kojic run bootstrap/lint.kj
@@ -15,7 +15,7 @@ import file
 import hash
 import system
 
-# Files of bytes, not text: the seeds, and the sessions of TLS that test/crypto.kj replays (which
+# Files of bytes, not text: the seeds and the sessions of TLS that test/crypto.kj replays (which
 # fail it if a byte changes).
 function binaryFile(path: string): boolean {
     if (path.startsWith('bootstrap/seed/')) { return true }

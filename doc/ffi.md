@@ -1,6 +1,6 @@
-# Foreign Functions
+# Foreign functions
 
-A `foreign` block declares functions of a library of the system, written in another language (C, or any language that gives functions with the calling conventions of the system), which the module then calls as functions of Koji.
+A `foreign` block declares functions of a library of the system, written in another language (C or any language that gives functions with the calling conventions of the system), which the module then calls as functions of Koji.
 
 ```koji
 foreign 'sqlite3' {
@@ -27,9 +27,9 @@ match (opened) {
 } # the database is closed here: `sqlite3_close` runs when `db` is dropped
 ```
 
--   The string is the name of the library: the program is linked with it (`libsqlite3.so`, by Koji's linker, in the directories of libraries of the system or of `LIBRARY_PATH`; `sqlite3.dll` on Windows; `libsqlite3.dylib` on macOS, or its stub in the SDK of macOS for a library of the system; for a library found only as an archive, by the linker of the system). `'c'` is the C library, which every program has.
--   A block is at the top level of a file, and its names are those of the module (to offer them to other modules, export functions of your own that call them).
--   A function has no body: it is the function of the library with the same name, or the one named by `from` (`function version(): string from 'sqlite3_libversion'`).
+-   The string is the name of the library: the program is linked with it (`libsqlite3.so`, by Koji's linker, in the directories of libraries of the system or of `LIBRARY_PATH`; `sqlite3.dll` on Windows; `libsqlite3.dylib` on macOS or its stub in the SDK of macOS for a library of the system; for a library found only as an archive, by the linker of the system). `'c'` is the C library, which every program has.
+-   A block is at the top level of a file; its names are those of the module (to offer them to other modules, export functions of your own that call them).
+-   A function has no body: it is the function of the library with the same name or the one named by `from` (`function version(): string from 'sqlite3_libversion'`).
 
 ## Types
 
@@ -48,7 +48,7 @@ A foreign function only takes and returns values that cross safely, converted by
 
 The values are copies: a function of the library never keeps a pointer into the memory of Koji.
 
-A `mut` parameter is one the function writes (a pointer for the library): an integer, a `float`, a `byte[]` (a buffer it fills, as long as the list), or an `Option` of a handle (a function that gives a handle through its arguments, as `sqlite3_open`; it becomes `None` when the library gives NULL).
+A `mut` parameter is one the function writes (a pointer for the library): an integer, a `float`, a `byte[]` (a buffer it fills, as long as the list) or an `Option` of a handle (a function that gives a handle through its arguments, as `sqlite3_open`; it becomes `None` when the library gives NULL).
 
 ```koji
 foreign 'c' {
@@ -61,13 +61,13 @@ getentropy(mut key, 16)
 
 ## Handles
 
-`type Name = handle(destructor)` declares the type of a pointer that the library gives and takes back: an open database, a stream, a context. It is opaque (only the library looks inside) and move-only, like a `File`: it has one owner, cannot be copied, and when it is dropped the destructor of the library runs (`sqlite3_close(pointer)`), once. A handle cannot be made in Koji: only a foreign function returns one.
+`type Name = handle(destructor)` declares the type of a pointer that the library gives and takes back: an open database, a stream, a context. It is opaque (only the library looks inside) and move-only, like a `File`: it has one owner and cannot be copied; when it is dropped the destructor of the library runs (`sqlite3_close(pointer)`), once. A handle cannot be made in Koji: only a foreign function returns one.
 
-A task cannot capture a handle (a copy of it would be a second owner): a task that needs the database opens its own, or one task owns it and the others send it what to do through a [channel](standard-library/task.md#channels).
+A task cannot capture a handle (a copy of it would be a second owner): a task that needs the database opens its own; or one task owns it and the others send it what to do through a [channel](standard-library/task.md#channels).
 
 ## Tasks
 
-A foreign function runs on the thread of the task that calls it: while it runs, the other [tasks](standard-library/task.md) of that thread wait (those of the other threads go on). A function marked `blocking` (one that waits for a disk, the network, a lock) runs on a thread that helps while other tasks are alive, and the task waits for it as for the network; several run at once, each on its own thread, so a task that waits to read a pipe does not keep another from writing to it.
+A foreign function runs on the thread of the task that calls it: while it runs, the other [tasks](standard-library/task.md) of that thread wait (those of the other threads go on). A function marked `blocking` (one that waits for a disk, the network, a lock) runs on a thread that helps while other tasks are alive; the task waits for it as for the network; several run at once, each on its own thread, so a task that waits to read a pipe does not keep another from writing to it.
 
 The functions of a block may so run on several threads at once, as most libraries of the system allow. For a library that does not (one with state of its own and no lock), mark the block `exclusive`: its functions then run one at a time, a task waiting for its turn as for a lock.
 
@@ -82,6 +82,6 @@ A `blocking` function of an `exclusive` block holds the library while it waits: 
 
 ## Safety
 
-The checks above keep the memory of Koji safe from what crosses. What Koji cannot check is the declaration itself: it must say what the function of the library takes and returns (a wrong declaration is as wrong as a wrong call in C). Keep the declarations next to the documentation of the library, and the safe functions that use them in the same module.
+The checks above keep the memory of Koji safe from what crosses. What Koji cannot check is the declaration itself: it must say what the function of the library takes and returns (a wrong declaration is as wrong as a wrong call in C). Keep the declarations next to the documentation of the library and the safe functions that use them in the same module.
 
-Foreign blocks are for libraries that Koji does not have: the standard library is written in Koji, and depends on nothing but the system.
+Foreign blocks are for libraries that Koji does not have: the standard library is written in Koji and depends on nothing but the system.

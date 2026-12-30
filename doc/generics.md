@@ -2,7 +2,7 @@
 
 A generic function or type works with values of any type. Its **type parameters** are written between brackets after its name, like the built-in `Option[T]` and `Result[T, E]`.
 
-## Generic Functions
+## Generic functions
 
 ```koji
 function first[T](items: T[]): Option[T] {
@@ -17,7 +17,7 @@ print(first([1, 2, 3])) # Some(1)
 print(first(['a'])) # Some('a')
 ```
 
-Type arguments are never written at the call: they come from the arguments, or from the type expected where the call is written.
+Type arguments are never written at the call: they come from the arguments or from the type expected where the call is written.
 
 ```koji
 function map[A, B](items: A[], f: (A) => B): B[] {
@@ -35,14 +35,14 @@ print(map([1, 2, 3], (x: int) => `#${x}`)) # ['#1', '#2', '#3']
 immut nothing: Option[int] = first([]) # T is int, from the expected type
 ```
 
-A generic function can be used as a value where a function type is expected: the expected type gives its type arguments. Without one, its type arguments are not known, and it is an error:
+A generic function can be used as a value where a function type is expected: the expected type gives its type arguments. Without one, its type arguments are not known; it is an error:
 
 ```koji
 immut firstInt: (int[]) => Option[int] = first # first[int]
 immut g = first # Error! the type arguments of 'first' are not known here
 ```
 
-## Generic Types
+## Generic types
 
 ```koji
 type Pair[A, B] = {
@@ -61,7 +61,7 @@ immut tree: Tree[int] = Node(1, Leaf, Leaf)
 
 Where a generic type is written, it needs its arguments: `Pair[string, int]`, not `Pair`. Aliases (`type Name = ...`) cannot have type parameters.
 
-## Methods of Generic Types
+## Methods of generic types
 
 The methods of a generic type see its type parameters, without repeating them:
 
@@ -89,9 +89,9 @@ function Pair.mapFirst[C](self, f: (A) => C): Pair[C, B] {
 print(p.mapFirst((n: int) => n * 10).first) # 10
 ```
 
-## What a Type Parameter Can Do
+## What a type parameter can do
 
-Inside a generic function or type, a value of type `T` can be stored, passed, returned, put in lists and other values, and printed (`print`, interpolation, `display()`, `debug()`). It has no fields, and no operators except the comparisons its constraint allows.
+Inside a generic function or type, a value of type `T` can be stored, passed, returned, put in lists and other values, and printed (`print`, interpolation, `display()`, `debug()`). It has no fields and no operators except the comparisons its constraint allows.
 
 To give a generic function any other behavior, pass it as a function, as `map` does with `f`.
 
@@ -101,7 +101,7 @@ A type parameter can require that its type supports comparisons, with `[T: const
 
 | Constraint | The type supports | Types |
 | --- | --- | --- |
-| `equatable` | `==`, `!=` and `in` | numbers, strings, booleans, and any type whose contents are equatable |
+| `equatable` | `==`, `!=` and `in` | numbers, strings, booleans and any type whose contents are equatable |
 | `orderable` | also `<`, `<=`, `>` and `>=` | `int`, `decimal`, `float` and `string` |
 
 ```koji
@@ -131,7 +131,7 @@ Generic types can have constraints too: `type Set[T: equatable] = { ... }` only 
 
 Outside generic code, `==` follows the same rule: comparing functions or files is an error.
 
-## Move-Only Values
+## Move-only values
 
 A type parameter stands for values that can be copied: the code of `function keep[T](value: T)` may copy `value`, so `keep(f)` with a `File` (or a value of a type with `drop`) is an error. A parameter declared `[take T]` also accepts [move-only values](memory.md#move-only-values): in the generic code, `T` follows their rules, so a `T` is moved, never copied, whatever type it becomes.
 
@@ -154,5 +154,5 @@ immut numbers: Box[int] = { value: 1 } # any type works
 ```
 
 -   A `take T` parameter cannot have a constraint: a move-only value is neither equatable nor orderable.
--   A function receives a `T` by borrowing it, like any value: to keep or return it, the parameter is `take value: T`, and the method is `take self`.
--   Without `take`, `Box[file.File]` is an error that says so. The built-in `Option`, `Result` and lists accept move-only values, and so do the values of a `Map` (its keys are equatable); see [the rules](memory.md#rules) for what changes.
+-   A function receives a `T` by borrowing it, like any value: to keep or return it, the parameter is `take value: T` and the method is `take self`.
+-   Without `take`, `Box[file.File]` is an error that says so. The built-in `Option`, `Result` and lists accept move-only values and so do the values of a `Map` (its keys are equatable); see [the rules](memory.md#rules) for what changes.

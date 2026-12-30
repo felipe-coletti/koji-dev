@@ -102,7 +102,7 @@ export function sha256(data: Address, size: int, out: Address) {
         at += 64
     }
 
-    # The last bytes, a 1 bit, zeros, and the size in bits on 8 bytes (one block or two).
+    # The last bytes, a 1 bit, zeros and the size in bits on 8 bytes (one block or two).
     immut tail = allocate(128)
     setBytes(tail, 0, 128)
     moveBytes(tail, offset(data, at), size - at)

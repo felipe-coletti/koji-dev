@@ -10,7 +10,7 @@ export type Token = {
     Decimal(text: string)
     # A float in hexadecimal (`0x1.8p1`), exactly the value it writes, and its text.
     Float(value: float, text: string)
-    # A number that cannot be one (`0x1.fffffffffffff8p0` has more digits than a float), and why.
+    # A number that cannot be one (`0x1.fffffffffffff8p0` has more digits than a float) and why.
     BadNumber(text: string, reason: string)
     StringLiteral(value: string)
     # The text between backticks, with its escapes and `${...}` (the parser splits it).
@@ -25,7 +25,7 @@ export type Token = {
     End
 }
 
-# A token, where it starts (its line and column), and the characters it takes in the source
+# A token, where it starts (its line and column) and the characters it takes in the source
 # (`start` to `end`: the text of an `assert` is shown from them).
 export type Spanned = {
     token: Token
@@ -204,7 +204,7 @@ function isHexDigit(c: char): boolean {
     return isDigit(c) or string(c).lower() in ['a', 'b', 'c', 'd', 'e', 'f']
 }
 
-# `0xff`, an int, or `0x1.8p1`, a float: hexadecimal digits, a point, and a power of 2.
+# `0xff`, an int, or `0x1.8p1`, a float: hexadecimal digits, a point and a power of 2.
 function Lexer.hexNumber(mut self): Token {
     mut text = `${self.at(0)}${self.at(1)}`
     self.advance()

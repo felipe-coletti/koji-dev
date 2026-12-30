@@ -244,7 +244,7 @@ function temporary(extension: string): string {
     return name
 }
 
-# The runtime library: where KOJI_RUNTIME says, or next to kojic (`bootstrap/build.sh` puts them
+# The runtime library: where KOJI_RUNTIME says or next to kojic (`bootstrap/build.sh` puts them
 # together).
 function runtimeLibrary(): Option[string] {
     match (system.env('KOJI_RUNTIME')) {
@@ -280,7 +280,7 @@ function linkNative(program: IrProgram, output: string): Result[void, string] {
 
     # Koji's linker (linker.kj, machlink.kj, pelink.kj), with the shared libraries of the blocks
     # `foreign`; the system's (KOJI_CC) when it cannot link the objects (KOJI_LINKER=koji to see
-    # why: a library found only as an archive, say), or with KOJI_LINKER=system.
+    # why: a library found only as an archive, say) or with KOJI_LINKER=system.
     immut chosen = variable('KOJI_LINKER', '')
 
     # The libraries it links always (the C library, its mathematics and its threads) may be named.
@@ -491,7 +491,7 @@ function linkWindowsOwn(object: byte[], runtime: string, output: string, dlls: M
 
 # The shared library of a block `foreign` (`foreign 'sqlite3'`: libsqlite3.so, in the directories of
 # libraries of the system or of LIBRARY_PATH), through the script of the linker it may be (as
-# libc.so is): its path, or '' when there is none.
+# libc.so is): its path or '' when there is none.
 function sharedLibrary(name: string, directories: string[]): string {
     mut all = directories
 
@@ -550,7 +550,7 @@ function linkOwn(object: byte[], runtime: string, output: string, foreign: strin
         objects.push(member)
     }
 
-    # The libraries, and the symbols they define (found in the directories of libraries of the
+    # The libraries and the symbols they define (found in the directories of libraries of the
     # system).
     mut libraries: string[] = []
     mut provided: Set[string] = Set.from([])
@@ -559,7 +559,7 @@ function linkOwn(object: byte[], runtime: string, output: string, foreign: strin
     for name in ['libc.so.6', 'libpthread.so.0'] {
         mut found = ''
 
-        # Those of arm64 (on another system, those of its tools for arm64), or of x86-64.
+        # Those of arm64 (on another system, those of its tools for arm64) or of x86-64.
         immut directories = if (targetArm()) { ['/lib/aarch64-linux-gnu', '/usr/lib/aarch64-linux-gnu', '/usr/aarch64-linux-gnu/lib'] } else { ['/lib/x86_64-linux-gnu', '/usr/lib/x86_64-linux-gnu', '/lib64', '/usr/lib64', '/lib', '/usr/lib'] }
 
         for directory in directories {
@@ -567,7 +567,7 @@ function linkOwn(object: byte[], runtime: string, output: string, foreign: strin
         }
 
         # The threads may be in the C library itself (glibc 2.34 and later). Libraries that are
-        # not here (those of another processor, when Koji builds for it): named all the same, and
+        # not here (those of another processor, when Koji builds for it): named all the same and
         # the symbols the program needs from them left to the dynamic loader to find.
         if (found == '') {
             if (name != 'libpthread.so.0') {
@@ -732,8 +732,8 @@ function runProgram(args: string[]) {
     system.exit(if (code < 0) { 1 } else { code })
 }
 
-# The `.kj` files of `name`: itself, or those of a directory and its directories (sorted; those
-# whose names start with a dot left out, and the links to directories not followed, which may lead
+# The `.kj` files of `name`: itself or those of a directory and its directories (sorted; those
+# whose names start with a dot left out and the links to directories not followed, which may lead
 # back up).
 function sourceFiles(name: string, mut files: string[]) {
     match (file.list(name)) {

@@ -24,14 +24,14 @@ export type RegisterSet = {
 }
 
 export type Allocation = {
-    # For each virtual register, its register, or -1 when it is in a slot (`spills`).
+    # For each virtual register, its register or -1 when it is in a slot (`spills`).
     registers: int[]
-    # For each virtual register in a slot, its number among the slots of spills, or -1.
+    # For each virtual register in a slot, its number among the slots of spills or -1.
     spills: int[]
     spillCount: int
     # The registers calls keep that the function uses (it saves them).
     used: int[]
-    # The ranges (positions) of the virtual registers, and where each block starts (see
+    # The ranges (positions) of the virtual registers and where each block starts (see
     # `positionOf`).
     first: int[]
     last: int[]
@@ -183,7 +183,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         position += 2 * (block.instructions.length() + 1)
     }
 
-    # Liveness over the blocks: read before written in a block, and written there.
+    # Liveness over the blocks: read before written in a block and written there.
     mut reads: int[][] = []
     mut writes: int[][] = []
 
@@ -320,7 +320,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
         }
     }
 
-    # In order, and the whole range of each (from its first position to its last).
+    # In order and the whole range of each (from its first position to its last).
     mut first: int[] = []
     mut last: int[] = []
 
@@ -508,7 +508,7 @@ export function allocate(code: MFunctionCode, set: RegisterSet): Allocation {
     # Those of two floats take two slots: the second (the lower word) their low lane, the first
     # their high one, so that the low lane is where a float would be.
     immut lanes = laneRegisters(code)
-    # The ranges that hold their registers at the start of the one being allocated (`active`),
+    # The ranges that hold their registers at the start of the one being allocated (`active`)
     # and those that have started and hold theirs again later, free between (`inactive`); for
     # each, the first of its pieces not ended before that start.
     mut active: int[] = []

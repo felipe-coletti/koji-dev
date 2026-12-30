@@ -2,7 +2,7 @@
 
 Functions allow you to encapsulate logic, making your code reusable and easier to maintain.
 
-## Basic Syntax
+## Basic syntax
 
 ```koji
 function sum(a: int, b: int): int {
@@ -30,7 +30,7 @@ function max(a: int, b: int): int {
 }
 ```
 
-## Anonymous Functions
+## Anonymous functions
 
 ```koji
 immut double = (x: int): int => {
@@ -40,7 +40,7 @@ immut double = (x: int): int => {
 print(double(10)) # 20
 ```
 
-When the body is a single expression, the braces and `return` can be left out, and the return type is inferred:
+When the body is a single expression, the braces and `return` can be left out; the return type is inferred:
 
 ```koji
 immut triple = (x: int) => x * 3
@@ -62,7 +62,7 @@ function twice(f: (int) => int, x: int): int {
 print(twice((x) => x + 1, 5)) # 7
 ```
 
-## Capturing Variables
+## Capturing variables
 
 A function created inside another function sees the `immut` variables and the parameters around it: it holds their values, which never change. It cannot see a `mut` variable around it, which could change after the function is made: give its value to an `immut` variable first, which says which value the function sees, or pass it as a parameter.
 
@@ -87,7 +87,7 @@ function count(): int {
 }
 ```
 
-A function declared with `function` inside another is a function created there too: it sees the same variables, and it can call itself. Like an anonymous function, it cannot have `mut` or `take` parameters, nor type parameters: declare such a function at the top level.
+A function declared with `function` inside another is a function created there too: it sees the same variables and can call itself. Like an anonymous function, it cannot have `mut` or `take` parameters, nor type parameters: declare such a function at the top level.
 
 ```koji
 function digits(n: int, base: int): int {
@@ -102,7 +102,7 @@ function digits(n: int, base: int): int {
 print(digits(255, 16)) # 2
 ```
 
-Functions read the `immut` variables at the top level of a module where they are. A `mut` variable at the top level belongs to the code at the top of its module: a function cannot read or change it, since [tasks](standard-library/task.md) on other threads may run the function at the same time. A function takes what it needs as a parameter, and gives back what changed (or changes a [`mut` parameter](#mut-parameters)):
+Functions read the `immut` variables at the top level of a module where they are. A `mut` variable at the top level belongs to the code at the top of its module: a function cannot read or change it, since [tasks](standard-library/task.md) on other threads may run the function at the same time. A function takes what it needs as a parameter and gives back what changed (or changes a [`mut` parameter](#mut-parameters)):
 
 ```koji
 immut rate = 2
@@ -123,9 +123,9 @@ print(total) # 2
 
 What several functions change together goes in a cell of [`task.shared`](standard-library/task.md), which tasks change one at a time.
 
-## Parameters Are Read-Only
+## Parameters are read-only
 
-Arguments are copies (see [Values and Memory](memory.md)): a function cannot change the caller's variables, except through [`mut`](#mut-parameters). A function cannot change its parameters, or their contents either:
+Arguments are copies (see [Values and memory](memory.md)): a function cannot change the caller's variables, except through [`mut`](#mut-parameters). A function cannot change its parameters or their contents either:
 
 ```koji
 function clear(items: int[]) {
@@ -133,9 +133,9 @@ function clear(items: int[]) {
 }
 ```
 
-## `mut` Parameters
+## `mut` parameters
 
-A parameter marked `mut` can be changed, and the change is visible to the caller when the function returns. The call repeats `mut`, so it is clear where a variable may change:
+A parameter marked `mut` can be changed; the change is visible to the caller when the function returns. The call repeats `mut`, so it is clear where a variable may change:
 
 ```koji
 function reset(mut n: int) {
@@ -161,12 +161,12 @@ print(numbers) # [11, 2, 3]
 
 -   Only a `mut` variable (not an `immut`), or a field or element of one, can be passed as `mut`: `reset(mut person.age)`, `reset(mut numbers[0])`.
 -   The argument must have exactly the type of the parameter: an `int` variable cannot be passed as `mut x: float`.
--   A function with `mut` parameters can only be called, not stored in a variable, and anonymous functions cannot have `mut` parameters.
--   Methods use `mut self` instead, and their call has no marker (`counter.increment()`); see [Custom Types](custom-types.md#methods).
+-   A function with `mut` parameters can only be called, not stored in a variable; anonymous functions cannot have `mut` parameters.
+-   Methods use `mut self` instead; their call has no marker (`counter.increment()`); see [Custom types](custom-types.md#methods).
 
-## `take` Parameters
+## `take` parameters
 
-A parameter marked `take` takes ownership of its argument, which moves into the function. It matters for move-only values, such as files: see [Values and Memory](memory.md#taking-ownership).
+A parameter marked `take` takes ownership of its argument, which moves into the function. It matters for move-only values, such as files: see [Values and memory](memory.md#taking-ownership).
 
 ```koji
 function Logger.create(take out: file.File): Logger {
@@ -174,7 +174,7 @@ function Logger.create(take out: file.File): Logger {
 }
 ```
 
-## Methods and Associated Functions
+## Methods and associated functions
 
 A function prefixed with a type is part of that type. With `self` as the first parameter, it is a **method**, called on a value; without `self`, it is an **associated function**, called on the type (useful for constructors):
 
@@ -197,4 +197,4 @@ immut person = Person.create('John')
 person.greet() # Hello, I'm John!
 ```
 
-See [Custom Types](custom-types.md#methods) for the rules.
+See [Custom types](custom-types.md#methods) for the rules.

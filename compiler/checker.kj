@@ -86,7 +86,7 @@ type Symbol = {
     borrowed: Option[string]
     # A copy of a variable with a narrower type (`if (x is Some)`): moving it moves the original.
     narrowed: boolean
-    # For a generic function: the number of its type parameters, and their constraints.
+    # For a generic function: the number of its type parameters and their constraints.
     generics: int
     constraints: int[]
     # The id of the `VarDecl` that declared it.
@@ -120,7 +120,7 @@ type TypeRef = {
 type Scope = {
     vars: Map[string, Symbol]
     types: Map[string, TypeRef]
-    # Its local variables not read yet (an error at its end), and the number of errors when it
+    # Its local variables not read yet (an error at its end) and the number of errors when it
     # began (after an error in it, a variable may only seem unread).
     unread: Map[string, Unread]
     errors: int
@@ -133,7 +133,7 @@ function emptyScope(): Scope {
 }
 
 # A local variable not read yet: how it was declared (`variable`, `for`, `for mut <list>` or
-# `match`), where, and whether it was changed.
+# `match`), where and whether it was changed.
 type Unread = {
     kind: string
     span: Span
@@ -218,7 +218,7 @@ type ModuleState = {
     path: string
     dir: string
     line: int
-    # The node being checked (an error points at it), and the lines of the file (to show them).
+    # The node being checked (an error points at it) and the lines of the file (to show them).
     span: Span
     lines: string[]
     moved: Moves
@@ -232,7 +232,7 @@ type ModuleState = {
     # Its `unsafe mut` variables, which its functions may use.
     unsafeVariables: Set[string]
     # The declaration of its top level being checked (a function, `Point.move`; '' for the code of
-    # the top level), and what each one uses of the others (by their names).
+    # the top level) and what each one uses of the others (by their names).
     inside: string
     uses: Map[string, Set[string]]
 }
@@ -259,7 +259,7 @@ export type TryWrap = {
     variant: string
 }
 
-# A loaded module: its path, how messages name it, and its statements.
+# A loaded module: its path, how messages name it and its statements.
 export type LoadedModule = {
     path: string
     display: string
@@ -273,7 +273,7 @@ export type Tables = {
     # Variables read by moving them out (`g = f` reads `f`).
     moves: Set[int]
     # Fields moved out of a variable that owns its value (`box.value` in `Box.unwrap(take self)`):
-    # the variable is taken whole, and its other fields are dropped.
+    # the variable is taken whole; its other fields are dropped.
     fieldMoves: Set[int]
     # Declarations of a variable that owns a move-only value: it is dropped at the end of its block.
     declares: Set[int]
@@ -349,8 +349,8 @@ type Checker = {
     methods: Map[string, MethodInfo]
     # The argument types of the last built-in call checked.
     lastArgTypes: Type[]
-    # The errors found (the check goes on after one, statement by statement), and the declarations
-    # of the variables that failed, declared all the same (with the type written, or unknown).
+    # The errors found (the check goes on after one, statement by statement) and the declarations
+    # of the variables that failed, declared all the same (with the type written or unknown).
     errors: string[]
     recovered: Set[int]
     # The arguments of the built-in function being checked (its errors point at them).
@@ -358,9 +358,9 @@ type Checker = {
     # The type arguments of the last generic call checked, until the call records them.
     typeArgs: Option[Type[]]
     # The node of the variable at the root of the assignment target being checked: it is not
-    # read (`points` in `points[i].x = 1`), or -1.
+    # read (`points` in `points[i].x = 1`) or -1.
     writeRoot: int
-    # The object of the method call being checked (`items` in `items.push(x)`), and whether the
+    # The object of the method call being checked (`items` in `items.push(x)`) and whether the
     # variable at its root was unread before its type was checked: a method that changes it does
     # not read it.
     receiver: Option[Receiver]
@@ -728,7 +728,7 @@ export function sourceError(path: string, error: file.FileError): string {
     }
 }
 
-# The place of the first byte of `path` that does not start a sequence of UTF-8, and that byte.
+# The place of the first byte of `path` that does not start a sequence of UTF-8 and that byte.
 function notUtf8(path: string): string {
     immut advice = 'save it as UTF-8'
     immut bytes = match (file.open(path, file.Read)) {
@@ -760,9 +760,9 @@ function notUtf8(path: string): string {
     return `${path}: the file is not UTF-8; ${advice}`
 }
 
-# The length of the sequence of UTF-8 at `at` (a character), or 0 when there is none: a first
+# The length of the sequence of UTF-8 at `at` (a character) or 0 when there is none: a first
 # byte that cannot start one, a byte after it out of its range (no overlong forms, no surrogates,
-# nothing above U+10FFFF), or the end of the file before its last byte.
+# nothing above U+10FFFF) or the end of the file before its last byte.
 function utf8Size(bytes: byte[], at: int): int {
     immut first = int(bytes[at])
 
@@ -815,7 +815,7 @@ function readSource(path: string): Result[string, file.FileError] {
 }
 
 # Turns `line N: message` into `file:N: message`.
-# A message of the parser (`line 3:12: message`, or `line 3: message`) with the file instead.
+# A message of the parser (`line 3:12: message` or `line 3: message`) with the file instead.
 function prefixError(file: string, message: string): string {
     immut place = parserPlace(message)
 
@@ -825,7 +825,7 @@ function prefixError(file: string, message: string): string {
     return `${file}:${place.line}${column}: ${place.text}`
 }
 
-# Where a message of the parser is: its line and column (0 when it gives none), and its text.
+# Where a message of the parser is: its line and column (0 when it gives none) and its text.
 type ParserPlace = {
     line: int
     column: int
@@ -886,7 +886,7 @@ function Checker.failure(self, message: string): string {
 }
 
 # The message of a check stopped with its errors already kept: after an imported module with
-# errors (its names would all be errors too), or after `errorLimit` errors.
+# errors (its names would all be errors too) or after `errorLimit` errors.
 immut stopChecking = '\0stop'
 immut errorLimit = 20
 
@@ -932,7 +932,7 @@ function Checker.restoreState(mut self, saved: SavedState) {
 }
 
 # After an error in a statement: a variable it declares is declared all the same, with the type
-# written, or unknown (which no later use reports), so that its uses are not errors too.
+# written or unknown (which no later use reports), so that its uses are not errors too.
 function Checker.recover(mut self, statement: Node) {
     immut declaration = unlocated(statement)
 
@@ -962,7 +962,7 @@ function Checker.recover(mut self, statement: Node) {
     }
 }
 
-# The errors of a check, one after the other, and how many when there are several.
+# The errors of a check, one after the other and how many when there are several.
 function report(errors: string[], stopped: boolean): string {
     mut text = errors.join('\n\n')
 
@@ -1034,7 +1034,7 @@ function Checker.pushScope(mut self) {
 }
 
 # A local variable of the current scope, which must be read before its end. Not those of the
-# module (they may be read by its functions, or exported), nor `_`, nor a move-only value: holding
+# module (they may be read by its functions or exported), nor `_`, nor a move-only value: holding
 # it until the end of the scope, where it is dropped, is a use (a connection kept open).
 function Checker.noteLocal(mut self, name: string, kind: string, ty: Type) {
     if (name.startsWith('_') or self.lastScope() <= 1 or self.isMoveOnly(ty)) { return }
@@ -1088,7 +1088,7 @@ function targetRoot(target: Node): Option[Node] {
 }
 
 # Every local variable of the current scope must be read by its end: one that is not is left
-# over, or a mistake (a change to a copy, which is lost).
+# over or a mistake (a change to a copy, which is lost).
 function Checker.ensureRead(mut self): Result[void, string] {
     immut scope = self.state.scopes[self.lastScope()]
 
@@ -1252,7 +1252,7 @@ function Checker.ensureNotCaptured(self, name: string): Result[void, string] {
     }
 }
 
-# Gives a better-known type to a variable, and records it for the compiler.
+# Gives a better-known type to a variable and records it for the compiler.
 function Checker.setVariableType(mut self, name: string, ty: Type) {
     match (self.scopeOf(name)) {
         Some(index) => {
@@ -1285,7 +1285,7 @@ function Checker.declare(mut self, name: string, symbol: Symbol): Result[void, s
 }
 
 # Every variable of the current scope must have a known type by its end (`mut items = []` needs
-# a later `items.push(1)`, or an annotation).
+# a later `items.push(1)` or an annotation).
 function Checker.ensureInferred(mut self): Result[void, string] {
     immut scope = self.state.scopes[self.lastScope()]
     mut found: Option[string] = None
@@ -1362,14 +1362,14 @@ function Checker.setLine(mut self, node: Node) {
 
 # Modules
 
-# The statements of a module checked, and what it exports.
+# The statements of a module checked and what it exports.
 function Checker.moduleBody(mut self, statements: Node[], display: string): Result[ModuleInfo, string] {
     immut before = self.errors.length()
     self.checkStatements(statements, None)?
     self.ensureInferred()?
 
     # After an error, an import may only seem unused. The modules the compiler writes are left
-    # out: that of the library imports its modules only to compile them (see `checkLibrary`), and
+    # out: that of the library imports its modules only to compile them (see `checkLibrary`);
     # those of foreign blocks have the same imports each (compiler/foreign.kj).
     immut written = self.state.path == 'std:library' or self.state.path.startsWith(foreignPath(''))
 
@@ -1629,7 +1629,7 @@ function findInTypes(types: Type[], ids: Set[int]): Option[int] {
 }
 
 # The module `path` names: one of the standard library in the runtime, one written in Koji that
-# the compiler carries (std/), or a file, checked the first time.
+# the compiler carries (std/) or a file, checked the first time.
 function Checker.importedModule(mut self, given: string): Result[int, string] {
     # `koji:os` and `koji:host`: the modules of the system compiled for (see `systemModule`).
     immut path = resolvedModule(given)
@@ -1770,7 +1770,7 @@ function Checker.importNames(mut self, moduleId: int, wanted: string[]): Result[
 }
 
 # Every function, method, type and variable of the top level that the module does not export must
-# be used by it: reached from the code of the top level, or from what it exports, through what
+# be used by it: reached from the code of the top level or from what it exports, through what
 # each one uses (functions that only use each other are not). One that is not is left over, as a
 # local variable never read is. Not a test, nor a name that starts with `_`, nor a function the
 # code the compiler makes calls, nor the methods it calls itself (`drop`, `display`).
@@ -1952,7 +1952,7 @@ function inWords(names: string[]): string {
 }
 
 # Whether a type is written outside the lines `skipped` (its declaration, the first lines of its
-# methods, the declarations not used): its name, or the name of one of its variants.
+# methods, the declarations not used): its name or the name of one of its variants.
 function typeWritten(name: string, definition: TypeDef, skipped: int[], written: Map[string, int[]]): boolean {
     mut names = [name]
 
@@ -2492,7 +2492,7 @@ function Checker.hoist(mut self, statements: Node[]): Result[void, string] {
     return Ok()
 }
 
-# `extern function sqrt(x: float): float`: only in the standard library, and only with values a C
+# `extern function sqrt(x: float): float`: only in the standard library and only with values a C
 # function takes as they are (`int`, `CInt`, `float`, `boolean`, `Address`).
 function Checker.declareExtern(mut self, name: string, params: Param[], returns: Option[TypeExpr]): Result[void, string] {
     if (not self.state.path.startsWith('std:')) { return Err(self.failure("'extern' functions are only for the standard library")) }
@@ -2521,7 +2521,7 @@ function Checker.declareExtern(mut self, name: string, params: Param[], returns:
     return self.declare(name, valueSymbol(ty, true))
 }
 
-# `extern function name(...) { ... }`: only in the standard library, and with values C has.
+# `extern function name(...) { ... }`: only in the standard library and with values C has.
 function Checker.checkForC(mut self, declaration: Node): Result[void, string] {
     immut name = match (unlocated(declaration).kind) {
         FunctionDecl(name, _, _, _, _, _) => name
@@ -2616,7 +2616,7 @@ function Checker.internalModule(mut self, path: string): Result[int, string] {
 
 # The functions of modules written in Koji that the compiler checks: `math.abs` and the others of
 # `math` for several types of numbers (it calls the function of std/math.kj for their type,
-# `absInt`...), and `system.exit`, which never returns.
+# `absInt`...) and `system.exit`, which never returns.
 function Checker.addBuiltins(mut self, path: string, id: int) {
     immut members = match (path) {
         'math' => ['abs', 'sqrt', 'pow', 'root', 'floor', 'ceil', 'round']
@@ -2985,7 +2985,7 @@ function unify(pattern: Type, actual: Type, mut generic: Type[]) {
 }
 
 # Whether `ty` meets `constraint`: a type is equatable when everything it holds is (no functions,
-# no move-only values), and orderable when it is a number, a string or a char.
+# no move-only values) and orderable when it is a number, a string or a char.
 function Checker.satisfies(mut self, ty: Type, constraint: int): boolean {
     if (constraint <= unconstrained) { return true }
 
@@ -3360,7 +3360,7 @@ function hasVariableTail(node: Node): boolean {
 }
 
 # Moves the value out of the variable `name` (read by `node`).
-# `box.value` moved out of `box`, a variable that owns its value: `box` is moved, and its other
+# `box.value` moved out of `box`, a variable that owns its value: `box` is moved; its other
 # fields are dropped. Not out of a value of a type with `drop`, which runs on the whole value.
 function Checker.moveField(mut self, value: Node, object: Node, field: string, ty: Type): Result[void, string] {
     immut copied = `a value of type ${self.show(ty)} cannot be copied out of a field or an element (it is move-only)`
@@ -3488,7 +3488,7 @@ function isPlace(node: Node): boolean {
     }
 }
 
-# The moves of a branch of an `if` or a `match`, and whether it ends the function or the loop.
+# The moves of a branch of an `if` or a `match` and whether it ends the function or the loop.
 type Branch = {
     moved: Moves
     diverges: boolean
@@ -3533,7 +3533,7 @@ function Checker.checkStatements(mut self, statements: Node[], expected: Option[
         immut saved = self.savedState()
         immut checked = self.checkStatement(statement, if (isLast) { expected } else { None })
 
-        # An error: kept, and the check goes on with the next statement.
+        # An error: kept; the check goes on with the next statement.
         match (checked) {
             Ok(found) => tail = found
             Err(message) => {
@@ -3910,7 +3910,7 @@ function Checker.checkAssign(mut self, node: Node, target: Node, op: string, val
             self.noteChange(name)
 
             if (self.isMoveOnly(symbol.ty)) {
-                # The old value is dropped, and a moved variable gets a value again.
+                # The old value is dropped; a moved variable gets a value again.
                 self.tables.replaces.add(nodeId(node))
 
                 match (self.scopeOf(name)) {
@@ -4119,7 +4119,7 @@ function cannotChange(name: string, receiver: Option[string]): string {
     }
 }
 
-# What can be passed as `mut`, or a `mut self` method called on (`receiver` is the method): a
+# What can be passed as `mut` or a `mut self` method called on (`receiver` is the method): a
 # `mut` variable, or a field or an element of one. Returns its type.
 function Checker.checkMutPlace(mut self, place: Node, receiver: Option[string]): Result[Type, string] {
     if (receiver is None) { return self.checkMutPlaceIn(place, receiver) }
@@ -4351,7 +4351,7 @@ function Checker.checkFunction(mut self, name: string, params: Param[], signatur
         }
     }
 
-    # The value of the last expression is returned (moved out), or dropped when the function
+    # The value of the last expression is returned (moved out) or dropped when the function
     # returns nothing.
     match (tail) {
         Some(last) => {
@@ -4451,7 +4451,7 @@ function Checker.expressionType(mut self, node: Node, expected: Option[Type]): R
             self.state.line = line
             return self.checkExpression(statement, expected)
         }
-        # `255` is a byte where a byte is expected, and a `U128` where one is.
+        # `255` is a byte where a byte is expected and a `U128` where one is.
         IntLiteral(value) => {
             if (expected == Some(U128Type)) {
                 if (value < 0) { return Err(self.failure(`${value} is not a U128 (it is negative)`)) }
@@ -5222,7 +5222,7 @@ function Checker.checkIdentifier(mut self, name: string, expected: Option[Type])
     }
 
     # A generic function used as a value takes its type arguments from the expected type:
-    # `immut f: (int[]) => Option[int] = first`, or a parameter's type.
+    # `immut f: (int[]) => Option[int] = first` or a parameter's type.
     if (symbol.generics > 0) {
         mut generic = unknowns(symbol.generics)
 
@@ -5252,7 +5252,7 @@ function Checker.checkIdentifier(mut self, name: string, expected: Option[Type])
 }
 
 # The name of `ty` if it is an opaque type declared in another module: its fields cannot be read
-# or written here, and it cannot be built with a literal.
+# or written here; it cannot be built with a literal.
 function Checker.hiddenType(self, ty: Type): Option[string] {
     return match (ty) {
         NamedType(id, _) => match (self.tables.opaque.get(id)) {
@@ -5882,7 +5882,7 @@ function Checker.checkConstructor(mut self, id: int, variantName: string, args: 
 }
 
 # `items.push(x)`, `items.pop()`... The methods that change the list need a variable that can
-# change (like `mut self`), and change it in place.
+# change (like `mut self`) and change it in place.
 function Checker.checkListMethod(mut self, callee: Node, object: Node, item: Type, name: string, args: Node[]): Result[Type, string] {
     if (name != 'indexOf') {
         self.checkMutPlace(object, Some(name))?
@@ -5945,7 +5945,7 @@ function Checker.checkListMethod(mut self, callee: Node, object: Node, item: Typ
 }
 
 # `items.map((x) => x * 2)`, `items.filter(...)`, `items.reduce(0, (sum, x) => sum + x)`...: the
-# function takes the items (its parameters need no types), and the result of `map` and `reduce`
+# function takes the items (its parameters need no types); the result of `map` and `reduce`
 # is the type it returns.
 function Checker.checkListFunctionMethod(mut self, item: Type, name: string, args: Node[]): Result[Type, string] {
     self.coreModule()?
@@ -6062,7 +6062,7 @@ function Checker.mapOf(self, key: Type, value: Type): Type {
     return NamedType(self.builtins.map, [key, value])
 }
 
-# `['Ana': 30, 'Bia': 25]`, or `[:]`.
+# `['Ana': 30, 'Bia': 25]` or `[:]`.
 function Checker.checkMapLiteral(mut self, entries: Entry[], expected: Option[Type]): Result[Type, string] {
     mut keyType = UnknownType
     mut valueType = UnknownType
@@ -6342,7 +6342,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.arity(name, types, 1, 1)?
             return Ok(StringType)
         }
-        # `char(72)`: the character with that code, or `None` if no character has it (`charOf` of
+        # `char(72)`: the character with that code or `None` if no character has it (`charOf` of
         # std/koji/core.kj).
         'char' => {
             self.coreModule()?
@@ -6420,7 +6420,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [IntType, IntType])?
             return Ok(StringType)
         }
-        # The references to a string, and the bytes its block holds.
+        # The references to a string and the bytes its block holds.
         other if (other == 'unsafe.stringReferences' or other == 'unsafe.stringCapacity') => {
             self.checkExactly(name, types, [s])?
             return Ok(IntType)
@@ -6435,7 +6435,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [U128Type])?
             return Ok(FloatType)
         }
-        # The 64 bits of a float, and the float of 64 bits (a move between registers).
+        # The 64 bits of a float and the float of 64 bits (a move between registers).
         'unsafe.floatBits' => {
             self.checkExactly(name, types, [FloatType])?
             return Ok(IntType)
@@ -6450,7 +6450,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [FloatType])?
             return Ok(FloatType)
         }
-        # The product of the low words of two U128 (one multiplication of 64 bits by 64), and the
+        # The product of the low words of two U128 (one multiplication of 64 bits by 64) and the
         # quotient of the low words (one unsigned division of 64 bits by 64; the divisor not 0).
         other if (other == 'unsafe.wordProduct' or other == 'unsafe.wordQuotient') => {
             self.checkExactly(name, types, [U128Type, U128Type])?
@@ -6460,7 +6460,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.checkExactly(name, types, [U128Type])?
             return Ok(IntType)
         }
-        # The two words of a decimal (see std/koji/decimal.kj), and the decimal of two words.
+        # The two words of a decimal (see std/koji/decimal.kj) and the decimal of two words.
         other if (other == 'unsafe.decimalLow' or other == 'unsafe.decimalHigh') => {
             self.checkExactly(name, types, [DecimalType])?
             return Ok(IntType)
@@ -6491,7 +6491,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
         # A round of AES (aesenc: ShiftRows, SubBytes, MixColumns, then the round key), its last round
         # (aesenclast, without MixColumns), the product without carries of two words (pclmulqdq), the
         # bytes of a word in the other order (bswap), the zeros after the last bit set of a word (64
-        # for none), and whether the processor has them.
+        # for none) and whether the processor has them.
         other if (other == 'unsafe.aesRound' or other == 'unsafe.aesLastRound') => {
             self.checkExactly(name, types, [U128Type, U128Type])?
             return Ok(U128Type)
@@ -6559,7 +6559,7 @@ function Checker.checkBuiltinCall(mut self, name: string, args: Node[], expected
             self.expectArg(name, 1, IntType, types[1])?
             return Ok(VoidType)
         }
-        # `sharedGet(items, 0)`: a copy of an item of a list that several values share, and
+        # `sharedGet(items, 0)`: a copy of an item of a list that several values share;
         # `sharedSet(items, 0, value)` changes it in place, for all of them (the cells of
         # std/task.kj: the list is never changed otherwise).
         'unsafe.sharedGet' => {
@@ -7072,7 +7072,7 @@ function Checker.mentioned(self, rows: Pattern[][], first: Type, name: string): 
 }
 
 # The classic usefulness check on a pattern matrix: an example of values (one per column) that no
-# row matches, or `None` when the rows are exhaustive.
+# row matches or `None` when the rows are exhaustive.
 function Checker.missingPattern(self, types: Type[], rows: Pattern[][]): Option[string[]] {
     if (types.length() == 0) {
         if (rows.length() == 0) { return Some([]) }
@@ -7235,7 +7235,7 @@ export function checkLibrary(): Result[Program, string] {
     return checker.finished(result)
 }
 
-# The program checked, or the report of its errors.
+# The program checked or the report of its errors.
 function Checker.finished(mut self, result: Result[int, string]): Result[Program, string] {
     mut stopped = false
 
@@ -7256,7 +7256,7 @@ function Checker.finished(mut self, result: Result[int, string]): Result[Program
 }
 
 # What the checker found in a text (for `kojic lsp`, which checks what an editor holds, saved or
-# not): the program, whatever its errors (its tables hold the types of what was checked), and the
+# not): the program, whatever its errors (its tables hold the types of what was checked) and the
 # errors, each as `kojic check` shows it.
 export type Checked = {
     program: Program

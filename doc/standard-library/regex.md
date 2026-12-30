@@ -1,6 +1,6 @@
 # Regex
 
-The `regex` module provides regular expressions for searching, validation, and string manipulation. `Regex` is an [opaque type](../modules-and-imports.md#opaque-types): it is made by `compile` only, and shown as `<regex '[0-9]+'>`.
+The `regex` module provides regular expressions for searching, validation and string manipulation. `Regex` is an [opaque type](../modules-and-imports.md#opaque-types): it is made by `compile` only and shown as `<regex '[0-9]+'>`.
 
 ## Import
 
@@ -8,13 +8,13 @@ The `regex` module provides regular expressions for searching, validation, and s
 import regex
 ```
 
-## Compiling a Pattern
+## Compiling a pattern
 
 ```koji
 regex.compile(pattern: string) -> Result[Regex, RegexError]
 ```
 
-A pattern is compiled once, and the resulting `Regex` is used as many times as needed. Only compiling can fail; the methods of `Regex` cannot.
+A pattern is compiled once; the resulting `Regex` is used as many times as needed. Only compiling can fail; the methods of `Regex` cannot.
 
 ```koji
 type RegexError = {
@@ -49,7 +49,7 @@ function countWords(text: string): Result[int, regex.RegexError] {
 | `replaceAll` | `replaceAll(input: string, repl: string) -> string` | Replaces every match with `repl` |
 | `split` | `split(input: string) -> string[]` | Splits `input` at every match |
 
-In `repl`, `$1` (or `${1}`) is the text of the first group, `${name}` the text of a named group `(?P<name>...)`, and `$$` a literal `$`.
+In `repl`, `$1` (or `${1}`) is the text of the first group, `${name}` the text of a named group `(?P<name>...)` and `$$` a literal `$`.
 
 **Example:**
 
@@ -82,7 +82,7 @@ immut date = regex.compile('([0-9]{4})-([0-9]{2})')?
 print(date.replaceAll('2025-10', '$2/$1')) # 10/2025
 ```
 
-## Type: Match
+## The `Match` type
 
 Represents a found match.
 
@@ -99,9 +99,9 @@ Match {
 ## Notes
 
 -   The regex syntax is Perl-style (character classes, groups, quantifiers, anchors, look-around). Backreferences are not supported.
--   Look-around checks what comes before or after a position without making it part of the match: `(?=...)` (followed by), `(?!...)` (not followed by), `(?<=...)` (preceded by) and `(?<!...)` (not preceded by). `\d+(?= dollars)` finds the numbers followed by ` dollars`, and `(?<=\$)\d+` those after a `$`. A look-behind can have any length (`(?<=ab+)c`, `(?<=^|,)\w+`), unlike in many other languages. A group in a look-around does not capture: write `(?:...)` there (a capture group gives `Unsupported`).
--   The module is written in Koji (`std/regex.kj`). A pattern is compiled for a Pike machine, so matching takes a time proportional to the length of the text (times the size of the pattern), never exponential: there is no backtracking. Look-around keeps it so: each look-around is answered for every position of the text in one pass over it. The first match is the leftmost one, and among those the one the pattern prefers (the first branch of `|`, the longest repetition unless it is lazy). After a match, an empty match right at its end is skipped.
+-   Look-around checks what comes before or after a position without making it part of the match: `(?=...)` (followed by), `(?!...)` (not followed by), `(?<=...)` (preceded by) and `(?<!...)` (not preceded by). `\d+(?= dollars)` finds the numbers followed by ` dollars`; `(?<=\$)\d+` those after a `$`. A look-behind can have any length (`(?<=ab+)c`, `(?<=^|,)\w+`), unlike in many other languages. A group in a look-around does not capture: write `(?:...)` there (a capture group gives `Unsupported`).
+-   The module is written in Koji (`std/regex.kj`). A pattern is compiled for a Pike machine, so matching takes a time proportional to the length of the text (times the size of the pattern), never exponential: there is no backtracking. Look-around keeps it so: each look-around is answered for every position of the text in one pass over it. The first match is the leftmost one; among those the one the pattern prefers (the first branch of `|`, the longest repetition unless it is lazy). After a match, an empty match right at its end is skipped.
 -   Supported: classes with ranges, `[^...]`, nested classes, `&&`, `--` and `~~`, `[[:alpha:]]` (ASCII); `\d`, `\w`, `\s` and their complements, which follow Unicode; `\p{L}` (`Letter`, `Alphabetic`), `\p{Lu}` (`Uppercase`), `\p{Ll}` (`Lowercase`), `\p{N}` (`Number`), `\p{Nd}` (`Digit`), `\p{White_Space}` and their `\P` complements; `^`, `$`, `\A`, `\z`, `\b`, `\B`, `\<`, `\>`; `(?=...)`, `(?!...)`, `(?<=...)`, `(?<!...)`; `(?:...)`, `(?P<name>...)`, `(?<name>...)`; the flags `i`, `m`, `s`, `x` and `U`, as `(?i)` or `(?i:...)`; `*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}` and their lazy forms (`*?`); the escapes `\n`, `\t`, `\x41`, `\x{1F600}`, `\u0041` and any escaped punctuation.
--   Other Unicode properties (`\p{Greek}`) are not supported: compiling gives `Unsupported`. Outside ASCII, `\d` and `\p{Nd}` match every numeric character, and `\w` letters and numbers (and `_`), as `isNumeric` and `isAlphaNumeric` do.
+-   Other Unicode properties (`\p{Greek}`) are not supported: compiling gives `Unsupported`. Outside ASCII, `\d` and `\p{Nd}` match every numeric character; `\w` letters and numbers (and `_`), as `isNumeric` and `isAlphaNumeric` do.
 -   A pattern is too large (`TooLarge`) when it would compile to more than 500,000 instructions: `a{1000}{1000}`.
 -   To learn more about regex syntax, visit: [https://regex101.com/](https://regex101.com/)

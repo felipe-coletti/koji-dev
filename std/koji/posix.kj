@@ -66,7 +66,7 @@ export function posixStackNew(size: int, guard: int, flags: int): Address {
 }
 
 # Pages of memory for the allocator (koji:memory): `size` bytes, readable and writable, given by
-# the system as they are first used (`flags`: those of a private anonymous mapping), or none.
+# the system as they are first used (`flags`: those of a private anonymous mapping) or none.
 export function posixPagesNew(size: int, flags: int): Address {
     immut block = mmap(nullAddress(), size, 3, flags, -1, 0)
     return if (distance(nullAddress(), block) == -1) { nullAddress() } else { block }
@@ -214,8 +214,8 @@ export function posixStackStart(stack: Address, size: int, task: int): Address {
     }
 }
 
-# The sockets of POSIX: sent and received without waiting (`flags`: MSG_DONTWAIT, and
-# MSG_NOSIGNAL where there is one), closed, and the message of an error of the names.
+# The sockets of POSIX: sent and received without waiting (`flags`: MSG_DONTWAIT and
+# MSG_NOSIGNAL where there is one), closed and the message of an error of the names.
 export function posixSend(fd: int, bytes: Address, size: int, flags: int): int {
     return send(fd, bytes, size, flags)
 }
@@ -262,12 +262,12 @@ export function posixClose(fd: int) {
 }
 
 # A file opened to read (`flags`: O_RDONLY | O_CLOEXEC, their numbers on the system): its
-# descriptor, or -1.
+# descriptor or -1.
 export function posixOpenRead(path: Address, flags: int): int {
     return open(path, flags, 0)
 }
 
-# A file opened with `flags`, the bits of a new one `mode`: its descriptor, or -1 (errno says why).
+# A file opened with `flags`, the bits of a new one `mode`: its descriptor or -1 (errno says why).
 export function posixOpen(path: Address, flags: int, mode: int): int {
     return open(path, flags, mode)
 }
@@ -333,7 +333,7 @@ export function posixDirectoryNames(path: string, nameAt: int): string[] {
     return names
 }
 
-# The end of the process (exit of C), and its end by SIGABRT (abort).
+# The end of the process (exit of C) and its end by SIGABRT (abort).
 export function posixExit(code: int): Never {
     exit(code)
 }

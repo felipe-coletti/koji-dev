@@ -21,7 +21,7 @@ extern function koji_closure_new(code: Address, environment: Address, name: Addr
     return closure
 }
 
-# Releases the environment of a closure without references, and frees it.
+# Releases the environment of a closure without references and frees it.
 extern function koji_closure_free(closure: Address) {
     immut environment: Address = read(closure, 16)
     koji_record_drop(environment)

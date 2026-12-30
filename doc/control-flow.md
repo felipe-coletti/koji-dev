@@ -1,4 +1,4 @@
-# Control Flow
+# Control flow
 
 ## Conditional
 
@@ -14,7 +14,7 @@ if (age > 18) {
 }
 ```
 
-`if` can also be used as an expression. It then needs an `else`, and both branches must have the same type:
+`if` can also be used as an expression. It then needs an `else`; both branches must have the same type:
 
 ```koji
 immut label: string = if (age > 18) { 'Adult' } else { 'Minor' }
@@ -26,9 +26,9 @@ Koji has no `else if`. For more than two branches, use a [`match` with guards](#
 
 ## Loop
 
-### `for` Loop
+### `for` loop
 
-The `for` loop runs a block once for each item of a list, each character (`char`) of a string, each key of a `Map`, or each item of a `Set`.
+The `for` loop runs a block once for each item of a list, each character (`char`) of a string, each key of a `Map` or each item of a `Set`.
 
 #### Counting with `range`
 
@@ -38,7 +38,7 @@ The `for` loop runs a block once for each item of a list, each character (`char`
 range(0, 5) # [0, 1, 2, 3, 4]
 ```
 
-#### Basic Syntax
+#### Basic syntax
 
 ```koji
 for i in range(0, 10) {
@@ -54,7 +54,7 @@ for i in range(10) {
 
 This prints numbers from 0 to 9.
 
-#### Going Through a List
+#### Going through a list
 
 ```koji
 immut names: string[] = ['Anna', 'Claire', 'Leon']
@@ -70,7 +70,7 @@ for name in names {
 }
 ```
 
-#### The Loop Variable
+#### The loop variable
 
 The loop variable is `immut`: assigning to it, or changing its contents, is an error. With `for mut`, it can be changed, but it is a copy: the list does not change.
 
@@ -90,7 +90,7 @@ for mut row in rows {
 print(rows) # [[1, 2], [3, 4]]
 ```
 
-The variable must be read (see [Variable Types](variable-types.md#variables-must-be-read)): write `for _ in` when only the number of rounds matters. A `for mut` variable that is changed but never read is an error, since the change would be lost; to change the items of the list, go by index:
+The variable must be read (see [Variable types](variable-types.md#variables-must-be-read)): write `for _ in` when only the number of rounds matters. A `for mut` variable that is changed but never read is an error, since the change would be lost; to change the items of the list, go by index:
 
 ```koji
 type Point = { x: int, y: int }
@@ -106,7 +106,7 @@ for i in range(points.length()) {
 }
 ```
 
-### `while` Loop
+### `while` loop
 
 Repeats a block of code while a condition is true.
 
@@ -164,7 +164,7 @@ for i in range(0, 10) {
 continue # Error! continue can only be used inside a loop
 ```
 
-## Match Expression
+## Match expression
 
 The `match` expression allows you to compare a value against multiple patterns.
 
@@ -175,7 +175,7 @@ match (result) {
 }
 ```
 
-Each arm has the form `pattern => expression`. Arms are tried in order, and the first one that matches runs; it never runs into the next one, so there is no `fallthrough` (nor `default`: the wildcard `_` below takes its place). Patterns can match variants, take their fields apart (`Ok(value)`), and be nested (`Err(NotFound(path))`). The variables bound by a pattern (`value`, `error`) are `immut`.
+Each arm has the form `pattern => expression`. Arms are tried in order: the first one that matches runs; it never runs into the next one, so there is no `fallthrough` (nor `default`: the wildcard `_` below takes its place). Patterns can match variants, take their fields apart (`Ok(value)`) and be nested (`Err(NotFound(path))`). The variables bound by a pattern (`value`, `error`) are `immut`.
 
 ```koji
 match (user) {

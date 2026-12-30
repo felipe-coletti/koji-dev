@@ -1,8 +1,8 @@
-# Built-in Methods
+# Built-in methods
 
-Methods that the language provides. To declare methods for your own types, see [Custom Types](custom-types.md#methods).
+Methods that the language provides. To declare methods for your own types, see [Custom types](custom-types.md#methods).
 
-## Methods of Every Value
+## Methods of every value
 
 | Method        | Description                                                                      | Example                          |
 | ------------- | -------------------------------------------------------------------------------- | -------------------------------- |
@@ -11,7 +11,7 @@ Methods that the language provides. To declare methods for your own types, see [
 
 For a standard library error, `display()` is a readable message (`'abc' is not a valid number`) and `debug()` its structure (`InvalidNumber('abc')`).
 
-## String Methods
+## String methods
 
 | Method                  | Description                                  | Example                                 |
 | ----------------------- | -------------------------------------------- | --------------------------------------- |
@@ -34,7 +34,7 @@ For a standard library error, `display()` is a readable message (`'abc' is not a
 | `str.chars()`           | Its characters                               | `'ab'.chars() → ['a', 'b']`             |
 | `str.bytes()`           | Its bytes of UTF-8                           | `'é'.bytes() → [195, 169]`              |
 
-## Char Methods
+## Char methods
 
 | Method       | Description             | Example              |
 | ------------ | ----------------------- | -------------------- |
@@ -44,20 +44,20 @@ The `is...` methods return `false` for an empty string.
 
 In a `for` loop, `split` makes the parts one at a time: `for word in text.split(' ')` does not build the list of the words.
 
-## List Methods
+## List methods
 
 | Method                | Description                                                    | Example                              |
 | --------------------- | -------------------------------------------------------------- | ------------------------------------ |
 | `list.length()`       | Number of items                                                | `[1, 2, 3].length() → 3`             |
 | `list.push(x)`        | Adds `x` at the end                                            | `[1, 2]` → `[1, 2, 3]`               |
 | `list.insert(i, x)`   | Adds `x` at position `i` (`i` can be the length)               | `insert(0, 9)` → `[9, 1, 2]`         |
-| `list.pop()`          | Removes the last item: `Some(item)`, or `None` if empty        | `[1, 2].pop() → Some(2)`             |
-| `list.removeAt(i)`    | Removes the item at `i`: `Some(item)`, or `None` out of range  | `[1, 2].removeAt(0) → Some(1)`       |
+| `list.pop()`          | Removes the last item: `Some(item)` or `None` if empty        | `[1, 2].pop() → Some(2)`             |
+| `list.removeAt(i)`    | Removes the item at `i`: `Some(item)` or `None` out of range  | `[1, 2].removeAt(0) → Some(1)`       |
 | `list.sort()`         | Sorts the items, which must be orderable                       | `[3, 1, 2]` → `[1, 2, 3]`            |
 | `list.sortBy(f)`      | Sorts with `f(a, b)`: whether `a` goes before `b` (stable)     | `sortBy((a, b) => a.age < b.age)`    |
 | `list.indexOf(x)`     | Position of the first `x` (equatable items)                    | `[5, 6].indexOf(6) → Some(1)`        |
 | `list.join(sep)`      | Joins a list of strings, with `sep` between them               | `['a', 'b'].join(', ') → 'a, b'`     |
-| `bytes.text()`        | The text of a list of bytes of UTF-8: `Ok(text)`, or `Err(InvalidUtf8(at))` | `'é'.bytes().text() → Ok('é')` |
+| `bytes.text()`        | The text of a list of bytes of UTF-8: `Ok(text)` or `Err(InvalidUtf8(at))` | `'é'.bytes().text() → Ok('é')` |
 
 Methods that take a function, which receives each item (its parameters need no types: they are those of the items). None changes the list:
 
@@ -68,19 +68,19 @@ Methods that take a function, which receives each item (its parameters need no t
 | `list.reduce(initial, f)` | `f(f(initial, first), second)`... over every item                   | `[1, 2, 3].reduce(0, (sum, x) => sum + x) → 6` |
 | `list.any(f)`             | Whether `f` gives `true` for an item (`false` for an empty list)    | `[1, 2].any((x) => x > 1) → true`            |
 | `list.all(f)`             | Whether `f` gives `true` for every item (`true` for an empty list)  | `[1, 2].all((x) => x > 1) → false`           |
-| `list.find(f)`            | The first item for which `f` gives `true`, or `None`                | `[1, 2].find((x) => x > 1) → Some(2)`        |
+| `list.find(f)`            | The first item for which `f` gives `true` or `None`                | `[1, 2].find((x) => x > 1) → Some(2)`        |
 
 They can be chained: `words.filter((w) => w.length() > 3).map((w) => w.upper())`. `filter` and `find` give copies of the items, so they do not take a list of move-only values (files, handles): go through it with `for` instead.
 
 `push`, `insert`, `pop`, `removeAt`, `sort` and `sortBy` change the list, like a `mut self` method: the variable must be `mut`, not `immut` or a parameter without `mut`. They change it in place; other copies of the list do not change. To check whether a list has an item, use `x in list`.
 
-## Map and Set Methods
+## Map and set methods
 
 | Method               | Description                                                   |
 | -------------------- | ------------------------------------------------------------- |
-| `map.get(key)`       | `Some(value)`, or `None` if the key is missing                |
+| `map.get(key)`       | `Some(value)` or `None` if the key is missing                |
 | `map.has(key)`       | Whether the key is in the map (also `key in map`)             |
-| `map.remove(key)`    | Removes the key: `Some(value)`, or `None` if it was missing   |
+| `map.remove(key)`    | Removes the key: `Some(value)` or `None` if it was missing   |
 | `map.keys()`         | The keys, in the order they were added                        |
 | `map.values()`       | The values, in the same order                                 |
 | `set.add(item)`      | Adds the item (nothing changes if it is already there)        |
@@ -92,9 +92,9 @@ They can be chained: `words.filter((w) => w.length() > 3).map((w) => w.upper())`
 
 `map[key] = value` adds or replaces a value; `remove` and `add` change the map or the set like a `mut self` method.
 
-## Building Text
+## Building text
 
-There is no string builder: text is built with `+=`, which appends in place when the variable is the only owner of its string (strings have [value semantics](memory.md)), or with `join`:
+There is no string builder: text is built with `+=`, which appends in place when the variable is the only owner of its string (strings have [value semantics](memory.md)) or with `join`:
 
 ```koji
 mut line = ''

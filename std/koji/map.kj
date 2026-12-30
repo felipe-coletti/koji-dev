@@ -1,16 +1,16 @@
 # `koji:map`: maps and sets, in the library of the runtime written in Koji (C calls these functions
-# by their names). The entries keep the order in which their keys were added, and a table of
+# by their names). The entries keep the order in which their keys were added; a table of
 # positions finds a key by its hash (open addressing, at most half full); a set is a map without
 # values. Like lists, two variables share a map until one of them changes it.
 #
 # A map is a block of 10 words: its count of references (first, as the prelude counts them), the
 # types of its keys and of its values (none for a set), the address of its entries, their number
 # (fifth, as the prelude reads it), the entries the block holds, the address of the table, the
-# slots it has (a power of two, or none), 64 less their bits (the shift of `startOf`) and the
+# slots it has (a power of two or none), 64 less their bits (the shift of `startOf`) and the
 # position of the entry last found plus one (or 0), which a change of the same key looks at first
 # (`match (m.get(k)) { Some(n) => m[k] = n + 1 ... }` finds the key once). An entry is 5 words: the key and the value in two words
 # each (a decimal takes both), and the hash of the key, so that the table is built again without
-# hashing the keys. A slot of the table is the position of an entry plus one, or 0 for none.
+# hashing the keys. A slot of the table is the position of an entry plus one or 0 for none.
 
 import { Address, CSize, Location, Never, U128, distance, isNull, lowWord, nullAddress, offset, panicAt, read, wide, wordProduct, write } from 'koji:unsafe'
 import { newList } from 'koji:list'
@@ -118,7 +118,7 @@ extern function koji_map_mark(map: Address) {
     }
 }
 
-# A copy of `block` (`words` of them), or none.
+# A copy of `block` (`words` of them) or none.
 function copyBlock(block: Address, words: int): Address {
     if (words == 0) { return nullAddress() }
 
@@ -171,7 +171,7 @@ function startOf(hash: int, shift: int, slots: int): int {
     return (product >> shift) & (slots - 1)
 }
 
-# The position of the entry of `key`, or -1.
+# The position of the entry of `key` or -1.
 function find(map: Address, key: Address, hash: int): int {
     immut slots = slotsOf(map)
 
@@ -213,7 +213,7 @@ function noted(map: Address, key: Address): int {
     return index
 }
 
-# The position of the entry of `key` in a map of this task, or -1: the entry last found when it has
+# The position of the entry of `key` in a map of this task or -1: the entry last found when it has
 # that key, else by its hash.
 function lastOr(map: Address, key: Address): int {
     immut last: int = read(map, 72)
@@ -365,7 +365,7 @@ extern function koji_map_get(map: Address, key: Address, here: Location): Addres
     return offset(entryAt(map, index), 16)
 }
 
-# The slot of the value of `key`, or none (`map.get(key)`).
+# The slot of the value of `key` or none (`map.get(key)`).
 extern function koji_map_find(map: Address, key: Address): Address {
     immut index = noted(map, key)
 
@@ -389,7 +389,7 @@ extern function koji_map_slot(variable: Address, key: Address, here: Location): 
     return offset(entryAt(map, index), 16)
 }
 
-# `map[key] = value` (adds or replaces), or `set.add(item)` with no value.
+# `map[key] = value` (adds or replaces) or `set.add(item)` with no value.
 extern function koji_map_set(variable: Address, key: Address, value: Address) {
     immut map = unshared(variable)
     immut last: int = read(map, 72)
@@ -417,7 +417,7 @@ extern function koji_map_set(variable: Address, key: Address, value: Address) {
     koji_element_retain(element, slot)
 }
 
-# `map.remove(key)`: copies the value to `out` (the caller now holds it), or false when the key is
+# `map.remove(key)`: copies the value to `out` (the caller now holds it) or false when the key is
 # missing. For a set, `out` is ignored.
 extern function koji_map_remove(variable: Address, key: Address, out: Address): boolean {
     immut map = unshared(variable)
@@ -439,7 +439,7 @@ extern function koji_map_remove(variable: Address, key: Address, out: Address): 
 }
 
 # Takes the entry `index` out of the table: the entries after it in its run move back so that a
-# search finds them (linear probing), and the positions after `index` come down by one, as the
+# search finds them (linear probing); the positions after `index` come down by one, as the
 # entries do.
 function unplace(map: Address, index: int) {
     immut slots = slotsOf(map)

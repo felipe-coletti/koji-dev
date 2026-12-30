@@ -1,7 +1,7 @@
 # Records whose variant is known where they are read: a `Result` or an `Option` made by a function
 # inlined (`return Ok(root)`) and taken apart by a `match` after the call. Where a local holds a
-# record just made (`RecordNewIns`, or a copy of it), its variant (`RecordTag`) and its fields are
-# those it was made with, and a comparison of a known variant is known. Over a block, from the end
+# record just made (`RecordNewIns`; a copy of it), its variant (`RecordTag`) and its fields are
+# those it was made with; a comparison of a known variant is known. Over a block, from the end
 # of its only predecessor; and a jump to a small block that branches on what is known there goes
 # through a copy of it to where the branch goes. The records nothing reads then are not made.
 
@@ -40,7 +40,7 @@ export function knownVariants(given: IrFunction): IrFunction {
     return withoutDeadValues(last.routine)
 }
 
-# A function after `foldedKnown`, and whether it changed.
+# A function after `foldedKnown` and whether it changed.
 type Folded = {
     routine: IrFunction
     changed: boolean
@@ -184,7 +184,7 @@ function knownAtEnds(routine: IrFunction, only: int[], reached: boolean[]): Map[
     return ends
 }
 
-# The instructions read with what is known, and branches on what is known taken.
+# The instructions read with what is known and branches on what is known taken.
 function foldedKnown(given: IrFunction): Folded {
     mut routine = given
     immut reached = reachedBlocks(routine)
@@ -284,7 +284,7 @@ function simple(instruction: Instruction): boolean {
     }
 }
 
-# The instruction with what is known (a variant, a field, a comparison), and what is known after it.
+# The instruction with what is known (a variant, a field, a comparison) and what is known after it.
 function rewritten(mut known: Map[int, Fact], instruction: Instruction): Instruction {
     if (known.length() == 0) {
         learn(mut known, instruction)

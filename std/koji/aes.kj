@@ -119,7 +119,7 @@ function reversed(value: U128): U128 {
     return wide(reverseBytes(highWord(value)), reverseBytes(lowWord(value)))
 }
 
-# The words of 32 bits of a U128 each shifted (left, or right) without crossing into the next one.
+# The words of 32 bits of a U128 each shifted (left or right) without crossing into the next one.
 function lanesLeft(value: U128, count: int): U128 {
     immut low = (1 << count) - 1
     immut kept = ~(low | low << 32)
@@ -271,7 +271,7 @@ export function seal(key: AesKey, nonce: Address, aad: Address, aadSize: int, da
 }
 
 # Opens a ciphertext and its tag (`size` bytes, the last 16 the tag): its plaintext at `out`
-# (`size - 16` bytes), or false when the tag is not that of the ciphertext (nothing is written).
+# (`size - 16` bytes) or false when the tag is not that of the ciphertext (nothing is written).
 export function open(key: AesKey, nonce: Address, aad: Address, aadSize: int, data: Address, size: int, out: Address): boolean {
     if (size < 16) { return false }
 

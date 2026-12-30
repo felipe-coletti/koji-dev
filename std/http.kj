@@ -1,4 +1,4 @@
-# The `http` module: requests over HTTP/1.1, and a server (see doc/standard-library/http.md), on sockets (the
+# The `http` module: requests over HTTP/1.1 and a server (see doc/standard-library/http.md), on sockets (the
 # functions of koji:prelude that differ from one system to another); `https://` through
 # the client of TLS 1.3 of the library written in Koji (koji:tls). As the runtime in Rust did (with
 # `ureq`): at most 30 seconds to connect, 5 redirects (301, 302 and 303 become GET; 307 and 308 only
@@ -24,7 +24,7 @@ extern function koji_net_send_within(fd: int, bytes: Address, size: int, deadlin
 extern function koji_net_receive_within(fd: int, bytes: Address, size: int, deadline: int): int
 extern function koji_monotonic_nanoseconds(): int
 extern function koji_system_errno(): CInt
-# TLS (koji:tls): a session on a connected socket (a handle, or 0 with the problem at `problem`), its
+# TLS (koji:tls): a session on a connected socket (a handle or 0 with the problem at `problem`), its
 # data each way, the text of a problem and the error of the system of a failure of the connection.
 extern function koji_tls_connect(fd: int, host: string, problem: Address): int
 extern function koji_tls_send(handle: int, data: Address, size: int): int
@@ -34,7 +34,7 @@ extern function koji_tls_message(problem: int): string
 extern function koji_tls_errno(handle: int): int
 extern function koji_tls_close(handle: int)
 
-# The problems of koji:tls that are not of TLS: a failure of the connection, and the connection
+# The problems of koji:tls that are not of TLS: a failure of the connection and the connection
 # closed without close_notify.
 immut tlsSystemError = 24
 immut tlsTruncated = 28
@@ -42,7 +42,7 @@ immut tlsTruncated = 28
 # What `fill` gives for a problem of TLS: `tlsProblems - problem`.
 immut tlsProblems = -1048576
 
-# The answer to a request: what the server of `get` and the others answered, or what the handler
+# The answer to a request: what the server of `get` and the others answered or what the handler
 # of `serve` answers. The names of its headers are in lower case.
 export type Response = {
     status: int
@@ -90,7 +90,7 @@ export function put(url: string, data: string): Result[Response, HttpError] {
 }
 
 # A URL of HTTP: its host (without brackets for IPv6), port and target (path and query), the Host
-# header, and the URL as `ureq` showed it in its messages.
+# header and the URL as `ureq` showed it in its messages.
 type Url = {
     secure: boolean
     host: string
@@ -111,7 +111,7 @@ type Answer = {
 # The most bytes of a body.
 immut bodyLimit = 10485760
 
-# A connection: its socket, and its session of TLS for `https://` (0 for none).
+# A connection: its socket and its session of TLS for `https://` (0 for none).
 type Connection = {
     fd: int
     tls: int
@@ -184,7 +184,7 @@ function looksLikeJson(text: string): boolean {
     return false
 }
 
-# One request, and what the server answered.
+# One request and what the server answered.
 function exchange(method: string, target: Url, body: Option[string], contentType: Option[string], url: string): Result[Answer, HttpError] {
     immut codePlace = allocate(8)
     immut host = cString(target.host)
@@ -252,7 +252,7 @@ function exchange(method: string, target: Url, body: Option[string], contentType
     return answer
 }
 
-# Sends all the bytes of `text`: 0, or the error of the system.
+# Sends all the bytes of `text`: 0 or the error of the system.
 function sendAll(connection: Connection, text: string): int {
     immut bytes = stringBytes(text)
     immut size = stringSize(text)
@@ -287,7 +287,7 @@ function systemMessage(code: int): string {
     return koji_system_error(code)
 }
 
-# The error of a failed read (`got`, below 0: -errno, or a problem of TLS).
+# The error of a failed read (`got`, below 0: -errno or a problem of TLS).
 function readFailure(got: int, connection: Connection, target: Url, url: string): HttpError {
     if (got <= tlsProblems) {
         immut problem = tlsProblems - got
@@ -301,7 +301,7 @@ function readFailure(got: int, connection: Connection, target: Url, url: string)
 }
 
 # Reads the answer of the server: the status line and the headers, then the body (by its length,
-# in chunks, or until the server closes the connection).
+# in chunks or until the server closes the connection).
 function receive(connection: Connection, target: Url, url: string): Result[Answer, HttpError] {
     mut buffer = allocate(16384)
     mut capacity = 16384
@@ -447,7 +447,7 @@ function addHeader(mut headers: Map[string, string], name: string, value: string
 }
 
 # Reads more bytes into `buffer` (`size` of them, in a block of `capacity`), which grows: their
-# number, 0 at the end of the connection, -errno, or `tlsProblems - problem` for a problem of TLS.
+# number, 0 at the end of the connection, -errno or `tlsProblems - problem` for a problem of TLS.
 function fill(connection: Connection, mut buffer: Address, mut size: int, mut capacity: int): int {
     if (capacity - size < 4096) {
         immut grown = allocate(capacity * 2)
@@ -482,7 +482,7 @@ function fill(connection: Connection, mut buffer: Address, mut size: int, mut ca
     return 0
 }
 
-# Where the headers end (the empty line), or -1.
+# Where the headers end (the empty line) or -1.
 function findHeaderEnd(bytes: Address, size: int): int {
     for at in range(size - 3) {
         if (byteAt(bytes, at) == 13 and byteAt(bytes, at + 1) == 10 and byteAt(bytes, at + 2) == 13 and byteAt(bytes, at + 3) == 10) { return at }
@@ -491,7 +491,7 @@ function findHeaderEnd(bytes: Address, size: int): int {
     return -1
 }
 
-# The size of a chunk from its line at `at` (hexadecimal digits, then extensions after `;`), and
+# The size of a chunk from its line at `at` (hexadecimal digits, then extensions after `;`) and
 # where its bytes start in `dataStart`; -1 when the line is not complete.
 function chunkSize(bytes: Address, at: int, size: int, mut dataStart: int): int {
     mut end = at
@@ -524,7 +524,7 @@ function chunksComplete(bytes: Address, start: int, size: int): boolean {
     return chunksEnd(bytes, start, size) >= 0
 }
 
-# Where the chunks from `start` end (after the empty line that follows the trailers), or -1 when
+# Where the chunks from `start` end (after the empty line that follows the trailers) or -1 when
 # they are not all there.
 function chunksEnd(bytes: Address, start: int, size: int): int {
     mut at = start
@@ -588,7 +588,7 @@ function decodeChunks(bytes: Address, start: int, size: int): int {
 }
 
 # URLs, as the WHATWG standard reads those of HTTP: the scheme and the host in lower case, the
-# default port left out, `/` for an empty path, the fragment dropped, and the bytes that cannot be
+# default port left out, `/` for an empty path, the fragment dropped and the bytes that cannot be
 # in a path or a query written as `%XX`.
 function parseUrl(given: string): Option[Url] {
     immut url = trimControls(given)
@@ -938,7 +938,7 @@ type Received = {
     capacity: int
 }
 
-# What a request asks besides its parts: whether the connection is to close after it, and how to
+# What a request asks besides its parts: whether the connection is to close after it and how to
 # answer a `HEAD`.
 type Parsed = {
     request: Request
@@ -991,7 +991,7 @@ function closes(response: Response): boolean {
     }
 }
 
-# Reads the next request of a connection: the request, or the status to answer before closing it
+# Reads the next request of a connection: the request or the status to answer before closing it
 # (0 for none: the client closed it or took too long).
 function nextRequest(fd: int, mut received: Received, seconds: int): Result[Parsed, int] {
     mut deadline = koji_monotonic_nanoseconds() + seconds * 1000000000
@@ -1041,7 +1041,7 @@ function nextRequest(fd: int, mut received: Received, seconds: int): Result[Pars
         addHeader(mut headers, name.lower(), line[colon + 1..].trim())
     }
 
-    # The body: by its length, or in chunks; never both (which requests are smuggled with).
+    # The body: by its length or in chunks; never both (which requests are smuggled with).
     immut start = headEnd + 4
     mut length = 0
     mut chunked = false
@@ -1176,7 +1176,7 @@ function answer(fd: int, response: Response, head: boolean, keep: boolean): bool
     for name in response.headers.keys() {
         immut lower = name.lower()
 
-        # What the server writes itself, and names that are not ones.
+        # What the server writes itself and names that are not ones.
         if (lower in ['content-length', 'transfer-encoding', 'connection'] or not isToken(name)) { continue }
 
         if (lower == 'content-type') { typed = true }

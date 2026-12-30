@@ -11,7 +11,7 @@ extern function koji_float_floor(x: float): float
 extern function koji_float_ceil(x: float): float
 extern function koji_float_round(x: float): float
 
-# The decimals of the runtime, and the conversions to an int that panic at `here`: `mode` is 0 to
+# The decimals of the runtime and the conversions to an int that panic at `here`: `mode` is 0 to
 # round down, 1 up and 2 to the nearest.
 extern function koji_decimal_abs(value: decimal): decimal
 extern function koji_decimal_sqrt(value: decimal): decimal
@@ -142,7 +142,7 @@ function roundDecimal(value: decimal, here: Location): int {
 }
 
 # Within the ints, from the int part (`truncate`, an instruction that rounds toward 0, exact
-# there): floor is it, or 1 less below it; ceil 1 more above it; round 1 more or less when the
+# there): floor is it or 1 less below it; ceil 1 more above it; round 1 more or less when the
 # rest, x - its int part (exact: they are within 1 of each other), is half or more. Beyond the
 # ints, the functions of the runtime, which panic.
 function floorFloat(value: float, here: Location): int {

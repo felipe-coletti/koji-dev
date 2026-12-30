@@ -1,7 +1,7 @@
 # The relocatable object of COFF (Windows, x86-64) of the code and the data of the native backend
 # (native.kj), the counterpart of its objects of ELF and Mach-O: the sections .text, .rdata (the
 # constants), .data and .bss, the symbols (the sections, the functions of Koji, those defined for
-# others, those of other objects: the functions of the DLLs of Windows and of the library), and the
+# others, those of other objects: the functions of the DLLs of Windows and of the library) and the
 # relocations of x86-64. A displacement counts from the end of its field (ELF's addend and 4, in
 # the code), an address of the data has its addend in its word; a relocation to a section is one
 # to the symbol of the section. Names keep no underscore (x86-64).
@@ -185,7 +185,7 @@ export function coffGlobals(bytes: byte[]): string[] {
     return found
 }
 
-# The section of ELF a relocation names (1 to 4), or 0 for a symbol.
+# The section of ELF a relocation names (1 to 4) or 0 for a symbol.
 function sectionOf(name: string): int {
     for i in range(1, 5) {
         if (name == elfSections[i]) { return i }

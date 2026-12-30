@@ -9,7 +9,7 @@
 # stands for it. A set of an item (`list[i] = v`) of such a value makes the first. A read of an
 # item into a local that owns it (a reference more to the item) ends the facts of the items of that
 # list; any other read or change of the list (a copy, a call, a push...) or a new value of it ends
-# all of its facts, and a new value of an index those of it.
+# all of its facts; a new value of an index those of it.
 
 import { Operand, Instruction, IrFunction, isManaged } from 'ir.kj'
 import { defs, uses, successors } from 'liveness.kj'
@@ -24,7 +24,7 @@ export type Prepared = {
     # The instruction of the block it goes before (their number: at the end).
     at: int
     list: int
-    # The local of the index of the item made alone too (when in range), or -1.
+    # The local of the index of the item made alone too (when in range) or -1.
     index: int
     # Whether the list is known alone there already.
     listKnown: boolean
@@ -65,7 +65,7 @@ export function aloneItems(routine: IrFunction, owned: boolean[]): Alone {
 
             match (itemSet(instructions[position])) {
                 Some(set) => {
-                    # The most a set can know: its list alone, and the item too for a field.
+                    # The most a set can know: its list alone and the item too for a field.
                     immut most = if (set.whole) { 1 } else { 2 }
                     immut loop = innermost(loops, block)
 
@@ -125,7 +125,7 @@ function noFlags(routine: IrFunction): int[][] {
     return flags
 }
 
-# A loop: its head, and its blocks (the head among them).
+# A loop: its head and its blocks (the head among them).
 type Loop = {
     head: int
     body: int[]
@@ -181,7 +181,7 @@ function loopsOf(routine: IrFunction): Loop[] {
     return loops
 }
 
-# The block of the loop its head goes on to, when only the head goes to it, or -1.
+# The block of the loop its head goes on to, when only the head goes to it or -1.
 function bodyStart(routine: IrFunction, loop: Loop): int {
     for next in successors(routine.blocks[loop.head].terminator) {
         if (next == loop.head or not (next in loop.body)) { continue }
@@ -198,7 +198,7 @@ function bodyStart(routine: IrFunction, loop: Loop): int {
     return -1
 }
 
-# The smallest loop with the block, or -1.
+# The smallest loop with the block or -1.
 function innermost(loops: Loop[], block: int): int {
     mut best = -1
 
@@ -223,7 +223,7 @@ function definedIn(routine: IrFunction, body: int[], local: int): boolean {
 }
 
 # The preparations with the list (and index) made alone on each way into the loop: None when a
-# way in comes from a block that also goes elsewhere, or it is already there.
+# way in comes from a block that also goes elsewhere or it is already there.
 function withEntries(routine: IrFunction, loop: Loop, prepared: Prepared[][], list: int, index: int): Option[Prepared[][]] {
     mut trial = prepared
     mut entries = 0
@@ -248,7 +248,7 @@ function withEntries(routine: IrFunction, loop: Loop, prepared: Prepared[][], li
     return if (entries > 0) { Some(trial) } else { None }
 }
 
-# The facts, and for each set of a field of an item the local its index stands for (else -1).
+# The facts and for each set of a field of an item the local its index stands for (else -1).
 type Analysis = {
     alone: Alone
     indexes: int[][]
@@ -388,7 +388,7 @@ function withPrepared(held: int[], count: int, made: Prepared): int[] {
     return facts
 }
 
-# A set of a field of an item of a local list at a local index, or of an item of a local list
+# A set of a field of an item of a local list at a local index or of an item of a local list
 # (`whole`, its index a local or -1): the list, the index and the value.
 type ItemSet = {
     list: int
@@ -427,7 +427,7 @@ function itemSet(instruction: Instruction): Option[ItemSet] {
     return None
 }
 
-# Whether the blocks only read the list's length and items, and set its items to values with no
+# Whether the blocks only read the list's length and items and set its items to values with no
 # references.
 function keptIn(routine: IrFunction, body: int[], list: int): boolean {
     for block in body {
@@ -451,7 +451,7 @@ function keptIn(routine: IrFunction, body: int[], list: int): boolean {
 }
 
 # Without sets of fields of items: in the largest loop around a set of an item that keeps its list
-# alone (`keptIn`), the list made alone on the ways into the loop, and its sets in the loop
+# alone (`keptIn`), the list made alone on the ways into the loop and its sets in the loop
 # checking nothing.
 function wholeSetsAlone(routine: IrFunction, loops: Loop[]): Alone {
     mut flags = noFlags(routine)
@@ -522,7 +522,7 @@ function setsFields(routine: IrFunction): boolean {
     return false
 }
 
-# Whether the routine sets a field of an item, or an item (in one of the loops that keeps its list
+# Whether the routine sets a field of an item or an item (in one of the loops that keeps its list
 # alone, when `inLoops`).
 function setsItems(routine: IrFunction, loops: Loop[], inLoops: boolean): boolean {
     for block in range(routine.blocks.length()) {
@@ -652,7 +652,7 @@ function withoutItems(held: int[], count: int, list: int): int[] {
     return kept
 }
 
-# Without the facts of a local given a new value: as a list, or as an index.
+# Without the facts of a local given a new value: as a list or as an index.
 function withoutLocal(held: int[], count: int, local: int): int[] {
     mut kept: int[] = []
 

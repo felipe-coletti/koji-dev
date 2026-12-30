@@ -106,7 +106,7 @@ function isRegister(value: MValue, id: int): boolean {
     }
 }
 
-# Whether the instruction has no effect a panic before it would have prevented, and panics only with
+# Whether the instruction has no effect a panic before it would have prevented and panics only with
 # `check` if at all.
 function quiet(instruction: MInstruction, check: int): boolean {
     return match (instruction) {
@@ -129,8 +129,8 @@ function quiet(instruction: MInstruction, check: int): boolean {
 # alone), and only then a cold block checks each in its order, with its own panic, and goes back
 # when none panics. `flagged` (x86-64): a group of 4 values or more to add reads instead the sticky
 # flags of the processor, which the first value that is not finite set (a float is always finite,
-# so it was made of finite ones: an overflow, or a division by 0), with no operation on floats; the
-# cold block clears them when none panics (set by an operation no check reads, or by C). Between
+# so it was made of finite ones: an overflow or a division by 0), with no operation on floats; the
+# cold block clears them when none panics (set by an operation no check reads or by C). Between
 # the first and the last, only instructions with no effect a panic before them would have
 # prevented: no call, no other panic (but a check that a divisor is not 0, which the cold block
 # makes: see `groupsOf`), no conversion to an int (whose register could be an address), no store
@@ -138,7 +138,7 @@ function quiet(instruction: MInstruction, check: int): boolean {
 export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionCode {
     if (not checksFloats(code)) { return code }
 
-    # The groups of each block: the positions of their members, and the position after which
+    # The groups of each block: the positions of their members and the position after which
     # they are checked.
     mut groups: int[][][] = []
     mut any = false
@@ -198,7 +198,7 @@ export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionC
             }
 
             if (next < found.length() and position == found[next][found[next].length() - 1]) {
-                # The sum of the values, its bits, and the branch to the checks one by one.
+                # The sum of the values, its bits and the branch to the checks one by one.
                 immut group = found[next]
 
                 # Only those no other member reads in a way that keeps a value that is not finite
@@ -236,7 +236,7 @@ export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionC
                         sum = MReg(added)
                     }
 
-                    # The sum less itself: 0, or not a number when the sum is not finite.
+                    # The sum less itself: 0 or not a number when the sum is not finite.
                     immut difference = floats.length()
                     floats.push(true)
                     instructions.push(MBinary(difference, 'fsub', sum, sum, -1))
@@ -258,7 +258,7 @@ export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionC
                 }
 
                 # None was: the flags were set by an operation whose value no check reads (or by the
-                # library of C), and are cleared.
+                # library of C) and are cleared.
                 if (byFlags) {
                     immut cleared = floats.length()
                     floats.push(false)
@@ -287,7 +287,7 @@ export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionC
 
 # Whether a member of the group after `after` reads the register (or a value made of it, by the
 # instructions between) so that its result is not finite when the value is not: added,
-# subtracted, multiplied (infinity by 0 is not a number), or divided (not dividing: a number
+# subtracted, multiplied (infinity by 0 is not a number) or divided (not dividing: a number
 # divided by infinity is 0).
 function carriedIn(instructions: MInstruction[], group: int[], after: int, id: int): boolean {
     mut carrier = [id]
@@ -347,7 +347,7 @@ function checksFloats(code: MFunctionCode): boolean {
 # The groups of checks of a block (each of 2 to 10 operations). A member keeps its value until the
 # group is checked: an instruction that writes the register of one ends the group before it. A
 # check that a float is not 0 goes in the group of the division by it after it (`guarded`): a
-# division by 0 is not finite, so the group finds it, and its cold block checks it in its order.
+# division by 0 is not finite, so the group finds it; its cold block checks it in its order.
 function groupsOf(instructions: MInstruction[], floats: boolean[]): int[][] {
     mut groups: int[][] = []
     mut current: int[] = []
@@ -399,7 +399,7 @@ function groupsOf(instructions: MInstruction[], floats: boolean[]): int[][] {
     return groups
 }
 
-# Whether the instruction at `at` panics when a float is 0, and a division by it with a check comes
+# Whether the instruction at `at` panics when a float is 0; a division by it with a check comes
 # after it, with only members (`room` of them at most, the division one) and instructions whose
 # panic could come after them between, none writing the register of a member (`dests`, those so far).
 function guarded(instructions: MInstruction[], at: int, floats: boolean[], room: int, dests: int[]): boolean {
@@ -440,7 +440,7 @@ function guarded(instructions: MInstruction[], at: int, floats: boolean[], room:
 }
 
 # Whether the instruction checks that the float of the only member so far is not 0: a value that
-# is not finite is not 0, and one that is 0 was made without a panic, so its check may come first.
+# is not finite is not 0; one that is 0 was made without a panic, so its check may come first.
 function zeroOfLone(instruction: MInstruction, dests: int[], floats: boolean[]): boolean {
     return match (instruction) {
         MPanicIf(condition, MReg(value), MImm(0), _) if (condition == 'eq' and dests.length() == 1 and dests[0] == value) => floats[value]
@@ -572,7 +572,7 @@ export function signedComparisons(code: MFunctionCode): MFunctionCode {
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
 }
 
-# Whether a value of floats is 0: the constant, or a register that holds only it.
+# Whether a value of floats is 0: the constant or a register that holds only it.
 function isZero(value: MValue, zero: boolean[]): boolean {
     return match (value) {
         MImm(bits) => bits == 0
@@ -583,7 +583,7 @@ function isZero(value: MValue, zero: boolean[]): boolean {
 # Steps of one that cannot overflow: after a branch on `a < b` (or `b > a`), while neither changes,
 # `a` is below the largest int and `b` above the smallest, so `a + 1` and `b - 1` check nothing (`i
 # += 1` and `j -= 1` in `while (i < j)`). What a branch tells holds in the blocks it leads to that
-# have no other predecessor, and in those after them that have none either.
+# have no other predecessor and in those after them that have none either.
 export function boundedSteps(code: MFunctionCode): MFunctionCode {
     if (not code.blocks.any((block) => block.instructions.any((instruction) => isStep(instruction)))) { return code }
 
@@ -634,7 +634,7 @@ export function boundedSteps(code: MFunctionCode): MFunctionCode {
 
             match (instruction) {
                 MBinary(dest, op, MReg(id), MImm(step), check) if (check >= 0 and (step == 1 or step == -1)) => {
-                    # A step up (`add 1`, `sub -1`) of a register below the largest int, or down of
+                    # A step up (`add 1`, `sub -1`) of a register below the largest int or down of
                     # one above the smallest.
                     immut up = (op == 'add') == (step == 1)
 

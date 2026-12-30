@@ -1,4 +1,4 @@
-# The `time` module: the clocks of the system, and pauses (see doc/standard-library/time.md).
+# The `time` module: the clocks of the system and pauses (see doc/standard-library/time.md).
 # Times are in seconds, as decimals, exact to the nanosecond. A timestamp counts the seconds since
 # 0000-01-01 00:00:00 UTC, the epoch of Koji (in the proleptic Gregorian calendar).
 
@@ -27,7 +27,7 @@ export function monotonic(): decimal {
     return monotonicSeconds()
 }
 
-# Pauses for `seconds` (nothing for zero or less): the current task waits, and the other tasks run
+# Pauses for `seconds` (nothing for zero or less): the current task waits; the other tasks run
 # (see the `task` module).
 export function sleep(seconds: decimal) {
     if (seconds <= 0) { return }

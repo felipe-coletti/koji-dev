@@ -12,25 +12,25 @@ immut urls = ['https://example.com', 'https://example.org']
 immut pages = task.all([() => http.get(urls[0]), () => http.get(urls[1])])
 ```
 
-## How Tasks Run
+## How tasks run
 
-Tasks are light: each has a stack of its own (the system only gives it the memory it uses, and only once the task runs), so a program can have thousands of them. They run on the threads of the program, one for each processor it may use (`KOJI_THREADS=4` in the environment chooses another number), started with the second task: tasks that compute run at the same time on several processors, and when a task waits, the next task that is ready runs on its thread. A program with one task has one thread.
+Tasks are light: each has a stack of its own (the system only gives it the memory it uses, and only once the task runs), so a program can have thousands of them. They run on the threads of the program, one for each processor it may use (`KOJI_THREADS=4` in the environment chooses another number), started with the second task: tasks that compute run at the same time on several processors; when a task waits, the next task that is ready runs on its thread. A program with one task has one thread.
 
--   A task waits in `time.sleep`, in the requests and the server of `http`, in `Task.wait`, in the channels and shared values below, and in the calls that wait for the system: reading and writing files, listing directories, `input()`, `print` to a pipe that is full, `system.run` and `system.capture`, and finding the address of a host. While other tasks are alive, a thread that helps makes those calls, so they do not hold the others up; the texts that tasks print never mix, and come out in the order the tasks printed them.
+-   A task waits in `time.sleep`, in the requests and the server of `http`, in `Task.wait`, in the channels and shared values below and in the calls that wait for the system: reading and writing files, listing directories, `input()`, `print` to a pipe that is full, `system.run` and `system.capture`, and finding the address of a host. While other tasks are alive, a thread that helps makes those calls, so they do not hold the others up; the texts that tasks print never mix and come out in the order the tasks printed them.
 -   A task that computes for long without waiting lets the others run every 10 milliseconds or so: a loop or a recursion never holds them up for longer.
--   A task changes only its own values: what it captures is a copy, and the values that tasks share are in channels and shared values, whose operations no other task comes between, so there are no data races, on one thread or many. Nothing in the code changes with the number of threads (see [Design Decisions](../design.md#several-threads-atomic-counts-only-for-the-values-that-tasks-share)).
+-   A task changes only its own values: what it captures is a copy; the values that tasks share are in channels and shared values, whose operations no other task comes between, so there are no data races, on one thread or many. Nothing in the code changes with the number of threads (see [Design decisions](../design.md#several-threads-atomic-counts-only-for-the-values-that-tasks-share)).
 
-The code of a task is ordinary code: there is no `async` or `await`, and a function does not need to know whether it runs in a task.
+The code of a task is ordinary code: there is no `async` or `await`; a function does not need to know whether it runs in a task.
 
 ## Groups
 
-A task always belongs to a **group**, and a group waits for its tasks before it ends, so no task outlives the code that started it.
+A task always belongs to a **group**; a group waits for its tasks before it ends, so no task outlives the code that started it.
 
 -   `group(body: (Group) -> R) -> R`  
     Calls `body` with a new group, then waits for every task started in the group (by `body` or by those tasks): what `body` returned.
 
 -   `Group.spawn(work: () -> T) -> Task[T]`  
-    Starts a task that runs `work`: at once on another thread, or when the current task waits (at the end of the group at the latest). Once the group has ended, it panics.
+    Starts a task that runs `work`: at once on another thread or when the current task waits (at the end of the group at the latest). Once the group has ended, it panics.
 
 -   `Task.wait() -> T`  
     Waits for the task to end: what its function returned.
@@ -39,7 +39,7 @@ A task always belongs to a **group**, and a group waits for its tasks before it 
     Whether the task has ended.
 
 -   `all(works: (() -> T)[]) -> T[]`  
-    Runs each function in a task of its own, in one group, and returns their results in order.
+    Runs each function in a task of its own, in one group and returns their results in order.
 
 ```koji
 import task
@@ -65,7 +65,7 @@ The parameter of the function given to `group` needs no type: it is a `task.Grou
 
 A panic in a task stops the whole program, as it does outside tasks.
 
-## Sharing Data
+## Sharing data
 
 A task gets a copy of the values its function uses, like any function: changing them changes only its copy. Tasks share data in two ways.
 
@@ -118,7 +118,7 @@ immut total = task.group((tasks) => {
 print(total) # 4950
 ```
 
-### Shared Values
+### Shared values
 
 A `Shared[T]` is a value that all its copies see: the one way tasks share a variable.
 
@@ -132,7 +132,7 @@ A `Shared[T]` is a value that all its copies see: the one way tasks share a vari
     Gives it a new value.
 
 -   `Shared.update(change: (T) -> T) -> T`  
-    Gives it the value `change` returns for the current one, and returns it. No other task changes the value until `change` returns, even if `change` waits; calling `set` or `update` of the same value inside `change` panics. A task that waits to change it gets its turn: one that has waited a millisecond gets it before the tasks that come after.
+    Gives it the value `change` returns for the current one and returns it. No other task changes the value until `change` returns, even if `change` waits; calling `set` or `update` of the same value inside `change` panics. A task that waits to change it gets its turn: one that has waited a millisecond gets it before the tasks that come after.
 
 ```koji
 import task
@@ -148,7 +148,7 @@ task.group((tasks) => {
 print(visits.get()) # 100
 ```
 
-`update` copies a large value (a list, a map) that it changes: to collect many values, have the tasks return them, or send them through a channel.
+`update` copies a large value (a list, a map) that it changes: to collect many values, have the tasks return them or send them through a channel.
 
 ## Deadlocks
 

@@ -13,7 +13,7 @@ Every function takes an `int`, a `decimal` or a `float`. A `decimal` (or an `int
     Returns the square root of `x`, correctly rounded (for a decimal, to 34 digits; the root of an `int` is a decimal). Fails with `Complex` when `x` is negative.
 
 -   `pow(x: decimal, y: decimal) -> Result[decimal, MathError]`, `pow(x: float, y: float) -> Result[float, MathError]`  
-    Returns `x` raised to the power of `y`. For decimals, an `int` exponent gives the exact power rounded once, and another exponent is computed with 64 digits and rounded to 34; for floats, the float nearest to the exact power. Fails with `Complex` when `x` is negative and `y` is not an integer (e.g. `pow(-8, 0.5)`), and with `Infinite` when `x` is `0` and `y` is negative (e.g. `pow(0, -1)`, which is `1 / 0`). `pow(0, 0)` is `1`: that is the value of the expression (only the limit form 0⁰ is indeterminate).
+    Returns `x` raised to the power of `y`. For decimals, an `int` exponent gives the exact power rounded once; another exponent is computed with 64 digits and rounded to 34; for floats, the float nearest to the exact power. Fails with `Complex` when `x` is negative and `y` is not an integer (e.g. `pow(-8, 0.5)`) and with `Infinite` when `x` is `0` and `y` is negative (e.g. `pow(0, -1)`, which is `1 / 0`). `pow(0, 0)` is `1`: that is the value of the expression (only the limit form 0⁰ is indeterminate).
 
 -   `floor(x: decimal) -> int`  
     Returns the largest integer less than or equal to `x`.
@@ -43,7 +43,7 @@ type MathError = {
 
 Operators cannot return a `Result`, so they panic instead: `1 / 0` and `0.0 ** -1.0` are division by zero (see [Operators](../operators.md)).
 
-`decimal` and `float` have no NaN and no infinity, so these cases cannot be represented as a value (see [Primitive Types](../primitive-types.md)).
+`decimal` and `float` have no NaN and no infinity, so these cases cannot be represented as a value (see [Primitive types](../primitive-types.md)).
 
 ## Constants
 

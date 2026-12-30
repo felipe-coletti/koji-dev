@@ -28,7 +28,7 @@ export function openMode(kind: string): string {
     return kind
 }
 
-# Whether fopen of a directory fails with EACCES (where the others open it, and say EISDIR when
+# Whether fopen of a directory fails with EACCES (where the others open it and say EISDIR when
 # it is read).
 export function directoryRefused(): boolean {
     return true
@@ -89,8 +89,8 @@ export function realtimeSeconds(): decimal {
     return decimal(hundreds - 116444736000000000) / 10000000
 }
 
-# The path of the executable in `buffer` (`size` bytes): its length, or -2 when the buffer is too
-# small, or -1 where the system cannot tell it (GetModuleFileNameW, in UTF-16, of at most 32767
+# The path of the executable in `buffer` (`size` bytes): its length or -2 when the buffer is too
+# small or -1 where the system cannot tell it (GetModuleFileNameW, in UTF-16, of at most 32767
 # units).
 export function executableInto(buffer: Address, size: int): int {
     immut wide = allocate(65536)
@@ -111,7 +111,7 @@ export function executableInto(buffer: Address, size: int): int {
     return length
 }
 
-# The name of the processor: no `uname`, and Windows of Koji is on x86-64.
+# The name of the processor: no `uname`; Windows of Koji is on x86-64.
 export function architectureName(): string {
     return 'x86_64'
 }
@@ -183,7 +183,7 @@ export function removeDirectory(cPath: Address): boolean {
     return removed
 }
 
-# Whether the path is a symbolic link, or another reparse point (a junction): its attributes
+# Whether the path is a symbolic link or another reparse point (a junction): its attributes
 # have FILE_ATTRIBUTE_REPARSE_POINT (none: INVALID_FILE_ATTRIBUTES, -1).
 export function isLinkAt(cPath: Address): boolean {
     immut wide = koji_windows_wide(cPath)
