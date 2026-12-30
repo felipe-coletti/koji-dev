@@ -1,5 +1,5 @@
 # A client of test/programs/server.kj, for test/compiler.kj: ten requests at once are all in the
-# server together, and a handler that computes for long does not hold the others up.
+# server together; a handler that computes for long does not hold the others up.
 
 import http
 import system
@@ -15,7 +15,7 @@ for _ in range(10) {
 immut bodies = task.all(slow)
 print(bodies.length(), bodies[0], bodies[9])
 
-# /quick is answered while /cpu computes, and /cpu learns it.
+# /quick is answered while /cpu computes; /cpu learns it.
 immut both = task.all([
     () => body(`http://127.0.0.1:${port}/cpu`),
     () => body(`http://127.0.0.1:${port}/quick`),

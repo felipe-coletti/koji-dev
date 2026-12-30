@@ -7,7 +7,7 @@
 # The methods of strings give what the methods of `char` of Rust gave when the runtime was in Rust
 # (the tables were first written from them): `isAlpha` is Alphabetic, `isDigit`... Numeric the
 # general categories Nd, Nl and No, `upper` and `lower` the mappings of SpecialCasing.txt without
-# conditions or else those of UnicodeData.txt, and the final sigma of `lower` reads Cased and
+# conditions or else those of UnicodeData.txt; the final sigma of `lower` reads Cased and
 # Case_Ignorable. The tables are texts of hexadecimal digits in records of a fixed width, which a
 # binary search reads in place: a program that does not use them pays nothing to start.
 

@@ -64,7 +64,7 @@ function base64(bytes: byte[]): string {
     return out
 }
 
-# Where the contents of the element of DER at `at` start, and where it ends.
+# Where the contents of the element of DER at `at` start and where it ends.
 type Element = {
     contents: int
     end: int

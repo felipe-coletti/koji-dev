@@ -152,7 +152,7 @@ export function elfObject(file: ObjectFile): byte[] {
     # e_ident: ELF, 64 bits, little-endian, version 1, System V.
     out = out + [0x7F, 0x45, 0x4C, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     putBytes(mut out, 1, 2)
-    # EM_X86_64, or EM_AARCH64.
+    # EM_X86_64 or EM_AARCH64.
     putBytes(mut out, if (file.arm) { 183 } else { 62 }, 2)
     putInt32(mut out, 1)
     putWord(mut out, 0)

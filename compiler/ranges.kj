@@ -2,7 +2,7 @@
 # whatever the order they run in (so a loop's counter that only grows has no upper bound, while
 # the item of a `range` stays inside its range). From them: a sum, a difference or a product that
 # cannot overflow checks nothing, `x / 8` of an `x` not below 0 is a shift, a shift by a count
-# from 0 to 63 (as `8 * (i & 7)`) checks none, and a float made of an int that is not 0 is no
+# from 0 to 63 (as `8 * (i & 7)`) checks none and a float made of an int that is not 0 is no
 # division by zero.
 #
 # A length is at most 2^57 (no list, string or map holds more items than the bytes of an address
@@ -20,7 +20,7 @@ immut longest = 144115188075855872
 export type Ranges = {
     lows: int[]
     highs: int[]
-    # Whether each int local is given values at all, and each float local only floats of ints
+    # Whether each int local is given values at all and each float local only floats of ints
     # that are not 0.
     known: boolean[]
     nonzero: boolean[]
@@ -61,7 +61,7 @@ export function intRanges(routine: IrFunction): Ranges {
         nonzero.push(false)
     }
 
-    # The instructions that give int locals a value, and those that give float locals one.
+    # The instructions that give int locals a value and those that give float locals one.
     mut giving: Instruction[] = []
     mut makingFloats: Instruction[] = []
     mut used = false
@@ -150,7 +150,7 @@ export function intRanges(routine: IrFunction): Ranges {
     return self
 }
 
-# An assignment to an int local: the local, and the interval of what it gives.
+# An assignment to an int local: the local and the interval of what it gives.
 type Given = {
     local: int
     interval: Interval

@@ -35,7 +35,7 @@ type CoffSection = {
     flags: int
     relocationsAt: int
     relocationCount: int
-    # Where it goes (`text`, `rdata`, `data`, `bss`, or '' for none), and where in it.
+    # Where it goes (`text`, `rdata`, `data`, `bss` or '' for none) and where in it.
     output: string
     at: int
 }
@@ -61,8 +61,8 @@ type CoffInput = {
     relocations: CoffRelocation[]
 }
 
-# The DLL of a function of the system, or of the library of a block `foreign` (`foreign`: its
-# symbols, and their DLLs).
+# The DLL of a function of the system or of the library of a block `foreign` (`foreign`: its
+# symbols and their DLLs).
 function dllOf(name: string, foreign: Map[string, string]): string {
     match (foreign.get(name)) {
         Some(dll) => return dll
@@ -392,7 +392,7 @@ export function linkWindows(objects: byte[][], foreign: Map[string, string]): Re
     immut imageSize = relocRva + align(reloc.length(), sectionAlignment)
     immut entry = addresses[defined['koji_windows_start'][0]][defined['koji_windows_start'][1]]
     mut out: byte[] = []
-    # The header of MS-DOS: MZ, and where the header of PE is.
+    # The header of MS-DOS: MZ and where the header of PE is.
     putBytes(mut out, 0x5A4D, 2)
     zeros(mut out, 58)
     putInt32(mut out, 64)
@@ -534,7 +534,7 @@ function parseCoff(bytes: byte[]): Result[CoffInput, string] {
     return Ok({ sections: sections, symbols: symbols, relocations: relocations })
 }
 
-# A name of a symbol or a section: in place (8 bytes), or in the strings (a symbol: 0 then its
+# A name of a symbol or a section: in place (8 bytes) or in the strings (a symbol: 0 then its
 # place; a section: `/` and its place in decimal).
 function nameAt(bytes: byte[], at: int, stringsAt: int): string {
     if (readNumber(bytes, at, 4) == 0) { return cString(bytes, stringsAt + readNumber(bytes, at + 4, 4)) }

@@ -1,7 +1,7 @@
 # The relocatable object of Mach-O (macOS, arm64 or x86-64) of the code and the data of the native
 # backend (native.kj), the counterpart of its object of ELF: the sections __text, __const (the
 # constants), __data and __bss in one segment, the symbols (locals, then those defined for others,
-# then those of other objects), and the relocations. The names of C (those defined for others and
+# then those of other objects) and the relocations. The names of C (those defined for others and
 # those of other objects) have an underscore before them (`_main`); the functions of Koji keep
 # theirs. A relocation of ELF to a section plus an offset becomes one to a symbol of the linker at
 # that place (`lkoji...`, private to the object). On arm64, an offset from a symbol of another
@@ -240,9 +240,9 @@ function machBytes(arm: boolean, given: byte[], rodata: byte[], givenData: byte[
     return out
 }
 
-# Where the symbol of a relocation to a section goes in it, and the addend left (ELF's addend on
-# arm64 and for the data; on x86-64 the code counts from the end of the field, ELF's from its start,
-# and the symbol stays inside its section).
+# Where the symbol of a relocation to a section goes in it and the addend left (ELF's addend on
+# arm64 and for the data; on x86-64 the code counts from the end of the field, ELF's from its start;
+# the symbol stays inside its section).
 function placeOf(relocation: ObjectRelocation, arm: boolean): int[] {
     if (arm or relocation.section == 3) { return [relocation.addend, 0] }
 
@@ -251,7 +251,7 @@ function placeOf(relocation: ObjectRelocation, arm: boolean): int[] {
     return [offset, value - offset]
 }
 
-# The section of ELF a relocation names (1 to 4), or 0 for a symbol.
+# The section of ELF a relocation names (1 to 4) or 0 for a symbol.
 function sectionNumber(name: string): int {
     for i in range(1, 5) {
         if (name == sectionNames[i]) { return i }
@@ -444,7 +444,7 @@ function machGlobals(bytes: byte[]): string[] {
     return found
 }
 
-# The name of a function of libSystem in an object: an underscore before it, and on x86-64 the
+# The name of a function of libSystem in an object: an underscore before it and on x86-64 the
 # variant of the functions of directories for inodes of 64 bits, whose `struct dirent` the library
 # reads (on x86-64, `readdir` is the old one, of inodes of 32 bits, with another `struct dirent`;
 # arm64 has only the new one, under the plain name).

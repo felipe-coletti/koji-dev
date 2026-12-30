@@ -39,7 +39,7 @@ export function scalarRecords(program: IrProgram): IrProgram {
     return result
 }
 
-# The types of the places of the fields of a record (the field `k` of each variant), or none when
+# The types of the places of the fields of a record (the field `k` of each variant) or none when
 # a field is not of one word without references, or two at a place differ.
 function slotTypes(record: IrRecord): Option[Ty[]] {
     mut found: Ty[] = []
@@ -97,7 +97,7 @@ function zero(ty: Ty): Option[Operand] {
     }
 }
 
-# The record a local holds, if it can be kept in locals, or -1.
+# The record a local holds, if it can be kept in locals or -1.
 function recordOf(flat: boolean[], local: IrLocal): int {
     return match (local.ty) {
         RecordTy(id) if (flat[id]) => id
@@ -124,7 +124,7 @@ function scalarsIn(program: IrProgram, flat: boolean[], slots: Ty[][], routine: 
     if (not any) { return routine }
 
     # What reads or writes them: a record made, looked up, copied (which ties two locals: both
-    # kept, or neither), matched or read. Any other place of a local (as an operand of these too)
+    # kept or neither), matched or read. Any other place of a local (as an operand of these too)
     # keeps it a record.
     for block in routine.blocks {
         for instruction in block.instructions {

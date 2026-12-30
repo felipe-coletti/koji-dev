@@ -1,5 +1,5 @@
 # The orbits of the Sun and the four giant planets, step by step: the energy of the system before
-# and after (in billionths). Floats, and a list of records changed in place.
+# and after (in billionths). Floats and a list of records changed in place.
 
 import math
 

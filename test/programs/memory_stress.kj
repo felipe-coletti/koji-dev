@@ -73,7 +73,7 @@ for _ in range(40000) {
         marks[slot] = mark
         sizes[slot] = size
     } else {
-        # A list grown from where it is, or made again from its new first item.
+        # A list grown from where it is or made again from its new first item.
         mut items = lists[slot]
 
         if (items.length() > size) { items = [] }

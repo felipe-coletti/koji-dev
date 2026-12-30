@@ -10,7 +10,7 @@ immut port = match (int(system.args()[0])) {
     Err(_) => 0
 }
 
-# How many requests of /slow have arrived, whether /cpu is computing, and whether /quick has been
+# How many requests of /slow have arrived, whether /cpu is computing and whether /quick has been
 # answered.
 immut slow: task.Shared[int] = task.shared(0)
 immut computing: task.Shared[boolean] = task.shared(false)

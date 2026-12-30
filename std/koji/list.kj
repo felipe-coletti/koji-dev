@@ -1,7 +1,7 @@
 # `koji:list`: lists, in the library of the runtime written in Koji (C calls these functions by
 # their names). A list is a block of 6 words (koji:prelude): its count of references, the type
 # of its items (a `KojiElementType`, whose functions retain, release, show, compare and hash an
-# item), the words of an item (1, or 2 for a decimal), the address of the items, their number, and
+# item), the words of an item (1 or 2 for a decimal), the address of the items, their number and
 # the words that the block of the items holds. Two variables share a list until one of them changes
 # it, which copies it first: a function that changes a list takes the variable that holds it.
 
@@ -9,7 +9,7 @@ import { Address, CInt, CSize, Location, Never, U128, blankString, distance, low
 import { mixed } from 'koji:text'
 import { dropped, minOf } from 'koji:core'
 
-# The blocks of the pool, and the functions of the type of the items (koji:prelude).
+# The blocks of the pool and the functions of the type of the items (koji:prelude).
 extern function koji_memory_take(words: int): Address
 extern function koji_memory_give(block: Address, words: int)
 extern function koji_memory_resize(block: Address, words: int, newWords: int): Address
@@ -154,7 +154,7 @@ function putItem(slot: Address, value: Address, element: Address, stride: int) {
 }
 
 # The position of `index` in a list of `length` items (`end`: the position after the last one
-# too), or a panic.
+# too) or a panic.
 function position(index: int, length: int, end: boolean, here: Location): int {
     if (index >= 0 and (index < length or (end and index == length))) { return index }
 
@@ -329,7 +329,7 @@ extern function koji_list_sort(variable: Address) {
         width = width * 2
     }
 
-    # The items in the block of the list, and the other given back.
+    # The items in the block of the list and the other given back.
     if (distance(source, itemsOf(list)) != 0) { moveBytes(itemsOf(list), source, length * size) }
 
     koji_memory_give(other, words)
@@ -349,7 +349,7 @@ extern function koji_list_concat(a: Address, b: Address): Address {
 }
 
 # `a + b`, where the caller gives its reference to `a` (it read `a` for the last time): when no
-# one else sees `a`, the items of `b` are added to it in place, and its block grows by doubling,
+# one else sees `a`, the items of `b` are added to it in place; its block grows by doubling,
 # so that a list built piece by piece (`out = out + bytes`) costs a constant time per item.
 extern function koji_list_append(a: Address, b: Address): Address {
     immut references: int = read(a, 0)
@@ -412,7 +412,7 @@ extern function koji_list_contains(list: Address, value: Address): boolean {
     return koji_list_index_of(list, value) >= 0
 }
 
-# `items.indexOf(value)`: the position of the first equal item, or -1.
+# `items.indexOf(value)`: the position of the first equal item or -1.
 extern function koji_list_index_of(list: Address, value: Address): int {
     immut element = elementOf(list)
     immut length = lengthOf(list)
@@ -508,7 +508,7 @@ function copyText(target: Address, source: Address, size: int, end: Address) {
     moveBytes(target, source, size)
 }
 
-# `items.pop()`: copies the last item to `out` (the caller now holds its reference), or false for
+# `items.pop()`: copies the last item to `out` (the caller now holds its reference) or false for
 # an empty list.
 extern function koji_list_pop(variable: Address, out: Address): boolean {
     immut list = unshared(variable)
@@ -553,7 +553,7 @@ extern function koji_list_hash(list: Address): int {
 
 # `items.sortBy(comparison)`: a stable merge sort, where `call(comparison, a, b)` says whether `a`
 # goes before `b`. The halves and the calls of the comparison are those of the runtime in Rust (a
-# comparison may print): the first half of a part has its floor half, and an item of the right
+# comparison may print): the first half of a part has its floor half; an item of the right
 # half goes first only when it goes strictly before.
 extern function koji_list_sort_by(variable: Address, comparison: Address, call: Address) {
     immut list = unshared(variable)

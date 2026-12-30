@@ -3,7 +3,7 @@
 # (words or floats, unbounded in number), which the register allocator (regalloc.kj) gives
 # registers of the processor or slots of the frame; an emitter (x64.kj) encodes the instructions.
 
-# A value an instruction reads: a virtual register, or a constant of a word.
+# A value an instruction reads: a virtual register or a constant of a word.
 export type MValue = {
     MReg(id: int)
     MImm(value: int)
@@ -17,7 +17,7 @@ export type MAddress = {
     MIndexed(base: int, index: int, scale: int, offset: int)
     # A slot of the frame (its number), plus an offset.
     MSlot(slot: int, offset: int)
-    # A symbol, or a section of the object (`.rodata`, `.data`, `.bss`), plus an offset.
+    # A symbol or a section of the object (`.rodata`, `.data`, `.bss`), plus an offset.
     MSymbol(name: string, offset: int)
     # The block of the thread that runs the code (the heads of its pool, the state of its
     # allocator: see "The block of a thread" in doc/internals.md), plus an offset: its address is in
@@ -58,7 +58,7 @@ export type MCallee = {
     MIndirect(value: MValue)
 }
 
-# The conditions of comparisons: signed (`lt`, `le`, `gt`, `ge`), unsigned (`b`, `be`, `a`, `ae`),
+# The conditions of comparisons: signed (`lt`, `le`, `gt`, `ge`), unsigned (`b`, `be`, `a`, `ae`)
 # and `eq`, `ne`; between floats, `lt`, `le`, `gt`, `ge`, `eq`, `ne` as numbers.
 export type MInstruction = {
     MMove(dest: int, value: MValue)
@@ -68,7 +68,7 @@ export type MInstruction = {
     MAddressOf(dest: int, at: MAddress)
     # `add`, `sub`, `mul`, `and`, `or`, `xor`, `shl`, `sar`, `shr` (by a constant or a register),
     # `div`, `rem` (signed); `check` is the panic of an overflow (a signed one; for `div` and `rem`
-    # the overflow of int.min / -1), or -1. On floats: `fadd`, `fsub`, `fmul`, `fdiv`, `check` the
+    # the overflow of int.min / -1) or -1. On floats: `fadd`, `fsub`, `fmul`, `fdiv`, `check` the
     # panic of a result that is not finite (a float has no infinity).
     MBinary(dest: int, op: string, left: MValue, right: MValue, check: int)
     # `neg` (checked like an operation), `not` (of the bits), `sext32` (the low 32 bits
@@ -76,7 +76,7 @@ export type MInstruction = {
     # float), `ftoi` (a float truncated to an int), `fcheck` (a copy of a float that panics with
     # `check` when it is not finite). On x86-64, `fflags`: not 0 when an operation on floats made a
     # value that is not finite since the flags were cleared (the sticky flags of MXCSR: invalid,
-    # divided by 0, overflow), or where they are not kept (valgrind); `fclear` clears them. Both go
+    # divided by 0, overflow) or where they are not kept (valgrind); `fclear` clears them. Both go
     # through the slot `value` (MImm) of the frame.
     MUnary(dest: int, op: string, value: MValue, check: int)
     # 1 when the condition holds between the values, else 0.
@@ -151,14 +151,14 @@ export type MFunctionCode = {
     panics: MPanic[]
     # The classes of the results (floats or words), for the return.
     results: boolean[]
-    # The parameters (their positions in `params`) that start a value of two words, and those of
+    # The parameters (their positions in `params`) that start a value of two words and those of
     # them aligned on 16 bytes (see `MPairs`).
     pairs: int[]
     aligned: int[]
     # The blocks rarely run (panics, slow paths): their calls save the registers alive across them
     # themselves, so that the allocator does not count them (see `allocate`).
     cold: boolean[]
-    # Registers that hold lists (the addresses of their blocks), and registers that hold the
+    # Registers that hold lists (the addresses of their blocks) and registers that hold the
     # addresses of the items of lists: a list's block is never among the items of one, so a store
     # to items changes no word of a list (`reusedLoads`).
     lists: int[]
@@ -370,8 +370,8 @@ export type EmittedRelocation = {
     addend: int
 }
 
-# A call of a function of the program (its number), or a reference to a text of the constants:
-# where, and the kind of the relocation (0 on x86-64: a displacement of 32 bits from its end, which
+# A call of a function of the program (its number) or a reference to a text of the constants:
+# where and the kind of the relocation (0 on x86-64: a displacement of 32 bits from its end, which
 # native.kj patches).
 export type EmittedUse = {
     at: int
@@ -385,7 +385,7 @@ export type EmittedText = {
     kind: int
 }
 
-# A word of the constants (a float the code reads from memory): where, and the kind of the
+# A word of the constants (a float the code reads from memory): where and the kind of the
 # relocation, as for a text.
 export type EmittedWord = {
     at: int

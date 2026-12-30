@@ -1,7 +1,7 @@
 # What a system is to the compiler: the description that the module of each system fills in
 # (linux.kj, macos.kj, windows.kj), in capabilities rather than names (its format of objects, its
 # linker, the convention of its calls of C...). The compiler asks the description of its target
-# (systems.kj), and decides by these, never by the system: a new system is a new description,
+# (systems.kj) and decides by these, never by the system: a new system is a new description,
 # which may reuse the formats and linkers there are.
 
 # The relocatable object of the code and the data (elf.kj, macho.kj, coff.kj).
@@ -12,7 +12,7 @@ export type ObjectFormat = {
 }
 
 # The archive of the runtime library, with the table of its symbols: of System V, of BSD (which the
-# linker of macOS reads), or with the names of COFF.
+# linker of macOS reads) or with the names of COFF.
 export type ArchiveFormat = {
     SystemVArchive
     BsdArchive
@@ -28,9 +28,9 @@ export type Linker = {
 }
 
 # How the variable of C `environ` is reached: through the table of the linker, its address from a
-# function of the system, or from a function of C (by the convention of C calls); or the
+# function of the system or from a function of C (by the convention of C calls); or the
 # environment itself, which the entry of the program keeps (`koji_environment`): from the stack the
-# kernel gives (Linux), or made of the system's (Windows).
+# kernel gives (Linux) or made of the system's (Windows).
 export type EnvironmentAccess = {
     ThroughTable
     FromFunction(name: string)
@@ -39,7 +39,7 @@ export type EnvironmentAccess = {
 }
 
 # How a program on arm64 knows whether the processor has the instructions of AES and PMULL: they
-# always are, the system tells it (getauxval(AT_HWCAP): bits 3 and 4), or the system has no build
+# always are, the system tells it (getauxval(AT_HWCAP): bits 3 and 4) or the system has no build
 # for arm64. (On x86-64, the processor itself tells, by cpuid, whatever the system.)
 export type ArmFeatures = {
     AlwaysThere
@@ -78,9 +78,9 @@ export type SystemDescription = {
     # Whether the calls of the kernel are a stable interface that programs may use themselves (by
     # `koji_system_call`, rather than through the C library): Linux's are.
     kernelCalls: boolean
-    # Whether the runtime makes the calls of the system itself (by the calls of the kernel, or by the
+    # Whether the runtime makes the calls of the system itself (by the calls of the kernel or by the
     # functions of the system's DLLs), never through the C library: the jobs of the calls that block
     # are its functions (`koji_<name>_<call>`: koji_linux_fopen), given the job, where they keep
-    # their error, and errno is a word of the block of each thread (`threadErrno`).
+    # their error; errno is a word of the block of each thread (`threadErrno`).
     ownCalls: boolean
 }

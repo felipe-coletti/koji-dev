@@ -8,7 +8,7 @@ extern function koji_pool_start()
 extern function koji_library_init()
 
 # Safety: written once when the program starts, before any task; only read after.
-# The arguments of `main`, for std/system.kj: how many, and their strings of C.
+# The arguments of `main`, for std/system.kj: how many and their strings of C.
 unsafe mut argumentCount = 0
 unsafe mut argumentValues = nullAddress()
 

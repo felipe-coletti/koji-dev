@@ -42,8 +42,8 @@ function shortWord(bytes: Address, size: int): int {
 # The functions below walk with addresses (`offset` and `distance` do not check for overflow, as
 # the arithmetic of ints does), so that their loops are a few instructions.
 
-# Copies `size` bytes from `source` to `target`, which may overlap (memmove), and returns
-# `target`. Up to 16 bytes, two words (or halves, or bytes) that overlap, read before they are
+# Copies `size` bytes from `source` to `target`, which may overlap (memmove) and returns
+# `target`. Up to 16 bytes, two words (or halves or bytes) that overlap, read before they are
 # written (as glibc's do); more in `copyLong`, so that the short copies, most of them, use no
 # register that the function would have to keep.
 extern function koji_bytes_copy(target: Address, source: Address, size: CSize): Address {
@@ -129,7 +129,7 @@ function copyLong(target: Address, source: Address, size: int): Address {
     return target
 }
 
-# Sets `size` bytes at `target` to `value` (memset), and returns `target`: words, the last one over
+# Sets `size` bytes at `target` to `value` (memset) and returns `target`: words, the last one over
 # the end of the one before.
 extern function koji_bytes_set(target: Address, value: int, size: CSize): Address {
     mut word = value & 255
@@ -195,7 +195,7 @@ extern function koji_bytes_compare(a: Address, b: Address, size: CSize): int {
     return 0
 }
 
-# The first place of the byte `value` in the `size` bytes at `bytes`, or none (memchr): by words,
+# The first place of the byte `value` in the `size` bytes at `bytes` or none (memchr): by words,
 # the last one over the end of the one before, the byte in a word by its mark.
 extern function koji_bytes_find(bytes: Address, value: int, size: CSize): Address {
     if (size < 8) {
@@ -256,7 +256,7 @@ extern function koji_bytes_length(text: Address): int {
     return at
 }
 
-# The first place of the needle in the haystack, or none (memmem): its first byte found, then the
+# The first place of the needle in the haystack or none (memmem): its first byte found, then the
 # rest compared. An empty needle is at the start.
 function findBytes(haystack: Address, haystackSize: int, needle: Address, needleSize: int): Address {
     if (needleSize == 0) { return haystack }
@@ -292,7 +292,7 @@ extern function koji_string_concat(a: string, b: string): string {
 }
 
 # `a + b`, where the caller gives its reference to `a` (it read `a` for the last time): when no
-# one else sees `a`, `b` is added to it in place, and its block grows by doubling, so that a
+# one else sees `a`, `b` is added to it in place; its block grows by doubling, so that a
 # string built piece by piece (`text += c`) costs a constant time per piece on average.
 extern function koji_string_append(take a: string, b: string): string {
     # The same string on both sides: `b` would change as it is copied.
@@ -322,7 +322,7 @@ extern function koji_string_append_char(take a: string, c: char): string {
     return grown
 }
 
-# Whether no other reference sees the string (a count of 1, or -1 when tasks share it: see "Several
+# Whether no other reference sees the string (a count of 1 or -1 when tasks share it: see "Several
 # threads" in doc/design.md), so that it can grow in place.
 function oneReference(a: string): boolean {
     immut references = stringReferences(a)
@@ -550,7 +550,7 @@ extern function koji_string_repr(text: string): string {
     return out + '\''
 }
 
-# The escape of a character of code below 128 (`\n`), or `''`.
+# The escape of a character of code below 128 (`\n`) or `''`.
 function escapeOf(code: int): string {
     return match (code) {
         39 => '\\\''
@@ -624,7 +624,7 @@ extern function koji_hash_string(slot: Address): int {
 
     if (at < size) {
         # The last bytes, little-endian, with zeros after them: their whole word, read at once (a
-        # block of a string holds a multiple of 8 bytes, and a literal is aligned on 8 in its
+        # block of a string holds a multiple of 8 bytes; a literal is aligned on 8 in its
         # section), the bytes after the string masked out.
         immut word: int = read(bytes, at)
         hash = mixedWord(hash, word & ((1 << (((size - at) & 7) << 3)) - 1))
@@ -644,7 +644,7 @@ function mixedWord(hash: int, chunk: int): int {
     return lowWord(wordProduct(wide(rotated ^ chunk, 0), wide(0x517CC1B727220A95, 0)))
 }
 
-# The code of a character: U+FFFD for a code that is none (above U+10FFFF, or a surrogate).
+# The code of a character: U+FFFD for a code that is none (above U+10FFFF or a surrogate).
 function validCode(code: int): int {
     return if (code < 0 or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF)) { 0xFFFD } else { code }
 }
@@ -658,7 +658,7 @@ function utf8Size(code: int): int {
     return if (code < 0x10000) { 3 } else { 4 }
 }
 
-# The UTF-8 bytes of the character `code` (valid) at `buffer`, and their number.
+# The UTF-8 bytes of the character `code` (valid) at `buffer` and their number.
 function encode(buffer: Address, code: int): int {
     if (code < 0x80) {
         write(buffer, 0, byte(code))
@@ -711,7 +711,7 @@ extern function koji_std_string_slice(text: string, hasStart: boolean, start: in
     return newString(offset(bytes, startByte), endByte - startByte)
 }
 
-# The byte where the character `index` starts (the size for the end, or past it).
+# The byte where the character `index` starts (the size for the end or past it).
 function byteOfChar(bytes: Address, size: int, index: int): int {
     if (index <= 0) { return 0 }
 
@@ -851,7 +851,7 @@ function putMapped(place: Address, mapped: int, upper: boolean): int {
     return written
 }
 
-# The case of a character: a character, or a negative number for several (see `upperRuns`).
+# The case of a character: a character or a negative number for several (see `upperRuns`).
 function mappingOf(code: int, upper: boolean): int {
     immut runs = caseRuns(upper)
     immut count = if (upper) { runCount(upperSingle, upperMultiple) } else { runCount(lowerSingle, lowerMultiple) }
@@ -905,7 +905,7 @@ function runCount(single: string, many: string): int {
     return stringSize(single) / 19 + stringSize(many) / 25
 }
 
-# The run of `code`, or -1: the run `hint` first.
+# The run of `code` or -1: the run `hint` first.
 function runOf(runs: Address, count: int, code: int, hint: int): int {
     if (hint < count) {
         immut start: int = read(runs, hint * 32)
@@ -914,7 +914,7 @@ function runOf(runs: Address, count: int, code: int, hint: int): int {
         if (code >= start and code <= end) { return hint }
     }
 
-    # The first run that starts after `code`, and the one before it.
+    # The first run that starts after `code` and the one before it.
     mut low = 0
     mut high = count
 
@@ -1223,7 +1223,7 @@ extern function koji_string_free(text: Address) {
     koji_memory_give(text, 3 + capacity / 8)
 }
 
-# The first place of the needle in the haystack, or none (for C, and koji:core). An empty needle
+# The first place of the needle in the haystack or none (for C and koji:core). An empty needle
 # is at the start.
 extern function koji_find_bytes(haystack: Address, haystackSize: CSize, needle: Address, needleSize: CSize): Address {
     return findBytes(haystack, haystackSize, needle, needleSize)
@@ -1232,7 +1232,7 @@ extern function koji_find_bytes(haystack: Address, haystackSize: CSize, needle: 
 # The environment of the program (native.kj: a list of texts of C, `NAME=value`, ended by a 0).
 extern function koji_system_environment(): Address
 
-# The value of the variable `name` of the environment (a text of C), or none (getenv): it touches
+# The value of the variable `name` of the environment (a text of C) or none (getenv): it touches
 # no global and allocates nothing, so that the allocator may ask it before anything starts.
 extern function koji_environment_value(name: Address): Address {
     immut variables = koji_system_environment()

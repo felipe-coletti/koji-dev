@@ -135,7 +135,7 @@ export function cString(bytes: byte[], at: int): string {
     return cStringWithin(bytes, at, bytes.length() - at)
 }
 
-# The text of the bytes at `at` up to a 0, or of `limit` bytes when none comes before.
+# The text of the bytes at `at` up to a 0 or of `limit` bytes when none comes before.
 export function cStringWithin(bytes: byte[], at: int, limit: int): string {
     mut end = at
 

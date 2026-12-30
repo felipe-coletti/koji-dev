@@ -7,7 +7,7 @@
 import path
 import { readBytes, scratch, writeFile } from 'koji.kj'
 
-# The functions of the library (every program is linked with it), and those of the C library the
+# The functions of the library (every program is linked with it) and those of the C library the
 # tests need.
 foreign 'c' {
     function koji_sha256(data: byte[], size: CSize, mut out: byte[])
@@ -317,7 +317,7 @@ test 'x509_chains' {
     chain[size - 5] = chain[size - 5] ^ 1
     found += `${koji_x509_verify(chain, size, root, root.length(), 'koji.test', in2030)}\n`
     chain[size - 5] = chain[size - 5] ^ 1
-    # The built-in authorities, and those of the system from SSL_CERT_FILE.
+    # The built-in authorities and those of the system from SSL_CERT_FILE.
     found += `${koji_x509_authority_count(1)} ${koji_x509_verify(chain, size, root, -2, 'koji.test', in2030)} `
     immut directory = scratch('x509')
     writeFile(path.join(directory, 'anchors.pem'), root)

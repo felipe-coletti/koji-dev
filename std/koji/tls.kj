@@ -6,10 +6,10 @@
 # verified by koji:x509 with the authorities of the system or Mozilla's list, and its proof
 # (CertificateVerify) by its key (ECDSA or RSA-PSS). No resumption, no early data, no certificate of
 # the client (an empty one when the server asks). After the handshake, records of up to 16 KB each
-# way, KeyUpdate in both directions, and the tickets of the server ignored.
+# way, KeyUpdate in both directions and the tickets of the server ignored.
 #
 # A connection is a handle (an int) for C and std/http.kj: koji_tls_connect on a connected socket,
-# koji_tls_send, koji_tls_receive, koji_tls_close, and the text of a problem.
+# koji_tls_send, koji_tls_receive, koji_tls_close and the text of a problem.
 
 import { systemRandom } from 'koji:os'
 import { Address, CInt, CSize, allocate, free, newString, nullAddress, offset, resize, stringBytes, stringSize, write } from 'koji:unsafe'
@@ -34,7 +34,7 @@ extern function koji_net_send(fd: int, bytes: Address, size: int): int
 extern function koji_net_receive(fd: int, bytes: Address, size: int): int
 extern function koji_system_errno(): CInt
 
-# The problems of a connection: those of koji:x509 (1 to 7) for the certificate, then these, and
+# The problems of a connection: those of koji:x509 (1 to 7) for the certificate, then these and
 # 1000 + n for the alert n sent by the server.
 immut badMessage = 20
 immut notOffered = 21
@@ -275,7 +275,7 @@ type Session = {
     recordType: int
     # Handshake messages read and not yet taken, in order.
     pending: Buffer
-    # A CertificateRequest of the server, and its context (answered with no certificate).
+    # A CertificateRequest of the server and its context (answered with no certificate).
     requested: boolean
     requestContext: Buffer
     closed: boolean
@@ -296,7 +296,7 @@ function zeroedWord(): Address {
     return word
 }
 
-# The largest records: 16384 bytes of plaintext, and 256 more when encrypted.
+# The largest records: 16384 bytes of plaintext and 256 more when encrypted.
 immut largestPlaintext = 16384
 immut largestRecord = 16384 + 256
 
@@ -314,7 +314,7 @@ function newSession(fd: int): Session {
 
 # The input and output of records
 
-# All the bytes, or false.
+# All the bytes or false.
 function sendAll(fd: int, bytes: Address, size: int): boolean {
     mut done = 0
 
@@ -396,7 +396,7 @@ function sendAlert(mut s: Session, description: int) {
 }
 
 # Reads the next record into `s.record`: its type (the inner type once keyed; ChangeCipherSpec
-# records of the handshake skipped), or -1 with `s.problem` set. Its plaintext is `s.recordSize`
+# records of the handshake skipped) or -1 with `s.problem` set. Its plaintext is `s.recordSize`
 # bytes.
 function receiveRecord(mut s: Session): int {
     while (true) {
@@ -513,7 +513,7 @@ function openRecord(mut s: Session, size: int): int {
 # The handshake
 
 # The next handshake message (its type, its 3 bytes of size and its body) into `s.pending`, read
-# from as many records as it takes: its type, or -1.
+# from as many records as it takes: its type or -1.
 function nextMessage(mut s: Session): int {
     while (true) {
         if (s.pending.size >= 4) {
@@ -585,7 +585,7 @@ unsafe mut testSeed = 0
 unsafe mut testCounter = 0
 unsafe mut testTime = 0
 
-# The random bytes of the system, or false.
+# The random bytes of the system or false.
 function randomBytes(out: Address, size: int): boolean {
     mut done = 0
 
@@ -665,7 +665,7 @@ function releaseShare(share: Share) {
 }
 
 # The shared secret of our share and the server's public key (`size` bytes at `theirs`), at `out`:
-# its size, or 0 when the key is not valid.
+# its size or 0 when the key is not valid.
 function exchange(share: Share, theirs: Address, size: int, out: Address): int {
     if (size != shareSize(share.group)) { return 0 }
 
@@ -705,7 +705,7 @@ function isAddress(host: string): boolean {
 }
 
 # The ClientHello, after its 4 bytes of type and size: the suites (AES first when the processor
-# has it), the groups, our share, the algorithms of signatures, the name of the server, and the
+# has it), the groups, our share, the algorithms of signatures, the name of the server and the
 # cookie of a HelloRetryRequest.
 function clientHello(host: string, random: Address, sessionId: Address, share: Share, cookie: Buffer): Buffer {
     mut m = newBuffer(512)
@@ -759,7 +759,7 @@ function clientHello(host: string, random: Address, sessionId: Address, share: S
     putNumber(mut m, share.group, 2)
     putNumber(mut m, size, 2)
     putBytes(mut m, share.public, size)
-    # signature_algorithms: ECDSA, RSA-PSS (rsae), and PKCS #1 v1.5 for the certificates.
+    # signature_algorithms: ECDSA, RSA-PSS (rsae) and PKCS #1 v1.5 for the certificates.
     immut schemes = [0x0403, 0x0503, 0x0603, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601]
     putNumber(mut m, 13, 2)
     putNumber(mut m, 2 * schemes.length() + 2, 2)
@@ -906,7 +906,7 @@ function schemeAlgorithm(scheme: int, key: PublicKey): Algorithm {
     return none
 }
 
-# The result of a handshake: the session, or the problem.
+# The result of a handshake: the session or the problem.
 type Handshake = {
     session: Session
     problem: int
@@ -955,7 +955,7 @@ function handshake(fd: int, host: string, authorities: Authority[]): Handshake {
         }
 
         if (not server.retry) {
-            # The same suite as the HelloRetryRequest, our group, and nothing more in the record
+            # The same suite as the HelloRetryRequest, our group and nothing more in the record
             # (the keys change after it).
             if ((retried and server.suite != s.suite) or server.group != share.group) {
                 s.problem = notOffered
@@ -1105,7 +1105,7 @@ function keyedHandshake(mut s: Session, mut transcript: Buffer, suite: int, shar
 }
 
 # The next message of the handshake when it has the type (else the problem set): the start of its
-# body in `transcript` once taken, and its size.
+# body in `transcript` once taken and its size.
 type Taken = {
     good: boolean
     start: int
@@ -1174,7 +1174,7 @@ function serverFlight(mut s: Session, mut transcript: Buffer, host: string, auth
 
     if (not certificate.good) { return }
 
-    # Certificate: an empty context, then the certificates (3 bytes of size each, and extensions).
+    # Certificate: an empty context, then the certificates (3 bytes of size each and extensions).
     immut m = offset(transcript.bytes, certificate.start)
     immut size = certificate.size
 
@@ -1294,7 +1294,7 @@ function verifyProof(mut s: Session, mut transcript: Buffer, key: PublicKey, has
 }
 
 # Ours: ChangeCipherSpec (for middleboxes, since a session ID was sent), an empty Certificate when
-# the server asked for one, and Finished.
+# the server asked for one and Finished.
 function clientFlight(mut s: Session, mut transcript: Buffer, clientSecret: Address, hash: int) {
     immut change = allocate(6)
 
@@ -1344,7 +1344,7 @@ function clientFlight(mut s: Session, mut transcript: Buffer, clientSecret: Addr
 # After the handshake
 
 # The messages of the handshake after it, in `s.pending`: NewSessionTicket (ignored) and KeyUpdate
-# (the keys of reading updated, and ours too when the server asks). False with the problem set.
+# (the keys of reading updated and ours too when the server asks). False with the problem set.
 function afterHandshake(mut s: Session): boolean {
     while (s.pending.size >= 4) {
         immut size = number(s.pending.bytes, 1, 3)
@@ -1510,7 +1510,7 @@ function putSession(handle: int, s: Session) {
     koji_task_unlock(sessionsLock)
 }
 
-# The handshake on the connected socket `fd` for `host`: a handle (1 or more), or 0 with the problem
+# The handshake on the connected socket `fd` for `host`: a handle (1 or more) or 0 with the problem
 # at `problem` (an int, then the error of the system of `systemError`).
 extern function koji_tls_connect(fd: int, host: string, problem: Address): int {
     immut result = handshake(fd, host, trustedAuthorities())
@@ -1552,7 +1552,7 @@ extern function koji_tls_test_replay(seed: int, time: int) {
     testTime = time
 }
 
-# The `size` bytes sent: `size`, or -1.
+# The `size` bytes sent: `size` or -1.
 extern function koji_tls_send(handle: int, data: Address, size: int): int {
     if (not validHandle(handle)) { return -1 }
 

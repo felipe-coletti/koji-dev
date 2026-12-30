@@ -178,7 +178,7 @@ function isIdentifier(name: string): boolean {
 }
 
 # The text `print` shows: a readable message for an error of the standard library (`'x' is not a
-# valid number`), the text of an opaque type, or else the value as written in code.
+# valid number`), the text of an opaque type or else the value as written in code.
 extern function koji_record_display(record: Address): string {
     if (koji_record_opaque(record)) { return koji_record_shown(record) }
 
@@ -197,7 +197,7 @@ extern function koji_record_display(record: Address): string {
     return koji_record_repr(record)
 }
 
-# The message of an error of the standard library, from the texts of its fields, or '' for another
+# The message of an error of the standard library, from the texts of its fields or '' for another
 # value (`ParseError` and `TextError`, which the compiler declares; the errors of the modules
 # written in Koji have `display` methods).
 function errorMessage(typeName: string, variant: string, record: Address): string {

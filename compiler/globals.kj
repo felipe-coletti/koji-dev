@@ -61,7 +61,7 @@ export function globalsSeen(program: IrProgram): Set[int][] {
         runtime.push(throughRuntime)
     }
 
-    # Until nothing changes: a function sees what its callees see, and the globals of the hidden
+    # Until nothing changes: a function sees what its callees see and the globals of the hidden
     # functions when it calls closures or the runtime.
     mut changed = true
 

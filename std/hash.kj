@@ -28,7 +28,7 @@ export function sha512Bytes(bytes: byte[]): byte[] {
     return sha2(bytes, true)
 }
 
-# The digest of SHA-256, or of SHA-512 (`wide`), by the functions of the runtime.
+# The digest of SHA-256 or of SHA-512 (`wide`), by the functions of the runtime.
 function sha2(bytes: byte[], wide: boolean): byte[] {
     immut size = bytes.length()
     immut data = allocate(size + 1)

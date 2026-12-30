@@ -1,8 +1,8 @@
 # `koji:net`: the sockets of std/http.kj and koji:tls, in the library of the runtime written in Koji
 # (they call these functions by their names). A socket waits without stopping the other tasks: it
-# does not wait itself (O_NONBLOCK, MSG_DONTWAIT), and when it is not ready its task waits for it
+# does not wait itself (O_NONBLOCK, MSG_DONTWAIT); when it is not ready its task waits for it
 # (koji:task). What differs from one system to another is the module of each (koji:os): the
-# numbers of its sockets (koji:sockets), and its calls (Winsock on Windows).
+# numbers of its sockets (koji:sockets) and its calls (Winsock on Windows).
 
 import { SocketNumbers } from 'koji:sockets'
 import { accepted, afterConnect, closeSocket, dnsMessage, namesFind, namesFree, errnoPlace, keepSocketError, noPipeSignal, privateSocket, receiveNow, sendNow, setWaiting, socketAccept, socketBind, socketConnect, socketError, socketListen, socketNumbers, socketOpen, socketOptionGet, socketOptionSet, socketPeer, socketsStart } from 'koji:os'
@@ -49,7 +49,7 @@ function private(fd: int): int {
 }
 
 # Connects to `host` at `port` (strings of C), trying each of its addresses, each for at most
-# `seconds`, while the other tasks go on (finding the addresses does not let them): the socket, or
+# `seconds`, while the other tasks go on (finding the addresses does not let them): the socket or
 # -1 for an error of DNS (the code of `gai_strerror` in `*code`), -2 for one of the connection
 # (errno in `*code`), -3 when it took too long.
 extern function koji_net_connect(host: Address, port: Address, seconds: int, code: Address): int {
@@ -148,8 +148,8 @@ extern function koji_net_dns_message(code: int): Address {
     return dnsMessage(code)
 }
 
-# Bytes sent or received, or -1 (errno says why): when the socket is not ready, the task waits for
-# it while the others go on, at most until `deadline` (a monotonic time in nanoseconds, or -1),
+# Bytes sent or received or -1 (errno says why): when the socket is not ready, the task waits for
+# it while the others go on, at most until `deadline` (a monotonic time in nanoseconds or -1),
 # after which errno is ETIMEDOUT.
 extern function koji_net_send_within(fd: int, bytes: Address, size: int, deadline: int): int {
     while (true) {
@@ -195,7 +195,7 @@ extern function koji_net_receive_within(fd: int, bytes: Address, size: int, dead
     return -1
 }
 
-# Waits for the socket while the other tasks go on: whether it is ready (errno says why not, and is
+# Waits for the socket while the other tasks go on: whether it is ready (errno says why not and is
 # ETIMEDOUT once `deadline` passed).
 function waited(fd: int, writing: boolean, deadline: int): boolean {
     immut outcome = koji_task_wait_fd(fd, writing, deadline)
@@ -218,7 +218,7 @@ extern function koji_net_receive(fd: int, bytes: Address, size: int): int {
     return koji_net_receive_within(fd, bytes, size, -1)
 }
 
-# A socket that listens on `port` of every IPv4 address of the machine, or -1 (errno in `*code`).
+# A socket that listens on `port` of every IPv4 address of the machine or -1 (errno in `*code`).
 extern function koji_net_listen(port: int, code: Address): int {
     # AF_INET, SOCK_STREAM
     startSockets()
@@ -265,7 +265,7 @@ extern function koji_net_listen(port: int, code: Address): int {
     return fd
 }
 
-# The next connection to a socket that listens, while the other tasks go on: its socket, or -1
+# The next connection to a socket that listens, while the other tasks go on: its socket or -1
 # (errno says why).
 extern function koji_net_accept(listener: int): int {
     while (true) {

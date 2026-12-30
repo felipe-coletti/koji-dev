@@ -1,6 +1,6 @@
 # `kojic fmt`: the code of Koji in its one style (doc/conventions.md), from its tokens. The lines
-# stay where they were written; within each, the spaces between the tokens are those of the style,
-# and its indentation that of the brackets open around it (4 spaces each, one more for a line that
+# stay where they were written; within each, the spaces between the tokens are those of the style;
+# its indentation that of the brackets open around it (4 spaces each, one more for a line that
 # goes on from the one before). Strings take single quotes where they need no escape for it.
 # Blank lines are kept, one at most, but none right after an opening bracket or before a closing
 # one; a declaration of several lines at the top level is separated from its neighbors by one.
@@ -13,7 +13,7 @@
 import { Spanned, Token, tokenize } from 'lexer.kj'
 import parser from 'parser.kj'
 
-# A token, by its text in the source, or a comment.
+# A token, by its text in the source or a comment.
 type Piece = {
     token: Token
     text: string
@@ -22,11 +22,11 @@ type Piece = {
     endLine: int
 }
 
-# A line of the source, its pieces, and the blank line before it.
+# A line of the source, its pieces and the blank line before it.
 type Line = {
     pieces: Piece[]
     blankBefore: boolean
-    # Its indentation, in levels, and the depth of brackets open after it.
+    # Its indentation, in levels and the depth of brackets open after it.
     indent: int
     depthBefore: int
     depthAfter: int
@@ -41,7 +41,7 @@ immut binary = [
     '+', '-', '*', '/', '%', '**', '//', '<<', '>>', '&', '|', '^', '=>', '->'
 ]
 
-# The source in the style of Koji, or why it cannot be: its syntax is wrong, or (a bug of the
+# The source in the style of Koji or why it cannot be: its syntax is wrong or (a bug of the
 # formatter) what it would write is not the same program.
 export function format(source: string): Result[string, string] {
     match (parser.parse(source)) {
@@ -218,7 +218,7 @@ function lastCode(line: Line): Option[Piece] {
 # Whether a line goes on from the one before it: it starts with a binary operator, `and`, `or` or
 # `.`, or the one before ends with one. Right inside the braces of a `match` (`inArms`), a line
 # break ends the expression of an arm (as the parser reads it: armExpression), so a line that
-# starts with an operator is an arm of its own (`-2 => ...`), and only a line before that ends with
+# starts with an operator is an arm of its own (`-2 => ...`); only a line before that ends with
 # one goes on.
 function goesOn(line: Line, previous: Option[Line], inArms: boolean): boolean {
     immut first = line.pieces[0]
@@ -235,7 +235,7 @@ function goesOn(line: Line, previous: Option[Line], inArms: boolean): boolean {
 }
 
 # The indentation of each line: the level of the innermost bracket open before it (the level of
-# the line that opened it, plus one), or that of the line that opened the bracket it starts by
+# the line that opened it, plus one) or that of the line that opened the bracket it starts by
 # closing; one more for a line that goes on from the one before.
 function indentLines(mut lines: Line[]) {
     mut levels: int[] = []
@@ -299,7 +299,7 @@ function indentLines(mut lines: Line[]) {
     }
 }
 
-# The blank lines: none right after an opening bracket or before a closing one, and one around a
+# The blank lines: none right after an opening bracket or before a closing one and one around a
 # declaration of several lines at the top level (before the comments that go with it).
 function separate(mut lines: Line[]) {
     for i in range(lines.length()) {

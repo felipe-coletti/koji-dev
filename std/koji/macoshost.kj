@@ -14,7 +14,7 @@ export function openMode(kind: string): string {
     return posixOpenMode(kind)
 }
 
-# Whether fopen of a directory fails with EACCES (where the others open it, and say EISDIR when
+# Whether fopen of a directory fails with EACCES (where the others open it and say EISDIR when
 # it is read).
 export function directoryRefused(): boolean {
     return false
@@ -56,7 +56,7 @@ export function realtimeSeconds(): decimal {
     return posixClock(0)
 }
 
-# The path of the executable in `buffer` (`size` bytes): its length, or -2 when the buffer is too
+# The path of the executable in `buffer` (`size` bytes): its length or -2 when the buffer is too
 # small (_NSGetExecutablePath).
 export function executableInto(buffer: Address, size: int): int {
     immut room = allocate(8)

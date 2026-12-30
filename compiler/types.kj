@@ -1,4 +1,4 @@
-# The types of the checker of the Koji compiler, and their compatibility rules.
+# The types of the checker of the Koji compiler and their compatibility rules.
 
 # The static type of an expression.
 export type Type = {
@@ -31,7 +31,7 @@ export type Type = {
 }
 
 # What a type parameter requires of its type argument; each level includes the previous one.
-# `movable` (`[take T]`) requires nothing, and also takes a move-only value.
+# `movable` (`[take T]`) requires nothing and also takes a move-only value.
 export immut movable = -1
 export immut unconstrained = 0
 export immut equatable = 1
@@ -80,7 +80,7 @@ export type TypeKind = {
 
 export type TypeInfo = {
     name: string
-    # The number of generic parameters, and their constraints (empty: none).
+    # The number of generic parameters and their constraints (empty: none).
     params: int
     constraints: int[]
     kind: TypeKind

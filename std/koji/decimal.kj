@@ -5,8 +5,8 @@
 # -6176 to 6111, in two words of 64 bits: the low one holds the low 64 bits of the coefficient; the
 # high one its 49 high bits, then 14 bits of exponent (plus 6176), then the sign. Zero is all zero
 # bits. Values are not normalized (`1.50` may be kept as 150e-2): operations skip the work of
-# removing trailing zeros, and equality, hashing and text look through them. An operation rounds
-# its exact result to 34 digits, half to even; a result too large panics (`decimal overflow`), and
+# removing trailing zeros; equality, hashing and text look through them. An operation rounds
+# its exact result to 34 digits, half to even; a result too large panics (`decimal overflow`);
 # so does one too small to be anything but zero (`decimal underflow`).
 #
 # Numbers of 256 bits (products, dividends) are two `U128`: `high` and `low`.
@@ -22,7 +22,7 @@ extern function koji_tables_lock(): Address
 extern function koji_task_lock(place: Address)
 extern function koji_task_unlock(place: Address)
 extern function setBytes(target: Address, value: int, size: CSize): Address from 'koji_bytes_set'
-# The functions of floats (std/koji/floats.kj), and the float of a decimal text, correctly rounded.
+# The functions of floats (std/koji/floats.kj) and the float of a decimal text, correctly rounded.
 extern function koji_float_sqrt(x: float): float
 extern function koji_float_log(x: float): float
 extern function koji_float_log10(x: float): float
@@ -206,7 +206,7 @@ function roundSlowly(negative: boolean, coefficient: U128, exponent: int, sticky
 }
 
 # Whether an exact result needs no rounding: 34 digits or less, in range (most results). Small:
-# the compiler inlines it, and the callers make the value at once.
+# the compiler inlines it and the callers make the value at once.
 function exact(coefficient: U128, exponent: int): boolean {
     return coefficient < tenTo34() and u128(exponent - minExponent) <= 12287
 }
@@ -227,7 +227,7 @@ function checkLimit(limit: int, here: Location) {
 
 # Numbers of 256 bits
 
-# `a * b`: its low half, and its high half in `high`.
+# `a * b`: its low half and its high half in `high`.
 function multiplyWide(a: U128, b: U128, mut high: U128): U128 {
     immut a0 = a & word
     immut a1 = a >> 64
@@ -263,7 +263,7 @@ function wideDigits(high: U128, low: U128): int {
     return if (below) { guess } else { guess + 1 }
 }
 
-# `n / d` (in `quotientHigh` and `quotientLow`), and `n % d` as the result: Knuth's algorithm D
+# `n / d` (in `quotientHigh` and `quotientLow`) and `n % d` as the result: Knuth's algorithm D
 # with digits of 64 bits (the divisor has one or two), so each step of the quotient is one
 # division of 128 bits by 64.
 function divideWide(high: U128, low: U128, d: U128, mut quotientHigh: U128, mut quotientLow: U128): U128 {
@@ -286,7 +286,7 @@ function divideWide(high: U128, low: U128, d: U128, mut quotientHigh: U128, mut 
 }
 
 # `divideWide` for a divisor of two digits (Knuth's algorithm D). The dividend is normalized on
-# five digits, and each of the three steps gives a digit of the quotient: a dividend with fewer
+# five digits; each of the three steps gives a digit of the quotient: a dividend with fewer
 # digits gives zeros first.
 function divideLong(high: U128, low: U128, d: U128, mut quotientHigh: U128, mut quotientLow: U128): U128 {
     if (high == 0 and low < d) {
@@ -382,7 +382,7 @@ function shiftedLeft(high: U128, low: U128, shift: U128): U128 {
 function roundWide(negative: boolean, high: U128, low: U128, exponent: int, sticky: boolean, mut limit: int): decimal {
     if (high == 0) { return round(negative, low, exponent, sticky, mut limit) }
 
-    # Usually: one division keeps 34 digits, and its remainder rounds them.
+    # Usually: one division keeps 34 digits; its remainder rounds them.
     immut drop = wideDigits(high, low) - digitCount
 
     if (drop <= 38 and exponent + drop >= minExponent and exponent + drop <= maxExponent) {
@@ -415,7 +415,7 @@ function finishWide(negative: boolean, high: U128, low: U128, exponent: int, sti
     return value
 }
 
-# The number with 38 digits at most (in `low`), and whether a nonzero part was cut.
+# The number with 38 digits at most (in `low`) and whether a nonzero part was cut.
 function cut(mut high: U128, mut low: U128, mut exponent: int, mut sticky: boolean) {
     if (high == 0) { return }
 
@@ -441,7 +441,7 @@ function cut(mut high: U128, mut low: U128, mut exponent: int, mut sticky: boole
     }
 }
 
-# `coefficient * 10^scale` (scale up to 76): its low half, and its high half in `high`.
+# `coefficient * 10^scale` (scale up to 76): its low half and its high half in `high`.
 function scaled(coefficient: U128, scale: int, mut high: U128): U128 {
     if (scale <= 38) { return multiplyWide(coefficient, powers[scale], mut high) }
 
@@ -1010,7 +1010,7 @@ function toInt(value: decimal, mode: int, mut fits: boolean): int {
         immut unit = if (exponent < -38) { largest } else { powers[-exponent] }
         immut whole = if (exponent < -38) { u128(0) } else { coefficient / unit }
         immut rest = coefficient - whole * unit
-        # One more for the rounding away from zero: floor of a negative, ceiling of a positive,
+        # One more for the rounding away from zero: floor of a negative, ceiling of a positive
         # or nearest from one half.
         immut inexact = rest != 0
         # rest >= unit - unit / 2, from the sign of the difference (both are below 2^127), which
@@ -1262,7 +1262,7 @@ function timesPower(m: int, table: Address, index: int, shift: int): int {
     return lowWord(((lowProduct >> 64) + highProduct) >> u128(shift - 64))
 }
 
-# The bits of 5^e (1 for e = 0), and the digits of 2^e and 5^e less one, for the exponents of
+# The bits of 5^e (1 for e = 0) and the digits of 2^e and 5^e less one, for the exponents of
 # floats.
 function bitsOfPowerOf5(e: int): int {
     return ((e * 1217359) >> 19) + 1
@@ -1374,7 +1374,7 @@ function isFinite(value: float): boolean {
 # Text
 
 # A decimal from text like `-12.5e3` (with white space around), rounded to 34 digits; `status`
-# is 0, or 1 when the text is not a number, or 2 when it is out of range.
+# is 0 or 1 when the text is not a number or 2 when it is out of range.
 extern function koji_decimal_parse(text: string, status: Address): decimal {
     mut code = 0
     immut parts = readParts(text, mut code)
@@ -1399,7 +1399,7 @@ extern function koji_decimal_parse(text: string, status: Address): decimal {
     return value
 }
 
-# A number read from text: its first 38 significant digits, and whether more nonzero ones follow.
+# A number read from text: its first 38 significant digits and whether more nonzero ones follow.
 type Parts = {
     negative: boolean
     magnitude: U128
@@ -1520,7 +1520,7 @@ function allDigits(chars: char[], start: int, end: int): boolean {
 # point, in fixed point on big integers.
 
 # Big numbers: natural numbers in limbs of base 10^19 (each below 10^19, in the low half of a U128),
-# the lowest first, without zero limbs at the end. Dividing by a power of ten drops limbs, and the
+# the lowest first, without zero limbs at the end. Dividing by a power of ten drops limbs; the
 # limbs are the digits of the text. The results are new lists of their size, which the operations
 # change through the addresses of their limbs.
 
@@ -1648,7 +1648,7 @@ function divideLimbs(limbs: Address, count: int, divisor: U128) {
     mut i = count - 1
 
     while (i >= 0) {
-        # Below divisor * 10^19: within 128 bits, and the quotient below 10^19.
+        # Below divisor * 10^19: within 128 bits and the quotient below 10^19.
         immut current = wordProduct(rest, limbBase()) + rawWord(limbs, i, count)
         immut quotient = current / divisor
         rest = current - wordProduct(quotient, divisor)

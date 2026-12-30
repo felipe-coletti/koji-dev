@@ -14,7 +14,7 @@ extern function koji_float_remainder(x: float, y: float): float
 extern function koji_decimal_from_float(value: float): decimal
 
 # The text of a float, as it is stored: in hexadecimal, `0x1.8p1` for 3.0 (a mantissa in base 16
-# and a power of 2), which is also how a float is written in code. Exact, and never mistaken for
+# and a power of 2), which is also how a float is written in code. Exact and never mistaken for
 # a decimal.
 extern function koji_string_from_float(value: float): string {
     immut bits = bitsOf(value)
@@ -219,7 +219,7 @@ extern function koji_float_root(base: float, degree: float, here: Location): flo
     return result
 }
 
-# `int(f)`: the int part of a float, or a panic when it does not fit.
+# `int(f)`: the int part of a float or a panic when it does not fit.
 extern function koji_std_float_to_int(value: float, here: Location): int {
     # `truncate` rounds toward 0, as the int part does.
     if (value < float(9.2e18) and value > float(-9.2e18)) { return truncate(value) }

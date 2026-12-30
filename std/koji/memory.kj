@@ -1,5 +1,5 @@
 # `koji:memory`: the memory of the runtime, in the library of the runtime written in Koji (C calls
-# these functions by their names): the allocator, and the pool of small values above it.
+# these functions by their names): the allocator and the pool of small values above it.
 #
 # The allocator (`koji_heap_allocate`, `koji_heap_free`, `koji_heap_resize`: `allocate`, `free` and
 # `resize` of koji:unsafe) is the runtime's own, over memory of the system (`pagesNew` of koji:os:
@@ -36,7 +36,7 @@
 # first word (they are never given back: their blocks are in the lists), then the state of the
 # allocator (`koji_heap_state`). A thread takes blocks from its own pages only, with no lock. A
 # block of a class may be given back by another thread (a value that crossed between tasks): its
-# page knows the thread that owns it, and the block goes, in one atomic step, to a list of that
+# page knows the thread that owns it; the block goes, in one atomic step, to a list of that
 # thread's, which takes the blocks back as its own when a class has no page with room or a page
 # fills. A block of the pool given back goes to the lists of the thread that gives it, and a large
 # block to the large blocks kept of that thread: neither belongs to a page. A thread that gives back
@@ -46,7 +46,7 @@
 # before the modules of the library are (`koji_pool_start` first), so the module has no top-level
 # variables.
 # With `KOJI_POOL=0` in the environment, there is no pool and the allocator reuses no block: each
-# is new, cut from a region of its own, and valgrind is told of each (as a block of malloc:
+# is new, cut from a region of its own; valgrind is told of each (as a block of malloc:
 # VALGRIND_MALLOCLIKE_BLOCK, VALGRIND_FREELIKE_BLOCK; the rest of the region it cannot touch), so
 # that it sees each error of memory (the tests run their programs so). The first word of the
 # header is then the size asked for.
@@ -56,7 +56,7 @@ import { abortProcess, pagesFree, pagesNew, pagesRelease, pagesResize, pagesReus
 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function koji_environment_value(name: Address): Address
-# The heads of the lists, and whether the pool is off (koji:prelude).
+# The heads of the lists and whether the pool is off (koji:prelude).
 extern function koji_pool_heads(): Address
 # The lists of blocks the threads give each other, one for each size (native.kj).
 extern function koji_pool_exchange(): Address
@@ -107,7 +107,7 @@ immut remoteWord = 112
 
 # The words of the header of a page: its class, its blocks in use, its first free block, where its
 # blocks not yet cut start, the next and the one before in its list, whether it is in the list of
-# its class (1), whether its memory went back to the system (1), and the state of the allocator of
+# its class (1), whether its memory went back to the system (1) and the state of the allocator of
 # the thread that owns it.
 immut pageClass = 0
 immut pageUsed = 8
@@ -151,7 +151,7 @@ function classSize(index: int): int {
     return power + ((index - 16) % 8 + 1) * (power / 8)
 }
 
-# A word of the state, and the state written.
+# A word of the state and the state written.
 function stateWord(word: int): int {
     return read(koji_heap_state(), word * 8)
 }
@@ -202,7 +202,7 @@ extern function koji_heap_allocate(size: CSize): Address {
     immut used: int = read(page, pageUsed)
     write(page, pageUsed, used + 1)
 
-    # Full: no free block, and no room for one more.
+    # Full: no free block and no room for one more.
     immut uncut: Address = read(page, pageUncut)
     immut next: Address = read(page, pageFree)
 
@@ -237,7 +237,7 @@ function takeBack() {
     }
 }
 
-# A page for the class `index`: one of no class, or one cut from the chunk. When the chunk is all
+# A page for the class `index`: one of no class or one cut from the chunk. When the chunk is all
 # cut, the next is the largest of the large blocks kept, if one holds a page (memory the system has
 # given already), else new memory of the system (chunks of it are multiples of pages).
 function newPage(index: int): Address {
@@ -398,7 +398,7 @@ function freeOwn(block: Address, page: Address, index: int) {
     setStateWord(emptyCountWord, stateWord(emptyCountWord) + 1)
 
     # Its first page of the system, with the header (its place in the list, that it was given
-    # back), stays: on Windows the rest is no memory until it is taken again, and on Linux its bytes
+    # back), stays: on Windows the rest is no memory until it is taken again; on Linux its bytes
     # come back as zeros.
     if (stateWord(emptyHeldWord) >= emptyKept) {
         write(page, pageReleased, 1)
@@ -454,7 +454,7 @@ extern function koji_heap_resize(block: Address, size: CSize): Address {
 # Large blocks.
 
 # A large block of `size` bytes: the smallest of the pages kept that fit it (no more than four
-# times as many as it needs), or new ones.
+# times as many as it needs) or new ones.
 function largeBlock(size: int): Address {
     immut pages = (size + headerSize + systemPage - 1) / systemPage * systemPage
     immut state = koji_heap_state()
@@ -621,7 +621,7 @@ function systemBlock(words: int): Address {
 }
 
 # A block of `words` words when the prelude finds its list empty (or the block is larger than the
-# pooled ones, or the pool is off): a new chunk cut into blocks of its size, the first one returned
+# pooled ones or the pool is off): a new chunk cut into blocks of its size, the first one returned
 # and the others in the list.
 extern function koji_pool_refill(words: CSize): Address {
     if (words > pooled or koji_pool_is_off()) { return systemBlock(words) }
@@ -656,7 +656,7 @@ extern function koji_pool_refill(words: CSize): Address {
     return first
 }
 
-# The blocks of a list of the pool kept by a thread, and those given at most in one batch.
+# The blocks of a list of the pool kept by a thread and those given at most in one batch.
 immut keptBlocks = 1024
 immut givenMost = 65536
 

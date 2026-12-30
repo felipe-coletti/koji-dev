@@ -1,8 +1,8 @@
 # `koji:prelude`: the core of the runtime, for the library the native backend builds
 # (`kojic library`, which alone has this module):
 # the pool, records made and read, lists and maps read, the arithmetic the generated code leaves
-# to the runtime, and the functions of the descriptions of the items of each built-in type (the
-# descriptions themselves, and the functions that call through the address of another, are
+# to the runtime and the functions of the descriptions of the items of each built-in type (the
+# descriptions themselves and the functions that call through the address of another, are
 # machine code the backend writes, compiler/native.kj). C and the generated code call these
 # functions by their names. The threads of the runtime run machine code the backend writes (no Koji
 # runs on them); here, on the thread of the program, their pipes are made, the threads started and
@@ -12,7 +12,7 @@
 # A string is 3 words (its references, its length, its capacity) then its bytes; a list 6 (its
 # references, the description of its items, the words of an item, its items, its length, the
 # words of its block); a map has its references in its first word and its length in its fifth; a
-# record is 3 words (its references, its type, its variant) then its fields, and the type of a
+# record is 3 words (its references, its type, its variant) then its fields; the type of a
 # record (KojiRecordType) has its name, its number of variants, its variants (6 words each: the
 # name, the number of fields, their names, their descriptions, their types of records, where each
 # field starts) and the functions that free and show it.
@@ -64,13 +64,13 @@ extern function koji_pool_is_off(): boolean
 extern function koji_element_retain(element: Address, slot: Address)
 extern function koji_record_release(record: Address)
 # The state of the threads (7 words: the pipe of the jobs, the pipe of the jobs done, whether the
-# clock ticks, the pipe that wakes it; -1 for no pipe), and the code of the threads.
+# clock ticks, the pipe that wakes it; -1 for no pipe) and the code of the threads.
 extern function koji_threads_place(): Address
 extern function koji_helper_code(): Address
 extern function koji_ticker_code(): Address
 extern function koji_thread_code(): Address
 
-# The pool (std/koji/memory.kj has the rest): a block of `words` words from the list of its size,
+# The pool (std/koji/memory.kj has the rest): a block of `words` words from the list of its size
 # or a new chunk; a block back to its list (or to the system).
 immut pooled = 16
 
@@ -123,7 +123,7 @@ extern function koji_variant_of(record: Address): Address {
     return offset(variants, tag * 48)
 }
 
-# The words of the fields of a variant: where the field after the last one would start, or one for
+# The words of the fields of a variant: where the field after the last one would start or one for
 # each field.
 extern function koji_variant_words(variant: Address): int {
     immut count: int = read(variant, 8)
@@ -425,7 +425,7 @@ extern function koji_decimal_plus(a: decimal, b: decimal, here: Location): decim
 # Whether a write to `fd` would not wait (poll: POLLOUT at once).
 extern function koji_output_ready(fd: int): boolean {
     # Windows: not known (a thread that helps writes, while other tasks run). Three words: a
-    # `struct pollfd`, and the time of ppoll on Linux.
+    # `struct pollfd` and the time of ppoll on Linux.
     immut place = koji_pool_take(3)
     immut ready = outputReady(fd, place)
     koji_pool_give(place, 3)
@@ -433,7 +433,7 @@ extern function koji_output_ready(fd: int): boolean {
 }
 
 # `kojic test`: the number of the test to run, the last argument of the executable (taken from the
-# arguments the program sees: `count` is that of main, the address of a C int), or -1.
+# arguments the program sees: `count` is that of main, the address of a C int) or -1.
 extern function koji_test_argument(count: Address, values: Address): int {
     immut arguments: char = read(count, 0)
     immut total = arguments.code()
@@ -790,7 +790,7 @@ extern function koji_retain_closure(slot: Address) {
     retained(slot)
 }
 
-# A closure, and its environment (a record, its word 2).
+# A closure and its environment (a record, its word 2).
 extern function koji_mark_closure(slot: Address) {
     if (marked(slot)) { koji_mark_record(offset(at(slot), 16)) }
 }
@@ -865,7 +865,7 @@ function written(fd: int, word: int, size: int) {
     koji_pool_give(place, 1)
 }
 
-# Makes the pipes of the jobs: the end the jobs done come from, which reads without waiting, or -1.
+# Makes the pipes of the jobs: the end the jobs done come from, which reads without waiting or -1.
 extern function koji_helpers_start(): int {
     immut state = koji_threads_place()
 

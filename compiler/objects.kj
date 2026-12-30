@@ -12,7 +12,7 @@ export type ObjectSymbol = {
     global: boolean
 }
 
-# A relocation of the code (section 1) or of the data (3), with a kind of ELF (of x86-64, or of
+# A relocation of the code (section 1) or of the data (3), with a kind of ELF (of x86-64 or of
 # AArch64 on arm64; 257, the address of a word, for the data), to a symbol or a section of ELF
 # (`.text`, `.rodata`, `.data`, `.bss`) plus an addend.
 export type ObjectRelocation = {
@@ -24,7 +24,7 @@ export type ObjectRelocation = {
 }
 
 # The object of a program or of the library: for arm64 or x86-64, its sections (code, constants,
-# data, and the size of the zeros), symbols and relocations.
+# data and the size of the zeros), symbols and relocations.
 export type ObjectFile = {
     arm: boolean
     code: byte[]

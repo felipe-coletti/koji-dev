@@ -1,18 +1,18 @@
 # `koji:task`: the tasks of a program, in the library of the runtime written in Koji (std/task.kj,
 # the sockets of the runtime and so koji:tls call these functions by their names). A task runs a
-# function on a stack of its own, on one of the threads of tasks (one for each processor, or
+# function on a stack of its own, on one of the threads of tasks (one for each processor or
 # KOJI_THREADS): it runs until it waits (to be woken by another task, for a time, a socket or a job
-# of a thread that helps) or has run long enough (`koji_task_preempt`), and then the next task that
+# of a thread that helps) or has run long enough (`koji_task_preempt`); then the next task that
 # is ready runs on that thread. The tasks of several threads run at once, so what the library
 # shares between them is kept with a lock (`koji_task_lock`), or made once and given after a fence.
 # The first task, 0, is the program itself, on the stack the system gave it (on Windows committed
 # whole first: `programStackWhole`).
 #
-# A task waits in `suspend`, and returns from it when something wakes it: `koji_task_wake`, its
+# A task waits in `suspend` and returns from it when something wakes it: `koji_task_wake`, its
 # socket, its time. A wait may also end early (a task woken for something it waited for before),
 # so each one waits again until what it waits for is there. When no task is ready, `poll` waits for
-# the timers and the sockets; when none can wake a task, the tasks wait for each other forever,
-# and the program stops with a panic.
+# the timers and the sockets; when none can wake a task, the tasks wait for each other forever;
+# the program stops with a panic.
 
 import system
 import { monotonicNanoseconds, pagesNew, pollerNew, pollerWait, pollerWatch, processorCount, programStackWhole, sleepFor, stackFree, stackNew, stackStart, threadYield } from 'koji:os'
@@ -49,7 +49,7 @@ function tasksSupported(): boolean {
 }
 
 # The stacks of tasks are the system's (koji:os): `stackNew(size, guard)`, a stack of `size` bytes
-# above a guard (its lowest address, or the address 0); `stackStart`, its top for `switchStacks`,
+# above a guard (its lowest address or the address 0); `stackStart`, its top for `switchStacks`,
 # which then starts the task where `taskEntry` is; `stackFree`.
 
 # The block of the thread that runs (see "The block of a thread" in doc/internals.md): its words
@@ -96,7 +96,7 @@ unsafe mut readyFds = nullAddress()
 unsafe mut socketTasks: int[] = []
 # The tasks that wait for a socket.
 unsafe mut sockets = 0
-# When the sockets and the timers were last looked at (a monotonic time in nanoseconds), and how
+# When the sockets and the timers were last looked at (a monotonic time in nanoseconds) and how
 # often `schedule` looks at them while tasks are ready: every millisecond.
 unsafe mut lastPoll = 0
 immut pollInterval = 1000000
@@ -107,14 +107,14 @@ unsafe mut alive = 1
 # jobs out.
 unsafe mut jobsDone = -1
 # The threads that run tasks, those of them that run one (not idle), the blocks of those that
-# wait for work on their pipes, and whether one waits in the poller.
+# wait for work on their pipes and whether one waits in the poller.
 unsafe mut threads = 1
 unsafe mut runningThreads = 1
 unsafe mut parked: Address[] = []
 unsafe mut polling = false
 # The queue of each thread (`ringSize` tasks each, in one list: those of the thread t from
 # `ringHeads[t]` to `ringTails[t]`, counted from its start, in a ring), the task each runs next and
-# when it became so (a task that the task it runs woke: -1 for none), and its turns since it looked
+# when it became so (a task that the task it runs woke: -1 for none) and its turns since it looked
 # at `queue` first.
 unsafe mut rings: int[] = []
 unsafe mut ringHeads: int[] = []
@@ -123,7 +123,7 @@ unsafe mut runNext: int[] = []
 unsafe mut runNextAt: int[] = []
 unsafe mut turns: int[] = []
 # The tasks in the queues and in `queue` (written to `queuedWord` too, which the threads that look
-# for work read without the lock), the threads that look for work, and whether the thread in the
+# for work read without the lock), the threads that look for work and whether the thread in the
 # poller was woken to look.
 unsafe mut queued = 0
 unsafe mut spinning = 0
@@ -154,7 +154,7 @@ extern function koji_poller_new(): int {
     return pollerNew()
 }
 
-# Watches `fd` until it is ready to read (or to write): 0, or -1 (errno says why).
+# Watches `fd` until it is ready to read (or to write): 0 or -1 (errno says why).
 extern function koji_poller_watch(poller: int, fd: int, writing: boolean): int {
     return pollerWatch(poller, fd, writing, systemWords())
 }
@@ -175,7 +175,7 @@ immut idleStackSize = 262144
 immut threadsMost = 255
 # The tasks that the queue of a thread holds (more go to `queue`).
 immut ringSize = 256
-# How long a thread with nothing to run looks for work before it waits (50 µs), and how long a task
+# How long a thread with nothing to run looks for work before it waits (50 µs) and how long a task
 # stays next on a thread that runs another before an idle thread takes it (20 µs).
 immut spinNanoseconds = 50000
 immut nextNanoseconds = 20000
@@ -185,7 +185,7 @@ immut globalTurns = 61
 immut keptStacks = 64
 # The sockets that one wait of the poller can find ready, at most.
 immut readyCapacity = 64
-# The threads that help with the calls that block, at most (koji:prelude), and where a job
+# The threads that help with the calls that block, at most (koji:prelude) and where a job
 # has the task that waits for it and whether it is done (words no job function writes: theirs are
 # at 88 and 96, native.kj).
 immut maxHelpers = 16
@@ -271,7 +271,7 @@ function unlock(place: Address) {
 
 # The locks of std/task.kj (a word of a cell of its own for each channel, shared value, task and
 # group) and of the blocks `exclusive`, counted on the thread: a task is not preempted while it holds
-# one (the tasks that want it would spin on every thread, and the one that holds it, queued, would
+# one (the tasks that want it would spin on every thread; the one that holds it, queued, would
 # never run again to give it).
 immut holdsAt = threadTask + 72
 
@@ -285,7 +285,7 @@ extern function koji_task_unlock(place: Address) {
     unlock(place)
 }
 
-# The lock of the state of the scheduler, and the word with the tasks queued (`queued`).
+# The lock of the state of the scheduler and the word with the tasks queued (`queued`).
 immut schedulerLock = newLock()
 immut queuedWord = newLock()
 
@@ -293,7 +293,7 @@ immut queuedWord = newLock()
 # (-1 when it is idle), its words of the system, the task that ended on it and whose stack the next
 # one to run frees (its number plus one, 0 for none), the top of the stack of its idle context, and
 # its pipe (the end it waits on, the end that wakes it), its number (0 for the program's first),
-# whether it looks for work (counted in `spinning`), a stack to free once the lock is given back,
+# whether it looks for work (counted in `spinning`), a stack to free once the lock is given back
 # and the locks of std/task.kj it holds (`holdsAt`, before).
 immut currentAt = threadTask
 immut finishedAt = threadTask + 16
@@ -439,7 +439,7 @@ extern function koji_task_spawn(work: () => void): int {
 }
 
 # Where a new task starts, on its stack (koji_task_entry), `schedulerLock` held: it runs its work,
-# then the next task, and its stack is never used again. -1 is the idle context of the program's
+# then the next task; its stack is never used again. -1 is the idle context of the program's
 # first thread.
 extern function koji_task_main(id: int) {
     if (id < 0) { idle() }
@@ -619,7 +619,7 @@ function pushLocal(t: int, id: int) {
     countQueued(1)
 }
 
-# The first task of the queue of the thread `t`, or -1.
+# The first task of the queue of the thread `t` or -1.
 function popLocal(t: int): int {
     if (ringHeads[t] == ringTails[t]) { return -1 }
 
@@ -629,7 +629,7 @@ function popLocal(t: int): int {
     return id
 }
 
-# The first task of `queue`, or -1.
+# The first task of `queue` or -1.
 function popGlobal(): int {
     if (head >= queue.length()) { return -1 }
 
@@ -637,7 +637,7 @@ function popGlobal(): int {
     return dequeue()
 }
 
-# Half the queue of another thread taken into this one's: the first of them, or -1.
+# Half the queue of another thread taken into this one's: the first of them or -1.
 function steal(t: int): int {
     for k in range(threads - 1) {
         immut victim = (t + k + 1) % threads
@@ -662,7 +662,7 @@ function hasWork(): boolean {
     return queued > 0 or runNext[threadIndex()] >= 0
 }
 
-# The next task for this thread (`schedulerLock` held), or -1: its next, its queue, `queue` (first
+# The next task for this thread (`schedulerLock` held) or -1: its next, its queue, `queue` (first
 # one turn in `globalTurns`, so that the tasks there wait not forever), the queue of another thread;
 # with `late`, the next of another thread that has run another task since.
 function findWork(late: boolean): int {
@@ -745,7 +745,7 @@ extern function koji_task_sleep_until(deadline: int) {
 }
 
 # Waits until the socket `fd` is ready to read (or to write) while the other tasks run, at most
-# until `deadline` (a monotonic time in nanoseconds, or -1): 0 when it may be ready, 1 when the
+# until `deadline` (a monotonic time in nanoseconds or -1): 0 when it may be ready, 1 when the
 # time ran out first, -1 when the system cannot watch it (errno says why).
 extern function koji_task_wait_fd(fd: int, write: boolean, deadline: int): int {
     started()
@@ -815,7 +815,7 @@ extern function koji_task_offload(job: Address) {
     }
 }
 
-# The jobs that came back: done, and their tasks woken (a job of address 0 only woke the poller).
+# The jobs that came back: done and their tasks woken (a job of address 0 only woke the poller).
 function finishJobs() {
     jobsWatched = false
 
@@ -849,7 +849,7 @@ function startPoller(): boolean {
     return true
 }
 
-# The current task waits until it is woken, or until `deadline` (or -1): whether its time ran out.
+# The current task waits until it is woken or until `deadline` (or -1): whether its time ran out.
 function suspend(deadline: int): boolean {
     lock(schedulerLock)
     immut late = waitLocked(deadline)
@@ -919,7 +919,7 @@ function dequeue(): int {
     immut next = queue[head]
     head += 1
 
-    # The queue is used again from its start when it is empty, and copied when most of it was
+    # The queue is used again from its start when it is empty and copied when most of it was
     # used.
     if (head == queue.length()) {
         queue = []
@@ -935,7 +935,7 @@ function dequeue(): int {
 }
 
 # The idle context of a thread (`schedulerLock` held): it runs the tasks that are ready, looks for
-# work a while when none is, and then waits for some.
+# work a while when none is and then waits for some.
 function idle() {
     while (true) {
         reap()
@@ -958,7 +958,7 @@ function idle() {
 }
 
 # Looks for work a while (`spinNanoseconds`) without the lock, unless enough threads look already
-# (half as many as run tasks): a task, or -1.
+# (half as many as run tasks): a task or -1.
 function spin(): int {
     immut block = koji_thread_block()
     immut looking: int = read(block, spinningAt)

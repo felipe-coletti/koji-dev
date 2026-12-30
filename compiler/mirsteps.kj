@@ -1,14 +1,14 @@
 # Loops of the machine IR (mir.kj) over `range(...)` by steps of one. Last of the passes: those
-# before it find the item written once, and the loads they could reuse reused.
+# before it find the item written once and the loads they could reuse reused.
 #
 # Stepped where their rounds end instead of where they take the item: the head of such a loop
 # copies the next number to the item, steps the next number and branches by the item, so both are
-# alive across the loop, and each round copies one to the other. Stepped at the ends of the rounds
+# alive across the loop; each round copies one to the other. Stepped at the ends of the rounds
 # (from the item, which the loop does not change), the item is the next number too: one register,
 # set where the next number was before the loop, and no copy.
 #
 # And what each round would load again the same, loaded once before the loop: the words of a list
-# the loop does not change (as the address of its items, in `sum += v[j]`), and the floats it
+# the loop does not change (as the address of its items, in `sum += v[j]`) and the floats it
 # sets to constants (which x86-64 loads from memory).
 
 import { MValue, MAddress, MInstruction, MBlock, MFunctionCode, MStep, intoItems } from 'mir.kj'
@@ -17,7 +17,7 @@ import { readOf, writtenBy, terminatorReads, successorsOf } from 'mirregs.kj'
 export function steppedLoops(code: MFunctionCode): MFunctionCode {
     if (code.steps.length() == 0) { return code }
 
-    # For each register, the loop whose item or next number it is, or -1.
+    # For each register, the loop whose item or next number it is or -1.
     mut loopOf: int[] = []
 
     for _ in range(code.floats.length()) {
@@ -174,7 +174,7 @@ type Found = {
 }
 
 # What the loops of a function are moved by: the writes of each register, the registers that hold
-# lists and the items of lists (`MFunctionCode`), those a loop writes (`hoisted`), and the blocks
+# lists and the items of lists (`MFunctionCode`), those a loop writes (`hoisted`) and the blocks
 # that go to each block.
 type Facts = {
     writes: int[]
@@ -184,13 +184,13 @@ type Facts = {
     predecessors: int[][]
 }
 
-# The blocks of a loop (`inLoop`, and the same in a list).
+# The blocks of a loop (`inLoop` and the same in a list).
 type Body = {
     inLoop: boolean[]
     blocks: int[]
 }
 
-# The loop whose next number the instruction at `i` copies to the item, with the step after it, or
+# The loop whose next number the instruction at `i` copies to the item, with the step after it or
 # -1.
 function takes(instructions: MInstruction[], i: int, steps: MStep[], loopOf: int[]): int {
     if (i + 1 >= instructions.length()) { return -1 }
@@ -234,7 +234,7 @@ function loopBlocks(blocks: MBlock[], head: int, body: int, exit: int): Body {
     return { inLoop: inLoop, blocks: list }
 }
 
-# The blocks of the loop that go back to its head, or none when one branches there (it would step
+# The blocks of the loop that go back to its head or none when one branches there (it would step
 # the item on its other way too).
 function latchesOf(blocks: MBlock[], body: Body, head: int): int[] {
     mut latches: int[] = []
@@ -270,7 +270,7 @@ function steppable(seen: Found, body: Body, latches: int[]): boolean {
 }
 
 # The item of `loop` for its next number too: set where that was, stepped at the ends of the rounds
-# (before their checks of preemption, which then still branch back themselves), and neither copied
+# (before their checks of preemption, which then still branch back themselves) and neither copied
 # nor stepped at the head.
 function stepped(mut blocks: MBlock[], loop: MStep, seen: Found, latches: int[]) {
     immut head = blocks[seen.head]
@@ -330,7 +330,7 @@ immut mostHoisted = 6
 
 # The loads of a loop that give the same each round, moved before it, to the end of the one block
 # that goes into its head (`hoisted`): a word of a list the loop does not write (no store in the loop
-# but to the items of lists, which are never the block of a list, and no call or release), or a
+# but to the items of lists, which are never the block of a list, and no call or release) or a
 # float set to a constant. Each is the only write of its register. Whether any moved.
 function hoisted(mut blocks: MBlock[], code: MFunctionCode, body: Body, head: int, mut facts: Facts): boolean {
     immut inLoop = body.blocks + [head]

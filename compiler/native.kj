@@ -4,7 +4,7 @@
 # lowered (mirlower.kj), its registers allocated (mirregs.kj), encoded (x64.kj); this file lays out
 # the object: the data of the program (its strings, its globals, the descriptions of its records),
 # the code of the runtime written by the backend (the switch between stacks, the threads, the stubs
-# the library calls), the jobs of the `blocking` functions, and the sections, symbols and
+# the library calls), the jobs of the `blocking` functions and the sections, symbols and
 # relocations of ELF.
 #
 # Functions follow the convention of System V (integers and addresses in rdi, rsi, rdx, rcx,
@@ -44,7 +44,7 @@ immut plt32 = 4
 
 type Relocation = {
     at: int
-    # An external symbol, or a section (`.text`, `.data`, `.rodata`, `.bss`).
+    # An external symbol or a section (`.text`, `.data`, `.rodata`, `.bss`).
     symbol: string
     kind: int
     addend: int
@@ -83,7 +83,7 @@ type Native = {
     arm: boolean
     # For each function, the globals it may see (globals.kj).
     seen: Set[int][]
-    # For each function, its borrowed parameters, and the globals that never change (borrow.kj):
+    # For each function, its borrowed parameters and the globals that never change (borrow.kj):
     # the caller keeps a borrowed parameter alive, so the function holds no reference of its own.
     borrowed: boolean[][]
     constants: boolean[]
@@ -91,7 +91,7 @@ type Native = {
     trampolineStart: int
 }
 
-# The object file of a program, or why the native backend cannot make it yet.
+# The object file of a program or why the native backend cannot make it yet.
 export function generateNative(given: IrProgram): Result[byte[], string] {
     # The small functions inlined where they are called (inline.kj), then the records that stay in
     # a function kept in locals (scalars.kj).
@@ -331,7 +331,7 @@ function Native.runtimeCode(mut self): Export[] {
         self.bytes(wordBytes([0x94000000, 0xD4200020]))
         exported.push({ name: 'koji_task_entry', at: entry, size: self.code.length() - entry, section: 1 })
     } else {
-        # Saves the registers that calls keep, the control words of floating point, and the top of
+        # Saves the registers that calls keep, the control words of floating point and the top of
         # the stack at `save` (rdi); goes on with the stack at `to` (rsi), restoring them from it.
         # On Windows, the limits of the stack in the block of the thread (StackBase at gs:8,
         # StackLimit at gs:16) too: push qword [gs:8]; push qword [gs:16]; ...; pop qword [gs:16];
@@ -373,7 +373,7 @@ function Native.runtimeCode(mut self): Export[] {
 
     # A call of the kernel, where programs may make them (Linux): its number and up to six
     # arguments as a function of C takes them (the seventh on the stack on x86-64), in the
-    # registers of the kernel's convention; its result, or minus the error. x86-64: mov rax, rdi;
+    # registers of the kernel's convention; its result or minus the error. x86-64: mov rax, rdi;
     # mov rdi, rsi; mov rsi, rdx; mov rdx, rcx; mov r10, r8; mov r8, r9; mov r9, [rsp + 8];
     # syscall; ret. arm64: mov x8, x0; mov x0, x1 ... mov x5, x6; svc #0; ret.
     if (kernelCalls()) {
@@ -393,7 +393,7 @@ function Native.runtimeCode(mut self): Export[] {
         }
 
         # A thread of the kernel (clone with `flags`, its stack's top `stack`) that runs `code` with
-        # `state`, as C calls functions, then ends (exit); the caller is given its id, or minus the
+        # `state`, as C calls functions, then ends (exit); the caller is given its id or minus the
         # error. The code and the state go on the new stack before the call, which the new thread
         # starts on with nowhere to return: it takes them from there. x86-64: sub rsi, 16; mov [rsi],
         # rdx; mov [rsi + 8], rcx; mov eax, 56; xor edx, edx; xor r10d, r10d; xor r8d, r8d; syscall;
@@ -442,7 +442,7 @@ function Native.runtimeCode(mut self): Export[] {
         start.end(MReturn([]), -1)
         exported.push(self.exportCode(start))
         # `main` keeps the environment and the capabilities of the processor first, from the
-        # variables it is given: by koji_linux_start, or by the C library (as its third argument)
+        # variables it is given: by koji_linux_start or by the C library (as its third argument)
         # where the program calls shared libraries (`foreign`) and the C library starts it.
         mut keep = builder('koji_linux_keep', [false], [])
         keep.add(MStore(MSymbol('koji_environment', 0), MReg(keep.params[0]), 8))
@@ -637,7 +637,7 @@ function Native.runtimeCode(mut self): Export[] {
         exported.push(self.exportCode(code))
     }
 
-    # The display, or else the repr.
+    # The display or else the repr.
     mut text = builder('koji_element_text', [false, false], [false])
     immut shown = text.register(false)
     immut written = text.register(false)
@@ -821,9 +821,9 @@ function Native.loadFunction(mut self, name: string, at: MAddress, width: int): 
 # The threads of the runtime (see "The threads of the runtime" in doc/internals.md), code that runs no
 # Koji: the threads that help with the calls that block, each taking jobs (a KojiJob: its code, 6 arguments, its result, errno, the task that waits, done, 2 words of its own) from a pipe
 # and giving them back through another; the thread that ticks for preemption; the job of each call
-# that blocks of the library, and running a job (on this thread when the task is alone). Their
+# that blocks of the library and running a job (on this thread when the task is alone). Their
 # state, which koji:prelude starts and stops: the pipes of the jobs, whether the clock ticks, the
-# pipe that wakes it, and the flags of preemption of the threads that run Koji (`threadPreempt`
+# pipe that wakes it and the flags of preemption of the threads that run Koji (`threadPreempt`
 # of their blocks, `koji_thread_list`), which it sets.
 function Native.threadsCode(mut self): Export[] {
     mut exported: Export[] = []
@@ -966,7 +966,7 @@ function Native.threadsCode(mut self): Export[] {
 
     exported.push(self.addressFunction('koji_helper_code', if (threadAdapters()) { 'koji_helper_start' } else { 'koji_helper' }))
     exported.push(self.addressFunction('koji_ticker_code', if (threadAdapters()) { 'koji_ticker_start' } else { 'koji_ticker' }))
-    # The threads of tasks (koji:task), and that of the test of the allocator (koji:memory), which
+    # The threads of tasks (koji:task) and that of the test of the allocator (koji:memory), which
     # run Koji.
     exported.push(self.addressFunction('koji_thread_code', if (threadAdapters()) { 'koji_thread_start' } else { 'koji_thread_main' }))
     exported.push(self.addressFunction('koji_memory_test_code', if (threadAdapters()) { 'koji_memory_test_start' } else { 'koji_memory_test_worker' }))
@@ -1009,7 +1009,7 @@ function Native.threadsCode(mut self): Export[] {
     exported.push(self.exportCode(blocking))
 
     # The calls that block of the library (std/file.kj, std/system.kj): the function of C, its
-    # arguments, and whether it gives an `int` of C (sign-extended into the result of the job).
+    # arguments and whether it gives an `int` of C (sign-extended into the result of the job).
     immut calls: Map[string, int[]] = ['getline': [3, 0], 'fread': [4, 0], 'waitpid': [3, 1], 'poll': [3, 1], 'fopen': [2, 0], 'readv': [3, 0], 'writev': [3, 0], 'opendir': [1, 0], 'readdir': [1, 0], 'access': [2, 1], 'unlink': [1, 1], 'mkdir': [2, 1]]
 
     for name in ['getline', 'fread', 'waitpid', 'poll', 'fopen', 'readv', 'writev', 'opendir', 'readdir', 'access', 'unlink', 'mkdir'] {
@@ -1127,7 +1127,7 @@ function Native.windowsAdapter(mut self, name: string, target: string): Export {
     return { name: name, at: at, size: self.code.length() - at, section: 1 }
 }
 
-# movdqu [rsp + offset], xmm (opcode 0x7F), or movdqu xmm, [rsp + offset] (0x6F).
+# movdqu [rsp + offset], xmm (opcode 0x7F) or movdqu xmm, [rsp + offset] (0x6F).
 function Native.saveXmm(mut self, register: int, offset: int, opcode: int) {
     self.code.push(0xF3)
 
@@ -1220,7 +1220,7 @@ function Native.forC(mut self, found: IrForC): Export {
     immut results = if (routine.returns == VoidTy) { [] } else { if (words(routine.returns) == 2) { [false, false] } else { [routine.returns == FloatTy] } }
 
     # Nothing to convert (words of 64 bits, no pair, no string taken): C calls the function of Koji
-    # itself, which keeps its convention, and its name is that of the function (no code between).
+    # itself, which keeps its convention; its name is that of the function (no code between).
     if (pairs.length() == 0 and results.length() <= 1) {
         mut plain = true
 
@@ -1508,7 +1508,7 @@ function Native.recordFunctions(mut self): int[] {
 }
 
 # The code of the jobs of the `blocking` functions called: it calls the function of the library
-# with the arguments of the job, and keeps its result in the job.
+# with the arguments of the job and keeps its result in the job.
 function Native.trampolineCode(mut self) {
     for use in self.trampolineUses {
         if (self.trampolines.has(use.symbol)) { continue }

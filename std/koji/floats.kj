@@ -14,7 +14,7 @@ extern function koji_tables_lock(): Address
 extern function koji_task_lock(place: Address)
 extern function koji_task_unlock(place: Address)
 
-# The high 32 bits of a float, signed, and its low 32 bits (fdlibm's __HI and __LO).
+# The high 32 bits of a float, signed and its low 32 bits (fdlibm's __HI and __LO).
 function high(x: float): int {
     return floatBits(x) >> 32
 }
@@ -115,7 +115,7 @@ extern function koji_float_remainder(x: float, y: float): float {
     return nearest(wide(rest, 0), exponentOf(divisor), false, negative)
 }
 
-# The mantissa of a float as an integer, and its power of 2: the float is mantissa * 2^exponent.
+# The mantissa of a float as an integer and its power of 2: the float is mantissa * 2^exponent.
 function mantissaOf(bits: int): int {
     immut fraction = bits & 0xFFFFFFFFFFFFF
     return if (((bits >> 52) & 0x7FF) == 0) { fraction } else { fraction | (1 << 52) }
@@ -334,7 +334,7 @@ extern function koji_float_power(x: float, y: float): float {
     # (-1)^y, y an integer.
     if (magnitude == 0x1p0) { return if (negative) { -0x1p0 } else { 0x1p0 } }
 
-    # |y| at least 2^64, and |log x| at least 2^-53 (x is not 1): |y log x| is beyond 745, and the
+    # |y| at least 2^64 and |log x| at least 2^-53 (x is not 1): |y log x| is beyond 745, and the
     # result beyond the floats.
     if (koji_float_abs(y) >= 0x1p64) {
         return if ((magnitude > 0x1p0) == (y > float(0))) { infinity(negative) } else { signedZero(negative) }
@@ -349,7 +349,7 @@ extern function koji_float_power(x: float, y: float): float {
 
     while (bits <= 65536) {
         immut exponent = times(logarithm(magnitude, bits), y)
-        # e^t beyond 2^1024 (t above 709.79), or below 2^-1076, which rounds to 0 (t below -745.83).
+        # e^t beyond 2^1024 (t above 709.79) or below 2^-1076, which rounds to 0 (t below -745.83).
         immut least = nearestOfBig(subtractError(exponent.magnitude, exponent.error), -bits, false, false)
 
         if (exponent.negative and least >= 0x1.75p9) { return signedZero(negative) }
@@ -446,7 +446,7 @@ extern function koji_float_radical(x: float, y: float): float {
     return nearestOfBig(power.magnitude, scale - bits, false, negative)
 }
 
-# Whether every number within the error of `value` (times 2^`scale`) rounds to the same float,
+# Whether every number within the error of `value` (times 2^`scale`) rounds to the same float
 # and that float in `result`.
 function decided(value: Fixed, bits: int, scale: int, mut result: float): boolean {
     immut low = nearestOfBig(subtractError(value.magnitude, value.error), scale - bits, false, value.negative)
@@ -488,9 +488,9 @@ function upNumber(x: float): float {
 }
 
 # Whether every number from high + low - error to high + low + error rounds to `high` (the float
-# nearest to high + low, which double-double keeps), and then `high` in `result`: low and its
+# nearest to high + low, which double-double keeps) and then `high` in `result`: low and its
 # error inside half the gap to each neighbor of high (differences of floats next to each other
-# are exact, and so are their halves here).
+# are exact; so are their halves here).
 function nearestOf(high: float, low: float, error: float, mut result: float): boolean {
     immut bits = floatBits(high)
     immut above = floatOfBits(if (high > float(0)) { bits + 1 } else { bits - 1 })
@@ -602,7 +602,7 @@ function logarithm(x: float, bits: int): Fixed {
 }
 
 # 2 atanh(s) = 2 (s + s^3 / 3 + s^5 / 5 + ...), for s (in fixed point, rounded down, below 1/5).
-# Each term is off by at most 3 units (1 from s, 1.4 from s^2, 1 from each rounding down), and
+# Each term is off by at most 3 units (1 from s, 1.4 from s^2, 1 from each rounding down);
 # those left out once a term is 0 add up to less than 1.
 function atanhTwice(s: int[], bits: int): Fixed {
     immut square = shiftRight(multiply(s, s), bits)
@@ -620,7 +620,7 @@ function atanhTwice(s: int[], bits: int): Fixed {
 }
 
 # Safety: read and written with the lock of the tables held, and marked shared before it is kept.
-# log 2 = 2 atanh(1/3), kept for the most bits it was computed with (a list of one), and those
+# log 2 = 2 atanh(1/3), kept for the most bits it was computed with (a list of one) and those
 # bits.
 unsafe mut twoLogs: Fixed[] = []
 unsafe mut twoLogBits = 0
@@ -655,7 +655,7 @@ function powerOfTwo(n: int): float {
     return if (n > 1023) { infinity(false) } else { floatOfBits((n + 1023) << 52) }
 }
 
-# log 10 = 3 log 2 + log(5/4), and log(5/4) = 2 atanh(1/9).
+# log 10 = 3 log 2 + log(5/4); log(5/4) = 2 atanh(1/9).
 function logOfTen(bits: int): Fixed {
     immut two = logOfTwo(bits)
     immut quarter = atanhTwice(divideSmall(shiftLeft(bigOfInt(1), bits), 9), bits)
@@ -668,7 +668,7 @@ function times(t: Fixed, y: float): Fixed {
     immut product = multiply(t.magnitude, bigOfInt(mantissaOf(yBits)))
     immut exponent = exponentOf(yBits)
     immut scaled = if (exponent >= 0) { shiftLeft(product, exponent) } else { shiftRight(product, -exponent) }
-    # The error times |y|, and one unit of the rounding down.
+    # The error times |y| and one unit of the rounding down.
     return { negative: t.negative != (y < float(0)), magnitude: scaled, error: up(t.error * koji_float_abs(y) + 0x1p0) }
 }
 
@@ -692,7 +692,7 @@ function over(t: Fixed, y: float): Fixed {
 }
 
 # e^t = 2^k e^r, r = t - k log 2 from -log 2 / 2 to log 2 / 2: e^r (from 0.7 to 1.42, in fixed
-# point), and k in `scale`. e^r = 1 + r + r^2 / 2 + ..., each term off by at most 3.1 units, and
+# point) and k in `scale`. e^r = 1 + r + r^2 / 2 + ..., each term off by at most 3.1 units;
 # e^(r + d) = e^r e^d off by 1.5 |d| for the error d of r.
 function exponential(t: Fixed, bits: int, mut scale: int): Fixed {
     immut two = logOfTwo(bits)
@@ -829,7 +829,7 @@ function exactPower(x: float, y: float): Option[float] {
     return Some(nearestOfBig(product, baseExponent * n, false, false))
 }
 
-# Exact odd root of the integer n, or None.
+# Exact odd root of the integer n or None.
 function exactOddRoot(n: int, degree: int): Option[int] {
     if (n == 1) { return Some(1) }
 
@@ -905,7 +905,7 @@ function intBits(n: int): int {
 # The fast phase: double-double, with bounds proven step by step
 
 # The natural logarithm of `x` (more than 0) in double-double, high + low, and in `error` a bound
-# on how far it is from the exact one: x = 2^k m (m from sqrt(2) / 2 to sqrt(2)), and
+# on how far it is from the exact one: x = 2^k m (m from sqrt(2) / 2 to sqrt(2));
 # log m = 2 atanh(s) = 2s + 2s^3 / 3 + 2s^5 / 5 + ..., s = (m - 1) / (m + 1), |s| at most 0.1716.
 #
 # The bound, operation by operation (u = 2^-53, the rounding of a float):
@@ -949,7 +949,7 @@ function logTwo(given: float, mut high: float, mut low: float, mut error: float)
     mut productLow = float(0)
     twoProduct(sHigh, sumHigh, mut productHigh, mut productLow)
     immut sLow = (((f - productHigh) - productLow) - sHigh * sumLow) / sumHigh
-    # s^2, and the odd powers of s to s^9, in double-double.
+    # s^2 and the odd powers of s to s^9, in double-double.
     mut squareHigh = float(0)
     mut squareLow = float(0)
     doubleProduct(sHigh, sLow, sHigh, sLow, mut squareHigh, mut squareLow)
@@ -1327,7 +1327,7 @@ function nearestOfDecimal(given: int[], givenExponent: int, negative: boolean): 
         exponent -= 1
     }
 
-    # Beyond the floats, or below half the smallest one.
+    # Beyond the floats or below half the smallest one.
     immut magnitude = digits.length() + exponent
 
     if (magnitude > 310) { return infinity(negative) }
@@ -1369,11 +1369,11 @@ function nearestOfDecimal(given: int[], givenExponent: int, negative: boolean): 
 }
 
 # The fast way to the float of digits times 10^`exponent`, by the tables of powers of 5 of Ryu
-# (std/koji/ryu.kj): the first 18 digits w (w + 1 bounds the number when there are more), and
+# (std/koji/ryu.kj): the first 18 digits w (w + 1 bounds the number when there are more);
 # 10^q = 5^q 2^q, 5^q between P and P + 1 times a power of 2 (P its first 125 bits, cut), or
 # 5^-q between I - 1 and I times one (I = 2^B / 5^q + 1, B its bits - 1 + 125). The number is
 # then between two products; when both round to the same float, it is that float. Otherwise (the
-# number within 2^-120 or so of the middle of two floats, or exactly on it), the exact way.
+# number within 2^-120 or so of the middle of two floats or exactly on it), the exact way.
 function nearestOfFives(digits: int[], exponent: int, negative: boolean, mut result: float): boolean {
     immut count = if (digits.length() > 18) { 18 } else { digits.length() }
     mut w = 0

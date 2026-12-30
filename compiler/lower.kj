@@ -21,7 +21,7 @@ type Item = {
     FunctionItem(key: string)
     # A module imported whole (`import math from 'math.kj'`).
     ModuleItem(id: int)
-    # A module of the standard library (`import math`), or one of its functions.
+    # A module of the standard library (`import math`) or one of its functions.
     StdItem(module: string)
     StdFunctionItem(module: string, name: string)
     # A C function (`extern function`).
@@ -42,12 +42,12 @@ type Module = {
     statements: Node[]
     # What its names refer to: its own functions and top-level variables, and what it imports.
     names: Map[string, Item]
-    # The modules it imports, in order (-1 for the standard library), and the modules imported
+    # The modules it imports, in order (-1 for the standard library) and the modules imported
     # inside its functions and blocks.
     imports: int[]
     nested: int[]
     owned: OwnedGlobal[]
-    # The function that runs its top-level statements (once), and the global that says whether
+    # The function that runs its top-level statements (once) and the global that says whether
     # it ran.
     init: int
     initialized: Option[int]
@@ -68,7 +68,7 @@ type Variable = {
 }
 
 type Loop = {
-    # Where `continue` and `break` go, and the depth of the scopes outside the loop.
+    # Where `continue` and `break` go and the depth of the scopes outside the loop.
     next: int
     exit: int
     depth: int
@@ -207,7 +207,7 @@ type Instance = {
 type Lowerer = {
     # The packages the imports name.
     packages: Packages
-    # `kojic test`: the tests of the main file are lowered, and its top-level function runs the one
+    # `kojic test`: the tests of the main file are lowered; its top-level function runs the one
     # asked for; otherwise tests are left out.
     # The globals `system.os` and `system.architecture`, or -1 (see `IrProgram`).
     systemGlobal: int
@@ -229,7 +229,7 @@ type Lowerer = {
     records: IrRecord[]
     # The record of each declared type with its type arguments, by `id:arguments`.
     recordIds: Map[string, int]
-    # The file of the module being lowered, and the line.
+    # The file of the module being lowered and the line.
     file: string
     line: int
     functions: Option[IrFunction][]
@@ -247,7 +247,7 @@ type Lowerer = {
     # The instances of generic functions, by key and type arguments, and those still to lower.
     instances: Map[string, Signature]
     pending: Instance[]
-    # The type arguments of the instance being lowered, and the names of its type parameters.
+    # The type arguments of the instance being lowered and the names of its type parameters.
     substitution: Ty[]
     typeNames: string[]
     recordTypes: Map[int, RecordType]
@@ -276,7 +276,7 @@ function lineOf(node: Node): Option[int] {
     }
 }
 
-# The key of a function in `Lowerer.signatures`: its module and its name (`greet`, or
+# The key of a function in `Lowerer.signatures`: its module and its name (`greet` or
 # `Person.greet` for a method).
 function functionKey(module: int, owner: Option[string], name: string): string {
     return match (owner) {
@@ -498,7 +498,7 @@ function Lowerer.typeExpr(mut self, written: TypeExpr): Result[Ty, string] {
     }
 }
 
-# The first type of the table named `name`, and how many have that name.
+# The first type of the table named `name` and how many have that name.
 type NamedTypes = {
     first: int
     count: int
@@ -603,7 +603,7 @@ function Lowerer.typeIn(mut self, builder: Builder, node: Node): Result[Ty, stri
     return self.typeOf(node)
 }
 
-# The type of an expression, or `VoidTy` when it has none here.
+# The type of an expression or `VoidTy` when it has none here.
 function Lowerer.typeOr(mut self, builder: Builder, node: Node): Ty {
     return match (self.typeIn(builder, node)) {
         Ok(ty) => ty
@@ -637,7 +637,7 @@ function Lowerer.string(mut self, text: string): Operand {
     return StrOp(id)
 }
 
-# A variable in scope, and its type.
+# A variable in scope and its type.
 type Found = {
     place: Place
     ty: Ty
@@ -657,7 +657,7 @@ function Lowerer.variable(self, builder: Builder, name: string): Result[Found, s
     }
 }
 
-# The import a statement is, if it is one: its path, and the names it imports (none for a whole
+# The import a statement is, if it is one: its path and the names it imports (none for a whole
 # module, whose name is `name`).
 type Import = {
     name: string
@@ -693,7 +693,7 @@ function memoryName(ty: Ty): string {
 
 # The C type of a parameter or result of an `extern` function, from its written type.
 # The library of the module of a block `foreign`, from its path (its source, which starts by naming
-# it, see foreign.kj), or '' for another module.
+# it, see foreign.kj) or '' for another module.
 function foreignLibrary(modulePath: string): string {
     immut start = `${foreignPrefix}# The functions of the library '`
 
@@ -811,7 +811,7 @@ function modulePath(packages: Packages, directory: string, given: string): strin
     return resolvePath(directory, path)
 }
 
-# A module of the standard library written in Koji (`json`), or the internal `koji:core`.
+# A module of the standard library written in Koji (`json`) or the internal `koji:core`.
 function isKojiModule(path: string): boolean {
     return path in kojiModules or path == 'koji:core' or path == 'koji:os' or path == 'koji:host' or path in hostModules or inLibrary(path)
 }
@@ -1149,7 +1149,7 @@ function Lowerer.ownerParameters(self, owner: string): string[] {
     return []
 }
 
-# The names a module imports: a whole module, or some of its functions and variables.
+# The names a module imports: a whole module or some of its functions and variables.
 function Lowerer.bindImports(mut self): Result[void, string] {
     immut statements = self.modules[self.module].statements
     immut imports = self.modules[self.module].imports
@@ -1575,7 +1575,7 @@ function Lowerer.own(mut self, mut builder: Builder, place: Place, ty: Ty): Resu
     return Ok()
 }
 
-# Whether dropping a value of type `ty` does something: a type with a `drop` method, or a value
+# Whether dropping a value of type `ty` does something: a type with a `drop` method or a value
 # that holds one.
 function Lowerer.droppable(self, ty: Ty, mut visiting: Set[int]): boolean {
     match (ty) {
@@ -1606,7 +1606,7 @@ function Lowerer.droppable(self, ty: Ty, mut visiting: Set[int]): boolean {
 }
 
 # The function that drops a value of type `ty` (the type's `drop` method first, then what the
-# value holds), or none when there is nothing to do.
+# value holds) or none when there is nothing to do.
 function Lowerer.dropFunction(mut self, ty: Ty): Result[Option[int], string] {
     immut text = tyText(ty)
 
@@ -1837,7 +1837,7 @@ function Lowerer.functionBody(mut self, mut builder: Builder, body: Node, return
     return Ok()
 }
 
-# A record type for the values a closure captures, or for none.
+# A record type for the values a closure captures or for none.
 function Lowerer.environment(mut self, fields: IrField[]): int {
     if (fields.length() == 0) {
         match (self.emptyEnvironment) {
@@ -2296,7 +2296,7 @@ function Lowerer.forRange(mut self, mut builder: Builder, variable: string, iter
 }
 
 # A loop over the numbers of `range(...)`: where the next number is taken, the local with the
-# number, and the block after the loop.
+# number and the block after the loop.
 type RangeLoop = {
     head: int
     value: int
@@ -2421,7 +2421,7 @@ function Lowerer.forList(mut self, mut builder: Builder, variable: string, itera
     return self.loopBody(mut builder, variable, item, step, exit, body)
 }
 
-# `text.split(separator)`, the method of strings: what it splits, and by what.
+# `text.split(separator)`, the method of strings: what it splits and by what.
 type SplitCall = {
     text: Node
     separator: Node
@@ -2530,7 +2530,7 @@ type FieldFound = {
     ty: Ty
 }
 
-# The position and type of the field `name` of `object` (an object, or a variant the checker
+# The position and type of the field `name` of `object` (an object or a variant the checker
 # narrowed it to: `if (result is Ok) { result.value }`).
 function Lowerer.field(mut self, builder: Builder, object: Node, name: string): Result[FieldFound, string] {
     immut narrowed = match (self.tables.types.get(nodeId(object))) {
@@ -2631,7 +2631,7 @@ function Lowerer.construct(mut self, mut builder: Builder, record: int, name: st
     return Ok(LocalOp(dest))
 }
 
-# `{ name: 'Ana', age: 30 }`: the fields are evaluated in the order they are written, and stored
+# `{ name: 'Ana', age: 30 }`: the fields are evaluated in the order they are written and stored
 # in the order of the type.
 function Lowerer.objectLiteral(mut self, mut builder: Builder, entries: ObjectEntry[], record: int): Result[Operand, string] {
     immut fields = self.records[record].variants[0].fields
@@ -2674,7 +2674,7 @@ function Lowerer.objectLiteral(mut self, mut builder: Builder, entries: ObjectEn
     return Ok(LocalOp(dest))
 }
 
-# A value that is changed in place: a variable, or a part of one (`grid[0]`, `person.tags`).
+# A value that is changed in place: a variable or a part of one (`grid[0]`, `person.tags`).
 function Lowerer.target(mut self, mut builder: Builder, node: Node): Result[Target, string] {
     match (node.kind) {
         Located(line, inner) => {
@@ -2926,7 +2926,7 @@ function Lowerer.valueOf(mut self, mut builder: Builder, node: Node, target: Ty)
 }
 
 # Lowers `node` as a value of type `target`: an `int` becomes a `float` where a `float` is
-# expected, and a literal gets its type from `target` (`[]`, `[1, 2]` for a `float[]`).
+# expected; a literal gets its type from `target` (`[]`, `[1, 2]` for a `float[]`).
 function Lowerer.valueAs(mut self, mut builder: Builder, node: Node, target: Ty): Result[Option[Operand], string] {
     match (node.kind) {
         Located(line, inner) => {
@@ -3305,7 +3305,7 @@ function Lowerer.member(mut self, mut builder: Builder, node: Node, object: Node
 }
 
 # A field moved out of the variable `object`, which owns its value: the variable is taken whole
-# (so that it is not dropped again), the field kept, and the other fields dropped.
+# (so that it is not dropped again), the field kept and the other fields dropped.
 function Lowerer.movedField(mut self, mut builder: Builder, object: Node, found: FieldFound): Result[Operand, string] {
     immut name = match (unlocated(object).kind) {
         Name(variable) => variable
@@ -3913,7 +3913,7 @@ function Lowerer.moduleOf(self, builder: Builder, node: Node): Option[int] {
     }
 }
 
-# `calc.add(1, 2)`, or `shapes.Circle(2.0)`.
+# `calc.add(1, 2)` or `shapes.Circle(2.0)`.
 function Lowerer.moduleCall(mut self, mut builder: Builder, call: Node, module: int, name: string, args: Node[]): Result[Option[Operand], string] {
     match (self.builtinOf(module, name)) {
         Some(path) => return self.stdCall(mut builder, call, path, name, args)
@@ -3988,7 +3988,7 @@ function Lowerer.kojiGenericCall(mut self, mut builder: Builder, path: string, n
     return self.callWithPlaceFor(mut builder, key, typeArgs, args)
 }
 
-# A call of the function `name` of std/koji/core.kj with values already made, and the place of
+# A call of the function `name` of std/koji/core.kj with values already made and the place of
 # the call when it takes one more.
 function Lowerer.coreCallOf(mut self, mut builder: Builder, name: string, values: Operand[]): Result[Option[Operand], string] {
     immut module = match (self.moduleIds.get('std:core')) {
@@ -4009,7 +4009,7 @@ function Lowerer.coreCallOf(mut self, mut builder: Builder, name: string, values
     return Ok(localOperand(dest))
 }
 
-# A call of the function `key` with `args`, and the place of the call when it takes one more.
+# A call of the function `key` with `args` and the place of the call when it takes one more.
 function Lowerer.callWithPlace(mut self, mut builder: Builder, key: string, args: Node[]): Result[Option[Operand], string] {
     return self.callWithPlaceFor(mut builder, key, [], args)
 }
@@ -4143,7 +4143,7 @@ type Sides = {
 }
 
 # `assert(condition)` or `assert(condition, message)`: when the condition is false, a panic with
-# the condition as written (`assertText`), the message, and for a comparison the values of its two
+# the condition as written (`assertText`), the message and for a comparison the values of its two
 # sides (their `debug()`, computed only then).
 function Lowerer.lowerAssert(mut self, mut builder: Builder, args: Node[]): Result[Option[Operand], string] {
     immut text = self.assertText
@@ -4939,7 +4939,7 @@ function Lowerer.mapErr(mut self, mut builder: Builder, call: Node, object: Node
     }
     immut err = self.variantIndex(target, 'Err')?
     immut errorType = self.records[target].variants[err].fields[0].ty
-    # A variant (`mapErr(Parse)`), or a function that converts the error.
+    # A variant (`mapErr(Parse)`) or a function that converts the error.
     mut constructor: Option[string] = None
 
     match (unlocated(args[0]).kind) {
@@ -5051,7 +5051,7 @@ function Lowerer.option(mut self, mut builder: Builder, option: int, present: Op
 function Lowerer.lowerMatch(mut self, mut builder: Builder, node: Node, scrutinee: Node, arms: Arm[]): Result[Option[Operand], string] {
     immut resultType = self.typeOr(builder, node)
     immut result = if (resultType != VoidTy) { Some(builder.local(resultType, None)) } else { None }
-    # A `match` on a move-only temporary: the variables of the arm own their values, and an arm
+    # A `match` on a move-only temporary: the variables of the arm own their values; an arm
     # without variables drops the whole value.
     immut owning = self.tables.owningMatches.has(nodeId(scrutinee))
     immut scrutineeType = self.typeIn(builder, scrutinee)?
@@ -5500,7 +5500,7 @@ function lowerProgram(program: Program, testing: boolean): Result[IrProgram, str
         module -= 1
     }
 
-    # The `display` methods of opaque types, and the instances they need, until no record is new.
+    # The `display` methods of opaque types and the instances they need, until no record is new.
     mut known = -1
 
     while (known != lowerer.records.length()) {

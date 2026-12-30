@@ -1,7 +1,7 @@
 # The systems Koji builds for: the one place that names them. Each system describes itself in a
 # module of its own (linux.kj, macos.kj, windows.kj: a `SystemDescription` of platform.kj, in
 # capabilities: its formats, its linker, its conventions); this module only says which one the
-# target is, and gives the rest of the compiler the answers of that description, and the formats
+# target is and gives the rest of the compiler the answers of that description, and the formats
 # of objects and archives it names. A new system is a variant of `System`, its line here and its
 # module (with new formats, if it needs some); a system dropped, the same removed.
 #

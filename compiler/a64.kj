@@ -7,7 +7,7 @@
 # return address.
 #
 # x8, x9, x10, x16 and x17 are left to the emitter (a value moved through a register, an address,
-# an offset too large for an instruction), and d0 to d2 for floats; the allocator has the others
+# an offset too large for an instruction) and d0 to d2 for floats; the allocator has the others
 # (`a64Registers`). The frame: x29 and x30 at x29, then below it the registers kept that the
 # function uses, its slots and the slots of the spilled values, its size a multiple of 16.
 
@@ -39,7 +39,7 @@ immut lo12 = 277
 immut gotPage = 311
 immut gotLo12 = 312
 
-# Where a virtual register is: a register, or a word of the frame (its offset from x29).
+# Where a virtual register is: a register or a word of the frame (its offset from x29).
 type Place = {
     InRegister(register: int)
     InFrame(offset: int)
@@ -62,7 +62,7 @@ type Emitter = {
     # The branches to the panics: where, the panic.
     panicJumps: int[][]
     position: int
-    # The arguments of the next call that start a pair, and those of them aligned (`MPairs`).
+    # The arguments of the next call that start a pair and those of them aligned (`MPairs`).
     pairs: int[]
     aligned: int[]
     # The entries of the tables of switches: where, the table, the block.
@@ -183,8 +183,8 @@ export function emitA64(code: MFunctionCode, allocation: Allocation, apple: bool
 }
 
 # Where each argument (or parameter) goes by AAPCS64: a register (x0 to x7 as 0 to 7, d0 to d7 as
-# 32 to 39), or the stack (-1 - its offset there). A pair goes in two registers, from an even one
-# when aligned, or on the stack whole, and the next ones of words after it on the stack too.
+# 32 to 39) or the stack (-1 - its offset there). A pair goes in two registers, from an even one
+# when aligned, or on the stack whole; the next ones of words after it on the stack too.
 function argumentPlaces(count: int, floats: boolean[], registers: int[], pairs: int[], aligned: int[]): int[] {
     mut places: int[] = []
     mut integers = 0
@@ -525,7 +525,7 @@ function Emitter.finish(mut self, dest: int, register: int) {
     }
 }
 
-# The register of a virtual register: its own, or `spare` loaded with it.
+# The register of a virtual register: its own or `spare` loaded with it.
 function Emitter.inRegister(mut self, id: int, spare: int): int {
     return match (self.place(id)) {
         InRegister(register) => register
@@ -536,7 +536,7 @@ function Emitter.inRegister(mut self, id: int, spare: int): int {
     }
 }
 
-# A value in a register: its own, or `spare` loaded with it (0 is the zero register).
+# A value in a register: its own or `spare` loaded with it (0 is the zero register).
 function Emitter.valueRegister(mut self, value: MValue, spare: int): int {
     return match (value) {
         MReg(id) => self.inRegister(id, spare)
@@ -565,7 +565,7 @@ function Emitter.loadValue(mut self, register: int, value: MValue) {
     }
 }
 
-# A float in a register: its own, or `spare` loaded with it.
+# A float in a register: its own or `spare` loaded with it.
 function Emitter.floatRegister(mut self, value: MValue, spare: int): int {
     match (value) {
         MReg(id) => match (self.place(id)) {
@@ -1507,7 +1507,7 @@ function offsetOf(value: MValue): int {
     }
 }
 
-# The register of a value of two lanes: its own, or `spare` loaded with it.
+# The register of a value of two lanes: its own or `spare` loaded with it.
 function Emitter.laneRegister(mut self, value: MValue, spare: int): int {
     return match (value) {
         MReg(id) => match (self.place(id)) {
@@ -1528,7 +1528,7 @@ function Emitter.laneMove(mut self, to: int, source: int) {
     self.word32(0x4EA01C00 | (source - v) << 16 | (source - v) << 5 | (to - v))
 }
 
-# ldur (stur) q, [fp, offset], or ldr (str) q, [fp, x17] with the offset in x17.
+# ldur (stur) q, [fp, offset] or ldr (str) q, [fp, x17] with the offset in x17.
 function Emitter.laneAccess(mut self, load: boolean, register: int, offset: int) {
     immut unscaled = if (load) { 0x3CC00000 } else { 0x3C800000 }
     immut indexed = if (load) { 0x3CE06800 } else { 0x3CA06800 }

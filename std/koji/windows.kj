@@ -1,5 +1,5 @@
 # `koji:windows`: Windows for the runtime, the module `koji:os` is on Windows (each system has one,
-# with the same functions: koji:linux, koji:macos; the compiler takes the one of its target, and
+# with the same functions: koji:linux, koji:macos; the compiler takes the one of its target;
 # the common modules know no system): the stacks of tasks (VirtualAlloc), its clock and sleeps, the
 # sockets tasks wait for (WSAPoll), Winsock, its pipes, threads and streams, its time and
 # randomness. It calls the functions of the system's DLLs (kernel32, ws2_32, bcrypt), never the C
@@ -50,7 +50,7 @@ extern function ExitProcess(code: CInt): Never
 extern function TerminateProcess(process: Address, code: CInt): CInt
 
 # The memory of the calls of the system: the heap of the process, which the threads that help may
-# use (the jobs run there, while the Koji of the program runs on its thread), and the entry of the
+# use (the jobs run there, while the Koji of the program runs on its thread) and the entry of the
 # program, before the runtime starts, rather than the allocator of the runtime (koji:memory).
 function threadBlock(size: int): Address {
     return HeapAlloc(GetProcessHeap(), 0, size)
@@ -69,7 +69,7 @@ function threadFree(block: Address) {
 # Text: UTF-8 (ended by 0, as C has it) to UTF-16 (CP_UTF8), and back, in blocks of the heap of the
 # process (koji:windowshost frees them by koji_windows_free).
 
-# The UTF-16 of a text of C, ended by 0: its block, or none.
+# The UTF-16 of a text of C, ended by 0: its block or none.
 extern function koji_windows_wide(text: Address): Address {
     if (system.os != system.Windows) { return nullAddress() }
 
@@ -83,7 +83,7 @@ extern function koji_windows_wide(text: Address): Address {
     return wide
 }
 
-# The UTF-8 of `units` of UTF-16 (-1: up to a 0, which it takes too), ended by 0: its block, or none.
+# The UTF-8 of `units` of UTF-16 (-1: up to a 0, which it takes too), ended by 0: its block or none.
 extern function koji_windows_narrow(wide: Address, units: CInt): Address {
     if (system.os != system.Windows) { return nullAddress() }
 
@@ -182,7 +182,7 @@ extern function koji_windows_failed() {
 }
 
 # The handle of a descriptor: the standard ones (0, 1, 2) those of the process (GetStdHandle:
-# STD_INPUT_HANDLE, -10, and the next), any other a handle itself (CreateFileW, CreatePipe: never
+# STD_INPUT_HANDLE, -10 and the next), any other a handle itself (CreateFileW, CreatePipe: never
 # 0 to 2, multiples of 4 that fit in 32 bits).
 function handleOf(fd: int): Address {
     if (fd >= 0 and fd <= 2) { return GetStdHandle(-10 - fd) }
@@ -208,7 +208,7 @@ function transferred(fd: int, writing: boolean, bytes: Address, size: int, place
     return count & 0xFFFFFFFF
 }
 
-# `writev`: the buffers (an address and a size each) written in turn: the bytes written, or -1
+# `writev`: the buffers (an address and a size each) written in turn: the bytes written or -1
 # when none could be (its error GetLastError's).
 function vectorWritten(fd: int, buffers: Address, count: int, place: Address): int {
     mut total = 0
@@ -231,10 +231,10 @@ function vectorWritten(fd: int, buffers: Address, count: int, place: Address): i
     return total
 }
 
-# The jobs of the calls that block (native.kj: koji_job_* calls these on a thread that helps, or on
+# The jobs of the calls that block (native.kj: koji_job_* calls these on a thread that helps or on
 # the thread of the program when its task is alone). They are given the job, where they keep the
 # error of a call (its word at 64; the word at 88 is theirs, for the counts of Windows), and give
-# what the function of C gives (-1 or none when it fails); they touch no global, and their memory
+# what the function of C gives (-1 or none when it fails); they touch no global; their memory
 # is the heap of the process (`threadBlock`).
 
 extern function koji_windows_writev(job: Address, fd: CInt, buffers: Address, count: CInt): int {
@@ -267,7 +267,7 @@ extern function koji_windows_readv(job: Address, fd: CInt, buffers: Address, cou
     return 0
 }
 
-# A stream (the FILE of C, for the public modules: file, and the standard input): a block of its
+# A stream (the FILE of C, for the public modules: file and the standard input): a block of its
 # own with its descriptor, its flags (1 an error, 2 its end), where its bytes read and not yet given
 # start and end, a word for the counts, then those bytes.
 immut streamBytes = 16384
@@ -368,7 +368,7 @@ extern function koji_windows_fread(job: Address, bytes: Address, size: int, coun
 }
 
 # getline: a line with its line break, in the block at `*line` of `*capacity` bytes (of the heap of
-# the process, grown), ended by 0: its size, or -1 at the end of the stream (or on an error, which
+# the process, grown), ended by 0: its size or -1 at the end of the stream (or on an error, which
 # its flags and the job say).
 extern function koji_windows_getline(job: Address, line: Address, capacity: Address, stream: Address): int {
     if (system.os != system.Windows) { return -1 }
@@ -396,7 +396,7 @@ extern function koji_windows_getline(job: Address, line: Address, capacity: Addr
             write(stream, 24, end)
         }
 
-        # The bytes up to a line break, or all of them.
+        # The bytes up to a line break or all of them.
         immut found = findByte(offset(stream, streamBuffer + start), 10, end - start)
         immut taken = if (isNull(found)) { end - start } else { distance(offset(stream, streamBuffer + start), found) + 1 }
 
@@ -460,7 +460,7 @@ extern function koji_windows_opendir(job: Address, path: Address): Address {
     return directory
 }
 
-# readdir: the next entry (its name in UTF-8), or none at the end (ERROR_NO_MORE_FILES), or on an
+# readdir: the next entry (its name in UTF-8) or none at the end (ERROR_NO_MORE_FILES) or on an
 # error, which the job says.
 extern function koji_windows_readdir(job: Address, directory: Address): Address {
     if (system.os != system.Windows) { return nullAddress() }
@@ -564,7 +564,7 @@ extern function koji_windows_mkdir(job: Address, path: Address, mode: CInt): int
 }
 
 # The calls of the threads that help and of the ticker (native.kj) on their pipes: the bytes read
-# or written, or -1.
+# or written or -1.
 extern function koji_windows_read(fd: CInt, bytes: Address, size: int): int {
     if (system.os != system.Windows) { return -1 }
 
@@ -600,7 +600,7 @@ extern function koji_windows_fclose(stream: Address): CInt {
 # as std/system.kj writes them): the program up to a space, or between quotes; the others apart
 # by spaces and tabs, where quotes hold spaces, `""` within them is a quote, and backslashes before
 # a quote are halved, an odd one making the quote itself. Their list for `main` (UTF-8, ended by a
-# 0), and their count at `count`.
+# 0) and their count at `count`.
 extern function koji_windows_arguments(count: Address): Address {
     if (system.os != system.Windows) { return nullAddress() }
 
@@ -796,7 +796,7 @@ extern function PeekNamedPipe(pipe: Address, buffer: Address, size: CInt, read: 
 extern function koji_monotonic_nanoseconds(): int
 
 # The memory of the allocator (koji:memory): pages reserved and committed (MEM_COMMIT |
-# MEM_RESERVE, PAGE_READWRITE), or none.
+# MEM_RESERVE, PAGE_READWRITE) or none.
 export function pagesNew(size: int): Address {
     return VirtualAlloc(nullAddress(), size, 0x3000, 4)
 }
@@ -865,7 +865,7 @@ export function stackStart(stack: Address, size: int, task: int): Address {
 
 # The stack the system gave the program (the task 0), committed whole but for its lowest 64 KB,
 # before other threads run tasks: the system grows a stack page by page only for the thread it
-# belongs to, and the task 0 may go on on another thread. The 64 KB left reserved stop the program
+# belongs to; the task 0 may go on on another thread. The 64 KB left reserved stop the program
 # as the guard of a stack does.
 export function programStackWhole(): boolean {
     immut limits = allocate(16)
@@ -901,7 +901,7 @@ export function sleepFor(nanoseconds: int, words: Address) {
 }
 
 # Safety: read and written with `watchLock` held (a thread watches a socket while another waits).
-# The sockets watched (twice their numbers, and 1 for those to write), until ready: one poller,
+# The sockets watched (twice their numbers and 1 for those to write), until ready: one poller,
 # no handle.
 unsafe mut windowsWatched: int[] = []
 immut watchLock = zeroedWord()
@@ -1138,7 +1138,7 @@ export function keepSocketError(error: int) {
     keepError(error)
 }
 
-# After a connection, accepted: its sockets stay without waiting, and raise no signal.
+# After a connection, accepted: its sockets stay without waiting and raise no signal.
 export function afterConnect(fd: int) {}
 
 export function accepted(fd: int) {}
@@ -1231,7 +1231,7 @@ export function threadStart(code: Address, state: Address, place: Address): bool
     return true
 }
 
-# A write: the bytes written, or -1 (errno says why).
+# A write: the bytes written or -1 (errno says why).
 export function writeNow(fd: int, bytes: Address, size: int): int {
     immut place = allocate(8)
     immut put = transferred(fd, true, bytes, size, place)
@@ -1323,7 +1323,7 @@ export function streamFailed(stream: Address): boolean {
     return flags & 1 != 0
 }
 
-# The text of an error of the system: Linux's (its errors are given by those numbers), and those of
+# The text of an error of the system: Linux's (its errors are given by those numbers) and those of
 # Winsock (its own numbers, from 10000) by the error of Linux each is.
 export function errorText(code: int): string {
     return linuxErrorText(if (code >= 10000) { winsockError(code) } else { code })
@@ -1343,7 +1343,7 @@ function winsockError(code: int): int {
     return code
 }
 
-# The end of the process (ExitProcess), and its end as an abort (TerminateProcess, with the code of
+# The end of the process (ExitProcess) and its end as an abort (TerminateProcess, with the code of
 # abort of C, 3).
 export function exitProcess(code: int): Never {
     ExitProcess(code)

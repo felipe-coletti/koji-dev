@@ -1,5 +1,5 @@
 # `koji:linux`: Linux for the runtime, the module `koji:os` is on Linux (each system has one, with
-# the same functions: koji:macos, koji:windows; the compiler takes the one of its target, and the
+# the same functions: koji:macos, koji:windows; the compiler takes the one of its target; the
 # common modules know no system). Its poller is epoll. It calls the kernel itself, never the C
 # library (`koji_system_call`: the calls of Linux are its stable interface; see "The C library only
 # where the system asks for it" in doc/internals.md); of koji:posix it takes only the start of the
@@ -22,7 +22,7 @@ extern function koji_system_end(number: int, a: int, b: int, c: int, d: int, e: 
 extern function moveBytes(target: Address, source: Address, size: CSize): Address from 'koji_bytes_copy'
 extern function findByte(bytes: Address, value: int, size: CSize): Address from 'koji_bytes_find'
 extern function textLength(text: Address): int from 'koji_bytes_length'
-# A thread of the kernel running `code` with `state` (native.kj): its id, or minus the error.
+# A thread of the kernel running `code` with `state` (native.kj): its id or minus the error.
 extern function koji_thread_clone(flags: int, stack: Address, code: Address, state: Address): int
 # A thread of the C library (pthread_create: 0 or an error) where the program calls shared
 # libraries, else -1 (native.kj, in the object of the program).
@@ -36,9 +36,9 @@ extern function koji_monotonic_nanoseconds(): int
 
 # The calls of the kernel.
 
-# What differs by processor: on x86-64, or on arm64. The numbers of the calls (arm64 has the generic
+# What differs by processor: on x86-64 or on arm64. The numbers of the calls (arm64 has the generic
 # table of Linux, which has none of the old calls that newer ones made needless: epoll_wait, pipe,
-# poll...), and a few flags.
+# poll...) and a few flags.
 function forProcessor(x64: int, arm64: int): int {
     return match (system.architecture) {
         X64 => x64
@@ -63,7 +63,7 @@ function addressOf(word: int): Address {
     return offset(nullAddress(), word)
 }
 
-# mmap of `size` bytes (PROT_READ | PROT_WRITE, the flags given, no file), or none.
+# mmap of `size` bytes (PROT_READ | PROT_WRITE, the flags given, no file) or none.
 function mapped(size: int, flags: int): Address {
     immut block = kernel(koji_system_call(forProcessor(9, 222), 0, size, 3, flags, -1, 0))
     return if (block == -1) { nullAddress() } else { addressOf(block) }
@@ -91,7 +91,7 @@ function clockNanoseconds(clock: int, words: Address): int {
 }
 
 # The clock_gettime of the vDSO (__vdso_clock_gettime; __kernel_clock_gettime on arm64), looked for
-# once: its address, or 0 where the kernel gave no vDSO (valgrind gives none) or it has none.
+# once: its address or 0 where the kernel gave no vDSO (valgrind gives none) or it has none.
 function vdsoClock(): int {
     immut place = vdsoPlace()
     immut known: int = read(place, 8)
@@ -217,7 +217,7 @@ export function pagesRelease(block: Address, size: int) {
 export function pagesReuse(block: Address, size: int) {}
 
 # Pages grown or shrunk by the system, moved if it must (mremap, MREMAP_MAYMOVE), their bytes kept;
-# none when it cannot, and the allocator copies them.
+# none when it cannot; the allocator copies them.
 export function pagesResize(block: Address, size: int, newSize: int): Address {
     immut moved = kernel(koji_system_call(forProcessor(25, 216), word(block), size, newSize, 1, 0, 0))
     return if (moved == -1) { nullAddress() } else { addressOf(moved) }
@@ -286,8 +286,8 @@ function epollData(): int {
 }
 
 # Watches `fd` until it is ready to read (or to write), with a `struct epoll_event` at `words`:
-# EPOLLIN or EPOLLOUT, with EPOLLONESHOT; EPOLL_CTL_MOD, or EPOLL_CTL_ADD for a socket not
-# watched yet (ENOENT). 0, or -1 (errno says why).
+# EPOLLIN or EPOLLOUT, with EPOLLONESHOT; EPOLL_CTL_MOD or EPOLL_CTL_ADD for a socket not
+# watched yet (ENOENT). 0 or -1 (errno says why).
 export function pollerWatch(poller: int, fd: int, writing: boolean, words: Address): int {
     write(words, 0, (if (writing) { 4 } else { 1 }) | 1 << 30)
     write(words, epollData(), fd)
@@ -578,10 +578,10 @@ export function certificateFiles(path: string): string[] {
     return names
 }
 
-# The jobs of the calls that block (native.kj: koji_job_* calls these on a thread that helps, or on
+# The jobs of the calls that block (native.kj: koji_job_* calls these on a thread that helps or on
 # the thread of the program when its task is alone), and the streams and directories they read.
 # They are given the job, where they keep the error of a call (its word at 64), and give what the
-# function of C gives (-1 or none when it fails); they touch no global, and their memory is pages
+# function of C gives (-1 or none when it fails); they touch no global; their memory is pages
 # of their own (`mapped`), never the allocator's (koji:memory), which is the program's thread's.
 
 # The result of a call of the kernel in a job: an error kept in the job, and -1.
@@ -592,7 +592,7 @@ function failing(job: Address, result: int): int {
     return -1
 }
 
-# A stream (the FILE of C, for the public modules: file, and the standard input): a page of its
+# A stream (the FILE of C, for the public modules: file and the standard input): a page of its
 # own with its descriptor, its flags (1 an error, 2 its end), where its bytes read and not yet given
 # start and end, then those bytes.
 immut streamBytes = 16384
@@ -640,7 +640,7 @@ extern function koji_linux_fopen(job: Address, path: Address, mode: Address): Ad
     return stream
 }
 
-# read of the stream's descriptor, again when a signal ends it (EINTR): its bytes, 0 at the end,
+# read of the stream's descriptor, again when a signal ends it (EINTR): its bytes, 0 at the end
 # or minus the error.
 function readAgain(fd: int, bytes: Address, size: int): int {
     while (true) {
@@ -680,7 +680,7 @@ extern function koji_linux_fread(job: Address, bytes: Address, size: int, count:
 }
 
 # getline: a line with its line break, in the block at `*line` of `*capacity` bytes, pages grown by
-# mremap (or new ones the first time), ended by 0: its size, or -1 at the end of the stream (or on
+# mremap (or new ones the first time), ended by 0: its size or -1 at the end of the stream (or on
 # an error, which its flags and the job say).
 extern function koji_linux_getline(job: Address, line: Address, capacity: Address, stream: Address): int {
     mut block: Address = read(line, 0)
@@ -709,7 +709,7 @@ extern function koji_linux_getline(job: Address, line: Address, capacity: Addres
             write(stream, 24, end)
         }
 
-        # The bytes up to a line break, or all of them.
+        # The bytes up to a line break or all of them.
         immut found = findByte(offset(stream, streamBuffer + start), 10, end - start)
         immut taken = if (word(found) == 0) { end - start } else { distance(offset(stream, streamBuffer + start), found) + 1 }
 
@@ -868,7 +868,7 @@ extern function koji_linux_uname(buffer: Address): int {
     return kernel(koji_system_call(forProcessor(63, 160), word(buffer), 0, 0, 0, 0, 0))
 }
 
-# The end of the process (exit_group), and its end by SIGABRT (kill of itself, then exit_group
+# The end of the process (exit_group) and its end by SIGABRT (kill of itself, then exit_group
 # with 134, should the signal be caught).
 export function exitProcess(code: int): Never {
     koji_system_end(forProcessor(231, 94), code, 0, 0, 0, 0, 0)
@@ -886,11 +886,11 @@ export function abortProcess(): Never {
 
 # A program started: its arguments of C, its environment, its directory (or none), the descriptor
 # of its input (-1 this one's, -2 /dev/null), of its output and of its errors (-1 this one's); its
-# pid, or minus the error. A child (clone, as fork: its own copy of the memory) goes to its
+# pid or minus the error. A child (clone, as fork: its own copy of the memory) goes to its
 # directory, takes its descriptors (dup3) and runs the program (execve), from each directory of the
 # PATH of this program when its name has no `/` (as execvp does: the paths made before the child is,
 # so that it allocates nothing); when it cannot, it writes its error to a pipe that execve would
-# have closed (O_CLOEXEC), and ends.
+# have closed (O_CLOEXEC) and ends.
 extern function koji_linux_spawn(argv: Address, variables: Address, directory: Address, input: int, output: int, errors: int): int {
     immut program: Address = read(argv, 0)
     immut size = textLength(program)
@@ -989,7 +989,7 @@ extern function koji_linux_spawn(argv: Address, variables: Address, directory: A
     return result
 }
 
-# A pipe whose ends the programs this one runs do not get (pipe2, O_CLOEXEC): 0, or -1.
+# A pipe whose ends the programs this one runs do not get (pipe2, O_CLOEXEC): 0 or -1.
 extern function koji_linux_pipe(ends: Address): int {
     return kernel(koji_system_call(forProcessor(293, 59), word(ends), 0x80000, 0, 0, 0, 0))
 }
@@ -1006,7 +1006,7 @@ extern function koji_linux_write_vector(fd: int, buffers: Address, count: int): 
     return kernel(koji_system_call(forProcessor(20, 66), fd, word(buffers), count, 0, 0, 0))
 }
 
-# getcwd: its length, or -1.
+# getcwd: its length or -1.
 extern function koji_linux_current_directory(buffer: Address, size: int): int {
     return kernel(koji_system_call(forProcessor(79, 17), word(buffer), size, 0, 0, 0, 0))
 }
@@ -1027,12 +1027,12 @@ extern function koji_linux_pipe_signal(handler: int): int {
     return old
 }
 
-# fchmodat: 0, or -1.
+# fchmodat: 0 or -1.
 extern function koji_linux_change_mode(path: Address, mode: int): int {
     return kernel(koji_system_call(forProcessor(268, 53), currentDirectory, word(path), mode, 0, 0, 0))
 }
 
-# readlinkat: the bytes of the path, or -1.
+# readlinkat: the bytes of the path or -1.
 extern function koji_linux_read_link(path: Address, buffer: Address, size: int): int {
     return kernel(koji_system_call(forProcessor(267, 78), currentDirectory, word(path), word(buffer), size, 0, 0))
 }
@@ -1059,13 +1059,13 @@ extern function koji_linux_remove_directory(path: Address): int {
 # while the other tasks go on. What `nsswitch` adds (LDAP, mDNS) is not seen (see "The C library
 # only where the system asks for it" in doc/internals.md). The errors are those of getaddrinfo.
 
-# An address of the network: AF_INET (2) and its 4 bytes, or AF_INET6 (10) and its 16.
+# An address of the network: AF_INET (2) and its 4 bytes or AF_INET6 (10) and its 16.
 type NetAddress = {
     family: int
     bytes: byte[]
 }
 
-# The contents of a file, or none.
+# The contents of a file or none.
 function textOfFile(path: string): Option[string] {
     immut cPath = cString(path)
     immut fd = fileOpen(cPath)
@@ -1092,7 +1092,7 @@ function textOfFile(path: string): Option[string] {
     return Some(text)
 }
 
-# The 4 bytes of an IPv4 address (`a.b.c.d`), or none.
+# The 4 bytes of an IPv4 address (`a.b.c.d`) or none.
 function ipv4Of(text: string): Option[byte[]] {
     immut parts = text.split('.')
 
@@ -1116,7 +1116,7 @@ function ipv4Of(text: string): Option[byte[]] {
     return Some(bytes)
 }
 
-# The value of a hexadecimal digit, or -1.
+# The value of a hexadecimal digit or -1.
 function hexDigit(c: string): int {
     immut digits = '0123456789abcdef'
 
@@ -1127,7 +1127,7 @@ function hexDigit(c: string): int {
 }
 
 # The 16 bytes of an IPv6 address (groups of hexadecimal digits, `::` for zeros, an IPv4 address
-# at the end), or none.
+# at the end) or none.
 function ipv6Of(given: string): Option[byte[]] {
     immut text = if (given.startsWith('[') and given.endsWith(']')) { given[1..given.length() - 1] } else { given }
 
@@ -1210,7 +1210,7 @@ function addressOfText(text: string): Option[NetAddress] {
     }
 }
 
-# The words of a line of a file of configuration, without its comment (`#`, and `;` in
+# The words of a line of a file of configuration, without its comment (`#` and `;` in
 # resolv.conf).
 function wordsOf(line: string): string[] {
     mut words: string[] = []
@@ -1349,7 +1349,7 @@ function byteAt(bytes: byte[], at: int): int {
     return if (at < bytes.length()) { int(bytes[at]) } else { 0 }
 }
 
-# Where a name of a message ends (its labels, or a pointer of two bytes).
+# Where a name of a message ends (its labels or a pointer of two bytes).
 function afterName(bytes: byte[], start: int): int {
     mut at = start
 
@@ -1372,7 +1372,7 @@ function answerOf(bytes: byte[], id: int, kind: int): Answer {
 
     if (bytes.length() < 12 or (byteAt(bytes, 0) << 8 | byteAt(bytes, 1)) != id) { return answer }
 
-    # TC: the answer was cut, and TCP asks again.
+    # TC: the answer was cut; TCP asks again.
     if (byteAt(bytes, 2) & 2 != 0) {
         answer.code = -2
         return answer
@@ -1444,8 +1444,8 @@ function received(fd: int, buffer: Address, capacity: int, deadline: int): int {
     return -1
 }
 
-# Asks `server` the question (by UDP, or by TCP: its size first, in two bytes), waiting at most
-# `seconds`: the bytes of its answer, or none.
+# Asks `server` the question (by UDP or by TCP: its size first, in two bytes), waiting at most
+# `seconds`: the bytes of its answer or none.
 function asked(server: NetAddress, query: byte[], seconds: int, tcp: boolean): byte[] {
     mut answer: byte[] = []
     # SOCK_DGRAM or SOCK_STREAM, SOCK_NONBLOCK, SOCK_CLOEXEC.
@@ -1525,7 +1525,7 @@ function lookup(settings: Resolving, name: string, kind: int, id: int): Answer {
     return { code: -1, addresses: [] }
 }
 
-# The addresses of `name`: those it is, or that /etc/hosts gives, or that DNS gives (A then AAAA,
+# The addresses of `name`: those it is or that /etc/hosts gives or that DNS gives (A then AAAA,
 # for each of the names to try); or the error of getaddrinfo.
 function addressesOf(name: string): Result[NetAddress[], int] {
     match (addressOfText(name)) {

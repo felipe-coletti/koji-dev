@@ -8,7 +8,7 @@
 # zeros) and __LINKEDIT, each at a multiple of 16 KB. The functions of libSystem are called through
 # stubs (`adrp`, `ldr`, `br` on arm64, `jmp [rip + entry]` on x86-64) and an entry each in the
 # table of addresses, which the dynamic loader fills when the program starts (the opcodes of
-# binding of LC_DYLD_INFO_ONLY), and the addresses in the data are moved by it to where the program
+# binding of LC_DYLD_INFO_ONLY); the addresses in the data are moved by it to where the program
 # is loaded (its opcodes of rebasing). Its entry is `_main` (LC_MAIN). An ad-hoc signature closes it
 # (a CodeDirectory: the SHA-256 of each page of 4 KB), which macOS asks of every program on arm64.
 
@@ -23,7 +23,7 @@ type MachSection = {
     size: int
     bytes: byte[]
     flags: int
-    # Where it goes: `text`, `const`, `data`, `bss` (or '' for none), and where in it.
+    # Where it goes: `text`, `const`, `data`, `bss` (or '' for none) and where in it.
     output: string
     at: int
 }
@@ -314,7 +314,7 @@ export function linkMach(objects: byte[][], libraries: Dylib[], libraryOf: Map[s
         addresses.push(each)
     }
 
-    # The contents: the code (with the stubs and the constants), and the data.
+    # The contents: the code (with the stubs and the constants) and the data.
     mut code: byte[] = []
     zeros(mut code, textEnd - textAt)
     mut data: byte[] = []
@@ -580,7 +580,7 @@ export function linkMach(objects: byte[][], libraries: Dylib[], libraryOf: Map[s
         sectionHeader('__bss', '__DATA', base + bssAt, sizes['bss'], 0, 4, 1)
     ])
     # In memory after the zeros of __DATA (which the file does not hold): at its place in the file,
-    # it would overlap them, and macOS would not load the program.
+    # it would overlap them; macOS would not load the program.
     segment(mut commands, '__LINKEDIT', base + dataEnd, align(linkeditEnd - linkedit, page), linkedit, linkeditEnd - linkedit, 1, 1, [])
     count += 4
     # LC_DYLD_INFO_ONLY: rebase, bind; no weak, lazy or exported symbols.

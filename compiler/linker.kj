@@ -1,14 +1,14 @@
 # The linker of Koji (see "A linker of Koji's own" in doc/internals.md): the executable of the objects
 # of ELF of a program and of its runtime library, for Linux on x86-64 or arm64, without the linker
 # of the system. A program that calls the kernel itself and no shared library is static; one that
-# calls shared libraries (`foreign`, or the C library) is linked dynamically with them, their
+# calls shared libraries (`foreign` or the C library) is linked dynamically with them, their
 # functions resolved by the dynamic loader when the program starts. Archives (`kojic library`) are
 # read and written here too.
 #
 # The executable is not position-independent: it is loaded at 0x400000, in four segments (the
 # headers and what the dynamic loader reads; the code; the constants; the data, the table of
 # addresses of the shared libraries and the zeros). Its entry, `_start`, calls the runtime's own
-# start (koji_linux_start), or `__libc_start_main` with `main`, as the start files of C do. The functions of the shared libraries are called through
+# start (koji_linux_start) or `__libc_start_main` with `main`, as the start files of C do. The functions of the shared libraries are called through
 # stubs (`jmp [rip + entry]`; on arm64 `adrp`, `ldr` and `br`) and an entry each in the table of
 # addresses (the GOT), which the dynamic loader fills when the program starts (`BIND_NOW`). On
 # arm64 the segments are aligned for pages of 64 KB, the largest its systems use.
@@ -23,7 +23,7 @@ type InputSection = {
     bytes: byte[]
     size: int
     alignment: int
-    # The section of the executable it goes in (`text`, `rodata`, `data`, `bss`, or '' for none),
+    # The section of the executable it goes in (`text`, `rodata`, `data`, `bss` or '' for none)
     # and where in it.
     output: string
     at: int
@@ -215,7 +215,7 @@ export function sharedSymbols(bytes: byte[]): Result[Set[string], string] {
     return Ok(found)
 }
 
-# The name of a shared library for the dynamic loader (its DT_SONAME, `libsqlite3.so.0`), or ''
+# The name of a shared library for the dynamic loader (its DT_SONAME, `libsqlite3.so.0`) or ''
 # when it has none.
 export function sharedName(bytes: byte[]): string {
     if (bytes.length() < 64 or bytes[0] != 0x7F or bytes[1] != 0x45 or bytes[4] != 2 or bytes[5] != 1) { return '' }
@@ -243,9 +243,9 @@ export function sharedName(bytes: byte[]): string {
 }
 
 # The executable of the objects, linked with the shared libraries `libraries` (their names for the
-# dynamic loader, `libc.so.6`) that define the symbols `provided`, or why this linker cannot make
+# dynamic loader, `libc.so.6`) that define the symbols `provided` or why this linker cannot make
 # it (a symbol no object nor library defines among them). `unchecked`: the libraries were not all
-# read (those of another processor), and a symbol no object defines is taken to be in them.
+# read (those of another processor); a symbol no object defines is taken to be in them.
 export function linkExecutable(objects: byte[][], libraries: string[], provided: Set[string], unchecked: boolean): Result[byte[], string] {
     mut inputs: InputObject[] = []
 
@@ -337,7 +337,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         for index in range(inputs[object].sections.length()) {
             immut section = inputs[object].sections[index]
 
-            # SHF_ALLOC, and not of thread-local storage (SHF_TLS), which this linker does not make.
+            # SHF_ALLOC and not of thread-local storage (SHF_TLS), which this linker does not make.
             if (section.flags & 2 == 0) { continue }
 
             if (section.flags & 0x400 != 0) { return Err(`the section '${section.name}' is thread-local`) }
@@ -369,7 +369,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     }
 
     # What the dynamic loader reads: the names (the libraries, then the symbols), the symbols, their
-    # table of hashes, and the relocations of the table of addresses (and of words of data that hold
+    # table of hashes and the relocations of the table of addresses (and of words of data that hold
     # the address of an external symbol).
     mut dynstr: byte[] = [0]
     mut neededAt: int[] = []
@@ -517,7 +517,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         putWordAt(mut got, 8 * (externals.length() + i), keyAddress(localGotKeys[i], inputs, addresses, defined))
     }
 
-    # The code of the start, and the stubs.
+    # The code of the start and the stubs.
     if (arm) {
         # mov x29, 0; mov x30, 0; mov x5, x0 (rtld_fini); ldr x1, [sp] (argc); add x2, sp, 8 (argv);
         # mov x6, sp (the end of the stack); mov x3, 0; mov x4, 0; adrp x0, main; add x0, x0,
@@ -896,7 +896,7 @@ export function adrp(register: int, place: int, target: int): int {
 }
 
 # A key for the defined symbol a relocation names (its global name, or the object and the index
-# of a local one), or '' for an external one.
+# of a local one) or '' for an external one.
 function symbolKey(object: int, index: int, symbol: InputSymbol, defined: Map[string, Definition]): string {
     if (symbol.section == 0 and symbol.info >> 4 != 0) { return if (defined.has(symbol.name)) { `global ${symbol.name}` } else { '' } }
 

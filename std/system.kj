@@ -68,7 +68,7 @@ function SystemError.display(self): string {
     }
 }
 
-# What a program printed, and its exit code (-1 if a signal stopped it).
+# What a program printed and its exit code (-1 if a signal stopped it).
 export type Output = {
     status: int
     stdout: string
@@ -93,7 +93,7 @@ export function args(): string[] {
 }
 
 # The next `count` bytes of the standard input, as a text (fewer at its end; bytes that are not
-# UTF-8 become U+FFFD), or `None` when nothing is left. It reads from the same buffer as
+# UTF-8 become U+FFFD) or `None` when nothing is left. It reads from the same buffer as
 # `input()`: a protocol can read lines with one and a body of known size with the other.
 export function readInput(count: int, here: Location): Option[string] {
     immut status = allocate(8)
@@ -109,7 +109,7 @@ export function writeOutput(text: string, here: Location) {
     koji_write(text, here)
 }
 
-# The value of the environment variable `name` (`None` if it is not set, or not UTF-8).
+# The value of the environment variable `name` (`None` if it is not set or not UTF-8).
 export function env(name: string): Option[string] {
     if (hasNul(name)) { return None }
 
@@ -126,7 +126,7 @@ export function env(name: string): Option[string] {
     return Some(newString(value, size))
 }
 
-# The current directory of this program, or `None` when the system cannot tell it.
+# The current directory of this program or `None` when the system cannot tell it.
 export function currentDirectory(): Option[string] {
     mut size = 4096
 
@@ -146,7 +146,7 @@ export function currentDirectory(): Option[string] {
     return None
 }
 
-# The path of the executable of this program, or `None` where the system cannot tell it (read
+# The path of the executable of this program or `None` where the system cannot tell it (read
 # when the program starts, as the system may say it no longer exists later).
 immut executableKnown = executablePath()
 
@@ -207,7 +207,7 @@ export function Command.run(self): Result[int, SystemError] {
     return Ok(wait(started.pid))
 }
 
-# Runs the command, gives it its input, and keeps what it prints.
+# Runs the command, gives it its input and keeps what it prints.
 export function Command.capture(self): Result[Output, SystemError] {
     immut started = spawn(self, true)?
     immut printed = readBoth(started.stdout, started.stderr, started.stdin, self.input)
@@ -317,7 +317,7 @@ function spawn(given: Command, captured: boolean): Result[Started, SystemError] 
 
     immut directory = if (given.directory != '') { cString(given.directory) } else { nullAddress() }
 
-    # The environment: that of this program, or one of its own.
+    # The environment: that of this program or one of its own.
     mut variables = koji_system_environment()
     mut written: string[] = []
     immut changed = given.cleared or given.environment.length() > 0
@@ -388,7 +388,7 @@ function failure(command: string, code: int): SystemError {
     return Io(command, koji_system_error(code))
 }
 
-# Waits for the program `pid` to end: its exit code, or -1 if a signal stopped it.
+# Waits for the program `pid` to end: its exit code or -1 if a signal stopped it.
 function wait(pid: int): int {
     immut status = allocate(8)
 
@@ -406,7 +406,7 @@ function wait(pid: int): int {
 # Windows: the program by CreateProcessW (its texts in UTF-16, the environment too:
 # CREATE_UNICODE_ENVIRONMENT), its command line made of the arguments quoted as the C library of
 # Windows reads them (and koji_windows_arguments of koji:windows); captured, its outputs to pipes (their ends that read are not
-# inherited) and its input from NUL, or from a pipe large enough for the input given, written
+# inherited) and its input from NUL or from a pipe large enough for the input given, written
 # whole before its outputs are read. The handle of the process stands for its number.
 function windowsSpawn(given: Command, captured: boolean): Result[Started, SystemError] {
     immut command = given.program
@@ -452,7 +452,7 @@ function windowsSpawn(given: Command, captured: boolean): Result[Started, System
             free(nul)
         }
 
-        # STARTF_USESTDHANDLES, and the handles.
+        # STARTF_USESTDHANDLES and the handles.
         writeInt32(startup, 60, 0x100)
         write(startup, 80, input)
         immut stdoutWrite: Address = read(ends, 8)
@@ -676,7 +676,7 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
     immut pipes = [stdout, stderr]
     mut feeding = stdin >= 0
     mut fed = 0
-    # SIG_IGN, and the handler it replaces.
+    # SIG_IGN and the handler it replaces.
     immut handler = if (feeding) { ignorePipeSignal() } else { nullAddress() }
 
     while (open[0] or open[1]) {
@@ -739,7 +739,7 @@ function readBoth(stdout: int, stderr: int, stdin: int, input: string): string[]
                 buffers[i] = resize(buffers[i], capacities[i])
             }
 
-            # A `struct iovec`: where to read, and how much.
+            # A `struct iovec`: where to read and how much.
             immut vector = allocate(16)
             write(vector, 0, offset(buffers[i], sizes[i]))
             write(vector, 8, capacities[i] - sizes[i])

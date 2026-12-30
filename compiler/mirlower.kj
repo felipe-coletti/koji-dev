@@ -1,5 +1,5 @@
 # The lowering of the IR to the machine IR (mir.kj): the semantics of Koji decided once for every
-# processor. Values are of one word (ints, booleans, chars, bytes, floats, and the references of
+# processor. Values are of one word (ints, booleans, chars, bytes, floats and the references of
 # strings, lists, records, maps and closures) or of two (decimals and U128: a pair of virtual
 # registers); the functions of the library that are best inline (the memory of
 # `koji:unsafe`, the pool, the accessors) are written inline here, the instructions of the
@@ -9,8 +9,8 @@
 # processors" in doc/internals.md): a function owns a reference to each managed local but the
 # borrowed ones (borrow.kj), retains a parameter when it starts, releases a local once read for the
 # last time (liveness.kj) or when it is given another value, moves a value read for the last time
-# instead of retaining it, and releases the locals it still holds when it returns. Which locals may
-# hold a reference at each point is known (`held`): only those are released, and a local held where
+# instead of retaining it and releases the locals it still holds when it returns. Which locals may
+# hold a reference at each point is known (`held`): only those are released; a local held where
 # paths meet is set to none at the end of the paths where it is not.
 
 import { Ty, Operand, Place, Target, Instruction, Terminator, IrFunction, IrProgram, StdArg, isManaged, itemOf, tyText, lineText } from 'ir.kj'
@@ -27,7 +27,7 @@ import { AlwaysThere, FromAuxiliaryVector, NoArmBuild } from 'platform.kj'
 
 # What the lowering needs to know of the object: the offsets of the globals (in .bss), of the
 # string literals and of the descriptions of the records (in .data), the borrowed parameters of
-# each function, and the globals that never change.
+# each function and the globals that never change.
 export type MirContext = {
     globals: int[]
     strings: int[]
@@ -43,12 +43,12 @@ function scalar(ty: Ty): boolean {
     return ty == IntTy or ty == BoolTy or ty == CharTy or ty == ByteTy or ty == FloatTy or ty == VoidTy
 }
 
-# The values of one word: scalars, and references (strings, lists, records, maps, sets, closures).
+# The values of one word: scalars and references (strings, lists, records, maps, sets, closures).
 function word(ty: Ty): boolean {
     return scalar(ty) or isManaged(ty)
 }
 
-# The runtime's name for the values of a managed type (`koji_string_free`), or ''.
+# The runtime's name for the values of a managed type (`koji_string_free`) or ''.
 function kindOf(ty: Ty): string {
     return match (ty) {
         StrTy => 'string'
@@ -94,7 +94,7 @@ export function mirRefusal(program: IrProgram, id: int): string {
     return ''
 }
 
-# Values of one word, or of two (a decimal, a U128: a pair of virtual registers).
+# Values of one word or of two (a decimal, a U128: a pair of virtual registers).
 function oneOrTwo(ty: Ty): boolean {
     return word(ty) or wideType(ty)
 }
@@ -231,7 +231,7 @@ function wideLowered(program: IrProgram, routine: IrFunction, instruction: Instr
     }
 }
 
-# A variable, or a place inside one (its steps of simple operands).
+# A variable or a place inside one (its steps of simple operands).
 function simpleTarget(program: IrProgram, target: Target): boolean {
     match (target.root) {
         GlobalPlace(id) => {
@@ -424,7 +424,7 @@ function lowered(program: IrProgram, instruction: Instruction): boolean {
     }
 }
 
-# A call of a function of the library that the machine IR makes: one it writes inline, or a call
+# A call of a function of the library that the machine IR makes: one it writes inline or a call
 # (a job for one of a foreign block that blocks).
 function lowersLibraryCall(program: IrProgram, dest: Option[int], name: string, args: StdArg[]): boolean {
     if (accessors.has(name) or memoryWidths.has(name) or name in inlineLibrary) { return true }
@@ -472,7 +472,7 @@ function shift(op: string, right: Operand): boolean {
     }
 }
 
-# The condition of a comparison of scalars (`IntCompare(Less)`), or ''.
+# The condition of a comparison of scalars (`IntCompare(Less)`) or ''.
 function comparison(op: string): string {
     for name in ['IntCompare(', 'BoolCompare(', 'CharCompare(', 'ByteCompare(', 'FloatCompare('] {
         if (op.startsWith(name)) { return conditionOf(op[name.length()..op.length() - 1]) }
@@ -493,7 +493,7 @@ function conditionOf(name: string): string {
     }
 }
 
-# The condition of a comparison of strings, lists, maps or records (by the library), or ''.
+# The condition of a comparison of strings, lists, maps or records (by the library) or ''.
 function objectComparison(op: string): string {
     if (op.startsWith('StrCompare(')) { return conditionOf(op['StrCompare('.length()..op.length() - 1]) }
 
@@ -507,7 +507,7 @@ function objectComparison(op: string): string {
     return ''
 }
 
-# The address of the variable of a target (see `Lowering.variable`), and the local in a slot.
+# The address of the variable of a target (see `Lowering.variable`) and the local in a slot.
 type Variable = {
     address: int
     slot: int
@@ -530,21 +530,21 @@ type Lowering = {
     # The panic of each place and message, by `place|message`.
     panicIndex: Map[string, int]
     reads: int[]
-    # For each local, whether the function owns its references (managed, not borrowed), and
+    # For each local, whether the function owns its references (managed, not borrowed) and
     # whether it may hold one now.
     owned: boolean[]
     held: int[]
-    # The locals each instruction reads for the last time (liveness.kj), and where the lowering is.
+    # The locals each instruction reads for the last time (liveness.kj) and where the lowering is.
     live: int[][][]
     block: int
     position: int
     # The locals a `TakeIns` empties, set to none when the function starts (see `step`).
     emptied: boolean[]
     # For each local of two words, the virtual register of its high word (the low one is the
-    # local's), or -1.
+    # local's) or -1.
     highs: int[]
     # For each local, the variant of the record it holds when it is only compared (see
-    # `tagOnlyLocals`), or -1.
+    # `tagOnlyLocals`) or -1.
     tagOnly: int[]
     # The `mut` parameters: theirs is the reference the caller gives (never released nor moved
     # out but to the address where their final values go, in `outs`, when the function returns).
@@ -556,7 +556,7 @@ type Lowering = {
     owners: int[]
     # The char whose string the next instruction adds (see `charAdded`).
     charValue: MValue
-    # The block of the machine IR being written: that of the block of the IR (the same number), or
+    # The block of the machine IR being written: that of the block of the IR (the same number) or
     # one after them that goes on with it or that an instruction branches to (`newBlock`).
     piece: int
     # For each block and instruction, whether it reads an item at an index known to be in range
@@ -579,7 +579,7 @@ type Lowering = {
 }
 
 # The machine IR of the function `id` (which `mirLowers`); `preemptible` tells whether it checks
-# for preemption (where it starts when it calls, and at the jumps back of its loops).
+# for preemption (where it starts when it calls and at the jumps back of its loops).
 export function lowerMir(program: IrProgram, id: int, context: MirContext, preemptible: boolean): MFunctionCode {
     immut routine = program.functions[id]
     immut live = liveness(routine)
@@ -692,7 +692,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
 
         # A reference held on the way in by a local that is no longer read: released here, rather
         # than when the local is next written (the list a `for` went through, after the loop,
-        # would be shared until then, and changing the list would copy it). It is emptied, for
+        # would be shared until then; changing the list would copy it). It is emptied, for
         # the paths that still count it held.
         for local in bitMembers(self.held) {
             if (not owned[local] or writeback[local] or starts[block].has(local)) { continue }
@@ -770,7 +770,7 @@ function Lowering.tagOf(self, operand: Operand): int {
 }
 
 # The locals (not parameters) written once, by a record of a variant without fields, and only
-# compared (`==`, `!=`): their variants, or -1.
+# compared (`==`, `!=`): their variants or -1.
 function tagOnlyLocals(program: IrProgram, routine: IrFunction): int[] {
     immut count = routine.locals.length()
     mut variants: int[] = []
@@ -841,7 +841,7 @@ function Lowering.operandInSlot(mut self, operand: Operand): MValue {
 }
 
 # An `Option` into `dest`: `Some` of the value at `source` when `found` is not 0, else `None`. With
-# `copied` (a slot, or -1), the value there holds a reference of its own, released once in the
+# `copied` (a slot or -1), the value there holds a reference of its own, released once in the
 # record (which retains it).
 function Lowering.optionFrom(mut self, dest: int, found: MValue, source: MValue, copied: int) {
     immut option = recordOf(self.routine.locals[dest].ty)
@@ -963,7 +963,7 @@ function Lowering.wideBinary(mut self, dest: int, op: string, left: Operand, rig
             self.current.push(MPanicIf('a', second[0], MImm(127), wrong))
             self.current.push(MWide(dests, if (other == 'U128ShiftLeft') { 'shl' } else { 'shr' }, first, [second[0]]))
         }
-        # Decimals, and the divisions of U128: the library, told where the instruction is.
+        # Decimals and the divisions of U128: the library, told where the instruction is.
         other => {
             immut helper = match (other) {
                 'U128Div' => 'koji_u128_div'
@@ -1025,7 +1025,7 @@ function Lowering.targetType(self, target: Target): Ty {
     return ty
 }
 
-# The local of a target that is a local itself (no path), or -1.
+# The local of a target that is a local itself (no path) or -1.
 function directLocal(target: Target): int {
     return match (target.root) {
         LocalPlace(local) if (target.path.length() == 0) => local
@@ -1034,7 +1034,7 @@ function directLocal(target: Target): int {
 }
 
 # On a slow path, the address of the variable of a target (see `directLocal`): a local put in a
-# slot of the frame (`variable.slot`, read back by the caller after the library), or the address
+# slot of the frame (`variable.slot`, read back by the caller after the library) or the address
 # already known.
 function Lowering.slowVariable(mut self, direct: int, mut variable: Variable): MValue {
     if (direct < 0) { return MReg(variable.address) }
@@ -1069,7 +1069,7 @@ function Lowering.unshared(mut self, target: Target, line: int, unshare: string)
             return own
         }
         # `bodies[i].vx = v`: the record of an item of a local list. When neither is shared and
-        # the index is in range, the record in place; else the library (which copies, or panics).
+        # the index is in range, the record in place; else the library (which copies or panics).
         LocalPlace(local) if (target.path.length() == 1 and self.oneWordItems(local)) => {
             match (target.path[0]) {
                 IndexStep(index) => {
@@ -1488,7 +1488,7 @@ function Lowering.heldAtBlocks(mut self): int[][] {
 
     heldIn[0] = entry
     # What each block does to them, once: those that hold one after it whatever held one before
-    # (`given`), and those that hold one after it if they did before (`kept`); a local is held
+    # (`given`) and those that hold one after it if they did before (`kept`); a local is held
     # after the block when it is given, or kept and held before.
     mut given: int[][] = []
     mut kept: int[][] = []
@@ -1560,7 +1560,7 @@ function Lowering.heldAtBlocks(mut self): int[][] {
 }
 
 # `step` for the summaries of a block (see `heldAtBlocks`): what an instruction does to those that
-# hold a reference after the instructions before it whatever held one (`low`), and to those that
+# hold a reference after the instructions before it whatever held one (`low`) and to those that
 # hold one if they did (`high`). Each local is either set, emptied or left as it was.
 function Lowering.summarize(mut self, mut low: int[], mut high: int[], instruction: Instruction, block: int, position: int) {
     for moved in self.movedBy(instruction, block, position) {
@@ -1617,7 +1617,7 @@ function Lowering.summarize(mut self, mut low: int[], mut high: int[], instructi
 }
 
 # What an instruction does to the locals that hold references (`held`): the one it moves out
-# holds none, those it writes hold one, and those it reads for the last time are released (with
+# holds none, those it writes hold one and those it reads for the last time are released (with
 # `emit`, in the code: and set to none when a `TakeIns` may read them again).
 function Lowering.step(mut self, mut held: int[], instruction: Instruction, block: int, position: int, emit: boolean) {
     for moved in self.movedBy(instruction, block, position) {
@@ -1717,12 +1717,12 @@ function Lowering.movedBy(self, instruction: Instruction, block: int, position: 
     return if (found >= 0) { [found] } else { [] }
 }
 
-# `f(mut self.code)`: the argument is a temporary read from a place inside a variable (a local, or
+# `f(mut self.code)`: the argument is a temporary read from a place inside a variable (a local or
 # a global the function does not see), for the last time. The place gives its reference for the
-# call (it is empty meanwhile, and gets the value back after), so that the function changes the
+# call (it is empty meanwhile and gets the value back after), so that the function changes the
 # value in place instead of a copy; the temporary, which is not read again, gives its own back
 # (see `CallIns`). Not when another argument reads the variable, the temporary or an index or a
-# key of the path. The temporary, or -1.
+# key of the path. The temporary or -1.
 function Lowering.givenFromTarget(self, callee: int, args: Operand[], param: int, target: Target, block: int, position: int): int {
     immut temporary = match (args[param]) {
         LocalOp(local) => local
@@ -1768,7 +1768,7 @@ function Lowering.charAdded(self, block: int, position: int): boolean {
     }
 }
 
-# The local, when its reference can move: owned, and read for the last time here; or -1.
+# The local, when its reference can move: owned and read for the last time here; or -1.
 # `x = x + more` on a `mut` parameter (`l = x + more`, then `x = l`): the parameter is given the
 # new value at once, so its reference can go into the addition (it is written back at the end,
 # which no other instruction may see emptied).
@@ -1877,7 +1877,7 @@ function Lowering.value(mut self, operand: Operand): MValue {
     }
 }
 
-# The words of an operand: one, or two for a decimal or a U128 (low, high).
+# The words of an operand: one or two for a decimal or a U128 (low, high).
 function Lowering.words(mut self, operand: Operand): MValue[] {
     match (operand) {
         LocalOp(local) if (self.highs[local] >= 0) => return [MReg(local), MReg(self.highs[local])]
@@ -1902,7 +1902,7 @@ function Lowering.words(mut self, operand: Operand): MValue[] {
     }
 }
 
-# The virtual registers a local is written to: one, or two (low, high).
+# The virtual registers a local is written to: one or two (low, high).
 function Lowering.registersOf(self, local: int): int[] {
     return if (self.highs[local] >= 0) { [local, self.highs[local]] } else { [local] }
 }
@@ -1931,7 +1931,7 @@ function Lowering.register(mut self, value: MValue): int {
     }
 }
 
-# Where an instruction writes the value of the local `dest`: itself, or a temporary when the
+# Where an instruction writes the value of the local `dest`: itself or a temporary when the
 # local holds a reference until the new value is in (`setResult`).
 function Lowering.resultOf(mut self, dest: int): int {
     if (self.owned[dest] and hasBit(self.held, dest)) { return self.temporary() }
@@ -2007,7 +2007,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
         CopyIns(LocalPlace(dest), value) => {
             immut ty = self.routine.locals[dest].ty
 
-            # A borrowed local, or a value of no references: the value itself.
+            # A borrowed local or a value of no references: the value itself.
             if (not self.owned[dest]) {
                 immut source = self.value(value)
                 self.current.push(MMove(dest, source))
@@ -2234,7 +2234,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                 total += if (wideType(each.ty)) { 2 } else { 1 }
             }
 
-            # The values first (those moved, or retained), then the record, then the fields.
+            # The values first (those moved or retained), then the record, then the fields.
             immut moved = self.movedBy(instruction, self.block, self.position)
             mut values: MValue[] = []
             mut highs: MValue[] = []
@@ -2310,7 +2310,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
 
             self.setResult(dest, target)
         }
-        # The value taken first (moved, or retained: `r.next = r` keeps the old record), then the
+        # The value taken first (moved or retained: `r.next = r` keeps the old record), then the
         # record unshared, then the field set, its old value released.
         # Of two words: both stored (the record unshared first).
         FieldSetIns(record, field, value, line) if (wideType(self.operandType(value))) => {
@@ -2447,7 +2447,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             immut slow = self.coldBlock()
             immut done = self.newBlock()
 
-            # The list alone since a set before, or made alone before the loop (unique.kj).
+            # The list alone since a set before or made alone before the loop (unique.kj).
             if (direct >= 0 and self.alone.flags[self.block][self.position] >= 1) {
                 self.endPiece(MJump(check))
             } else {
@@ -2512,7 +2512,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.current.push(MCall(MExternal('koji_list_sort'), [MReg(variable.address)], []))
             self.closeVariable(variable)
         }
-        # The item removed (the list gives its reference) in an `Option`, or `None`.
+        # The item removed (the list gives its reference) in an `Option` or `None`.
         ListRemoveIns(dest, list, index, line) => {
             immut at = match (index) {
                 Some(position) => self.value(position)
@@ -2594,7 +2594,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.current.push(MCall(MExternal('koji_map_get'), [found, place, where], [slot]))
             self.loadItem(dest, MBase(slot, 0))
         }
-        # The value of the key (its address, or 0) in an `Option`.
+        # The value of the key (its address or 0) in an `Option`.
         MapLookupIns(dest, map, key) => {
             immut found = self.value(map)
             immut place = self.operandInSlot(key)
@@ -2602,7 +2602,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.current.push(MCall(MExternal('koji_map_find'), [found, place], [slot]))
             self.optionFrom(dest, MReg(slot), MReg(slot), -1)
         }
-        # The slot of the value of the key (0 for none): the tag of the variant, and the value read.
+        # The slot of the value of the key (0 for none): the tag of the variant and the value read.
         MapFindIns(tag, value, map, key, present, absent) => {
             immut found = self.value(map)
             immut place = self.operandInSlot(key)
@@ -2624,7 +2624,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             self.startPiece(done)
         }
         # The value of a key a find just found, in the slot it found: when the map has one owner (the
-        # slot is then still its own), and the find found it.
+        # slot is then still its own) and the find found it.
         MapSetIns(map, _, Some(value), _) if (self.foundSlotOf() >= 0) => {
             immut slot = self.foundSlotOf()
             immut fast = self.newBlock()
@@ -3003,7 +3003,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                     immut operation = if (other == 'IntDiv') { 'div' } else { 'rem' }
 
                     match (second) {
-                        # Of a value not below 0, by a power of 2: a shift, or its low bits.
+                        # Of a value not below 0, by a power of 2: a shift or its low bits.
                         MImm(number) if (powerOfTwo(number) >= 1 and notNegative(self.ranges, left)) => {
                             if (other == 'IntDiv') {
                                 self.current.push(MBinary(dest, 'sar', first, MImm(powerOfTwo(number)), -1))
@@ -3101,7 +3101,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                 values.push(value)
             }
 
-            # The `mut` arguments: the function owns their values, and writes their final ones
+            # The `mut` arguments: the function owns their values and writes their final ones
             # at the addresses it is given (slots of the frame, none at first). A variable that
             # no other argument reads gives its reference for the call (so that the function
             # changes the value in place instead of a copy); another value is retained.
@@ -3184,7 +3184,7 @@ function Lowering.instruction(mut self, instruction: Instruction) {
                 None => self.current.push(MCall(MFunction(callee), values, []))
             }
 
-            # The final values into their variables (the old ones released, but those given), or
+            # The final values into their variables (the old ones released, but those given) or
             # set in their places by the library (which retains them).
             for i in range(writebacks.length()) {
                 immut target = writebacks[i].target
@@ -3259,13 +3259,13 @@ function Lowering.instruction(mut self, instruction: Instruction) {
             }
         }
         # One step of a range by 1 or -1: whether there is an item (`next` before the end), the
-        # item, and the next one. Once past the end, the item and the next one are read no more.
+        # item and the next one. Once past the end, the item and the next one are read no more.
         RangeCheckIns(step, line) => {
             immut zero = self.panic(line, 'range() step cannot be 0')
             immut value = self.value(step)
             self.current.push(MPanicIf('eq', value, MImm(0), zero))
         }
-        # Another step: by its sign, `next` before the end; the item, and the next one, which
+        # Another step: by its sign, `next` before the end; the item and the next one, which
         # ends the range when it overflows (`done`).
         RangeNextIns(hasValue, item, next, end, step, done) if (step != IntOp(1) and step != IntOp(-1)) => {
             immut limit = self.value(end)
@@ -3455,7 +3455,7 @@ function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: S
         values.push(value)
     }
 
-    # A word of the value (an accessor of the prelude), or an address inside it.
+    # A word of the value (an accessor of the prelude) or an address inside it.
     if (accessors.has(name)) {
         match (dest) {
             Some(local) => {
@@ -3534,7 +3534,7 @@ function Lowering.libraryCall(mut self, dest: Option[int], name: string, args: S
         immut op = machineInstructions[name]
         mut given = values
 
-        # The words of the controls, or of the request (the request, two arguments, three
+        # The words of the controls or of the request (the request, two arguments, three
         # zeros), in a slot of the frame, at an address the instruction gets.
         if (op == 'floatControl') { given = [self.addressOf(MSlot(self.slot(), 0))] }
 
@@ -3726,7 +3726,7 @@ function Lowering.inlineLibrary(mut self, dest: Option[int], name: string, value
         'koji_unsafe_task_entry' => self.current.push(MAddressOf(result, MSymbol('koji_task_entry', 0)))
         'koji_unsafe_offset' => self.current.push(MBinary(result, 'add', values[0], values[1], -1))
         'koji_unsafe_distance' => self.current.push(MBinary(result, 'sub', values[1], values[0], -1))
-        # The memory of the system, and a string of a copy of bytes.
+        # The memory of the system and a string of a copy of bytes.
         # The memory of the runtime's own allocator (koji:memory), not the C library's.
         'koji_unsafe_allocate' => self.current.push(MCall(MExternal('koji_heap_allocate'), [values[0]], [result]))
         'koji_unsafe_free' => self.current.push(MCall(MExternal('koji_heap_free'), [values[0]], []))
@@ -3762,7 +3762,7 @@ function Lowering.inlineLibrary(mut self, dest: Option[int], name: string, value
             self.current.push(MStore(MBase(result, 16), MReg(room), 8))
         }
         other if (other == 'koji_memory_take' or other == 'koji_pool_take') => self.poolTakeAny(result, values[0])
-        # A block back at the head of the list of its size, or koji_pool_free (large, or the pool
+        # A block back at the head of the list of its size or koji_pool_free (large or the pool
         # off).
         other if (other == 'koji_memory_give' or other == 'koji_pool_give') => {
             immut block = self.register(values[0])
@@ -3790,8 +3790,8 @@ function Lowering.inlineLibrary(mut self, dest: Option[int], name: string, value
             self.startPiece(done)
         }
         # What the type of a record says of a field: its variant (the variants of the type + tag *
-        # 48), then the number of its fields, the description of one, or its slot (from the
-        # starts of the variant, or the index).
+        # 48), then the number of its fields, the description of one or its slot (from the
+        # starts of the variant or the index).
         other if (other in ['koji_record_field_count', 'koji_record_field_type', 'koji_record_field_slot', 'koji_record_get']) => {
             immut record = self.register(values[0])
             immut kind = self.temporary()
@@ -4041,7 +4041,7 @@ function plainKey(key: Operand): boolean {
     }
 }
 
-# The sets after `position` of `block` of the key a find found (see `foundSets`): the key, or a
+# The sets after `position` of `block` of the key a find found (see `foundSets`): the key or a
 # local that holds a copy of it (`same`).
 function setsAfter(routine: IrFunction, entries: int[], block: int, position: int, map: Place, key: Operand, same: int[], found: string, visited: int[], mut sets: Map[string, string]) {
     immut instructions = routine.blocks[block].instructions
@@ -4107,7 +4107,7 @@ function keyChanged(key: Operand, changed: int[]): boolean {
     }
 }
 
-# `map[key] = value` by the library (adds or replaces), or `set.add(key)`.
+# `map[key] = value` by the library (adds or replaces) or `set.add(key)`.
 function Lowering.mapSet(mut self, instruction: Instruction) {
     match (instruction) {
         MapSetIns(map, key, value, line) => {
@@ -4124,7 +4124,7 @@ function Lowering.mapSet(mut self, instruction: Instruction) {
     }
 }
 
-# The register of the slot a find just found for the set being lowered (`foundSets`), or -1.
+# The register of the slot a find just found for the set being lowered (`foundSets`) or -1.
 function Lowering.foundSlotOf(self): int {
     immut found = match (self.foundSets.get(`${self.block}:${self.position}`)) {
         Some(found) => found

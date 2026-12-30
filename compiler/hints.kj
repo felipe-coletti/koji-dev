@@ -41,7 +41,7 @@ function bare(node: Node): Node {
     }
 }
 
-# The steps of a place (`state.items[i]`: `state`, `.items`, `[]`; the index is any), or none for
+# The steps of a place (`state.items[i]`: `state`, `.items`, `[]`; the index is any) or none for
 # a node that is not a place.
 function pathOf(node: Node): Option[string[]] {
     match (bare(node).kind) {
@@ -137,7 +137,7 @@ function changeOf(program: Program, node: Node, steps: string[]): Option[Node] {
     return None
 }
 
-# Whether the node gives the place, or a place that holds it, a whole new value (`state = ...`,
+# Whether the node gives the place or a place that holds it, a whole new value (`state = ...`,
 # `state.items = ...`).
 function replaces(node: Node, steps: string[]): boolean {
     match (node.kind) {

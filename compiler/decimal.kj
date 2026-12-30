@@ -1,5 +1,5 @@
 # Decimal literals: `1.5` where a `decimal` is expected is exactly 15e-1. A decimal has 34
-# significant digits (std/koji/decimal.kj); a literal is kept without trailing zeros, and zero
+# significant digits (std/koji/decimal.kj); a literal is kept without trailing zeros; zero
 # is 0e-6176.
 
 # A decimal as coefficient * 10^exponent, the coefficient (up to 34 digits, more than an int
@@ -18,7 +18,7 @@ immut largestExponent = 6111
 # A value is below 10^limit (digits of the coefficient plus the exponent).
 immut limit = 6145
 
-# The decimal that the literal `text` writes (like `-12.5e3`), or why it is not one.
+# The decimal that the literal `text` writes (like `-12.5e3`) or why it is not one.
 export function decimalLiteral(text: string): Result[DecimalParts, string] {
     immut negative = text.startsWith('-')
     immut unsigned = (if (negative) { text[1..] } else { text }).lower()
