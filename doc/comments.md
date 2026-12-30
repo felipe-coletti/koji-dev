@@ -1,6 +1,6 @@
 # Comments
 
-## Single-line Comments
+## Single-line comments
 
 Everything after `#` until the end of the line is a comment.
 

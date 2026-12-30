@@ -1,4 +1,4 @@
-# Built-in Functions
+# Built-in functions
 
 These functions are available in every file, without `import`.
 
@@ -69,7 +69,7 @@ In a `for` loop, the numbers are produced one at a time: `for i in range(1000000
 | `char(code)` | The character with that code | `char(65) → Some('A')` |
 | `byte(n)` | The byte of an `int` (panics outside 0 to 255) | `byte(200) → 200` |
 
-`int` truncates toward zero. A float or a decimal too large for an `int` panics (see [Primitive Types](primitive-types.md)). `float(x)` of a text also reads a float in hexadecimal (`float('0x1.8p1')`).
+`int` truncates toward zero. A float or a decimal too large for an `int` panics (see [Primitive types](primitive-types.md)). `float(x)` of a text also reads a float in hexadecimal (`float('0x1.8p1')`).
 
 `decimal(x)` of a literal is the literal as written (`decimal(0.1)` is exactly one tenth); of a `float`, it is the shortest decimal that is the same float again, so nothing is lost either way: `decimal(float(0.1) + float(0.2))` is `0.30000000000000004`, and `float(decimal(x)) == x`. `float(x)` of a decimal is the nearest float.
 
@@ -108,7 +108,7 @@ function check(age: int): int {
 }
 ```
 
-A panic cannot be caught: Koji has no `try` / `catch`. Index out of range, division by zero and overflow also panic (see [Error Handling](error-handling.md)).
+A panic cannot be caught: Koji has no `try` / `catch`. Index out of range, division by zero and overflow also panic (see [Error handling](error-handling.md)).
 
 ## `assert`
 

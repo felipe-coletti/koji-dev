@@ -1,4 +1,4 @@
-# String Interpolation
+# String interpolation
 
 Only strings between backticks support interpolation: `${expression}` is replaced by the value of the expression.
 

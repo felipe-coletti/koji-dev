@@ -1,4 +1,4 @@
-# Design Decisions
+# Design decisions
 
 Why Koji is the way it is. Each decision says what Koji does, why, and what was considered instead. The other documents describe how to use the language; this one keeps the reasons, so that later decisions stay consistent with them. How the compiler and the runtime are made is in [internals.md](internals.md).
 

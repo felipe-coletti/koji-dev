@@ -1,4 +1,4 @@
-# Getting Started
+# Getting started
 
 This guide shows how to build Koji, write a first program and run it.
 
@@ -42,7 +42,7 @@ When the compiler starts to use something the seed cannot compile, `bootstrap/bu
 
 A compiled program keeps the memory of the small values it drops for the next ones, which is faster than asking the system each time. To check a program with valgrind, run it with `KOJI_POOL=0`: each value then gets its own memory from the system, and valgrind sees the use of a value after it was freed.
 
-## Your First Program
+## Your first program
 
 Create a file named `hello.kj`:
 
@@ -64,7 +64,7 @@ kojic run hello.kj
 Hello, World!
 ```
 
-## Checking a Program
+## Checking a program
 
 Every program is checked before it runs: syntax, types, `match` arms that are not handled, assignments to `immut` values, names that were never declared and so on. A program with an error does not run at all.
 
@@ -103,11 +103,11 @@ kojic build hello.kj
 ./hello
 ```
 
-## Editor Support
+## Editor support
 
 The extension of Visual Studio Code, with the syntax highlighting of Koji and its language server (`kojic lsp`), is on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=koji-language.koji) and on [Open VSX](https://open-vsx.org/extension/koji-language/koji) (for VSCodium, Cursor and other editors): search for Koji in the extensions of the editor. Its source is [koji-vscode](https://github.com/koji-language/koji-vscode). The grammar of the syntax, which other editors can use too, is `editors/textmate/koji.tmLanguage.json`.
 
-`kojic lsp` is the language server, for any editor that speaks the Language Server Protocol (VS Code, Neovim, Helix, Zed, Emacs...): it shows every error of a file as it is edited, the type of what is under the cursor with the comment above its declaration (see [Comments](comments.md#documentation)), goes to where a name is declared, in the file or in the module it comes from, formats the file as `kojic fmt` does, and hints where a loop copies a value it could keep (see [Values and Memory](memory.md#value-semantics)).
+`kojic lsp` is the language server, for any editor that speaks the Language Server Protocol (VS Code, Neovim, Helix, Zed, Emacs...): it shows every error of a file as it is edited, the type of what is under the cursor with the comment above its declaration (see [Comments](comments.md#documentation)), goes to where a name is declared, in the file or in the module it comes from, formats the file as `kojic fmt` does, and hints where a loop copies a value it could keep (see [Values and memory](memory.md#value-semantics)).
 
 ## Examples
 
@@ -118,7 +118,7 @@ kojic run examples/functions.kj
 kojic run examples/shapes.kj
 ```
 
-## Running the Tests
+## Running the tests
 
 If you want to contribute, run the test suite: it is written in Koji, and runs with the compiler built by `bootstrap/build.sh`, from the root of the repository:
 

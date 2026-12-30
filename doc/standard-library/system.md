@@ -26,7 +26,7 @@ The `system` module gives access to the command line, the environment, the exit 
     Like `run`, but keeps what the program prints instead of showing it, and gives it with the exit code as an `Output`.
 
 -   `command(program: string, args: string[]) -> Command`  
-    A program to run, which can be given an input, a directory and variables of the environment before it runs (see [The `Command` Type](#the-command-type)).
+    A program to run, which can be given an input, a directory and variables of the environment before it runs (see [The `Command` type](#the-command-type)).
 
     ```koji
     import system
@@ -89,7 +89,7 @@ The `system` module gives access to the command line, the environment, the exit 
 
     Like `os`, a condition on it is decided when the program is compiled (the size of a record of C may depend on the processor).
 
-## The `Command` Type
+## The `Command` type
 
 -   `program: string`, `args: string[]`: the program and its arguments.
 -   `input: string`: what `capture()` gives it on its standard input (empty: nothing, as the function `capture`).
@@ -102,7 +102,7 @@ Its methods run it:
 -   `capture() -> Result[Output, SystemError]`: like the function `capture`, with its input written to it while what it prints is read (a program that stops reading its input does not stop this one).
 -   `run() -> Result[int, SystemError]`: like `run`, with the terminal of this program.
 
-## The `Output` Type
+## The `Output` type
 
 -   `status: int`: the exit code of the program (`-1` if it was stopped by a signal).
 -   `stdout: string`: what it printed.

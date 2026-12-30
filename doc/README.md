@@ -1,4 +1,4 @@
-# Koji Language Documentation
+# Koji language documentation
 
 Welcome to the **Koji documentation**. Here you will find the syntax, the types, functions, error handling, modules and the standard library, and the reasons behind the design.
 
@@ -6,39 +6,39 @@ Welcome to the **Koji documentation**. Here you will find the syntax, the types,
 
 ### Basics
 
--   [Getting Started](getting-started.md)
+-   [Getting started](getting-started.md)
 -   [Conventions](conventions.md)
 -   [Comments](comments.md)
--   [Variable Types](variable-types.md)
+-   [Variable types](variable-types.md)
 
 ### Types
 
--   [Primitive Types](primitive-types.md)
--   [Composite Types](composite-types.md)
--   [Sum Types](sum-types.md)
--   [Custom Types](custom-types.md)
+-   [Primitive types](primitive-types.md)
+-   [Composite types](composite-types.md)
+-   [Sum types](sum-types.md)
+-   [Custom types](custom-types.md)
 -   [Generics](generics.md)
 
 ### Code
 
 -   [Operators](operators.md)
--   [Control Flow](control-flow.md)
+-   [Control flow](control-flow.md)
 -   [Functions](functions.md)
--   [String Interpolation](string-interpolation.md)
--   [Error Handling](error-handling.md)
--   [Values and Memory](memory.md)
--   [Modules and Imports](modules-and-imports.md)
--   [Foreign Functions](ffi.md)
+-   [String interpolation](string-interpolation.md)
+-   [Error handling](error-handling.md)
+-   [Values and memory](memory.md)
+-   [Modules and imports](modules-and-imports.md)
+-   [Foreign functions](ffi.md)
 -   [Packages](packages.md)
 -   [Testing](testing.md)
 
 ### Reference
 
--   [Built-in Functions](builtin-functions.md)
--   [Built-in Methods](builtin-methods.md)
--   [Standard Library](stdlib.md)
+-   [Built-in functions](builtin-functions.md)
+-   [Built-in methods](builtin-methods.md)
+-   [Standard library](stdlib.md)
 
 ### About
 
--   [Design Decisions](design.md)
+-   [Design decisions](design.md)
 -   [Internals](internals.md)

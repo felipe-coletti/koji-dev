@@ -1,6 +1,6 @@
-# Primitive Types
+# Primitive types
 
-## Numeric Types
+## Numeric types
 
 -   `int`: 64-bit integer numbers. They are written in base 10 or, after `0x`, in base 16.
 
@@ -140,7 +140,7 @@ match (cut.text()) {
 immut isStudent: boolean = true
 ```
 
-## Missing Values
+## Missing values
 
 The Koji language does **not** include `null` or `undefined`.
 

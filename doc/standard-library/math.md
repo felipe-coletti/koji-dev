@@ -43,7 +43,7 @@ type MathError = {
 
 Operators cannot return a `Result`, so they panic instead: `1 / 0` and `0.0 ** -1.0` are division by zero (see [Operators](../operators.md)).
 
-`decimal` and `float` have no NaN and no infinity, so these cases cannot be represented as a value (see [Primitive Types](../primitive-types.md)).
+`decimal` and `float` have no NaN and no infinity, so these cases cannot be represented as a value (see [Primitive types](../primitive-types.md)).
 
 ## Constants
 

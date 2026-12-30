@@ -1,11 +1,11 @@
-# Values and Memory
+# Values and memory
 
 Koji manages memory without a garbage collector and without manual frees. Two rules cover almost every program:
 
 -   **Values are copied.** Assigning or passing a list or an object gives an independent copy.
 -   **Resources are moved.** A value that holds a resource (a file, or a type with `drop`) has exactly one owner, and it is released when its owner goes out of scope.
 
-## Value Semantics
+## Value semantics
 
 Assigning a value, passing it to a function or storing it in a list gives a **copy**: changing one of them never changes the other.
 
@@ -37,7 +37,7 @@ A value changed through a `mut` parameter is not copied either, also when it is 
 
 There are no references, so there is no aliasing: a function can only change a variable passed with [`mut`](functions.md#mut-parameters), and a closure keeps the values it had when it was created. `==` compares values, and [`is`](operators.md#comparison-operators) only checks variants.
 
-## Move-Only Values
+## Move-only values
 
 Some values cannot be copied: a `File` (two copies would close the same file), and any type that declares a [`drop` method](#drop). A type that holds one of them (in a field, a list or a variant) cannot be copied either.
 
@@ -69,7 +69,7 @@ show(f)
 show(f) # still usable: show only borrowed it
 ```
 
-### Taking Ownership
+### Taking ownership
 
 A parameter marked `take` takes ownership of its argument: the value moves into the function, which can store it, return it, or let it be dropped when it returns. The call needs no marker, and the caller's variable cannot be used afterwards:
 

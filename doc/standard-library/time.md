@@ -15,7 +15,7 @@ Times are in seconds, as decimals: exact to the nanosecond. A timestamp counts t
 -   `monotonic() -> decimal`  
     Returns a monotonically increasing time value, useful for measuring durations. This value is not affected by changes to the system clock.
 
-## Choosing Between `now()` and `monotonic()`
+## Choosing between `now()` and `monotonic()`
 
 Use `now()` when you need the current timestamp, such as logging the time of an event.  
 Use `monotonic()` when you need to measure elapsed time precisely, regardless of changes to the system clock.

@@ -74,7 +74,7 @@ Each method returns the command with one more declaration, so they are chained:
 
 The arguments are read as most programs read them: options anywhere among the arguments; `--name value` or `--name=value`; `-t 3` or `-t3`; flags together (`-lv`); `--` before arguments that start with `-`.
 
-## The Values
+## The values
 
 -   `parsed.flag(name) -> boolean`: whether the flag was given (by its long name: `parsed.flag('loud')`).
 -   `parsed.value(name) -> string`: the value of an option or an argument: what was given, or its fallback (`''` for an argument left out).

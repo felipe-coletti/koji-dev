@@ -8,7 +8,7 @@ The `regex` module provides regular expressions for searching, validation, and s
 import regex
 ```
 
-## Compiling a Pattern
+## Compiling a pattern
 
 ```koji
 regex.compile(pattern: string) -> Result[Regex, RegexError]
@@ -82,7 +82,7 @@ immut date = regex.compile('([0-9]{4})-([0-9]{2})')?
 print(date.replaceAll('2025-10', '$2/$1')) # 10/2025
 ```
 
-## Type: Match
+## The `Match` type
 
 Represents a found match.
 

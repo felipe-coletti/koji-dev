@@ -1,4 +1,4 @@
-# Composite Types
+# Composite types
 
 ## List
 
@@ -23,7 +23,7 @@ print(2 in numbers) # true
 numbers[0] = 10 # changes the first element
 ```
 
-Methods such as `push`, `pop`, `insert` and `sort` change a list (see [Built-in Methods](builtin-methods.md#list-methods)).
+Methods such as `push`, `pop`, `insert` and `sort` change a list (see [Built-in methods](builtin-methods.md#list-methods)).
 
 ### Slices
 

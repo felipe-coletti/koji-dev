@@ -1,4 +1,4 @@
-# Variable Types
+# Variable types
 
 Every variable is declared with one of two keywords:
 
@@ -58,7 +58,7 @@ immut matrix = [[1, 2], [3, 4]]
 matrix[0][0] = 5 # Error! cannot modify 'matrix': it is immut
 ```
 
-Values are copied when they are assigned (see [Values and Memory](memory.md)), so changing a `mut` copy of an `immut` value is fine: the `immut` one does not change.
+Values are copied when they are assigned (see [Values and memory](memory.md)), so changing a `mut` copy of an `immut` value is fine: the `immut` one does not change.
 
 ```koji
 immut original = [1, 2]
@@ -116,15 +116,15 @@ if (true) {
 print(count) # 1
 ```
 
-## Other Read-Only Variables
+## Other read-only variables
 
 Some variables are read-only without a keyword:
 
 -   function parameters, unless they are declared `mut` (see [Functions](functions.md#parameters-are-read-only));
--   the variable of a `for` loop, unless it is written `for mut` (see [Control Flow](control-flow.md#the-loop-variable));
+-   the variable of a `for` loop, unless it is written `for mut` (see [Control flow](control-flow.md#the-loop-variable));
 -   the variables bound by a `match` pattern.
 
-## Variables Must Be Read
+## Variables must be read
 
 A variable that is never read is an error: it is left over, or a mistake. Changing a variable is not reading it, and neither is calling a method that changes it (`seen.push(name)`, `counter.bump()`), unless the method also gives a value (`items.pop()`).
 

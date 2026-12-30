@@ -2,7 +2,7 @@
 
 A program can use the modules of others: **packages**, which are repositories of git, at versions that are tags of git. There is no central registry: any repository that `git` can clone is a package.
 
-## A Module
+## A module
 
 A directory with a `koji.mod` is a **module**: the program in it (and in its subdirectories) and the packages it requires.
 
@@ -62,7 +62,7 @@ A program can use `v1` and `v2` at once, and an update never moves it to another
 
 The packages are downloaded once, into `~/.cache/koji/packages` (or `$XDG_CACHE_HOME/koji`, or the directory `KOJI_CACHE` names), and checked at each build.
 
-## Foreign Functions
+## Foreign functions
 
 A package can call code that is not Koji through [foreign functions](ffi.md), which Koji cannot check. A program builds with such a package only if its `koji.mod` allows it:
 
@@ -72,7 +72,7 @@ allow foreign github.com/caio/sqlite
 
 The program's own foreign blocks need no leave.
 
-## Working on a Package
+## Working on a package
 
 `replace` takes a module from a directory instead of its repository, for changing a package and the program that uses it together:
 

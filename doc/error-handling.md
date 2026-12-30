@@ -1,4 +1,4 @@
-# Error Handling
+# Error handling
 
 Koji has no exceptions and no `try` / `catch`. There are two kinds of failure:
 
@@ -42,7 +42,7 @@ function save(path: string, text: string): Result[void, file.FileError] {
 }
 ```
 
-## The `?` Operator
+## The `?` operator
 
 `?` propagates an error instead of handling it with `match`:
 
@@ -68,7 +68,7 @@ At the top level of the main file, an `Err` or a `None` stops the program, print
 immut n = int('oops')? # error: main.kj:1: 'oops' is not a valid number
 ```
 
-### Combining Errors of Different Types
+### Combining errors of different types
 
 A function can only return one error type. To combine errors from different sources, declare a sum type with one variant for each of them:
 

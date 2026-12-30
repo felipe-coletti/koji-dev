@@ -16,7 +16,7 @@ The `http` module sends HTTP requests, and serves them.
 -   `delete(url: string) -> Result[Response, HttpError]`  
     Sends a DELETE request to the specified URL.
 
-## The `Response` Type
+## The `Response` type
 
 The response to a request has these fields:
 

@@ -1,4 +1,4 @@
-# Foreign Functions
+# Foreign functions
 
 A `foreign` block declares functions of a library of the system, written in another language (C, or any language that gives functions with the calling conventions of the system), which the module then calls as functions of Koji.
 

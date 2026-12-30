@@ -1,8 +1,8 @@
-# Built-in Methods
+# Built-in methods
 
-Methods that the language provides. To declare methods for your own types, see [Custom Types](custom-types.md#methods).
+Methods that the language provides. To declare methods for your own types, see [Custom types](custom-types.md#methods).
 
-## Methods of Every Value
+## Methods of every value
 
 | Method        | Description                                                                      | Example                          |
 | ------------- | -------------------------------------------------------------------------------- | -------------------------------- |
@@ -11,7 +11,7 @@ Methods that the language provides. To declare methods for your own types, see [
 
 For a standard library error, `display()` is a readable message (`'abc' is not a valid number`) and `debug()` its structure (`InvalidNumber('abc')`).
 
-## String Methods
+## String methods
 
 | Method                  | Description                                  | Example                                 |
 | ----------------------- | -------------------------------------------- | --------------------------------------- |
@@ -34,7 +34,7 @@ For a standard library error, `display()` is a readable message (`'abc' is not a
 | `str.chars()`           | Its characters                               | `'ab'.chars() → ['a', 'b']`             |
 | `str.bytes()`           | Its bytes of UTF-8                           | `'é'.bytes() → [195, 169]`              |
 
-## Char Methods
+## Char methods
 
 | Method       | Description             | Example              |
 | ------------ | ----------------------- | -------------------- |
@@ -44,7 +44,7 @@ The `is...` methods return `false` for an empty string.
 
 In a `for` loop, `split` makes the parts one at a time: `for word in text.split(' ')` does not build the list of the words.
 
-## List Methods
+## List methods
 
 | Method                | Description                                                    | Example                              |
 | --------------------- | -------------------------------------------------------------- | ------------------------------------ |
@@ -74,7 +74,7 @@ They can be chained: `words.filter((w) => w.length() > 3).map((w) => w.upper())`
 
 `push`, `insert`, `pop`, `removeAt`, `sort` and `sortBy` change the list, like a `mut self` method: the variable must be `mut`, not `immut` or a parameter without `mut`. They change it in place; other copies of the list do not change. To check whether a list has an item, use `x in list`.
 
-## Map and Set Methods
+## Map and set methods
 
 | Method               | Description                                                   |
 | -------------------- | ------------------------------------------------------------- |
@@ -92,7 +92,7 @@ They can be chained: `words.filter((w) => w.length() > 3).map((w) => w.upper())`
 
 `map[key] = value` adds or replaces a value; `remove` and `add` change the map or the set like a `mut self` method.
 
-## Building Text
+## Building text
 
 There is no string builder: text is built with `+=`, which appends in place when the variable is the only owner of its string (strings have [value semantics](memory.md)), or with `join`:
 

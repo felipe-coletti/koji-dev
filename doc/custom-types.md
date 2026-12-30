@@ -1,8 +1,8 @@
-# Custom Types
+# Custom types
 
-Custom types are declared with `type`. This page covers shape types (named fields), intersections, and the methods of a type. Types with variants are covered in [Sum Types](sum-types.md).
+Custom types are declared with `type`. This page covers shape types (named fields), intersections, and the methods of a type. Types with variants are covered in [Sum types](sum-types.md).
 
-## Shape Types
+## Shape types
 
 Types with fixed named fields, for values with a known structure.
 
@@ -92,7 +92,7 @@ immut translations: Dictionary = [
 ]
 ```
 
-## Type Union
+## Type union
 
 Koji does not support untagged type unions (e.g. `string | int`).
 
@@ -110,7 +110,7 @@ type Value = {
 
 This ensures that "it can be A or B" always comes with a tag you can match on. There is no "it's one of them, but I don't know which": the type system forbids it.
 
-## Type Intersection
+## Type intersection
 
 A type defined with intersection (`&`) merges the fields of its parts into a new type:
 
@@ -126,7 +126,7 @@ type Dog = Animal & {
 immut rex: Dog = { name: 'Rex', breed: 'Beagle' }
 ```
 
-## No Subtyping
+## No subtyping
 
 Koji has no subtyping. A type is not accepted where another type is expected, even when it has all of its fields: `Dog` above has the fields of `Animal`, but it is not an `Animal`.
 
@@ -181,7 +181,7 @@ print(rect.area()) # 12
 
 `self` has no type annotation (it is always the type) and, like every parameter, it is read-only.
 
-### Associated Functions
+### Associated functions
 
 Without `self`, the function is an **associated function**, called on the type: `Type.name(...)`. It is useful for constructors:
 
@@ -193,7 +193,7 @@ function Rect.square(side: int): Rect {
 print(Rect.square(3).area()) # 9
 ```
 
-### Methods of Sum Types
+### Methods of sum types
 
 Sum types can have methods too:
 
@@ -213,7 +213,7 @@ function Shape.area(self): decimal {
 print(Square(2.0).area()) # 4
 ```
 
-### Methods That Change the Value
+### Methods that change the value
 
 A method that changes its value declares `mut self`. The call needs no marker, but the value must be a `mut` variable (or a field or element of one), not an `immut`:
 
@@ -257,7 +257,7 @@ print(light) # On
 
 ### `drop`
 
-A type can declare `function Type.drop(mut self)`, which runs by itself when a value of the type goes out of scope (to close a connection, for example). Such a type is move-only: its values are moved, not copied. See [Values and Memory](memory.md#drop).
+A type can declare `function Type.drop(mut self)`, which runs by itself when a value of the type goes out of scope (to close a connection, for example). Such a type is move-only: its values are moved, not copied. See [Values and memory](memory.md#drop).
 
 ### Rules
 

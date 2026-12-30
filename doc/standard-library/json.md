@@ -2,7 +2,7 @@
 
 The `json` module provides functions to encode and decode data in JSON format. It is written in Koji: `std/json.kj`.
 
-## The `Json` Type
+## The `Json` type
 
 JSON data is represented by a sum type, so every kind of value is explicit and must be handled with `match`:
 

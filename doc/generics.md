@@ -2,7 +2,7 @@
 
 A generic function or type works with values of any type. Its **type parameters** are written between brackets after its name, like the built-in `Option[T]` and `Result[T, E]`.
 
-## Generic Functions
+## Generic functions
 
 ```koji
 function first[T](items: T[]): Option[T] {
@@ -42,7 +42,7 @@ immut firstInt: (int[]) => Option[int] = first # first[int]
 immut g = first # Error! the type arguments of 'first' are not known here
 ```
 
-## Generic Types
+## Generic types
 
 ```koji
 type Pair[A, B] = {
@@ -61,7 +61,7 @@ immut tree: Tree[int] = Node(1, Leaf, Leaf)
 
 Where a generic type is written, it needs its arguments: `Pair[string, int]`, not `Pair`. Aliases (`type Name = ...`) cannot have type parameters.
 
-## Methods of Generic Types
+## Methods of generic types
 
 The methods of a generic type see its type parameters, without repeating them:
 
@@ -89,7 +89,7 @@ function Pair.mapFirst[C](self, f: (A) => C): Pair[C, B] {
 print(p.mapFirst((n: int) => n * 10).first) # 10
 ```
 
-## What a Type Parameter Can Do
+## What a type parameter can do
 
 Inside a generic function or type, a value of type `T` can be stored, passed, returned, put in lists and other values, and printed (`print`, interpolation, `display()`, `debug()`). It has no fields, and no operators except the comparisons its constraint allows.
 
@@ -131,7 +131,7 @@ Generic types can have constraints too: `type Set[T: equatable] = { ... }` only 
 
 Outside generic code, `==` follows the same rule: comparing functions or files is an error.
 
-## Move-Only Values
+## Move-only values
 
 A type parameter stands for values that can be copied: the code of `function keep[T](value: T)` may copy `value`, so `keep(f)` with a `File` (or a value of a type with `drop`) is an error. A parameter declared `[take T]` also accepts [move-only values](memory.md#move-only-values): in the generic code, `T` follows their rules, so a `T` is moved, never copied, whatever type it becomes.
 

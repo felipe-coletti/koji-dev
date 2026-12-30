@@ -1,6 +1,6 @@
 # Operators
 
-## Arithmetic Operators
+## Arithmetic operators
 
 | Operator | Description                       |
 | -------- | --------------------------------- |
@@ -32,7 +32,7 @@ Operators cannot return a `Result`, so an invalid arithmetic operation panics:
 
 To handle the `**` cases instead of panicking, use `math.pow`, which returns a `MathError` (`Complex` or `Infinite`; see [math](standard-library/math.md)).
 
-## Comparison Operators
+## Comparison operators
 
 | Operator | Description                                                |
 | -------- | ---------------------------------------------------------- |
@@ -76,7 +76,7 @@ if (result is Some) {
 }
 ```
 
-## Logical Operators
+## Logical operators
 
 | Operator | Description |
 | -------- | ----------- |
@@ -90,13 +90,13 @@ if (age >= 18 and not hasTicket) {
 }
 ```
 
-## Assignment Operators
+## Assignment operators
 
 | Operator | Description                                |
 | -------- | ------------------------------------------ |
 | `=`      | Assignment (assigns a value to a variable) |
 
-## Compound Operators
+## Compound operators
 
 | Operator | Description                | Equivalent |
 | -------- | -------------------------- | ---------- |
@@ -113,14 +113,14 @@ if (age >= 18 and not hasTicket) {
 | `<<=`    | Shift left and assign      | x = x << y |
 | `>>=`    | Shift right and assign     | x = x >> y |
 
-## String Operators
+## String operators
 
 | Operator | Description                                  |
 | -------- | -------------------------------------------- |
 | `+`      | Concatenation (joins strings)                |
 | `*`      | Repetition (repeats a string multiple times) |
 
-## Bitwise Operators
+## Bitwise operators
 
 Bitwise operators operate on the binary representations of integers.
 

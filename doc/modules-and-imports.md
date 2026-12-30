@@ -1,8 +1,8 @@
-# Modules and Imports
+# Modules and imports
 
 Modules organize code in separate files. Each file is a module: it can import a whole module, or specific items from it.
 
-## Declaring a Module
+## Declaring a module
 
 ```koji
 # file: math.kj
@@ -32,7 +32,7 @@ import { clamp } from 'math.kj' # Error! 'clamp' is not exported by 'math.kj'
 
 `export` is only allowed at the top level of a file, and must be followed by `function`, `mut`, `immut` or `type`.
 
-## Importing a Module
+## Importing a module
 
 ```koji
 # file: main.kj
@@ -58,11 +58,11 @@ print(result) # 15
 
 An import that is never used is an error: remove it, or the name that is not used. So is a function, a method, a type or a variable of the top level that its module neither exports nor uses (as `clamp` would be in `math.kj` if no function there called it); a type is used where its name or one of its variants is written, outside its declaration and the first lines of its methods.
 
-Paths are relative to the importing file. Standard library modules are imported by name, without a path: `import math` (see [Standard Library](stdlib.md)).
+Paths are relative to the importing file. Standard library modules are imported by name, without a path: `import math` (see [Standard library](stdlib.md)).
 
 Imports apply to the whole file, wherever they are written: types and functions declared before an `import` can already use it. The convention is to write them at the top of the file. An `import` inside a function or a block applies to that block only; the module runs the first time the block runs.
 
-## Exported Variables
+## Exported variables
 
 An exported variable is `immut`: only the code at the top of its module could change a `mut` one, and it runs before other modules read it. Outside its module, it cannot be changed in any way: neither given a new value nor changed in its contents. What the functions of a module change goes in a cell of [`task.shared`](standard-library/task.md), whose value importers read with `get`:
 
@@ -94,7 +94,7 @@ count = task.shared(5) # Error! 'count' is read-only outside 'counter.kj'
 export mut total = 0 # Error! an exported variable cannot be 'mut' ('total')
 ```
 
-## Private Types in Public Declarations
+## Private types in public declarations
 
 An exported declaration cannot use a private type, because other modules could not name it:
 
@@ -106,7 +106,7 @@ type Helper = {
 export function make(): Helper { ... } # Error! 'make' is exported, but its type uses the private type 'Helper'
 ```
 
-## Opaque Types
+## Opaque types
 
 `export opaque type` exports a type without its structure. Other modules use its values (they pass them, store them, call its methods), but they cannot read or change its fields, build it with a literal, or build or match its variants: only its module does, and the functions it exports are the way to get one.
 
