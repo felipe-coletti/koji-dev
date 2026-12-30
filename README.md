@@ -16,8 +16,8 @@ Koji was created with the belief that a programming language can be simple and *
 Key principles:
 
 -   **Strong, static, and clear typing**: Missing values and failures are part of the types, so the compiler won't let you forget them. Bugs that would show up in production show up while you write.
--   **Consistent and readable syntax**: Changes are always visible and all code follows one style, so code written by someone else reads as easily as your own.
--   **Native execution with real performance**: Programs are single native executables, with no runtime to install and no garbage collector pausing them.
+-   **Consistent and readable syntax:** changes are always visible and all code follows one style, so code written by someone else reads as easily as your own.
+-   **Native execution with real performance:** programs are single native executables, with no runtime to install and no garbage collector pausing them.
 
 The goal is to provide a language that any developer can quickly learn and use confidently in real-world applications.
 

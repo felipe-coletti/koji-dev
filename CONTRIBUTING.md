@@ -3,12 +3,12 @@
 Thank you for your interest in Koji. Bug reports, ideas, documentation, examples and code are all
 welcome. This guide shows how to build Koji, find your way in it, and send a change.
 
--   **A bug**: open an [issue](https://github.com/koji-language/koji/issues) with the version
+-   **A bug:** open an [issue](https://github.com/koji-language/koji/issues) with the version
     (`kojic version`), your system, and the smallest program that shows it.
--   **An idea or a question about the language**: open an issue to talk about it before writing
+-   **An idea or a question about the language:** open an issue to talk about it before writing
     code. A change of the language is a decision of design (see below), and it is easier to agree
     on it first.
--   **A vulnerability**: do not open an issue; see [SECURITY.md](SECURITY.md).
+-   **A vulnerability:** do not open an issue; see [SECURITY.md](SECURITY.md).
 -   **A fix, or a small improvement**: send a pull request.
 
 ## Building Koji
