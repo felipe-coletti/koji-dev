@@ -20,7 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Install valgrind
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends valgrind
+        # A mirror that stops sending is left after 30 s and asked again. A step that still hangs
+        # fails in 10 minutes with its name, not the whole job at its limit.
+        timeout-minutes: 10
+        run: sudo apt-get update -o Acquire::http::Timeout=30 -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::http::Timeout=30 -o Acquire::Retries=3 valgrind
       - name: Build kojic from the seed
         run: sh bootstrap/build.sh
       - name: The tag is the version of kojic
