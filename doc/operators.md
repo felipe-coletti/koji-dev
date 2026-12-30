@@ -12,7 +12,7 @@
 | `//`     | Root extraction                   |
 | `%`      | Modulus (remainder)               |
 
-Division follows the type of the operands: dividing two `int` values gives an `int` (truncated toward zero), and dividing `decimal` values gives a `decimal` (`7 / 2.0` is `3.5`); an `int` operand takes the type of the other one. A `decimal` and a `float` do not mix: one is converted with `decimal(x)` or `float(x)`. The remainder `%` has the sign of the dividend.
+Division follows the type of the operands: dividing two `int` values gives an `int` (truncated toward zero); dividing `decimal` values gives a `decimal` (`7 / 2.0` is `3.5`); an `int` operand takes the type of the other one. A `decimal` and a `float` do not mix: one is converted with `decimal(x)` or `float(x)`. The remainder `%` has the sign of the dividend.
 
 ```koji
 7 / 2 # 3
@@ -59,7 +59,7 @@ immut b: Person = { name: 'Ana', age: 30 }
 a == b # true: the fields are equal
 ```
 
-`in` checks whether an element is in a list, or a text in a string:
+`in` checks whether an element is in a list or a text in a string:
 
 ```koji
 'a' in 'banana' # true

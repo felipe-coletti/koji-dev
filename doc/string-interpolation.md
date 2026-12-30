@@ -10,7 +10,7 @@ print('Hello, ${name}!') # Hello, ${name}!
 print("Hello, ${name}!") # Hello, ${name}!
 ```
 
-Any expression can be interpolated, and its value is shown as `print` shows it (its [`display()`](custom-types.md#display) text):
+Any expression can be interpolated; its value is shown as `print` shows it (its [`display()`](custom-types.md#display) text):
 
 ```koji
 immut items = [1, 2, 3]

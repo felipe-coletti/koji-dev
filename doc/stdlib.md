@@ -26,7 +26,7 @@ The **Koji Standard Library** provides a collection of built-in modules to help 
     Run functions at the same time: groups of tasks, channels and shared values.
 
 -   [`http`](standard-library/http.md)  
-    Send HTTP requests such as GET, POST, PUT, and DELETE, and serve them.
+    Send HTTP requests such as GET, POST, PUT and DELETE, and serve them.
 
 -   [`hash`](standard-library/hash.md)  
     Compute the SHA-256 and SHA-512 digests of texts.
@@ -35,7 +35,7 @@ The **Koji Standard Library** provides a collection of built-in modules to help 
     Parse JSON strings and convert data to JSON format.
 
 -   [`regex`](standard-library/regex.md)  
-    Work with regular expressions to search, match, and replace patterns in strings.
+    Work with regular expressions to search, match and replace patterns in strings.
 
 -   [`system`](standard-library/system.md)  
-    Read the command-line arguments and the environment, end the program with an exit code, run other programs, and know the operating system.
+    Read the command-line arguments and the environment, end the program with an exit code, run other programs and know the operating system.

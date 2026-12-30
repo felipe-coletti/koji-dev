@@ -19,7 +19,7 @@ match (int('42')) {
 }
 ```
 
-Standard library errors have a readable message: printing or interpolating them shows it, and `error.display()` returns it (`error.debug()` gives the structure, `InvalidNumber('abc')`). A `Result` itself keeps its structural form:
+Standard library errors have a readable message: printing or interpolating them shows it; `error.display()` returns it (`error.debug()` gives the structure, `InvalidNumber('abc')`). A `Result` itself keeps its structural form:
 
 ```koji
 match (int('abc')) {
@@ -30,7 +30,7 @@ match (int('abc')) {
 print(int('abc')) # Err(InvalidNumber('abc'))
 ```
 
-When there is no value to give on success, the type is `Result[void, E]`, and success is written `Ok()`:
+When there is no value to give on success, the type is `Result[void, E]`; success is written `Ok()`:
 
 ```koji
 import file
@@ -46,8 +46,8 @@ function save(path: string, text: string): Result[void, file.FileError] {
 
 `?` propagates an error instead of handling it with `match`:
 
--   on a `Result`, `value?` gives the `Ok` value, or returns the `Err` from the function;
--   on an `Option`, `value?` gives the `Some` value, or returns `None` from the function.
+-   on a `Result`, `value?` gives the `Ok` value or returns the `Err` from the function;
+-   on an `Option`, `value?` gives the `Some` value or returns `None` from the function.
 
 ```koji
 function parseAge(text: string): Result[int, ParseError] {
@@ -60,7 +60,7 @@ print(parseAge('42')) # Ok(42)
 print(parseAge('x')) # Err(InvalidNumber('x'))
 ```
 
-The function must declare its return type, and it must be a `Result` (for `?` on a `Result`) or an `Option` (for `?` on an `Option`).
+The function must declare its return type; it must be a `Result` (for `?` on a `Result`) or an `Option` (for `?` on an `Option`).
 
 At the top level of the main file, an `Err` or a `None` stops the program, prints the error and exits with code 1:
 
@@ -91,7 +91,7 @@ function readConfig(path: string): Result[json.Json, ConfigError] {
 }
 ```
 
-`?` wraps the error automatically when the function's error type has **exactly one** variant whose only field has the type of the error. Otherwise the conversion is ambiguous or impossible, and it is a compile error:
+`?` wraps the error automatically when the function's error type has **exactly one** variant whose only field has the type of the error. Otherwise the conversion is ambiguous or impossible; it is a compile error:
 
 ```koji
 type E = {
@@ -106,7 +106,7 @@ function f(): Result[int, E] {
 
 ### `mapErr`
 
-`result.mapErr(f)` converts the error of a `Result` with a function (or a variant with one field), and keeps an `Ok` as it is:
+`result.mapErr(f)` converts the error of a `Result` with a function (or a variant with one field) and keeps an `Ok` as it is:
 
 ```koji
 function parse(text: string): Result[int, string] {

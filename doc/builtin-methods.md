@@ -51,13 +51,13 @@ In a `for` loop, `split` makes the parts one at a time: `for word in text.split(
 | `list.length()`       | Number of items                                                | `[1, 2, 3].length() → 3`             |
 | `list.push(x)`        | Adds `x` at the end                                            | `[1, 2]` → `[1, 2, 3]`               |
 | `list.insert(i, x)`   | Adds `x` at position `i` (`i` can be the length)               | `insert(0, 9)` → `[9, 1, 2]`         |
-| `list.pop()`          | Removes the last item: `Some(item)`, or `None` if empty        | `[1, 2].pop() → Some(2)`             |
-| `list.removeAt(i)`    | Removes the item at `i`: `Some(item)`, or `None` out of range  | `[1, 2].removeAt(0) → Some(1)`       |
+| `list.pop()`          | Removes the last item: `Some(item)` or `None` if empty        | `[1, 2].pop() → Some(2)`             |
+| `list.removeAt(i)`    | Removes the item at `i`: `Some(item)` or `None` out of range  | `[1, 2].removeAt(0) → Some(1)`       |
 | `list.sort()`         | Sorts the items, which must be orderable                       | `[3, 1, 2]` → `[1, 2, 3]`            |
 | `list.sortBy(f)`      | Sorts with `f(a, b)`: whether `a` goes before `b` (stable)     | `sortBy((a, b) => a.age < b.age)`    |
 | `list.indexOf(x)`     | Position of the first `x` (equatable items)                    | `[5, 6].indexOf(6) → Some(1)`        |
 | `list.join(sep)`      | Joins a list of strings, with `sep` between them               | `['a', 'b'].join(', ') → 'a, b'`     |
-| `bytes.text()`        | The text of a list of bytes of UTF-8: `Ok(text)`, or `Err(InvalidUtf8(at))` | `'é'.bytes().text() → Ok('é')` |
+| `bytes.text()`        | The text of a list of bytes of UTF-8: `Ok(text)` or `Err(InvalidUtf8(at))` | `'é'.bytes().text() → Ok('é')` |
 
 Methods that take a function, which receives each item (its parameters need no types: they are those of the items). None changes the list:
 
@@ -68,7 +68,7 @@ Methods that take a function, which receives each item (its parameters need no t
 | `list.reduce(initial, f)` | `f(f(initial, first), second)`... over every item                   | `[1, 2, 3].reduce(0, (sum, x) => sum + x) → 6` |
 | `list.any(f)`             | Whether `f` gives `true` for an item (`false` for an empty list)    | `[1, 2].any((x) => x > 1) → true`            |
 | `list.all(f)`             | Whether `f` gives `true` for every item (`true` for an empty list)  | `[1, 2].all((x) => x > 1) → false`           |
-| `list.find(f)`            | The first item for which `f` gives `true`, or `None`                | `[1, 2].find((x) => x > 1) → Some(2)`        |
+| `list.find(f)`            | The first item for which `f` gives `true` or `None`                | `[1, 2].find((x) => x > 1) → Some(2)`        |
 
 They can be chained: `words.filter((w) => w.length() > 3).map((w) => w.upper())`. `filter` and `find` give copies of the items, so they do not take a list of move-only values (files, handles): go through it with `for` instead.
 
@@ -78,9 +78,9 @@ They can be chained: `words.filter((w) => w.length() > 3).map((w) => w.upper())`
 
 | Method               | Description                                                   |
 | -------------------- | ------------------------------------------------------------- |
-| `map.get(key)`       | `Some(value)`, or `None` if the key is missing                |
+| `map.get(key)`       | `Some(value)` or `None` if the key is missing                |
 | `map.has(key)`       | Whether the key is in the map (also `key in map`)             |
-| `map.remove(key)`    | Removes the key: `Some(value)`, or `None` if it was missing   |
+| `map.remove(key)`    | Removes the key: `Some(value)` or `None` if it was missing   |
 | `map.keys()`         | The keys, in the order they were added                        |
 | `map.values()`       | The values, in the same order                                 |
 | `set.add(item)`      | Adds the item (nothing changes if it is already there)        |
@@ -94,7 +94,7 @@ They can be chained: `words.filter((w) => w.length() > 3).map((w) => w.upper())`
 
 ## Building text
 
-There is no string builder: text is built with `+=`, which appends in place when the variable is the only owner of its string (strings have [value semantics](memory.md)), or with `join`:
+There is no string builder: text is built with `+=`, which appends in place when the variable is the only owner of its string (strings have [value semantics](memory.md)) or with `join`:
 
 ```koji
 mut line = ''

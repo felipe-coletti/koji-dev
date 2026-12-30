@@ -11,8 +11,8 @@
 -   Imports are written at the top of the file.
 -   A variable is annotated only when its type is not evident from its value: `immut person = Person.create('Ana')`, but `immut person: Person = { name: 'Ana', age: 30 }` (an object literal needs the type).
 -   Variables are `immut` unless they need to change.
--   A test has a short name, a few words that say what it checks: `assert_shows_both_sides`, `lsp_shows_documentation`. The file it is in gives the context (`ok test/compiler.kj: fmt_and_test_skip_links`), so the name does not repeat it, and what the name cannot say goes in a comment above the test.
--   A blank line separates statements of different kinds: declarations, assignments, calls of different functions, `return`, and blocks (`if`, `for`, `while`, `match`). Consecutive statements of the same kind, such as a few declarations or several `print` calls, stay together. Functions, types and multi-line statements are always separated from their neighbors, and a comment on its own line goes with the statement below it:
+-   A test has a short name, a few words that say what it checks: `assert_shows_both_sides`, `lsp_shows_documentation`. The file it is in gives the context (`ok test/compiler.kj: fmt_and_test_skip_links`), so the name does not repeat it. What the name cannot say goes in a comment above the test.
+-   A blank line separates statements of different kinds: declarations, assignments, calls of different functions, `return` and blocks (`if`, `for`, `while`, `match`). Consecutive statements of the same kind, such as a few declarations or several `print` calls, stay together. Functions, types and multi-line statements are always separated from their neighbors; a comment on its own line goes with the statement below it:
 
     ```koji
     function factorial(x: int): int {
@@ -50,12 +50,12 @@
     immut total = 0.0 # sum of the prices
     ```
 
--   A file ends with exactly one line break: the last line is terminated, and no blank lines follow it.
+-   A file ends with exactly one line break: the last line is terminated; no blank lines follow it.
 
 ## Numbers
 
 The rule: simple calculations use `decimal`; complex calculations, the ones that need speed, use `float`.
 
--   `decimal` is for simple calculations: money, measures, percentages, quantities, and data read from text or JSON. It is the type of a literal like `1.5`, and the one the standard library uses (time in seconds, the numbers of JSON, `math.pi`).
--   `float` is for complex calculations, where the speed of the processor matters more than base 10: graph algorithms, simulations, science, statistics on large data, graphics and geometry. It is created explicitly, with `float(x)` or a literal in hexadecimal (`0x1.8p1`), and its values are shown as they are stored.
+-   `decimal` is for simple calculations: money, measures, percentages, quantities and data read from text or JSON. It is the type of a literal like `1.5` and the one the standard library uses (time in seconds, the numbers of JSON, `math.pi`).
+-   `float` is for complex calculations, where the speed of the processor matters more than base 10: graph algorithms, simulations, science, statistics on large data, graphics and geometry. It is created explicitly, with `float(x)` or a literal in hexadecimal (`0x1.8p1`); its values are shown as they are stored.
 -   `int` is for counts, positions and amounts in a smallest unit (cents, milliseconds).

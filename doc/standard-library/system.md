@@ -8,22 +8,22 @@ The `system` module gives access to the command line, the environment, the exit 
     The command-line arguments of the program: with `kojic run main.kj a b`, `['a', 'b']`.
 
 -   `env(name: string) -> Option[string]`  
-    The value of the environment variable `name`, or `None` if it is not set.
+    The value of the environment variable `name` or `None` if it is not set.
 
 -   `currentDirectory() -> Option[string]`  
-    The current directory of the program, or `None` if the system cannot tell it.
+    The current directory of the program or `None` if the system cannot tell it.
 
 -   `executable() -> Option[string]`  
-    The path of the executable of the running program (with `kojic run`, the temporary executable it built), or `None` where the system cannot tell it.
+    The path of the executable of the running program (with `kojic run`, the temporary executable it built) or `None` where the system cannot tell it.
 
 -   `exit(code: int) -> never`  
-    Ends the program with the exit code `code` (`0` means success). The code after it does not run, and values are not dropped.
+    Ends the program with the exit code `code` (`0` means success). The code after it does not run; values are not dropped.
 
 -   `run(command: string, args: string[]) -> Result[int, SystemError]`  
     Runs the program `command` with the arguments `args` and waits for it to end. It uses the terminal of this program: it reads the same input and writes to the same outputs, as if it were typed in the terminal. Gives its exit code (`-1` if it was stopped by a signal); a program that ends with an error code is still `Ok`.
 
 -   `capture(command: string, args: string[]) -> Result[Output, SystemError]`  
-    Like `run`, but keeps what the program prints instead of showing it, and gives it with the exit code as an `Output`.
+    Like `run`, but keeps what the program prints instead of showing it and gives it with the exit code as an `Output`.
 
 -   `command(program: string, args: string[]) -> Command`  
     A program to run, which can be given an input, a directory and variables of the environment before it runs (see [The `Command` type](#the-command-type)).
@@ -42,7 +42,7 @@ The `system` module gives access to the command line, the environment, the exit 
     ```
 
 -   `readInput(count: int) -> Option[string]`  
-    The next `count` bytes of the standard input, as a text (fewer at its end; bytes that are not UTF-8 become U+FFFD), or `None` when nothing is left. It reads from the same buffer as `input()`, so that a protocol can read its header lines with `input()` and a body of a known size with `readInput` (as the language server of `kojic lsp` does).
+    The next `count` bytes of the standard input, as a text (fewer at its end; bytes that are not UTF-8 become U+FFFD) or `None` when nothing is left. It reads from the same buffer as `input()`, so that a protocol can read its header lines with `input()` and a body of a known size with `readInput` (as the language server of `kojic lsp` does).
 
 -   `writeOutput(text: string)`  
     Writes `text` on the standard output without a line break after it (`print` adds one): a prompt, a line drawn piece by piece, the messages of a protocol.
@@ -61,7 +61,7 @@ The `system` module gives access to the command line, the environment, the exit 
     }
     ```
 
-    Since it is a sum type, a `match` on it must handle every system, or have a `_` arm:
+    Since it is a sum type, a `match` on it must handle every system or have a `_` arm:
 
     ```koji
     import system
@@ -74,7 +74,7 @@ The `system` module gives access to the command line, the environment, the exit 
     print(separator)
     ```
 
-    The compiler knows the system it compiles for, so a condition on `system.os` (the value of a `match`, or `system.os == Linux` in an `if`) is decided when the program is compiled: the branches of the other systems are not compiled, nor the functions only they call. A branch can call a [foreign function](../ffi.md) of its system that the others do not have: `epoll_create1` on Linux, `kqueue` on macOS. The condition must be in the function that makes the call (a function that calls `kqueue` with no condition is compiled on every system).
+    The compiler knows the system it compiles for, so a condition on `system.os` (the value of a `match` or `system.os == Linux` in an `if`) is decided when the program is compiled: the branches of the other systems are not compiled, nor the functions only they call. A branch can call a [foreign function](../ffi.md) of its system that the others do not have: `epoll_create1` on Linux, `kqueue` on macOS. The condition must be in the function that makes the call (a function that calls `kqueue` with no condition is compiled on every system).
 
 -   `architecture: Architecture`  
     The processor the program runs on:

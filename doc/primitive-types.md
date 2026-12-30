@@ -22,7 +22,7 @@ print(6.022e23) # 602200000000000000000000
 print(1500000.25) # 1500000.25
 ```
 
-A decimal literal must hold exactly: one with more than 34 significant digits, or out of the range of a decimal (about 1e-6176 to 1e6145), is a compile-time error. An operation rounds its exact result to 34 significant digits, to the nearest (half to even): `decimal(2) / 3` is `0.6666666666666666666666666666666667`. A decimal is shown in full, without trailing zeros: `1.50` and `1.5` are equal and both are shown as `1.5`. A whole number is shown in full, like an `int` (`3000000`, `602200000000000000000000`), as long as it fits in the 34 digits a decimal holds; beyond them its other digits would be zeros the decimal does not keep, so it is shown in scientific notation, with every digit it keeps (`decimal(10) ** 300` is `1e300`). A fraction that needs six or more zeros after the point before its first digit is shown in scientific notation, as mathematics, physics and chemistry write it, which is also how it is written in code: `0.000001` stays, `0.0000001` is `1e-7`, and `1.602176634e-19` stays as it is.
+A decimal literal must hold exactly: one with more than 34 significant digits, or out of the range of a decimal (about 1e-6176 to 1e6145), is a compile-time error. An operation rounds its exact result to 34 significant digits, to the nearest (half to even): `decimal(2) / 3` is `0.6666666666666666666666666666666667`. A decimal is shown in full, without trailing zeros: `1.50` and `1.5` are equal and both are shown as `1.5`. A whole number is shown in full, like an `int` (`3000000`, `602200000000000000000000`), as long as it fits in the 34 digits a decimal holds; beyond them its other digits would be zeros the decimal does not keep, so it is shown in scientific notation, with every digit it keeps (`decimal(10) ** 300` is `1e300`). A fraction that needs six or more zeros after the point before its first digit is shown in scientific notation, as mathematics, physics and chemistry write it, which is also how it is written in code: `0.000001` stays, `0.0000001` is `1e-7` and `1.602176634e-19` stays as it is.
 
 -   `float`: 64-bit binary floating-point numbers, computed by the processor: fast, but most fractions written in base 10 have no exact value in base 2. A `float` is written and shown as it is stored, in base 16: a mantissa after `0x` and a power of 2 after `p`. `0x1.8p1` is 1.5 × 2 = 3.
 
@@ -35,7 +35,7 @@ print(tenth + float(0.2)) # 0x1.3333333333334p-2
 print(decimal(tenth + float(0.2))) # 0.30000000000000004
 ```
 
-A float literal is exact: one with more digits than a float holds (53 bits), or out of its range, is a compile-time error. `float(x)` gives the float nearest to a decimal, and `decimal(x)` the shortest decimal that is the same float again, so a float goes to a decimal and back without losing anything.
+A float literal is exact: one with more digits than a float holds (53 bits), or out of its range, is a compile-time error. `float(x)` gives the float nearest to a decimal and `decimal(x)` the shortest decimal that is the same float again, so a float goes to a decimal and back without losing anything.
 
 A `float` and a `decimal` never mix: one of them is converted with `float(x)` or `decimal(x)`, which shows where a value is rounded. A decimal literal is not a float either: `immut x: float = 0.5` is an error, `float(0.5)` or `0x1p-1` is the float.
 
@@ -49,7 +49,7 @@ print(amount * rate) # Error! operator '*' cannot be applied to decimal and floa
 
 Simple calculations use a `decimal`; complex ones, which need speed (graph algorithms, simulations, science, graphics), use a `float`; see [Conventions](conventions.md#numbers).
 
-An `int` can be used where a `decimal` or a `float` is expected, and it is converted. This applies to a single value, and to the items of a list literal; a list that already exists is not converted, since that would copy it:
+An `int` can be used where a `decimal` or a `float` is expected; it is converted. This applies to a single value and to the items of a list literal; a list that already exists is not converted, since that would copy it:
 
 ```koji
 immut ratio: decimal = 1 # 1
@@ -81,7 +81,7 @@ print(initial.code()) # 75
 print(char(97)) # Some('a'): None for a code that is not a character
 ```
 
-Indexing a string gives a `char`, and so does going through it with `for`:
+Indexing a string gives a `char` and so does going through it with `for`:
 
 ```koji
 immut name = 'Koji'
@@ -111,9 +111,9 @@ print(data, 255 in data) # [1, 2, 255] true
 ```
 
 -   Bytes go with bytes: `low + 1` is a byte (the literal takes the type of the other side), but a byte and an `int` variable do not mix; convert one with `byte(n)` or `int(b)`.
--   Arithmetic (`+`, `-`, `*`, `/`, `%`, `**`) panics when the result is not a byte (`byte overflow`), like that of ints; the bits (`&`, `|`, `^`, `~`, `<<`, `>>`) stay in 8 bits, and a shift by more than 7 panics. A byte has no `-`.
+-   Arithmetic (`+`, `-`, `*`, `/`, `%`, `**`) panics when the result is not a byte (`byte overflow`), like that of ints; the bits (`&`, `|`, `^`, `~`, `<<`, `>>`) stay in 8 bits; a shift by more than 7 panics. A byte has no `-`.
 -   `byte(n)` converts an `int` and panics outside 0 to 255; `int(b)`, `float(b)` and `decimal(b)` convert back. A byte is shown as its number.
--   `text.bytes()` gives the bytes of a string, in UTF-8, and `bytes.text()` the string of bytes. Not every list of bytes is UTF-8, so `text()` returns a `Result[string, TextError]`, whose error says where the bytes stop being UTF-8:
+-   `text.bytes()` gives the bytes of a string, in UTF-8; `bytes.text()` the string of bytes. Not every list of bytes is UTF-8, so `text()` returns a `Result[string, TextError]`, whose error says where the bytes stop being UTF-8:
 
 ```koji
 type TextError = {

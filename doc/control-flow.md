@@ -14,7 +14,7 @@ if (age > 18) {
 }
 ```
 
-`if` can also be used as an expression. It then needs an `else`, and both branches must have the same type:
+`if` can also be used as an expression. It then needs an `else`; both branches must have the same type:
 
 ```koji
 immut label: string = if (age > 18) { 'Adult' } else { 'Minor' }
@@ -28,7 +28,7 @@ Koji has no `else if`. For more than two branches, use a [`match` with guards](#
 
 ### `for` loop
 
-The `for` loop runs a block once for each item of a list, each character (`char`) of a string, each key of a `Map`, or each item of a `Set`.
+The `for` loop runs a block once for each item of a list, each character (`char`) of a string, each key of a `Map` or each item of a `Set`.
 
 #### Counting with `range`
 
@@ -175,7 +175,7 @@ match (result) {
 }
 ```
 
-Each arm has the form `pattern => expression`. Arms are tried in order, and the first one that matches runs; it never runs into the next one, so there is no `fallthrough` (nor `default`: the wildcard `_` below takes its place). Patterns can match variants, take their fields apart (`Ok(value)`), and be nested (`Err(NotFound(path))`). The variables bound by a pattern (`value`, `error`) are `immut`.
+Each arm has the form `pattern => expression`. Arms are tried in order: the first one that matches runs; it never runs into the next one, so there is no `fallthrough` (nor `default`: the wildcard `_` below takes its place). Patterns can match variants, take their fields apart (`Ok(value)`) and be nested (`Err(NotFound(path))`). The variables bound by a pattern (`value`, `error`) are `immut`.
 
 ```koji
 match (user) {

@@ -1,6 +1,6 @@
 # Custom types
 
-Custom types are declared with `type`. This page covers shape types (named fields), intersections, and the methods of a type. Types with variants are covered in [Sum types](sum-types.md).
+Custom types are declared with `type`. This page covers shape types (named fields), intersections and the methods of a type. Types with variants are covered in [Sum types](sum-types.md).
 
 ## Shape types
 
@@ -18,7 +18,7 @@ immut person: Person = {
 }
 ```
 
-Shape types can be nested, and used for variables, function parameters and return types:
+Shape types can be nested and used for variables, function parameters and return types:
 
 ```koji
 type Address = {
@@ -46,7 +46,7 @@ function printUser(user: User) {
 }
 ```
 
-All fields are required, and an object literal cannot have extra fields. Fields can be separated by commas or new lines.
+All fields are required; an object literal cannot have extra fields. Fields can be separated by commas or new lines.
 
 Shape types are **nominal**: two types with the same fields are still different types. An object literal is a value of the type expected where it is written: the type of the variable, of the parameter, of the return value or of the list.
 
@@ -261,9 +261,9 @@ A type can declare `function Type.drop(mut self)`, which runs by itself when a v
 
 ### Rules
 
--   Methods are declared at the top level of the file that declares the type. Like everything in a module, they are private to it unless declared with `export`, which needs the type to be exported too: `export function Point.origin(): Point` is seen wherever the type is (`import { Point } from 'geometry.kj'` then `Point.origin()`, or `geometry.Point.origin()`). `display` and `drop` take no `export`: they run wherever a value of the type is shown or dropped.
+-   Methods are declared at the top level of the file that declares the type. Like everything in a module, they are private to it unless declared with `export`, which needs the type to be exported too: `export function Point.origin(): Point` is seen wherever the type is (`import { Point } from 'geometry.kj'` then `Point.origin()` or `geometry.Point.origin()`). `display` and `drop` take no `export`: they run wherever a value of the type is shown or dropped.
 -   A method cannot have the same name as a field of its type.
--   A method with `self` is called on a value (`person.greet()`), and an associated function on the type (`Person.create()`); the other way around is an error.
+-   A method with `self` is called on a value (`person.greet()`); an associated function on the type (`Person.create()`); the other way around is an error.
 
 ## Display
 

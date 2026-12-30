@@ -26,19 +26,19 @@ type Json = {
 ## Functions
 
 -   `parse(text: string) -> Result[Json, JsonError]`  
-    Converts a JSON string into a `Json` value. Strings accept only the escape sequences of JSON, and control characters must be escaped.
+    Converts a JSON string into a `Json` value. Strings accept only the escape sequences of JSON; control characters must be escaped.
 
 -   `stringify(value: Json) -> string`  
     Converts a `Json` value to a JSON string. A `Decimal` is written in full and always with a decimal point (`Decimal(3)` is written `3.0`, `Decimal(1e20)` is written `100000000000000000000.0`), so that parsing the text back gives a `Decimal` again.
 
 -   `get(value: Json, key: string) -> Option[Json]`  
-    The field `key` of an `Object`, or `None` if `value` is not an object or has no such field.
+    The field `key` of an `Object` or `None` if `value` is not an object or has no such field.
 
 -   `asString(value: Json) -> Option[string]`, `asInt(value: Json) -> Option[int]`, `asBoolean(value: Json) -> Option[boolean]`  
     The payload of a `String`, `Int` or `Bool`, or `None` for any other variant.
 
 -   `asDecimal(value: Json) -> Option[decimal]`  
-    The payload of a `Decimal`, or of an `Int` converted to `decimal`. Many serializers write `3.0` as `3`, so this accepts both.
+    The payload of a `Decimal` or of an `Int` converted to `decimal`. Many serializers write `3.0` as `3`, so this accepts both.
 
 ## Errors
 

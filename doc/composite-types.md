@@ -38,13 +38,13 @@ print(numbers[2..]) # [30, 40]
 print('Hello, Koji'[7..]) # Koji
 ```
 
-Bounds out of range, or a start after the end, panic.
+Bounds out of range or a start after the end panic.
 
 To go through a list, use a [`for` loop](control-flow.md#for-loop).
 
 ## Map
 
-`Map[K, V]` maps keys of type `K` to values of type `V`. Keys must be [equatable](generics.md#constraints): numbers, strings, chars, booleans, and types made of them. A map literal is written with brackets, and `[:]` is the empty map:
+`Map[K, V]` maps keys of type `K` to values of type `V`. Keys must be [equatable](generics.md#constraints): numbers, strings, chars, booleans and types made of them. A map literal is written with brackets; `[:]` is the empty map:
 
 ```koji
 mut ages: Map[string, int] = ['Ana': 30, 'Bia': 25]

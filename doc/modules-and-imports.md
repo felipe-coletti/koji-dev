@@ -1,6 +1,6 @@
 # Modules and imports
 
-Modules organize code in separate files. Each file is a module: it can import a whole module, or specific items from it.
+Modules organize code in separate files. Each file is a module: it can import a whole module or specific items from it.
 
 ## Declaring a module
 
@@ -16,7 +16,7 @@ export function subtract(a: int, b: int): int {
 }
 ```
 
-Everything in a module is private by default. Only declarations marked with `export` (functions, `mut` and `immut` variables, and types) can be imported by other modules. Exporting a sum type also exports its variants. The methods of an exported type are private too, unless declared with `export` (`export function Point.origin(): Point`): a module keeps its helpers to itself, and what it exports is what it promises to keep.
+Everything in a module is private by default. Only declarations marked with `export` (functions, `mut` and `immut` variables, and types) can be imported by other modules. Exporting a sum type also exports its variants. The methods of an exported type are private too, unless declared with `export` (`export function Point.origin(): Point`): a module keeps its helpers to itself; what it exports is what it promises to keep.
 
 ```koji
 # file: math.kj
@@ -30,7 +30,7 @@ export immut pi: decimal = 3.14159
 import { clamp } from 'math.kj' # Error! 'clamp' is not exported by 'math.kj'
 ```
 
-`export` is only allowed at the top level of a file, and must be followed by `function`, `mut`, `immut` or `type`.
+`export` is only allowed at the top level of a file and must be followed by `function`, `mut`, `immut` or `type`.
 
 ## Importing a module
 
@@ -44,7 +44,7 @@ immut result: int = math.add(5, 10)
 print(result) # 15
 ```
 
-The module is named after the file (`math`), and its items are used as `math.add`. To use them without the prefix, import specific items:
+The module is named after the file (`math`); its items are used as `math.add`. To use them without the prefix, import specific items:
 
 ```koji
 # file: main.kj
@@ -56,7 +56,7 @@ immut result: int = add(5, 10)
 print(result) # 15
 ```
 
-An import that is never used is an error: remove it, or the name that is not used. So is a function, a method, a type or a variable of the top level that its module neither exports nor uses (as `clamp` would be in `math.kj` if no function there called it); a type is used where its name or one of its variants is written, outside its declaration and the first lines of its methods.
+An import that is never used is an error: remove it or the name that is not used. So is a function, a method, a type or a variable of the top level that its module neither exports nor uses (as `clamp` would be in `math.kj` if no function there called it); a type is used where its name or one of its variants is written, outside its declaration and the first lines of its methods.
 
 Paths are relative to the importing file. Standard library modules are imported by name, without a path: `import math` (see [Standard library](stdlib.md)).
 
@@ -64,7 +64,7 @@ Imports apply to the whole file, wherever they are written: types and functions 
 
 ## Exported variables
 
-An exported variable is `immut`: only the code at the top of its module could change a `mut` one, and it runs before other modules read it. Outside its module, it cannot be changed in any way: neither given a new value nor changed in its contents. What the functions of a module change goes in a cell of [`task.shared`](standard-library/task.md), whose value importers read with `get`:
+An exported variable is `immut`: only the code at the top of its module could change a `mut` one; it runs before other modules read it. Outside its module, it cannot be changed in any way: neither given a new value nor changed in its contents. What the functions of a module change goes in a cell of [`task.shared`](standard-library/task.md), whose value importers read with `get`:
 
 ```koji
 # file: counter.kj
@@ -108,7 +108,7 @@ export function make(): Helper { ... } # Error! 'make' is exported, but its type
 
 ## Opaque types
 
-`export opaque type` exports a type without its structure. Other modules use its values (they pass them, store them, call its methods), but they cannot read or change its fields, build it with a literal, or build or match its variants: only its module does, and the functions it exports are the way to get one.
+`export opaque type` exports a type without its structure. Other modules use its values (they pass them, store them, call its methods), but they cannot read or change its fields, build it with a literal, or build or match its variants: only its module does; the functions it exports are the way to get one.
 
 ```koji
 # file: counter.kj

@@ -1,6 +1,6 @@
 # Koji language documentation
 
-Welcome to the **Koji documentation**. Here you will find the syntax, the types, functions, error handling, modules and the standard library, and the reasons behind the design.
+Welcome to the **Koji documentation**. Here you will find the syntax, the types, functions, error handling, modules and the standard library, with the reasons behind the design.
 
 ## Contents
 

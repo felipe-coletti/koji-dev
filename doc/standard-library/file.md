@@ -67,7 +67,7 @@ The `file` module provides functionality for working with files. It is written i
 -   `close() -> void`  
     Closes the file. It consumes the variable: using it afterwards is a compile error.
 
-A `File` is move-only: it cannot be copied, only moved, and it is closed automatically when its owner goes out of scope (see [Values and memory](../memory.md#files)). So `close()` is only needed to close a file earlier.
+A `File` is move-only: it cannot be copied, only moved; it is closed automatically when its owner goes out of scope (see [Values and memory](../memory.md#files)). So `close()` is only needed to close a file earlier.
 
 Reading a file opened for writing, or writing to a file opened for reading, is a bug: it panics.
 

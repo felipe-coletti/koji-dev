@@ -71,7 +71,7 @@ In a `for` loop, the numbers are produced one at a time: `for i in range(1000000
 
 `int` truncates toward zero. A float or a decimal too large for an `int` panics (see [Primitive types](primitive-types.md)). `float(x)` of a text also reads a float in hexadecimal (`float('0x1.8p1')`).
 
-`decimal(x)` of a literal is the literal as written (`decimal(0.1)` is exactly one tenth); of a `float`, it is the shortest decimal that is the same float again, so nothing is lost either way: `decimal(float(0.1) + float(0.2))` is `0.30000000000000004`, and `float(decimal(x)) == x`. `float(x)` of a decimal is the nearest float.
+`decimal(x)` of a literal is the literal as written (`decimal(0.1)` is exactly one tenth); of a `float`, it is the shortest decimal that is the same float again, so nothing is lost either way: `decimal(float(0.1) + float(0.2))` is `0.30000000000000004` and `float(decimal(x)) == x`. `float(x)` of a decimal is the nearest float.
 
 Converting a `string` can fail, so `int(x)`, `float(x)` and `decimal(x)` return a `Result[int, ParseError]` (or `Result[float, ParseError]`, `Result[decimal, ParseError]`) when `x` is a string. `decimal('0.1')` is exact; a text with more than 34 significant digits is rounded:
 
@@ -112,7 +112,7 @@ A panic cannot be caught: Koji has no `try` / `catch`. Index out of range, divis
 
 ## `assert`
 
-`assert(condition)` or `assert(condition, message)`: panics when the condition is false, with the condition as it was written, the message, and for a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`) the values of its two sides (as `debug()` shows them). Each side is computed once.
+`assert(condition)` or `assert(condition, message)`: panics when the condition is false, with the condition as it was written, the message and for a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`) the values of its two sides (as `debug()` shows them). Each side is computed once.
 
 ```koji
 immut total = [2, 3, 4].length()
@@ -125,4 +125,4 @@ panic: main.kj:2: assertion failed: total == 4 (three items and one more)
   right: 4
 ```
 
-It is what [tests](testing.md) check with, and works in any program. A program may declare its own function named `assert`, which then takes its place.
+It is what [tests](testing.md) check with and works in any program. A program may declare its own function named `assert`, which then takes its place.
