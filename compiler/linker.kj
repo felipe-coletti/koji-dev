@@ -475,6 +475,8 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         addresses.push(each)
     }
 
+    immut debugging = debugSectionsOf(inputs, addresses, arm)?
+
     # The bytes of the sections of the executable.
     mut text: byte[] = []
     putZeros(mut text, sizes['text'])
@@ -795,7 +797,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     putBytes(mut header, 56, 2)
     putBytes(mut header, headerCount, 2)
     putBytes(mut header, 64, 2)
-    putBytes(mut header, 15, 2)
+    putBytes(mut header, 15 + debugging.length(), 2)
     putBytes(mut header, 14, 2)
     place(mut out, 16, header)
 
@@ -837,8 +839,21 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     append(mut out, symtab)
     immut strtabAt = out.length()
     append(mut out, strtab)
+    # The debugging information, for no process: after the tables, its sections after .shstrtab.
+    mut debugAt: int[] = []
+
+    for section in debugging {
+        debugAt.push(out.length())
+        append(mut out, section.bytes)
+    }
+
     mut shstrtab: byte[] = [0]
-    immut sectionNames = ['', '.interp', '.hash', '.dynsym', '.dynstr', '.rela.dyn', '.text', '.rodata', '.data', '.got', '.dynamic', '.bss', '.symtab', '.strtab', '.shstrtab']
+    mut sectionNames = ['', '.interp', '.hash', '.dynsym', '.dynstr', '.rela.dyn', '.text', '.rodata', '.data', '.got', '.dynamic', '.bss', '.symtab', '.strtab', '.shstrtab']
+
+    for section in debugging {
+        sectionNames.push(section.name)
+    }
+
     mut nameAt: int[] = []
 
     for name in sectionNames {
@@ -856,7 +871,7 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     putZeros(mut out, sectionsAt - out.length())
     putWordAt(mut out, 40, sectionsAt)
     # name, type, flags, address, offset, size, link, info, alignment, size of an entry.
-    immut table = [
+    mut table = [
         [0, 0, 0, 0, 0, 0, 0, 0, 0],
         [1, 2, base + interpAt, interpAt, interpreter.length() + 1, 0, 0, 1, 0],
         [5, 2, base + hashAt, hashAt, hash.length(), 3, 0, 8, 4],
@@ -874,6 +889,10 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         [3, 0, 0, shstrtabAt, shstrtab.length(), 0, 0, 1, 0]
     ]
 
+    for i in range(debugging.length()) {
+        table.push([1, 0, 0, debugAt[i], debugging[i].bytes.length(), 0, 0, 1, 0])
+    }
+
     for i in range(table.length()) {
         immut row = table[i]
         putInt32(mut out, nameAt[i])
@@ -889,6 +908,72 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
     }
 
     return Ok(out)
+}
+
+# A section of debugging information of the executable: those of the same name of the objects, one
+# after the other.
+type DebugSection = {
+    name: string
+    bytes: byte[]
+}
+
+# The sections `.debug_*` of the objects (dwarf.kj), each of one name joined, with their
+# relocations done: an address of code or data, or an offset in another of them (from where the
+# object's own part starts), of 8 bytes (R_X86_64_64, R_AARCH64_ABS64) or 4 (R_X86_64_32,
+# R_AARCH64_ABS32).
+function debugSectionsOf(inputs: InputObject[], addresses: int[][], arm: boolean): Result[DebugSection[], string] {
+    mut sections: DebugSection[] = []
+    mut indexOf: Map[string, int] = [:]
+    # Where the part of each section of each object starts in the joined one (-1: not debugging).
+    mut partAt: int[][] = []
+
+    for input in inputs {
+        mut starts: int[] = []
+
+        for section in input.sections {
+            if (not section.name.startsWith('.debug_') or section.kind != 1) {
+                starts.push(-1)
+                continue
+            }
+
+            if (not indexOf.has(section.name)) {
+                indexOf[section.name] = sections.length()
+                sections.push({ name: section.name, bytes: [] })
+            }
+
+            immut index = indexOf[section.name]
+            starts.push(sections[index].bytes.length())
+            append(mut sections[index].bytes, section.bytes)
+        }
+
+        partAt.push(starts)
+    }
+
+    for object in range(inputs.length()) {
+        immut input = inputs[object]
+
+        for relocation in input.relocations {
+            immut start = partAt[object][relocation.section]
+
+            if (start < 0) { continue }
+
+            immut symbol = input.symbols[relocation.symbol]
+            immut pointed = if (symbol.section > 0 and symbol.section < partAt[object].length() and partAt[object][symbol.section] >= 0) { partAt[object][symbol.section] + symbol.value } else { addresses[object][relocation.symbol] }
+            immut value = pointed + relocation.addend
+            immut index = indexOf[input.sections[relocation.section].name]
+
+            immut word = if (arm) { 257 } else { 1 }
+            immut half = if (arm) { 258 } else { 10 }
+
+            match (relocation.kind) {
+                kind if (kind == word) => putWordAt(mut sections[index].bytes, start + relocation.at, value)
+                kind if (kind == half) => putInt32At(mut sections[index].bytes, start + relocation.at, value)
+                other => return Err(`a relocation of type ${other} in '${input.sections[relocation.section].name}'`)
+            }
+        }
+    }
+
+    return Ok(sections)
 }
 
 function isGotRelocation(kind: int, arm: boolean): boolean {

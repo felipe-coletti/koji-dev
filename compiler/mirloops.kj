@@ -395,7 +395,7 @@ function versioned(code: MFunctionCode, origins: int[][], head: int, last: int):
         immut each = code.blocks[block]
 
         if (block in slow) {
-            blocks.push({ instructions: [], terminator: MUnreachable })
+            blocks.push({ instructions: [], terminator: MUnreachable, lines: [] })
             cold.push(true)
             continue
         }
@@ -409,7 +409,7 @@ function versioned(code: MFunctionCode, origins: int[][], head: int, last: int):
             each.terminator
         }
 
-        blocks.push({ instructions: each.instructions, terminator: terminator })
+        blocks.push({ instructions: each.instructions, terminator: terminator, lines: each.lines })
         cold.push(coldOf(code.cold, block))
     }
 
@@ -426,7 +426,7 @@ function versioned(code: MFunctionCode, origins: int[][], head: int, last: int):
             right = MReg(less)
         }
 
-        immut made: MBlock = { instructions: instructions, terminator: MBranch(guard.condition, guard.left, right, place[head], next) }
+        immut made: MBlock = { instructions: instructions, terminator: MBranch(guard.condition, guard.left, right, place[head], next), lines: [] }
 
         if (i == 0) {
             blocks[entry] = made
@@ -441,7 +441,7 @@ function versioned(code: MFunctionCode, origins: int[][], head: int, last: int):
             if (not (block in inside)) { continue }
 
             immut each = code.blocks[block]
-            blocks.push({ instructions: each.instructions, terminator: moved(each.terminator, place) })
+            blocks.push({ instructions: each.instructions, terminator: moved(each.terminator, place), lines: each.lines })
             cold.push(coldOf(code.cold, block) or not calling)
         }
     }
@@ -480,7 +480,7 @@ function versioned(code: MFunctionCode, origins: int[][], head: int, last: int):
 
     for block in order {
         immut each = blocks[block]
-        final.push({ instructions: each.instructions, terminator: moved(each.terminator, at) })
+        final.push({ instructions: each.instructions, terminator: moved(each.terminator, at), lines: each.lines })
         finalCold.push(cold[block])
     }
 
@@ -834,11 +834,11 @@ export function unrolledLoops(code: MFunctionCode): MFunctionCode {
             }
 
             immut terminator = if (block == last) { MJump(head) } else { moved(renamedTerminator(each.terminator, olds, news), place) }
-            blocks.push({ instructions: instructions, terminator: terminator })
+            blocks.push({ instructions: instructions, terminator: terminator, lines: each.lines })
             cold.push(cold[block])
         }
 
-        blocks[last] = { instructions: code.blocks[last].instructions.filter((instruction) => not preempts(instruction)), terminator: MJump(start) }
+        blocks[last] = { instructions: code.blocks[last].instructions.filter((instruction) => not preempts(instruction)), terminator: MJump(start), lines: code.blocks[last].lines }
         copies[last] = start
         changed = true
     }
@@ -880,7 +880,7 @@ export function unrolledLoops(code: MFunctionCode): MFunctionCode {
 
     for block in order {
         immut each = blocks[block]
-        placed.push({ instructions: each.instructions, terminator: moved(each.terminator, at) })
+        placed.push({ instructions: each.instructions, terminator: moved(each.terminator, at), lines: each.lines })
         placedCold.push(cold[block])
     }
 

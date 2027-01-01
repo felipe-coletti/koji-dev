@@ -48,7 +48,7 @@ export function coveredChecks(code: MFunctionCode): MFunctionCode {
             }
         }
 
-        blocks.push({ instructions: instructions, terminator: block.terminator })
+        blocks.push({ instructions: instructions, terminator: block.terminator, lines: block.lines })
     }
 
     if (not changed) { return code }
@@ -225,7 +225,7 @@ export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionC
                     immut flags = floats.length()
                     floats.push(false)
                     instructions.push(MUnary(flags, 'fflags', MImm(slot), -1))
-                    blocks.push({ instructions: instructions, terminator: MBranch('ne', MReg(flags), MImm(0), checks, after) })
+                    blocks.push({ instructions: instructions, terminator: MBranch('ne', MReg(flags), MImm(0), checks, after), lines: block.lines })
                 } else {
                     mut sum = sinks[0]
 
@@ -240,7 +240,7 @@ export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionC
                     immut difference = floats.length()
                     floats.push(true)
                     instructions.push(MBinary(difference, 'fsub', sum, sum, -1))
-                    blocks.push({ instructions: instructions, terminator: MBranch('uo', MReg(difference), MReg(difference), checks, after) })
+                    blocks.push({ instructions: instructions, terminator: MBranch('uo', MReg(difference), MReg(difference), checks, after), lines: block.lines })
                 }
 
                 cold.push(code.cold[index])
@@ -265,13 +265,13 @@ export function groupedChecks(code: MFunctionCode, flagged: boolean): MFunctionC
                     each.push(MUnary(cleared, 'fclear', MImm(slot), -1))
                 }
 
-                coldBlocks.push({ instructions: each, terminator: MJump(after) })
+                coldBlocks.push({ instructions: each, terminator: MJump(after), lines: [] })
                 instructions = []
                 next += 1
             }
         }
 
-        blocks.push({ instructions: instructions, terminator: movedTerminator(block.terminator, first) })
+        blocks.push({ instructions: instructions, terminator: movedTerminator(block.terminator, first), lines: [] })
         cold.push(code.cold[index])
     }
 
@@ -564,7 +564,7 @@ export function signedComparisons(code: MFunctionCode): MFunctionCode {
             other => other
         }
 
-        blocks.push({ instructions: instructions, terminator: terminator })
+        blocks.push({ instructions: instructions, terminator: terminator, lines: block.lines })
     }
 
     if (not folded) { return code }
@@ -653,7 +653,7 @@ export function boundedSteps(code: MFunctionCode): MFunctionCode {
         }
 
         if (touched) {
-            blocks[index] = { instructions: kept, terminator: block.terminator }
+            blocks[index] = { instructions: kept, terminator: block.terminator, lines: block.lines }
             changed = true
         }
 

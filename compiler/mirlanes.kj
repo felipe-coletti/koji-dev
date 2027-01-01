@@ -515,22 +515,22 @@ function laned(code: MFunctionCode, head: int, last: int): MFunctionCode {
     mut cold: boolean[] = []
 
     for block in range(head) {
-        blocks.push({ instructions: code.blocks[block].instructions, terminator: moved(code.blocks[block].terminator, head, made) })
+        blocks.push({ instructions: code.blocks[block].instructions, terminator: moved(code.blocks[block].terminator, head, made), lines: code.blocks[block].lines })
         cold.push(code.cold[block])
     }
 
-    blocks.push({ instructions: [], terminator: MBranch('lt', MReg(item), bound, head + 1, movedBlock(exit, head, made)) })
-    blocks.push({ instructions: [MBinary(tested, 'add', MReg(item), MImm(1), -1)], terminator: MBranch('lt', MReg(tested), bound, head + 2, original) })
+    blocks.push({ instructions: [], terminator: MBranch('lt', MReg(item), bound, head + 1, movedBlock(exit, head, made)), lines: [] })
+    blocks.push({ instructions: [MBinary(tested, 'add', MReg(item), MImm(1), -1)], terminator: MBranch('lt', MReg(tested), bound, head + 2, original), lines: [] })
     cold.push(false)
     cold.push(false)
 
     for block in lanes.blocks {
-        blocks.push({ instructions: block.instructions, terminator: fallenTo(block.terminator, original) })
+        blocks.push({ instructions: block.instructions, terminator: fallenTo(block.terminator, original), lines: block.lines })
         cold.push(false)
     }
 
     for block in range(head, count) {
-        blocks.push({ instructions: code.blocks[block].instructions, terminator: moved(code.blocks[block].terminator, head, made) })
+        blocks.push({ instructions: code.blocks[block].instructions, terminator: moved(code.blocks[block].terminator, head, made), lines: code.blocks[block].lines })
         cold.push(code.cold[block])
     }
 
@@ -832,7 +832,7 @@ function Lanes.nextBlock(self): int {
 }
 
 function Lanes.close(mut self, terminator: MTerminator) {
-    self.blocks.push({ instructions: self.out, terminator: terminator })
+    self.blocks.push({ instructions: self.out, terminator: terminator, lines: [] })
     self.out = []
 }
 

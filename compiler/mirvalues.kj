@@ -97,7 +97,7 @@ export function sharedValues(code: MFunctionCode): MFunctionCode {
         }
 
         ends.push(seen)
-        blocks.push({ instructions: instructions, terminator: block.terminator })
+        blocks.push({ instructions: instructions, terminator: block.terminator, lines: block.lines })
     }
 
     if (not changed) { return code }
@@ -182,7 +182,7 @@ export function unreadValues(code: MFunctionCode): MFunctionCode {
                 kept.push(instruction)
             }
 
-            if (kept.length() != blocks[b].instructions.length()) { blocks[b] = { instructions: kept, terminator: blocks[b].terminator } }
+            if (kept.length() != blocks[b].instructions.length()) { blocks[b] = { instructions: kept, terminator: blocks[b].terminator, lines: blocks[b].lines } }
         }
     }
 
@@ -256,8 +256,8 @@ export function joinedBlocks(code: MFunctionCode): MFunctionCode {
 
         while (target >= 0) {
             immut next = blocks[target]
-            blocks[index] = { instructions: blocks[index].instructions + next.instructions, terminator: next.terminator }
-            blocks[target] = { instructions: [], terminator: MUnreachable }
+            blocks[index] = { instructions: blocks[index].instructions + next.instructions, terminator: next.terminator, lines: blocks[index].lines }
+            blocks[target] = { instructions: [], terminator: MUnreachable, lines: [] }
             joined = true
             target = joinTarget(blocks[index].terminator, index, predecessors, code.cold)
         }
@@ -320,7 +320,7 @@ export function reachedBlocks(code: MFunctionCode): MFunctionCode {
     for block in range(count) {
         if (not reached[block]) { continue }
 
-        blocks.push({ instructions: code.blocks[block].instructions, terminator: movedTo(code.blocks[block].terminator, place) })
+        blocks.push({ instructions: code.blocks[block].instructions, terminator: movedTo(code.blocks[block].terminator, place), lines: code.blocks[block].lines })
 
         if (block < code.cold.length()) { cold.push(code.cold[block]) }
     }
@@ -391,7 +391,7 @@ export function placedColdBlocks(code: MFunctionCode): MFunctionCode {
     mut cold: boolean[] = []
 
     for block in order {
-        blocks.push({ instructions: code.blocks[block].instructions, terminator: movedTo(code.blocks[block].terminator, place) })
+        blocks.push({ instructions: code.blocks[block].instructions, terminator: movedTo(code.blocks[block].terminator, place), lines: code.blocks[block].lines })
         cold.push(code.cold[block])
     }
 

@@ -149,7 +149,7 @@ export function reusedLoads(code: MFunctionCode): MFunctionCode {
         }
 
         ends.push(known)
-        blocks.push({ instructions: instructions, terminator: code.blocks[block].terminator })
+        blocks.push({ instructions: instructions, terminator: code.blocks[block].terminator, lines: code.blocks[block].lines })
     }
 
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
@@ -435,7 +435,7 @@ export function foldedCopies(code: MFunctionCode): MFunctionCode {
             }
         }
 
-        blocks.push({ instructions: kept, terminator: ending })
+        blocks.push({ instructions: kept, terminator: ending, lines: block.lines })
     }
 
     if (not changed) { return code }
@@ -683,7 +683,7 @@ export function propagatedCopies(code: MFunctionCode): MFunctionCode {
             _ => {}
         }
 
-        blocks.push({ instructions: kept, terminator: ending })
+        blocks.push({ instructions: kept, terminator: ending, lines: block.lines })
     }
 
     return { name: code.name, params: code.params, floats: code.floats, blocks: blocks, slots: code.slots, panics: code.panics, results: code.results, pairs: code.pairs, aligned: code.aligned, cold: code.cold, lists: code.lists, buffers: code.buffers, steps: code.steps }
@@ -924,7 +924,7 @@ function hoistFrom(mut hoisting: Hoisting, head: int, last: int, origins: int[][
     }
 
     immut entering = hoisting.blocks[entry]
-    hoisting.blocks[entry] = { instructions: entering.instructions + loads, terminator: entering.terminator }
+    hoisting.blocks[entry] = { instructions: entering.instructions + loads, terminator: entering.terminator, lines: entering.lines }
 
     for block in range(count) {
         if ((block < head or block > last) and not attached[block]) { continue }
@@ -933,7 +933,7 @@ function hoistFrom(mut hoisting: Hoisting, head: int, last: int, origins: int[][
 
         if (coldOf(cold, block)) {
             # Back into the loop: the words again (the slow path may have made another list).
-            if (successorsOf(each.terminator).any((next) => next >= head and next <= last)) { hoisting.blocks[block] = { instructions: each.instructions + loads, terminator: each.terminator } }
+            if (successorsOf(each.terminator).any((next) => next >= head and next <= last)) { hoisting.blocks[block] = { instructions: each.instructions + loads, terminator: each.terminator, lines: each.lines } }
 
             continue
         }
@@ -966,7 +966,7 @@ function hoistFrom(mut hoisting: Hoisting, head: int, last: int, origins: int[][
             }
         }
 
-        hoisting.blocks[block] = { instructions: instructions, terminator: each.terminator }
+        hoisting.blocks[block] = { instructions: instructions, terminator: each.terminator, lines: each.lines }
     }
 }
 

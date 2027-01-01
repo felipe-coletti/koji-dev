@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+-   The executables and objects of Linux tell debuggers, profilers and disassemblers the lines of the source of their code (DWARF): gdb stops at a line of Koji and steps line by line; addr2line and `objdump -l` show the lines of the code. The lines change no code: the compiler is the same, byte for byte, with them and without them (`KOJI_LINES=off`).
+
 ### Changed
 
 -   In the symbols of an executable or an object, for debuggers, profilers and disassemblers, the top-level code of a program is `top-level code`, no longer a second `main` beside C's entry; the entry of an executable that Koji links itself is `_start`, which it lacked.

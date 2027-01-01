@@ -19,19 +19,19 @@ import { steppedLoops } from 'mirsteps.kj'
 import { coveredChecks, groupedChecks, signedComparisons, boundedSteps } from 'mirchecks.kj'
 import { versionedLoops, unrolledLoops } from 'mirloops.kj'
 import { laneRounds } from 'mirlanes.kj'
-import { Ty, IrProgram, IrExtern, IrForC } from 'ir.kj'
+import { Ty, IrProgram, IrExtern, IrForC, lineFile } from 'ir.kj'
 import { globalsSeen } from 'globals.kj'
 import { borrowedParams, constantGlobals } from 'borrow.kj'
 import { inlineSmall, targetPlatform } from 'inline.kj'
 import { scalarRecords } from 'scalars.kj'
 import { reachableFunctions } from 'target.kj'
 import { mirRefusal, lowerMir, MirContext } from 'mirlower.kj'
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, mirText, threadBytes, threadErrno, threadHeap, threadPreempt, threadsMost } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedLine, mirText, separatedLines, threadBytes, threadErrno, threadHeap, threadPreempt, threadsMost } from 'mir.kj'
 import { MBuilder, builder } from 'mircode.kj'
 import { allocate } from 'mirregs.kj'
 import { emitX64, x64Registers } from 'x64.kj'
 import { emitA64, a64Registers } from 'a64.kj'
-import { ObjectRelocation, ObjectSymbol } from 'objects.kj'
+import { ObjectLine, ObjectRelocation, ObjectSymbol } from 'objects.kj'
 import { environmentAccess, errnoFunction, kernelCalls, objectOf, ownCalls, ownEntry, sleepsInMilliseconds, stackLimitsInThread, systemName, targetArm, threadAdapters, variadicsOnStack, windowsCalls } from 'systems.kj'
 import { ThroughTable, FromFunction, FromCFunction, FromEntry } from 'platform.kj'
 import system
@@ -79,6 +79,10 @@ type Native = {
     # The `blocking` functions of foreign blocks called: the places of their jobs' code.
     trampolines: Map[string, int]
     trampolineUses: Relocation[]
+    # Where the code of each line starts (`ObjectFile.lines`).
+    lines: ObjectLine[]
+    # Those of the function `emitCode` put in last, by its own offsets and its files.
+    emittedLines: EmittedLine[]
     # Whether the object is for arm64, else x86-64 (what differs by system: systems.kj).
     arm: boolean
     # For each function, the globals it may see (globals.kj).
@@ -99,7 +103,7 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
 
     mut native: Native = {
         program: program, code: [], rodata: [], data: [], bss: 0, relocations: [], dataRelocations: [], uses: [], starts: [], texts: [:], words: [:], strings: [], globals: [], records: [],
-        trampolines: [:], trampolineUses: [], seen: globalsSeen(program), borrowed: borrowedParams(program), constants: constantGlobals(program), trampolineStart: 0, arm: targetArm()
+        trampolines: [:], trampolineUses: [], lines: [], emittedLines: [], seen: globalsSeen(program), borrowed: borrowedParams(program), constants: constantGlobals(program), trampolineStart: 0, arm: targetArm()
     }
 
     # The strings of the program: blocks of strings that are never freed (their count of
@@ -284,7 +288,7 @@ export function generateNative(given: IrProgram): Result[byte[], string] {
     }
 
     # The object of the system: ELF, Mach-O or COFF.
-    return Ok(objectOf({ arm: native.arm, code: native.code, rodata: native.rodata, data: native.data, bss: native.bss, symbols: objectSymbols(native, extras, exported), relocations: objectRelocations(native) }))
+    return Ok(objectOf({ arm: native.arm, code: native.code, rodata: native.rodata, data: native.data, bss: native.bss, symbols: objectSymbols(native, extras, exported), relocations: objectRelocations(native), lines: native.lines }))
 }
 
 # A symbol of the object that others link to: its name, place and size in the code.
@@ -1581,7 +1585,7 @@ function Native.pointerToData(mut self, at: int, target: int) {
 function Native.generateMir(mut self, id: int) {
     immut routine = self.program.functions[id]
     immut preemptible = routine.file != 'task' and not self.program.library
-    immut context: MirContext = { globals: self.globals, strings: self.strings, records: self.records, borrowed: self.borrowed, constants: self.constants, seen: self.seen }
+    immut context: MirContext = { globals: self.globals, strings: self.strings, records: self.records, borrowed: self.borrowed, constants: self.constants, seen: self.seen, lines: system.env('KOJI_LINES') != Some('off') }
     immut code = lowerMir(self.program, id, context, preemptible)
 
     # KOJI_MIR_DUMP=name: the machine IR of the function `name`, printed.
@@ -1590,17 +1594,29 @@ function Native.generateMir(mut self, id: int) {
             print(line)
         }
     }
-    self.starts.push(self.emitCode(code))
+
+    immut start = self.emitCode(code)
+    self.starts.push(start)
+
+    for i in range(self.emittedLines.length()) {
+        immut each = self.emittedLines[i]
+        immut index = each.line / lineFile
+        immut file = if (index == 0) { routine.file } else { routine.files[index - 1] }
+        # The start of the function (its frame) goes with its first line.
+        self.startLine(if (i == 0) { start } else { start + each.at }, file, each.line % lineFile)
+    }
 }
 
 # A function of the machine IR, its registers allocated and encoded, put in the object: its code, its
 # relocations, its calls of functions of the program and its texts. Where it starts.
 function Native.emitCode(mut self, given: MFunctionCode): int {
-    immut code = placedColdBlocks(laneRounds(unrolledLoops(versionedLoops(steppedLoops(unreadValues(boundedSteps(propagatedCopies(hoistedLoads(reusedLoads(reachedBlocks(foldedCopies(groupedChecks(coveredChecks(joinedBlocks(signedComparisons(sharedValues(given)))), not self.arm)))))))))))))
+    immut code = placedColdBlocks(laneRounds(unrolledLoops(versionedLoops(steppedLoops(unreadValues(boundedSteps(propagatedCopies(hoistedLoads(reusedLoads(reachedBlocks(foldedCopies(groupedChecks(coveredChecks(joinedBlocks(signedComparisons(sharedValues(separatedLines(given))))), not self.arm)))))))))))))
     immut emitted = if (self.arm) { emitA64(code, allocate(code, a64Registers), variadicsOnStack()) } else { emitX64(code, allocate(code, x64Registers), windowsCalls()) }
     immut start = self.code.length()
 
+    self.noLine()
     append(mut self.code, emitted.code)
+    self.emittedLines = emitted.lines
 
     for relocation in emitted.relocations {
         # The code of the job of a function that blocks (see `trampolineCode`).
@@ -1648,8 +1664,29 @@ function Native.relocation(mut self, symbol: string, kind: int, addend: int) {
 }
 
 function Native.bytes(mut self, values: int[]) {
+    self.noLine()
+
     for each in values {
         self.code.push(byte(each))
+    }
+}
+
+# The code from here on is of no line (DWARF's line 0) until one starts: code the compiler writes
+# itself goes with no function of the source.
+function Native.noLine(mut self) {
+    immut last = self.lines.length() - 1
+
+    if (last < 0 or self.lines[last].line != 0) { self.startLine(self.code.length(), '', 0) }
+}
+
+# A line that starts at `at`, in place of one that started there with no code.
+function Native.startLine(mut self, at: int, file: string, line: int) {
+    immut last = self.lines.length() - 1
+
+    if (last >= 0 and self.lines[last].at == at) {
+        self.lines[last] = { at: at, file: file, line: line }
+    } else {
+        self.lines.push({ at: at, file: file, line: line })
     }
 }
 

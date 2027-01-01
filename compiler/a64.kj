@@ -11,7 +11,7 @@
 # (`a64Registers`). The frame: x29 and x30 at x29, then below it the registers kept that the
 # function uses, its slots and the slots of the spilled values, its size a multiple of 16.
 
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, Emitted, threadPreempt, isLaneOperation } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, EmittedLine, Emitted, threadPreempt, isLaneOperation } from 'mir.kj'
 import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt } from 'mirregs.kj'
 import { putInt32At } from 'bytes.kj'
 
@@ -50,6 +50,7 @@ type Emitter = {
     code: MFunctionCode
     allocation: Allocation
     out: byte[]
+    lines: EmittedLine[]
     relocations: EmittedRelocation[]
     calls: EmittedUse[]
     texts: EmittedText[]
@@ -76,7 +77,7 @@ type Emitter = {
 # With `apple`, the convention of macOS: the arguments after the fixed ones of a variadic function on
 # the stack.
 export function emitA64(code: MFunctionCode, allocation: Allocation, apple: boolean): Emitted {
-    mut self: Emitter = { apple: apple, code: code, allocation: allocation, out: [], relocations: [], calls: [], texts: [], slots: [], spills: [], frame: 0, blockAt: [], jumps: [], panicJumps: [], position: 0, pairs: [], aligned: [], tables: [], cold: false, sweep: sweepOf(allocation, a64Registers.free, v) }
+    mut self: Emitter = { apple: apple, code: code, allocation: allocation, out: [], lines: [], relocations: [], calls: [], texts: [], slots: [], spills: [], frame: 0, blockAt: [], jumps: [], panicJumps: [], position: 0, pairs: [], aligned: [], tables: [], cold: false, sweep: sweepOf(allocation, a64Registers.free, v) }
     mut size = 8 * allocation.used.length()
 
     for bytes in code.slots {
@@ -137,6 +138,7 @@ export function emitA64(code: MFunctionCode, allocation: Allocation, apple: bool
         for index in range(each.instructions.length()) {
             self.position = positionOf(allocation, block, index)
             immut instruction = each.instructions[index]
+            self.markLines(each.lines, index, false)
 
             # The check of preemption that ends a block jumping elsewhere (the end of a loop)
             # branches there itself when the task goes on.
@@ -155,6 +157,7 @@ export function emitA64(code: MFunctionCode, allocation: Allocation, apple: bool
         }
 
         self.position = positionOf(allocation, block, each.instructions.length())
+        self.markLines(each.lines, each.instructions.length(), true)
         self.terminator(block, each.terminator)
     }
 
@@ -179,7 +182,7 @@ export function emitA64(code: MFunctionCode, allocation: Allocation, apple: bool
         self.callExternal('koji_panic')
     }
 
-    return { code: self.out, relocations: self.relocations, calls: self.calls, texts: self.texts, words: [] }
+    return { code: self.out, lines: self.lines, relocations: self.relocations, calls: self.calls, texts: self.texts, words: [] }
 }
 
 # Where each argument (or parameter) goes by AAPCS64: a register (x0 to x7 as 0 to 7, d0 to d7 as
@@ -256,8 +259,18 @@ function Emitter.isFloat(self, value: MValue): boolean {
     }
 }
 
+# The lines of a block (`MBlock.lines`) that start at the instruction `index`, or from it on at the
+# end of the block (a pass may have taken out the instructions they were before).
+function Emitter.markLines(mut self, lines: int[], index: int, end: boolean) {
+    for i in range(0, lines.length(), 2) {
+        if (lines[i] == index or (end and lines[i] > index)) { self.lines.push({ at: self.out.length(), line: lines[i + 1] }) }
+    }
+}
+
 function Emitter.instruction(mut self, instruction: MInstruction) {
     match (instruction) {
+        # Out of the instructions before the passes (`separatedLines`).
+        MLine(_) => {}
         MMove(dest, value) => {
             if (self.code.floats[dest]) {
                 immut source = self.floatRegister(value, v)
