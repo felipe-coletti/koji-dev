@@ -762,6 +762,16 @@ export function linkExecutable(objects: byte[][], libraries: string[], provided:
         }
     }
 
+    # `_start`, which no object defines: the code this linker writes first (STB_GLOBAL, STT_FUNC).
+    putInt32(mut symtab, strtab.length())
+    append(mut strtab, bytesOf('_start'))
+    strtab.push(0)
+    symtab.push(byte(0x12))
+    symtab.push(0)
+    putBytes(mut symtab, sectionNumbers['text'], 2)
+    putWord(mut symtab, base + textAt)
+    putWord(mut symtab, startSize)
+
     # The file: the first segment, the code, the constants, the data, then the tables for tools.
     mut out: byte[] = []
     putZeros(mut out, dataAt + (dataEnd - dataAt))

@@ -7,7 +7,7 @@ global g1: Bool # ready
 global g2: Bool # empty
 global g3: Int # attempts
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Str
     local l1: Bool
     local l2: Bool
@@ -80,7 +80,7 @@ function f0 main(): Void
     branch l6, b13, b14
 ==== examples/comments.kj
 
-function f0 main(): Void
+function f0 top-level code(): Void
   b0:
     return
 ==== examples/condition.kj
@@ -88,7 +88,7 @@ string s0 = "x is greater than 5."
 string s1 = "x isn't greater than 5."
 global g0: Int # x
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Bool
   b0:
     g0 = 10
@@ -110,7 +110,7 @@ global g3: Float # x
 global g4: Float # y
 global g5: Float # z
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Decimal
     local l1: Str
     local l2: Str
@@ -167,7 +167,7 @@ record r0 environment
     {} ()
 global g0: Function([Int], Int) # double
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Function([Int], Int)
     local l1: Int
     local l2: Str
@@ -210,7 +210,7 @@ function f2 anonymous function(l0: Record(0), l1: Int): Int
 string s0 = "Hello, World!"
 global g0: Str # text
 
-function f0 main(): Void
+function f0 top-level code(): Void
   b0:
     g0 = s0
     koji_unsafe_mark_shared([Value(Global(0))])
@@ -388,7 +388,7 @@ record r8 Result[decimal, ParseError]
 global g0: Bool # koji:core initialized
 global g1: Record(0) # name
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Record(0)
     local l1: Record(0)
     local l2: Int
@@ -3882,7 +3882,7 @@ function f52 maxOf(l0: Int, l1: Int): Int
 string s0 = "Result: "
 global g0: Int # result
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Str
     local l1: Str
   b0:
@@ -3896,7 +3896,7 @@ string s0 = "Hello, World!"
 global g0: Str # text
 global g1: List(Int) # list
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Int
     local l1: Str
     local l2: List(Int)
@@ -3941,7 +3941,7 @@ global g2: Decimal # pi
 global g3: Decimal # e
 global g4: Float # largestFloat
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Int
     local l1: Str
     local l2: Decimal
@@ -4627,7 +4627,7 @@ record r0 Shape
     Rectangle (width: Decimal, height: Decimal)
 global g0: List(Record(0)) # shapes
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Record(0)
     local l1: Record(0)
     local l2: List(Record(0))
@@ -4731,7 +4731,7 @@ record r0 Product
 global g0: Map(Str, Str) # translations
 global g1: Str # label
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Map(Str, Str)
     local l1: Int
     local l2: Str
@@ -4831,7 +4831,7 @@ error: type error: lib/shapes.kj:17:27: operator '*' cannot be applied to decima
 record r0 environment
     {} ()
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Int
     local l1: Str
   b0:
@@ -4855,7 +4855,7 @@ function f2 inner(l0: Record(0)): Int
     return 1
 ==== test/ir/cases.txt #1
 
-function f0 main(): Void
+function f0 top-level code(): Void
   b0:
     call f1()
     return
@@ -4868,7 +4868,7 @@ error: type error: case2.kj:4:11: 'apply' has 'mut' or 'take' parameters and can
 ==== test/ir/cases.txt #3
 global g0: Int # x
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Int
     local l1: Str
   b0:
@@ -4887,7 +4887,7 @@ function f0 main(): Void
 ==== test/ir/cases.txt #4
 global g0: Int # total
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: List(Int)
     local l1: List(Int)
     local l2: Int
@@ -5093,7 +5093,7 @@ record r9 Result[decimal, ParseError]
 global g0: Bool # koji:core initialized
 global g1: Record(0) # p
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Int
     local l1: Record(0)
     local l2: Int
@@ -8599,7 +8599,7 @@ record r0 Option[int]
     None ()
 global g0: Map(Str, Int) # m
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Map(Str, Int)
     local l1: List(Str)
     local l2: Str
@@ -8647,7 +8647,7 @@ function f0 main(): Void
 string s0 = " "
 global g0: Set(Int) # s
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: List(Int)
     local l1: Set(Int)
     local l2: Bool
@@ -8687,7 +8687,7 @@ record r1 Option[int]
     None ()
 global g0: List(Int) # items
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: List(Int)
     local l1: Function([Int, Int], Bool)
     local l2: Record(1)
@@ -8755,7 +8755,7 @@ record r0 environment
 global g0: Function([Int], Int) # f
 global g1: Function([Int], Int) # g
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Function([Int], Int)
     local l1: Int
     local l2: Str
@@ -8779,7 +8779,7 @@ function f1 anonymous function(l0: Record(0), l1: Int): Int
 record r0 environment
     {} (n: Int)
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Function([Int], Int)
     local l1: Int
     local l2: Str
@@ -8817,7 +8817,7 @@ record r2 environment
     {} ()
 global g0: Record(0) # r
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Record(0)
     local l1: Function([Str], Int)
     local l2: Record(0)
@@ -9030,7 +9030,7 @@ record r10 Result[int, E]
 global g0: Bool # koji:core initialized
 global g1: Record(1) # r
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Record(1)
     local l1: Record(1)
     local l2: Int
@@ -12689,7 +12689,7 @@ record r10 Result[decimal, ParseError]
     Err (error: Record(1))
 global g0: Bool # koji:core initialized
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Record(2)
     local l1: Str
     local l2: Record(2)
@@ -16197,7 +16197,7 @@ record r2 Option[decimal]
     Some (value: Decimal)
     None ()
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: List(Int)
     local l1: Record(0)
     local l2: Str
@@ -16289,7 +16289,7 @@ record r1 Pair[string, int]
     {} (a: Str, b: Int)
 global g0: Record(0) # p
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Int
     local l1: Str
     local l2: Record(0)
@@ -16328,7 +16328,7 @@ global g0: Record(0) # a
 global g1: Record(0) # b
 global g2: List(Record(0)) # cs
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Record(0)
     local l1: Record(0)
     local l2: Record(0)
@@ -16614,7 +16614,7 @@ global g6: Decimal # e
 global g7: Float # largestFloat
 global g8: Int # unixEpoch
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Decimal
     local l1: Record(1)
     local l2: Str
@@ -22031,7 +22031,7 @@ global g16: Int # lowerClass
 global g17: Int # numberClass
 global g18: Int # largest
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Record(2)
     local l1: Str
     local l2: Record(1)
@@ -36002,7 +36002,7 @@ global g4: Record(24) # os
 global g5: Record(25) # architecture
 global g6: Record(15) # executableKnown
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Bool
     local l1: Str
     local l2: List(Str)
@@ -43707,7 +43707,7 @@ global g7: Decimal # pi
 global g8: Decimal # e
 global g9: Float # largestFloat
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Str
     local l1: Int
     local l2: Bool
@@ -49483,7 +49483,7 @@ record r8 Result[decimal, ParseError]
 global g0: Bool # koji:core initialized
 global g1: Char # c
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Bool
     local l1: Str
     local l2: Bool
@@ -53208,7 +53208,7 @@ record r8 Result[decimal, ParseError]
 global g0: Bool # koji:core initialized
 global g1: Str # text
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: List(Char)
     local l1: List(Char)
     local l2: Int
@@ -56780,7 +56780,7 @@ string s5 = "u{1}"
 global g0: Int # x
 global g1: Str # y
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Str
     local l1: Int
     local l2: Bool
@@ -57007,7 +57007,7 @@ record r8 Result[decimal, ParseError]
     Err (error: Record(4))
 global g0: Bool # koji:core initialized
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Record(7)
     local l1: Str
   b0:
@@ -60471,7 +60471,7 @@ function f52 maxOf(l0: Int, l1: Int): Int
 ==== test/ir/cases.txt #25
 string s0 = "stop"
 
-function f0 main(): Void
+function f0 top-level code(): Void
   b0:
     koji_std_panic([Value(Str(0)), Location(1)])
     unreachable
@@ -60479,7 +60479,7 @@ function f0 main(): Void
 string s0 = " "
 global g0: Int # g
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Int
     local l1: Str
     local l2: Int
@@ -60837,7 +60837,7 @@ global g5: Record(24) # os
 global g6: Record(25) # architecture
 global g7: Record(15) # executableKnown
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Str
     local l1: Str
     local l2: Str
@@ -68374,7 +68374,7 @@ string s0 = " "
 global g0: Int # x
 global g1: List(Int) # flags
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Int
     local l1: Int
     local l2: Int
@@ -68672,7 +68672,7 @@ global g0: Bool # json initialized
 global g1: Bool # koji:core initialized
 global g2: Set(Str) # seen
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: List(Str)
     local l1: Set(Str)
     local l2: List(Int)
@@ -74695,7 +74695,7 @@ function f84 twice(l0: Record(22), l1: Int): Int
 record r0 environment
     {} ()
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Int
     local l1: Str
   b0:
@@ -74753,7 +74753,7 @@ global g3: Decimal # pi
 global g4: Decimal # e
 global g5: Float # largestFloat
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: Decimal
     local l1: Decimal
     local l2: Decimal
@@ -75478,7 +75478,7 @@ string s5 = "values[0] < values[1]"
 string s6 = "not (5 in values)"
 global g0: List(Int) # values
 
-function f0 main(): Void
+function f0 top-level code(): Void
     local l0: List(Int)
     local l1: Int
     local l2: Bool

@@ -1520,7 +1520,9 @@ function Lowerer.lowerModuleBody(mut self): Result[void, string] {
     }
 
     builder.terminate(ReturnT(None))
-    immut name = if (module.init == 0) { 'main' } else { `${self.file} (module)` }
+    # The program's, not `main`, which is C's entry (native.kj): a name with a space is no function
+    # of Koji or C. A library (the runtime) is no program: its first module is named as the others.
+    immut name = if (module.init == 0 and module.path != 'std:library') { 'top-level code' } else { `${self.file} (module)` }
     self.functions[module.init] = Some(builder.finish(name, self.file, 0, []))
     return Ok()
 }

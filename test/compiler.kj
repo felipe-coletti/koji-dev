@@ -838,6 +838,30 @@ test 'koji_links_executables_itself' {
     assert(ran.status == 0, ran.stderr)
 }
 
+# The symbols of an executable name each piece of its code, for debuggers, profilers and
+# disassemblers: one `_start` (which the linker writes), one `main` (C's entry) and the program's
+# top-level code, apart from both.
+test 'koji_names_its_symbols' {
+    if (not onLinuxX64 or not available('nm')) { return }
+
+    immut executable = built('symbols', 'print(1)\n', ['KOJI_LINKER': 'koji'])
+    immut listed = finish(system.command('nm', [executable]))
+    assert(listed.status == 0, listed.stderr)
+    mut starts = 0
+    mut mains = 0
+    mut programs = 0
+
+    for line in listed.stdout.split('\n') {
+        if (line.endsWith(' T _start')) { starts += 1 }
+
+        if (line.endsWith(' T main')) { mains += 1 }
+
+        if (line.endsWith(' t top-level code')) { programs += 1 }
+    }
+
+    assert(starts == 1 and mains == 1 and programs == 1, `${starts} _start, ${mains} main, ${programs} top-level code`)
+}
+
 # An archive of GNU `ar` whose members have names longer than 15 characters keeps them in a table
 # named `//`, which Koji's linker skips (it is no object): the runtime library, made again so,
 # links a program.

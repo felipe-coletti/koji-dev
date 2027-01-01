@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+-   In the symbols of an executable or an object, for debuggers, profilers and disassemblers, the top-level code of a program is `top-level code`, no longer a second `main` beside C's entry; the entry of an executable that Koji links itself is `_start`, which it lacked.
+
 ## 0.7.0 (preview)
 
 ### Changed
