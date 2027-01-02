@@ -222,7 +222,7 @@ function foldedKnown(given: IrFunction): Folded {
         }
 
         if (rewrote or taken) {
-            routine.blocks[block] = { instructions: instructions, terminator: terminator }
+            routine.blocks[block] = { instructions: instructions, terminator: terminator, lines: routine.blocks[block].lines }
             changed = true
         }
     }
@@ -263,8 +263,8 @@ function threadedThrough(given: IrFunction): IrFunction {
         match (known.get(condition)) {
             Some(BoolFact(value)) => {
                 immut destinations = successors(routine.blocks[next].terminator)
-                routine.blocks.push({ instructions: copies, terminator: GotoT(if (value) { destinations[0] } else { destinations[1] }) })
-                routine.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: GotoT(routine.blocks.length() - 1) }
+                routine.blocks.push({ instructions: copies, terminator: GotoT(if (value) { destinations[0] } else { destinations[1] }), lines: [] })
+                routine.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: GotoT(routine.blocks.length() - 1), lines: routine.blocks[block].lines }
             }
             _ => {}
         }
@@ -405,7 +405,7 @@ function withoutDeadValues(given: IrFunction): IrFunction {
 
     # The blocks the entry does not reach read nothing.
     for block in range(routine.blocks.length()) {
-        if (not reached[block]) { routine.blocks[block] = { instructions: [], terminator: UnreachableT } }
+        if (not reached[block]) { routine.blocks[block] = { instructions: [], terminator: UnreachableT, lines: [] } }
     }
 
     mut removed = true
@@ -451,7 +451,7 @@ function withoutDeadValues(given: IrFunction): IrFunction {
                 kept.push(instruction)
             }
 
-            routine.blocks[block] = { instructions: kept, terminator: routine.blocks[block].terminator }
+            routine.blocks[block] = { instructions: kept, terminator: routine.blocks[block].terminator, lines: routine.blocks[block].lines }
         }
     }
 

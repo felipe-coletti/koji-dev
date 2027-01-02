@@ -176,6 +176,10 @@ export type Terminator = {
 export type IrBlock = {
     instructions: Instruction[]
     terminator: Terminator
+    # Where the statements start, for debuggers (see `MBlock.lines`): the index of an instruction,
+    # then the line (as `IrFunction.files` counts them), for each. The passes do not read them, so
+    # that the lines change no code.
+    lines: int[]
 }
 
 export type IrLocal = {
@@ -592,6 +596,26 @@ export function programText(program: IrProgram): string[] {
     }
 
     return lines
+}
+
+# The marks of lines (see `IrBlock.lines`) of the instructions from `start` to `end`, their indices
+# moved by `by`.
+export function shiftedLines(lines: int[], start: int, end: int, by: int): int[] {
+    mut result: int[] = []
+
+    for i in range(0, lines.length(), 2) {
+        if (lines[i] >= start and lines[i] < end) {
+            result.push(lines[i] + by)
+            result.push(lines[i + 1])
+        }
+    }
+
+    return result
+}
+
+# The marks of lines of two blocks made one, the second after the first.
+export function joinedLines(first: IrBlock, second: IrBlock): int[] {
+    return first.lines + shiftedLines(second.lines, 0, second.instructions.length() + 1, first.instructions.length())
 }
 
 # The lines of a file other than the function's own are counted from a multiple of this (see

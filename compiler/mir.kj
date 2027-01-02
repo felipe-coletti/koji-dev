@@ -116,6 +116,9 @@ export type MInstruction = {
     # A reference less, the last one freeing the value (koji_<kind>_free; a record by its type),
     # which keeps every register like MPreempt.
     MRelease(value: MValue, kind: string)
+    # Where the code of a line of the source starts (as `IrFunction` counts the lines of its files):
+    # no code, for debuggers (`.debug_line`).
+    MLine(line: int)
 }
 
 export type MTerminator = {
@@ -131,6 +134,11 @@ export type MTerminator = {
 export type MBlock = {
     instructions: MInstruction[]
     terminator: MTerminator
+    # Where the code of each line starts, out of the instructions (`separatedLines`): the index of
+    # an instruction, then the line (as `IrFunction.files` counts them), for each. The passes that
+    # take instructions out or put others in leave them as they are: a line may start a few
+    # instructions off, never change the code.
+    lines: int[]
 }
 
 # A panic of a check: where (the text of its place) and what.
@@ -325,6 +333,7 @@ function instructionText(instruction: MInstruction, code: MFunctionCode): string
             `${written.join(', ')} = machine ${op} ${read.join(', ')}`
         }
         MRetain(value) => `retain ${valueText(value, code)}`
+        MLine(line) => if (line >= 4294967296) { `line ${line % 4294967296} of file ${line / 4294967296}` } else { `line ${line}` }
         MRelease(value, kind) => `release ${kind} ${valueText(value, code)}`
     }
 }
@@ -393,12 +402,44 @@ export type EmittedWord = {
     kind: int
 }
 
+# Where the code of a line starts (`MLine`).
+export type EmittedLine = {
+    at: int
+    line: int
+}
+
 export type Emitted = {
     code: byte[]
+    lines: EmittedLine[]
     relocations: EmittedRelocation[]
     calls: EmittedUse[]
     texts: EmittedText[]
     words: EmittedWord[]
+}
+
+# The code with its marks of lines (`MLine`) out of the instructions, in the blocks' `lines`: the
+# passes and the allocator see no mark, so that the lines change no code.
+export function separatedLines(code: MFunctionCode): MFunctionCode {
+    mut result = code
+
+    for block in range(code.blocks.length()) {
+        mut kept: MInstruction[] = []
+        mut lines: int[] = []
+
+        for instruction in code.blocks[block].instructions {
+            match (instruction) {
+                MLine(line) => {
+                    lines.push(kept.length())
+                    lines.push(line)
+                }
+                _ => kept.push(instruction)
+            }
+        }
+
+        result.blocks[block] = { instructions: kept, terminator: code.blocks[block].terminator, lines: lines }
+    }
+
+    return result
 }
 
 # Whether a block is cold (run rarely: a panic, a slow path), with no mark meaning it is not.

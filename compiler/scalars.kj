@@ -217,7 +217,7 @@ function scalarsIn(program: IrProgram, flat: boolean[], slots: Ty[][], routine: 
             }
         }
 
-        result.blocks[block] = { instructions: instructions, terminator: routine.blocks[block].terminator }
+        result.blocks[block] = { instructions: instructions, terminator: routine.blocks[block].terminator, lines: routine.blocks[block].lines }
     }
 
     return result

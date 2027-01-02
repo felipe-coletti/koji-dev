@@ -13,7 +13,7 @@
 # hold a reference at each point is known (`held`): only those are released; a local held where
 # paths meet is set to none at the end of the paths where it is not.
 
-import { Ty, Operand, Place, Target, Instruction, Terminator, IrFunction, IrProgram, StdArg, isManaged, itemOf, tyText, lineText } from 'ir.kj'
+import { Ty, Operand, Place, Target, Instruction, Terminator, IrFunction, IrProgram, StdArg, isManaged, itemOf, tyText, lineText, lineFile } from 'ir.kj'
 import { MValue, MAddress, MCallee, MInstruction, MTerminator, MBlock, MPanic, MFunctionCode, MStep, threadHeap } from 'mir.kj'
 import { liveness, defs, uses, terminatorUses, successors, targetReads } from 'liveness.kj'
 import { addBit, removeBit, hasBit, bitMembers } from 'bits.kj'
@@ -36,6 +36,9 @@ export type MirContext = {
     constants: boolean[]
     # The globals each function may see (globals.kj).
     seen: Set[int][]
+    # Whether the code marks its lines (`MLine`), which KOJI_LINES=off leaves out: the code is
+    # the same either way, which a test checks.
+    lines: boolean
 }
 
 # The values of one word of no references: ints, booleans, chars, bytes and floats.
@@ -658,7 +661,7 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
     }
 
     for _ in routine.blocks {
-        self.blocks.push({ instructions: [], terminator: MUnreachable })
+        self.blocks.push({ instructions: [], terminator: MUnreachable, lines: [] })
     }
 
     immut heldIn = self.heldAtBlocks()
@@ -702,9 +705,31 @@ export function lowerMir(program: IrProgram, id: int, context: MirContext, preem
         }
 
         immut instructions = routine.blocks[block].instructions
+        # The line of the code so far in the block, marked (`MLine`) where an instruction of
+        # another one starts; the others, with no line of their own, go with the one before.
+        mut marked = -1
+        immut statements = routine.blocks[block].lines
+        # The next mark of a statement (`IrBlock.lines`, in the order of the instructions).
+        mut next = 0
 
         for position in range(instructions.length()) {
             self.position = position
+
+            mut statement = -1
+
+            while (next < statements.length() and statements[next] <= position) {
+                if (statements[next] == position) { statement = statements[next + 1] }
+
+                next += 2
+            }
+
+            # The line of the statement that starts here, then that of the instruction.
+            for line in [statement, lineOf(instructions[position])] {
+                if (self.context.lines and line > 0 and line % lineFile != 0 and line != marked) {
+                    self.current.push(MLine(line))
+                    marked = line
+                }
+            }
 
             for k in range(self.alone.prepared[block].length()) {
                 if (self.alone.prepared[block][k].at == position) {
@@ -1355,7 +1380,7 @@ function Lowering.sizedSlot(mut self, bytes: int): int {
 # A new block of the machine IR (after those of the IR): its number. It goes after the block of
 # the IR it continues (see `ordered`).
 function Lowering.newBlock(mut self): int {
-    self.blocks.push({ instructions: [], terminator: MUnreachable })
+    self.blocks.push({ instructions: [], terminator: MUnreachable, lines: [] })
     self.owners.push(self.block)
     return self.blocks.length() - 1
 }
@@ -1363,7 +1388,7 @@ function Lowering.newBlock(mut self): int {
 # A new block rarely run (a panic, a slow path): it goes after those of the block of the IR (not at
 # the end of the function, so that the values it reads are not alive across the rest of it).
 function Lowering.coldBlock(mut self): int {
-    self.blocks.push({ instructions: [], terminator: MUnreachable })
+    self.blocks.push({ instructions: [], terminator: MUnreachable, lines: [] })
     self.owners.push(-2 - self.block)
     return self.blocks.length() - 1
 }
@@ -1433,7 +1458,7 @@ function Lowering.ordered(self, order: int[]): MBlock[] {
             }
             other => other
         }
-        blocks.push({ instructions: block.instructions, terminator: ending })
+        blocks.push({ instructions: block.instructions, terminator: ending, lines: block.lines })
     }
 
     return blocks
@@ -1457,7 +1482,7 @@ function Lowering.startPiece(mut self, block: int) {
 }
 
 function Lowering.endPiece(mut self, terminator: MTerminator) {
-    self.blocks[self.piece] = { instructions: self.current, terminator: terminator }
+    self.blocks[self.piece] = { instructions: self.current, terminator: terminator, lines: [] }
 }
 
 # The locals that may hold a reference at the start of each block (forwards over the blocks: see
@@ -3913,6 +3938,32 @@ function elementSymbol(ty: Ty): string {
         SetTy(_) => 'koji_element_map'
         FunctionTy(_, _) => 'koji_element_closure'
         VoidTy => 'koji_element_void'
+    }
+}
+
+# The line of an instruction (as `IrFunction.files` counts them), -1 for one that has none.
+function lineOf(instruction: Instruction): int {
+    return match (instruction) {
+        UnaryIns(_, _, _, line) => line
+        BinaryIns(_, _, _, _, line) => line
+        CallIns(_, _, _, _, line) => line
+        ListGetIns(_, _, _, line) => line
+        ListSetIns(_, _, _, line) => line
+        ListPushIns(_, _, line) => line
+        ListInsertIns(_, _, _, line) => line
+        ListSortIns(_, line) => line
+        ListSliceIns(_, _, _, _, line) => line
+        FieldSetIns(_, _, _, line) => line
+        ListRemoveIns(_, _, _, line) => line
+        CallClosureIns(_, _, _, line) => line
+        ListSortByIns(_, _, line) => line
+        MapGetIns(_, _, _, line) => line
+        MapSetIns(_, _, _, line) => line
+        MapRemoveIns(_, _, _, line) => line
+        FailIns(_, line) => line
+        PrintIns(_, line) => line
+        RangeCheckIns(_, line) => line
+        _ => -1
     }
 }
 

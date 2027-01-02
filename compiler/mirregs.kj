@@ -85,6 +85,7 @@ export function readOf(instruction: MInstruction): int[] {
         }
         MPreempt => {}
         MPairs(_, _) => {}
+        MLine(_) => {}
         MMachine(_, _, args) => {
             for value in args {
                 valueRegister(value, mut found)

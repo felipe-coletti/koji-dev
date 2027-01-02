@@ -10,7 +10,7 @@
 # a function of another file keep their file (`IrFunction.files`), for the messages of its panics;
 # a function of the tasks, which are not preempted, is inlined only in its own file.
 
-import { Ty, Operand, Place, Step, Target, StdArg, Writeback, MapEntry, Instruction, Terminator, IrBlock, IrFunction, IrProgram, isManaged, lineFile } from 'ir.kj'
+import { Ty, Operand, Place, Step, Target, StdArg, Writeback, MapEntry, Instruction, Terminator, IrBlock, IrFunction, IrProgram, isManaged, lineFile, shiftedLines, joinedLines } from 'ir.kj'
 import { changes, constantGlobals } from 'borrow.kj'
 import { uses, terminatorUses, successors } from 'liveness.kj'
 import { addBit, removeBit, hasBit, liveness } from 'bits.kj'
@@ -134,11 +134,11 @@ function forSystem(routine: IrFunction, globals: Platformed, platform: int): IrF
 
     for block in range(routine.blocks.length()) {
         if (not folded.reached[block]) {
-            result.blocks[block] = { instructions: [], terminator: UnreachableT }
+            result.blocks[block] = { instructions: [], terminator: UnreachableT, lines: [] }
             continue
         }
 
-        if (folded.goes[block] >= 0) { result.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: GotoT(folded.goes[block]) } }
+        if (folded.goes[block] >= 0) { result.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: GotoT(folded.goes[block]), lines: routine.blocks[block].lines } }
     }
 
     # The comparisons with `system.os` and `system.architecture` and their tags, known: constants
@@ -176,7 +176,7 @@ function forSystem(routine: IrFunction, globals: Platformed, platform: int): IrF
             kept.push(instruction)
         }
 
-        result.blocks[block] = { instructions: kept, terminator: result.blocks[block].terminator }
+        result.blocks[block] = { instructions: kept, terminator: result.blocks[block].terminator, lines: result.blocks[block].lines }
     }
 
     # What they compared and nothing else reads: the global read, the variant made, left out.
@@ -211,7 +211,7 @@ function forSystem(routine: IrFunction, globals: Platformed, platform: int): IrF
             if (not unread) { kept.push(instruction) }
         }
 
-        result.blocks[block] = { instructions: kept, terminator: result.blocks[block].terminator }
+        result.blocks[block] = { instructions: kept, terminator: result.blocks[block].terminator, lines: result.blocks[block].lines }
     }
 
     return result
@@ -297,9 +297,9 @@ export function simplify(given: IrFunction): IrFunction {
 
             if (back) { break }
 
-            immut merged: IrBlock = { instructions: routine.blocks[block].instructions + routine.blocks[next].instructions, terminator: routine.blocks[next].terminator }
+            immut merged: IrBlock = { instructions: routine.blocks[block].instructions + routine.blocks[next].instructions, terminator: routine.blocks[next].terminator, lines: joinedLines(routine.blocks[block], routine.blocks[next]) }
             routine.blocks[block] = merged
-            routine.blocks[next] = { instructions: [], terminator: UnreachableT }
+            routine.blocks[next] = { instructions: [], terminator: UnreachableT, lines: [] }
             predecessors[next] = 0
         }
     }
@@ -357,7 +357,7 @@ export function simplify(given: IrFunction): IrFunction {
             BranchT(LocalOp(condition), thenBlock, elseBlock) if (condition >= routine.params and reads[condition] == 1 and writes[condition] == 1) => {
                 match (instructions[instructions.length() - 1]) {
                     UnaryIns(written, 'Not', value, _) if (written == condition) => {
-                        routine.blocks[block] = { instructions: instructions[0..instructions.length() - 1], terminator: BranchT(value, elseBlock, thenBlock) }
+                        routine.blocks[block] = { instructions: instructions[0..instructions.length() - 1], terminator: BranchT(value, elseBlock, thenBlock), lines: routine.blocks[block].lines }
                         reads[condition] = 0
                     }
                     _ => {}
@@ -393,7 +393,7 @@ export function simplify(given: IrFunction): IrFunction {
             position += 1
         }
 
-        routine.blocks[block] = { instructions: kept, terminator: routine.blocks[block].terminator }
+        routine.blocks[block] = { instructions: kept, terminator: routine.blocks[block].terminator, lines: routine.blocks[block].lines }
     }
 
     return laidOut(routine)
@@ -498,7 +498,7 @@ function deadCopies(given: IrFunction): IrFunction {
             back -= 1
         }
 
-        routine.blocks[block] = { instructions: ordered, terminator: routine.blocks[block].terminator }
+        routine.blocks[block] = { instructions: ordered, terminator: routine.blocks[block].terminator, lines: routine.blocks[block].lines }
     }
 
     return routine
@@ -521,7 +521,7 @@ function retargeted(given: IrFunction): IrFunction {
                 BranchT(LocalOp(condition), thenBlock, elseBlock) => {
                     match (instructions[instructions.length() - 1]) {
                         CopyIns(LocalPlace(dest), LocalOp(source)) if (dest == condition and source != condition) => {
-                            routine.blocks[block] = { instructions: instructions, terminator: BranchT(LocalOp(source), thenBlock, elseBlock) }
+                            routine.blocks[block] = { instructions: instructions, terminator: BranchT(LocalOp(source), thenBlock, elseBlock), lines: routine.blocks[block].lines }
                         }
                         _ => {}
                     }
@@ -536,7 +536,7 @@ function retargeted(given: IrFunction): IrFunction {
             other => other
         }
 
-        if (ending != routine.blocks[block].terminator) { routine.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: ending } }
+        if (ending != routine.blocks[block].terminator) { routine.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: ending, lines: routine.blocks[block].lines } }
     }
 
     return routine
@@ -582,7 +582,7 @@ function knownThreaded(given: IrFunction): IrFunction {
                         }
 
                         if (plain) {
-                            routine.blocks[block] = { instructions: routine.blocks[block].instructions + routine.blocks[next].instructions, terminator: routine.blocks[next].terminator }
+                            routine.blocks[block] = { instructions: routine.blocks[block].instructions + routine.blocks[next].instructions, terminator: routine.blocks[next].terminator, lines: joinedLines(routine.blocks[block], routine.blocks[next]) }
                             continue
                         }
                     }
@@ -655,14 +655,14 @@ function knownThreaded(given: IrFunction): IrFunction {
             match (known.get(again)) {
                 Some(value) => {
                     immut destinations = successors(routine.blocks[next].terminator)
-                    routine.blocks.push({ instructions: copies, terminator: GotoT(if (value) { destinations[0] } else { destinations[1] }) })
+                    routine.blocks.push({ instructions: copies, terminator: GotoT(if (value) { destinations[0] } else { destinations[1] }), lines: [] })
                     targets[side] = routine.blocks.length() - 1
                 }
                 None => {}
             }
         }
 
-        routine.blocks[block] = { instructions: instructions, terminator: BranchT(LocalOp(condition), targets[0], targets[1]) }
+        routine.blocks[block] = { instructions: instructions, terminator: BranchT(LocalOp(condition), targets[0], targets[1]), lines: routine.blocks[block].lines }
     }
 
     return routine
@@ -758,7 +758,7 @@ function propagated(given: IrFunction): IrFunction {
             ReturnT(Some(value)) => ReturnT(Some(operand(value, names)))
             _ => each.terminator
         }
-        blocks.push({ instructions: kept, terminator: ending })
+        blocks.push({ instructions: kept, terminator: ending, lines: each.lines })
     }
 
     # A local replaced but still read (not as a value of an instruction): the function as it was.
@@ -831,7 +831,7 @@ function folded(given: IrFunction): IrFunction {
             }
         }
 
-        if (changed) { routine.blocks[block] = { instructions: instructions, terminator: routine.blocks[block].terminator } }
+        if (changed) { routine.blocks[block] = { instructions: instructions, terminator: routine.blocks[block].terminator, lines: routine.blocks[block].lines } }
     }
 
     return routine
@@ -895,7 +895,7 @@ function products(given: IrFunction, reads: int[], writes: int[]): IrFunction {
                 if (not removed[position]) { kept.push(instructions[position]) }
             }
 
-            routine.blocks[block] = { instructions: kept, terminator: routine.blocks[block].terminator }
+            routine.blocks[block] = { instructions: kept, terminator: routine.blocks[block].terminator, lines: routine.blocks[block].lines }
         }
     }
 
@@ -968,12 +968,12 @@ function threaded(given: IrFunction): IrFunction {
 
         match (routine.blocks[block].terminator) {
             BranchT(BoolOp(value), thenBlock, elseBlock) => {
-                routine.blocks[block] = { instructions: instructions, terminator: GotoT(if (value) { thenBlock } else { elseBlock }) }
+                routine.blocks[block] = { instructions: instructions, terminator: GotoT(if (value) { thenBlock } else { elseBlock }), lines: routine.blocks[block].lines }
             }
             BranchT(LocalOp(condition), thenBlock, elseBlock) if (last >= 0) => {
                 match (instructions[last]) {
                     CopyIns(LocalPlace(written), value) if (written == condition and copiedCondition(value, condition)) => {
-                        routine.blocks[block] = { instructions: instructions, terminator: BranchT(value, thenBlock, elseBlock) }
+                        routine.blocks[block] = { instructions: instructions, terminator: BranchT(value, thenBlock, elseBlock), lines: routine.blocks[block].lines }
                     }
                     _ => {}
                 }
@@ -983,7 +983,7 @@ function threaded(given: IrFunction): IrFunction {
                     BranchT(LocalOp(condition), thenBlock, elseBlock) => {
                         match (instructions[last]) {
                             CopyIns(LocalPlace(written), value) if (written == condition and copiedCondition(value, condition)) => {
-                                routine.blocks[block] = { instructions: instructions, terminator: BranchT(value, thenBlock, elseBlock) }
+                                routine.blocks[block] = { instructions: instructions, terminator: BranchT(value, thenBlock, elseBlock), lines: routine.blocks[block].lines }
                             }
                             _ => {}
                         }
@@ -1007,7 +1007,7 @@ function threaded(given: IrFunction): IrFunction {
                     BranchT(LocalOp(again), _, target) if (sameCondition(instructions, condition, again) and routine.blocks[elseBlock].instructions.length() == 0 and elseBlock != block) => target
                     _ => elseBlock
                 }
-                routine.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: BranchT(LocalOp(condition), thenTarget, elseTarget) }
+                routine.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: BranchT(LocalOp(condition), thenTarget, elseTarget), lines: routine.blocks[block].lines }
             }
             _ => {}
         }
@@ -1031,9 +1031,9 @@ function threaded(given: IrFunction): IrFunction {
             BranchT(LocalOp(condition), thenBlock, elseBlock) if (sources[block].length() == 1 and sources[block][0] != block and not writesLocal(routine.blocks[block].instructions, condition)) => {
                 match (routine.blocks[sources[block][0]].terminator) {
                     BranchT(LocalOp(again), before, after) if (again == condition and before != after) => {
-                        if (before == block) { routine.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: GotoT(thenBlock) } }
+                        if (before == block) { routine.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: GotoT(thenBlock), lines: routine.blocks[block].lines } }
 
-                        if (after == block) { routine.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: GotoT(elseBlock) } }
+                        if (after == block) { routine.blocks[block] = { instructions: routine.blocks[block].instructions, terminator: GotoT(elseBlock), lines: routine.blocks[block].lines } }
                     }
                     _ => {}
                 }
@@ -1073,7 +1073,7 @@ function threaded(given: IrFunction): IrFunction {
 
     for block in range(count) {
         if (not reachable[block]) {
-            routine.blocks[block] = { instructions: [], terminator: UnreachableT }
+            routine.blocks[block] = { instructions: [], terminator: UnreachableT, lines: [] }
             continue
         }
 
@@ -1104,7 +1104,7 @@ function threaded(given: IrFunction): IrFunction {
             kept.push(instruction)
         }
 
-        if (removed) { routine.blocks[block] = { instructions: kept, terminator: routine.blocks[block].terminator } }
+        if (removed) { routine.blocks[block] = { instructions: kept, terminator: routine.blocks[block].terminator, lines: routine.blocks[block].lines } }
     }
 
     return routine
@@ -1219,7 +1219,7 @@ function laidOut(routine: IrFunction): IrFunction {
             BranchT(condition, thenBlock, elseBlock) => BranchT(condition, position[thenBlock], position[elseBlock])
             _ => each.terminator
         }
-        blocks.push({ instructions: each.instructions, terminator: ending })
+        blocks.push({ instructions: each.instructions, terminator: ending, lines: each.lines })
     }
 
     result.blocks = blocks
@@ -1395,20 +1395,32 @@ function splice(mut routine: IrFunction, block: int, position: int, dest: Option
         if (names.given[param] is None and names.aliases[param] < 0) { before.push(CopyIns(place(LocalPlace(param), names), args[param])) }
     }
 
-    immut after: IrBlock = { instructions: instructions[position + 1..], terminator: shifted(routine.blocks[block].terminator, block, shift) }
+    # The rest of the block is of the line of the call again.
+    immut called = match (instructions[position]) {
+        CallIns(_, _, _, _, line) if (line > 0) => [0, line]
+        _ => []
+    }
+    immut afterLines = called + shiftedLines(routine.blocks[block].lines, position + 1, instructions.length() + 1, -(position + 1))
+    immut after: IrBlock = { instructions: instructions[position + 1..], terminator: shifted(routine.blocks[block].terminator, block, shift), lines: afterLines }
     mut blocks: IrBlock[] = []
 
     for each in routine.blocks[..block] {
-        blocks.push({ instructions: each.instructions, terminator: shifted(each.terminator, block, shift) })
+        blocks.push({ instructions: each.instructions, terminator: shifted(each.terminator, block, shift), lines: each.lines })
     }
 
-    blocks.push({ instructions: before, terminator: GotoT(first) })
+    blocks.push({ instructions: before, terminator: GotoT(first), lines: shiftedLines(routine.blocks[block].lines, 0, position + 1, 0) })
 
     for each in callee.blocks {
         mut moved: Instruction[] = []
+        mut movedLines: int[] = []
 
         for instruction in each.instructions {
             moved.push(renamed(instruction, names))
+        }
+
+        for i in range(0, each.lines.length(), 2) {
+            movedLines.push(each.lines[i])
+            movedLines.push(relined(each.lines[i + 1], names))
         }
 
         immut ending = match (each.terminator) {
@@ -1437,13 +1449,13 @@ function splice(mut routine: IrFunction, block: int, position: int, dest: Option
             UnreachableT => UnreachableT
         }
 
-        blocks.push({ instructions: moved, terminator: ending })
+        blocks.push({ instructions: moved, terminator: ending, lines: movedLines })
     }
 
     blocks.push(after)
 
     for each in routine.blocks[block + 1..] {
-        blocks.push({ instructions: each.instructions, terminator: shifted(each.terminator, block, shift) })
+        blocks.push({ instructions: each.instructions, terminator: shifted(each.terminator, block, shift), lines: each.lines })
     }
 
     routine.blocks = blocks

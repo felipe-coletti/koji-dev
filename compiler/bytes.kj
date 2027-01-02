@@ -6,6 +6,40 @@ export function align(number: int, size: int): int {
     return (number + size - 1) / size * size
 }
 
+# A number in LEB128: 7 bits a byte, the lowest first, the high bit set on all but the last.
+export function uleb(mut out: byte[], given: int) {
+    mut value = given
+
+    while (true) {
+        immut low = value & 0x7F
+        value = value >> 7
+
+        if (value == 0) {
+            out.push(byte(low))
+            return
+        }
+
+        out.push(byte(low | 0x80))
+    }
+}
+
+# A signed number in LEB128, its sign in the bit 6 of the last byte.
+export function sleb(mut out: byte[], given: int) {
+    mut value = given
+
+    while (true) {
+        immut low = value & 0x7F
+        value = value >> 7
+
+        if ((value == 0 and low & 0x40 == 0) or (value == -1 and low & 0x40 != 0)) {
+            out.push(byte(low))
+            return
+        }
+
+        out.push(byte(low | 0x80))
+    }
+}
+
 # Adds `count` zeros at the end.
 export function zeros(mut out: byte[], count: int) {
     for _ in range(count) {

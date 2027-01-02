@@ -12,7 +12,7 @@
 # is loaded (its opcodes of rebasing). Its entry is `_main` (LC_MAIN). An ad-hoc signature closes it
 # (a CodeDirectory: the SHA-256 of each page of 4 KB), which macOS asks of every program on arm64.
 
-import { align, zeros, putBytes, putInt32, putWord, putInt32At, putWordAt, append, utf8, readNumber, readInt32, readWord, text, cStringWithin } from 'bytes.kj'
+import { align, zeros, putBytes, putInt32, putWord, putInt32At, putWordAt, append, utf8, readNumber, readInt32, readWord, text, cStringWithin, uleb, sleb } from 'bytes.kj'
 import { adrp } from 'linker.kj'
 import { putName } from 'macho.kj'
 
@@ -936,38 +936,6 @@ export function sha256(message: byte[]): byte[] {
 
 function rotate(value: int, count: int): int {
     return (value >> count | value << (32 - count)) & 0xFFFFFFFF
-}
-
-function uleb(mut out: byte[], given: int) {
-    mut value = given
-
-    while (true) {
-        immut low = value & 0x7F
-        value = value >> 7
-
-        if (value == 0) {
-            out.push(byte(low))
-            return
-        }
-
-        out.push(byte(low | 0x80))
-    }
-}
-
-function sleb(mut out: byte[], given: int) {
-    mut value = given
-
-    while (true) {
-        immut low = value & 0x7F
-        value = value >> 7
-
-        if ((value == 0 and low & 0x40 == 0) or (value == -1 and low & 0x40 != 0)) {
-            out.push(byte(low))
-            return
-        }
-
-        out.push(byte(low | 0x80))
-    }
 }
 
 function pad8(mut out: byte[]) {

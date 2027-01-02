@@ -23,7 +23,7 @@ export type MBuilder = {
 # A function of parameters of the classes `params` (true for a float) and of results of the
 # classes `results`; its first block is open.
 export function builder(name: string, params: boolean[], results: boolean[]): MBuilder {
-    mut made: MBuilder = { name: name, params: [], pairs: [], floats: [], blocks: [{ instructions: [], terminator: MUnreachable }], current: [], block: 0, order: [0], slots: [], results: results, aligned: [] }
+    mut made: MBuilder = { name: name, params: [], pairs: [], floats: [], blocks: [{ instructions: [], terminator: MUnreachable, lines: [] }], current: [], block: 0, order: [0], slots: [], results: results, aligned: [] }
 
     for float in params {
         made.params.push(made.floats.length())
@@ -45,13 +45,13 @@ export function MBuilder.add(mut self, instruction: MInstruction) {
 
 # A new block, not open yet: its number.
 export function MBuilder.newBlock(mut self): int {
-    self.blocks.push({ instructions: [], terminator: MUnreachable })
+    self.blocks.push({ instructions: [], terminator: MUnreachable, lines: [] })
     return self.blocks.length() - 1
 }
 
 # Ends the open block, then opens `next` (or none, for -1).
 export function MBuilder.end(mut self, terminator: MTerminator, next: int) {
-    self.blocks[self.block] = { instructions: self.current, terminator: terminator }
+    self.blocks[self.block] = { instructions: self.current, terminator: terminator, lines: [] }
     self.current = []
     self.block = next
 
@@ -93,7 +93,7 @@ export function MBuilder.code(self): MFunctionCode {
             }
             other => other
         }
-        blocks.push({ instructions: block.instructions, terminator: ending })
+        blocks.push({ instructions: block.instructions, terminator: ending, lines: block.lines })
     }
 
     return { name: self.name, params: self.params, floats: self.floats, blocks: blocks, slots: self.slots, panics: [], results: self.results, pairs: self.pairs, aligned: self.aligned, cold: [], lists: [], buffers: [], steps: [] }

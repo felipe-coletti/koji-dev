@@ -23,8 +23,16 @@ export type ObjectRelocation = {
     addend: int
 }
 
+# Where the code of a line of a file starts in the code, for debuggers (`.debug_line`), in the
+# order of the code.
+export type ObjectLine = {
+    at: int
+    file: string
+    line: int
+}
+
 # The object of a program or of the library: for arm64 or x86-64, its sections (code, constants,
-# data and the size of the zeros), symbols and relocations.
+# data and the size of the zeros), symbols, relocations and the lines of its code.
 export type ObjectFile = {
     arm: boolean
     code: byte[]
@@ -33,4 +41,5 @@ export type ObjectFile = {
     bss: int
     symbols: ObjectSymbol[]
     relocations: ObjectRelocation[]
+    lines: ObjectLine[]
 }

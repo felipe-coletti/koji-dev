@@ -11,7 +11,7 @@
 # with two results or through an address). The frame: rbp, the registers kept that the function uses, its
 # slots, then the slots of the spilled values, its size a multiple of 16.
 
-import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, EmittedWord, Emitted, threadPreempt, isLaneOperation } from 'mir.kj'
+import { MValue, MAddress, MCallee, MInstruction, MTerminator, MFunctionCode, EmittedRelocation, EmittedUse, EmittedText, EmittedLine, EmittedWord, Emitted, threadPreempt, isLaneOperation } from 'mir.kj'
 import { RegisterSet, Allocation, positionOf, LiveSweep, sweepOf, liveAt, readOf, terminatorReads } from 'mirregs.kj'
 import { putInt32At } from 'bytes.kj'
 
@@ -40,6 +40,7 @@ type Emitter = {
     code: MFunctionCode
     allocation: Allocation
     out: byte[]
+    lines: EmittedLine[]
     relocations: EmittedRelocation[]
     calls: EmittedUse[]
     texts: EmittedText[]
@@ -71,7 +72,7 @@ type Emitter = {
 }
 
 export function emitX64(code: MFunctionCode, allocation: Allocation, windows: boolean): Emitted {
-    mut self: Emitter = { windows: windows, code: code, allocation: allocation, out: [], relocations: [], calls: [], texts: [], words: [], slots: [], spills: [], frame: 0, blockAt: [], jumps: [], panicJumps: [], position: 0, pairs: [], tables: [], cold: false, sweep: sweepOf(allocation, x64Registers.free + x64Registers.limited, xmm), folded: -1, foldedAt: MBase(0, 0) }
+    mut self: Emitter = { windows: windows, code: code, allocation: allocation, out: [], lines: [], relocations: [], calls: [], texts: [], words: [], slots: [], spills: [], frame: 0, blockAt: [], jumps: [], panicJumps: [], position: 0, pairs: [], tables: [], cold: false, sweep: sweepOf(allocation, x64Registers.free + x64Registers.limited, xmm), folded: -1, foldedAt: MBase(0, 0) }
     # The frame: the kept registers used, the slots, the spills.
     mut size = 8 * allocation.used.length()
 
@@ -174,6 +175,7 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         for index in range(each.instructions.length()) {
             self.position = positionOf(allocation, block, index)
             immut instruction = each.instructions[index]
+            self.markLines(each.lines, index, false)
 
             if (index + 1 < each.instructions.length() and foldedLoad(instruction, each.instructions[index + 1], reads, code.floats)) {
                 match (instruction) {
@@ -222,6 +224,7 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         if (branched) { continue }
 
         self.position = positionOf(allocation, block, each.instructions.length())
+        self.markLines(each.lines, each.instructions.length(), true)
         self.terminator(block, each.terminator)
     }
 
@@ -248,7 +251,7 @@ export function emitX64(code: MFunctionCode, allocation: Allocation, windows: bo
         self.callExternal('koji_panic')
     }
 
-    return { code: self.out, relocations: self.relocations, calls: self.calls, texts: self.texts, words: self.words }
+    return { code: self.out, lines: self.lines, relocations: self.relocations, calls: self.calls, texts: self.texts, words: self.words }
 }
 
 # How many times each virtual register is read.
@@ -302,8 +305,18 @@ function Emitter.place(self, id: int): Place {
     return InFrame(if (spill >= 0) { self.spills[spill] } else { 0 })
 }
 
+# The lines of a block (`MBlock.lines`) that start at the instruction `index`, or from it on at the
+# end of the block (a pass may have taken out the instructions they were before).
+function Emitter.markLines(mut self, lines: int[], index: int, end: boolean) {
+    for i in range(0, lines.length(), 2) {
+        if (lines[i] == index or (end and lines[i] > index)) { self.lines.push({ at: self.out.length(), line: lines[i + 1] }) }
+    }
+}
+
 function Emitter.instruction(mut self, instruction: MInstruction) {
     match (instruction) {
+        # Out of the instructions before the passes (`separatedLines`).
+        MLine(_) => {}
         MMove(dest, value) => {
             if (self.code.floats[dest]) {
                 immut source = self.floatRegister(value)

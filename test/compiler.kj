@@ -838,6 +838,107 @@ test 'koji_links_executables_itself' {
     assert(ran.status == 0, ran.stderr)
 }
 
+# The symbols of an executable name each piece of its code, for debuggers, profilers and
+# disassemblers: one `_start` (which the linker writes), one `main` (C's entry) and the program's
+# top-level code, apart from both.
+test 'koji_names_its_symbols' {
+    if (not onLinuxX64 or not available('nm')) { return }
+
+    immut executable = built('symbols', 'print(1)\n', ['KOJI_LINKER': 'koji'])
+    immut listed = finish(system.command('nm', [executable]))
+    assert(listed.status == 0, listed.stderr)
+    mut starts = 0
+    mut mains = 0
+    mut programs = 0
+
+    for line in listed.stdout.split('\n') {
+        if (line.endsWith(' T _start')) { starts += 1 }
+
+        if (line.endsWith(' T main')) { mains += 1 }
+
+        if (line.endsWith(' t top-level code')) { programs += 1 }
+    }
+
+    assert(starts == 1 and mains == 1 and programs == 1, `${starts} _start, ${mains} main, ${programs} top-level code`)
+}
+
+# The lines of the source (dwarf.kj) change no code: the compiler, built into an object with them
+# and without them (KOJI_LINES=off), has the same code, byte for byte. The passes never see them
+# (`MBlock.lines`, `IrBlock.lines`), which this keeps so.
+test 'koji_lines_change_no_code' {
+    if (not onLinuxX64) { return }
+
+    immut directory = scratch('lines')
+    mut code: byte[][] = []
+
+    for lines in ['on', 'off'] {
+        immut object = path.join(directory, `${lines}.o`)
+        immut built = kojicWith(root, ['build', 'compiler/main.kj', '--emit', 'object', '-o', object], ['KOJI_LINES': lines])
+        assert(built.status == 0, built.stderr)
+        code.push(sectionOf(readBytes(object), '.text'))
+    }
+
+    assert(code[0].length() > 0 and code[0] == code[1], 'the lines changed the code of the compiler')
+}
+
+# An executable that Koji links itself tells debuggers the lines of its code: the table of lines
+# (.debug_line) has a row for each statement, those of a function inlined included, and none for
+# the code the compiler writes itself (C's `main`).
+test 'koji_tells_debuggers_its_lines' {
+    if (not onLinuxX64 or not available('readelf')) { return }
+
+    immut source = 'function square(n: int): int {\n    immut result = n * n\n    return result\n}\n\nmut total = 0\n\nfor i in range(10) {\n    total += square(i + 1)\n}\n\nprint(total)\n'
+    immut executable = built('lines', source, ['KOJI_LINKER': 'koji'])
+    assert(runBuilt(executable, false).stdout == '385\n')
+    immut table = finish(system.command('readelf', ['--debug-dump=decodedline', executable]))
+    assert(table.status == 0, table.stderr)
+    mut found: int[] = []
+
+    for line in table.stdout.split('\n') {
+        immut words = line.split(' ').filter((word) => word != '')
+
+        if (words.length() >= 3 and words[0] == 'lines.kj') {
+            match (int(words[1])) {
+                Ok(number) => found.push(number)
+                Err(_) => {}
+            }
+        }
+    }
+
+    for wanted in [2, 6, 8, 9, 12] {
+        assert(wanted in found, `no row for line ${wanted}: ${found}`)
+    }
+
+    immut symbols = finish(system.command('nm', [executable])).stdout
+    immut main = symbols.split('\n').filter((line) => line.endsWith(' T main'))[0].split(' ')[0]
+    immut where = finish(system.command('addr2line', ['-e', executable, `0x${main}`])).stdout
+    assert(where == '??:0\n' or where == '??:?\n', `C's main has a line: ${where}`)
+}
+
+# The bytes of the section `name` of an object of ELF.
+function sectionOf(bytes: byte[], name: string): byte[] {
+    immut table = littleEndian(bytes, 40, 8)
+    immut count = littleEndian(bytes, 60, 2)
+    immut namesAt = littleEndian(bytes, table + 64 * littleEndian(bytes, 62, 2) + 24, 8)
+
+    for i in range(count) {
+        immut header = table + 64 * i
+        immut at = namesAt + littleEndian(bytes, header, 4)
+        mut same = bytes[at + name.length()] == 0
+
+        for k in range(name.length()) {
+            if (int(bytes[at + k]) != name[k].code()) { same = false }
+        }
+
+        if (same) {
+            immut start = littleEndian(bytes, header + 24, 8)
+            return bytes[start..start + littleEndian(bytes, header + 32, 8)]
+        }
+    }
+
+    return []
+}
+
 # An archive of GNU `ar` whose members have names longer than 15 characters keeps them in a table
 # named `//`, which Koji's linker skips (it is no object): the runtime library, made again so,
 # links a program.

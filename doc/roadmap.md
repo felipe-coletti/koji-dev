@@ -43,7 +43,7 @@ This document outlines the planned features and milestones for the Koji programm
 -   [x] Koji alone builds and tests Koji: the test suite and the generators of the tables of the library are written in Koji (no Rust, no C compiler)
 -   [ ] A playground on the web (`koji-playground`): programs compiled and run on a server, each isolated
 -   [x] Editor support: a language server (`kojic lsp`), a TextMate grammar and an extension of VS Code on the Marketplace and Open VSX
--   [ ] Lines of Koji in debuggers and profilers: debugging information (DWARF) in the executables of Linux and macOS, so that gdb, lldb and perf show the functions, lines and variables of the source
+-   [ ] Lines of Koji in debuggers and profilers: debugging information (DWARF) in the executables of Linux and macOS, so that gdb, lldb and perf show the functions, lines and variables of the source (the lines are in the executables of Linux; the variables and macOS are not yet)
 -   [ ] Benchmarks of the generated code in `bench/`, each against the same program in safe Rust (`rustc -O`), the language Koji means to come after, with Koji within 1.2 times their time (the programs and `bench/run.sh` are there; Koji is within it on four of them, from 0.55 to 1.2 times, and at 1.5 on n-body, where Koji makes two pairs of bodies at a time in the vector registers as Rust does, in about 50 instructions for each pair against Rust's 35: Koji checks that the bodies have one owner each and differ and that no float is out of range; a pair left alone at the end of a row runs as before)
 
 ---

@@ -98,7 +98,7 @@ type Builder = {
 
 function Builder.create(returns: Ty, isMain: boolean): Builder {
     return {
-        locals: [], blocks: [{ instructions: [], terminator: UnreachableT }], current: 0, terminated: false,
+        locals: [], blocks: [{ instructions: [], terminator: UnreachableT, lines: [] }], current: 0, terminated: false,
         scopes: [[:]], loops: [], owned: [], returns: returns, isMain: isMain
     }
 }
@@ -109,12 +109,29 @@ function Builder.local(mut self, ty: Ty, name: Option[string]): int {
 }
 
 function Builder.newBlock(mut self): int {
-    self.blocks.push({ instructions: [], terminator: UnreachableT })
+    self.blocks.push({ instructions: [], terminator: UnreachableT, lines: [] })
     return self.blocks.length() - 1
 }
 
 function Builder.emit(mut self, instruction: Instruction) {
     if (not self.terminated) { self.blocks[self.current].instructions.push(instruction) }
+}
+
+# Where the code of a statement at `line` starts, for debuggers (`IrBlock.lines`), in place of a
+# mark at the same place (a statement that made no code).
+function Builder.mark(mut self, line: int) {
+    if (self.terminated) { return }
+
+    immut at = self.blocks[self.current].instructions.length()
+    immut lines = self.blocks[self.current].lines
+    immut last = lines.length() - 2
+
+    if (last >= 0 and lines[last] == at) {
+        self.blocks[self.current].lines[last + 1] = line
+    } else {
+        self.blocks[self.current].lines.push(at)
+        self.blocks[self.current].lines.push(line)
+    }
 }
 
 function Builder.terminate(mut self, terminator: Terminator) {
@@ -1520,7 +1537,9 @@ function Lowerer.lowerModuleBody(mut self): Result[void, string] {
     }
 
     builder.terminate(ReturnT(None))
-    immut name = if (module.init == 0) { 'main' } else { `${self.file} (module)` }
+    # The program's, not `main`, which is C's entry (native.kj): a name with a space is no function
+    # of Koji or C. A library (the runtime) is no program: its first module is named as the others.
+    immut name = if (module.init == 0 and module.path != 'std:library') { 'top-level code' } else { `${self.file} (module)` }
     self.functions[module.init] = Some(builder.finish(name, self.file, 0, []))
     return Ok()
 }
@@ -2091,6 +2110,7 @@ function Lowerer.statement(mut self, mut builder: Builder, node: Node): Result[v
     match (node.kind) {
         Located(line, statement) => {
             self.line = line
+            builder.mark(line)
             return self.statement(mut builder, statement)
         }
         Export(declaration, _) => return self.statement(mut builder, declaration)

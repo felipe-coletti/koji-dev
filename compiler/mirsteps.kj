@@ -294,7 +294,7 @@ function stepped(mut blocks: MBlock[], loop: MStep, seen: Found, latches: int[])
         i += 1
     }
 
-    blocks[seen.head] = { instructions: taken, terminator: head.terminator }
+    blocks[seen.head] = { instructions: taken, terminator: head.terminator, lines: head.lines }
 
     for block in seen.sets {
         mut instructions: MInstruction[] = []
@@ -306,7 +306,7 @@ function stepped(mut blocks: MBlock[], loop: MStep, seen: Found, latches: int[])
             }
         }
 
-        blocks[block] = { instructions: instructions, terminator: blocks[block].terminator }
+        blocks[block] = { instructions: instructions, terminator: blocks[block].terminator, lines: blocks[block].lines }
     }
 
     immut step = MBinary(loop.item, 'add', MReg(loop.item), MImm(loop.unit), -1)
@@ -321,7 +321,7 @@ function stepped(mut blocks: MBlock[], loop: MStep, seen: Found, latches: int[])
             instructions.push(step)
         }
 
-        blocks[block] = { instructions: instructions, terminator: blocks[block].terminator }
+        blocks[block] = { instructions: instructions, terminator: blocks[block].terminator, lines: blocks[block].lines }
     }
 }
 
@@ -382,7 +382,7 @@ function hoisted(mut blocks: MBlock[], code: MFunctionCode, body: Body, head: in
 
     if (moved.length() == 0) { return false }
 
-    blocks[entry] = { instructions: blocks[entry].instructions + moved, terminator: blocks[entry].terminator }
+    blocks[entry] = { instructions: blocks[entry].instructions + moved, terminator: blocks[entry].terminator, lines: blocks[entry].lines }
     return true
 }
 
@@ -409,7 +409,7 @@ function movedOut(mut blocks: MBlock[], code: MFunctionCode, inLoop: int[], fact
             }
         }
 
-        if (kept.length() != blocks[block].instructions.length()) { blocks[block] = { instructions: kept, terminator: blocks[block].terminator } }
+        if (kept.length() != blocks[block].instructions.length()) { blocks[block] = { instructions: kept, terminator: blocks[block].terminator, lines: blocks[block].lines } }
     }
 
     return moved
